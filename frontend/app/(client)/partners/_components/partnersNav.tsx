@@ -270,7 +270,10 @@ export function PartnersLogo({
       onClick={onNavigate}
       className={cn(
         "flex items-center gap-[10px] overflow-hidden",
-        symbol && "pl-[11px]",
+        // 접힌 사이드바(78px)에선 심볼을 36 → 28px로(11-30 사용자 "닫았을 때 이미지를 좀 줄여줘").
+        // 가운데는 메뉴 아이콘과 같은 x=39px 열 그대로(pl 11 → 15), 높이는 36으로 묶어 아래 메뉴가 들썩이지 않게.
+        symbol && "min-h-[36px] transition-[padding] duration-300 ease-in-out",
+        symbol && (collapsed ? "pl-[15px]" : "pl-[11px]"),
         className,
       )}
     >
@@ -281,7 +284,10 @@ export function PartnersLogo({
           width={36}
           height={37}
           priority
-          className="h-[36px] w-auto shrink-0"
+          className={cn(
+            "w-auto shrink-0 transition-[height] duration-300 ease-in-out",
+            collapsed ? "h-[28px]" : "h-[36px]",
+          )}
         />
       )}
       <span
