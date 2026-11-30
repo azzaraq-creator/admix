@@ -19,6 +19,7 @@ import type {
 import { adminPartnersKeys } from "../adminPartners/keys";
 import {
   adminCollabApi,
+  type AdminCollabRequestPayload,
   type StartRecruitingPayload,
   type StoreTypePayload,
   type UpdateMemberPayload,
@@ -362,6 +363,71 @@ export const useStartRecruiting = () => {
       void queryClient.invalidateQueries({
         queryKey: [...adminCollabKeys.all, "advRequests"],
       });
+    },
+  });
+};
+
+/** 의뢰서 작성(103) — admix가 광고주 대신 써서 올린다. 받은 의뢰서를 상세 캐시에 넣고 목록은 다시 불러온다. */
+export const useCreateAdvRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AdminCollabRequestPayload) =>
+      adminCollabApi.createAdvRequest(payload),
+    onSuccess: (detail: AdminAdvCollabRequestDetail) => {
+      queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+      void queryClient.invalidateQueries({ queryKey: adminCollabKeys.summary() });
+    },
+  });
+};
+
+/** admix가 대신 쓴 의뢰서(103)의 추가 기획 첨부 — 올린 뒤 받은 의뢰서로 상세를 바꾼다. */
+export const useUploadAdvRequestFile = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      adminCollabApi.uploadAdvRequestFile(id, file),
+    onSuccess: (detail: AdminAdvCollabRequestDetail) => {
+      queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
+    },
+  });
+};
+
+/** 회원 아닌 광고주 의뢰 확정(103) — 상세는 바로 바꾸고 목록 · 매장 모집 · 사이드 메뉴 숫자는 다시 불러온다. */
+export const useConfirmAdvRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, round }: { id: string; round: number }) =>
+      adminCollabApi.confirmAdvRequest(id, round),
+    onSuccess: (detail: AdminAdvCollabRequestDetail) => {
+      queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminCollabKeys.recruitBoard(),
+      });
+      void queryClient.invalidateQueries({ queryKey: adminCollabKeys.summary() });
+    },
+  });
+};
+
+/** 어드민 의뢰 취소(103) — 상세는 바로 바꾸고 목록 · 매장 모집(확정 의뢰) · 사이드 메뉴 숫자는 다시 불러온다. */
+export const useCancelAdvRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminCollabApi.cancelAdvRequest(id),
+    onSuccess: (detail: AdminAdvCollabRequestDetail) => {
+      queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminCollabKeys.recruitBoard(),
+      });
+      void queryClient.invalidateQueries({ queryKey: adminCollabKeys.summary() });
     },
   });
 };

@@ -1,10 +1,12 @@
 "use client";
 
 import { Button, Card } from "@heroui/react";
-import { useImperativeHandle, useMemo, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import {
+  PlanAuthorLabels,
   PlanCompare,
   PlanEditor,
   type PeriodEditorProps,
@@ -22,6 +24,7 @@ import {
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
 import {
+  BRAND_AUTHOR_LABEL,
   changedKeys,
   compareOf,
   derivedOf,
@@ -240,7 +243,9 @@ export function AdvPlanReview({
 
   // 기획안은 화면 너비 전체로 — "주고받은 기획안"은 기획안 카드 바깥 위에(2026-11-18 사용자: 오른쪽 칸을 "다른 데에 배치"
   // → 카드 머리 아래 띠 → 같은 날 "2차 기획안 바깥에 배치해 줘").
+  // 차수 · 첨부 이름은 "광고주" 대신 "브랜드"(11-27 사용자) — 아래 공유 비교 · 편집기도 같은 이름을 쓰게 감싼다.
   return (
+    <PlanAuthorLabels.Provider value={BRAND_AUTHOR_LABEL}>
     <div className="flex flex-col gap-[16px]">
       <RoundTrail
         versions={cmp.versions}
@@ -255,7 +260,7 @@ export function AdvPlanReview({
                 항목별로 고치기
               </Card.Title>
               <Card.Description className="text-[12px] break-keep text-gray-500">
-                {roundLabel(latest)}에서 고쳐요 · {changed.length}개 항목 수정 ·
+                {roundLabel(latest, BRAND_AUTHOR_LABEL)}에서 고쳐요 · {changed.length}개 항목 수정 ·
                 고친 항목엔 이유를 적어 주면 admix가 빨리 이해해요
               </Card.Description>
             </div>
@@ -378,6 +383,7 @@ export function AdvPlanReview({
         <p>지금 나가면 고친 내용이 사라져요. 그래도 나갈까요?</p>
       </ConfirmModal>
     </div>
+    </PlanAuthorLabels.Provider>
   );
 }
 
@@ -386,6 +392,8 @@ export function AdvPlanReview({
  * → "2차 기획안 바깥에 배치해 줘").
  * 이름표 · 회색 상자 없이 점 · 점선으로 차수를 잇는다. 차수 이름만(11-26 사용자: 보낸 때 · 수정 항목 수 "없애줘").
  * 지금 펼쳐 본 차수만 보라 점 · 보라 글자. 누르면 그 차수를 아래 카드에 펼친다(onSelect, 고치는 동안엔 없음).
+ * 화면을 넘으면 줄을 바꾸지 않고 옆으로 넘긴다(11-27 사용자: "화면을 넘어가면 옆으로 슬라이드") — 고른 차수가 늘 보이게 맞춘다.
+ * 넘칠 때만 양옆에 작은 화살표(같은 날 "양옆에 작은 화살표 만드는 게 나은 거 같기도") — 끝에 닿은 쪽은 흐리게.
  */
 function RoundTrail({
   versions,
@@ -396,48 +404,110 @@ function RoundTrail({
   selected: number;
   onSelect?: (i: number) => void;
 }) {
+  const listRef = useRef<HTMLOListElement>(null);
+  // 넘치는지 · 양 끝에 닿았는지 — 크기가 바뀔 때(처음 포함) · 넘길 때 잰다. 화살표가 생겨 줄이 좁아져도 계속 넘쳐 흔들리지 않는다.
+  const [edge, setEdge] = useState({ over: false, start: true, end: true });
+  const measure = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const next = {
+      over: el.scrollWidth > el.clientWidth + 1,
+      start: el.scrollLeft <= 1,
+      end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+    };
+    setEdge((cur) => (cur.over === next.over && cur.start === next.start && cur.end === next.end ? cur : next));
+  }, []);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    for (const li of Array.from(el.children)) ro.observe(li);
+    return () => ro.disconnect();
+  }, [measure, versions.length]);
+  // 고른 차수가 보이게 — 화살표가 생겨 줄이 좁아졌을 때도 다시 맞춘다(edge.over).
+  useEffect(() => {
+    const list = listRef.current;
+    const item = list?.children[selected] as HTMLElement | undefined;
+    if (!list || !item) return;
+    const pad = 6;
+    const left = item.offsetLeft - pad;
+    const right = item.offsetLeft + item.offsetWidth + pad - list.clientWidth;
+    if (left < list.scrollLeft) list.scrollTo({ left, behavior: "smooth" });
+    else if (right > list.scrollLeft) list.scrollTo({ left: right, behavior: "smooth" });
+  }, [selected, versions.length, edge.over]);
+  const slide = (dir: -1 | 1) => {
+    const el = listRef.current;
+    if (el) el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: "smooth" });
+  };
+  const arrow = (dir: -1 | 1) => (
+    <Button
+      isIconOnly
+      size="sm"
+      variant="ghost"
+      aria-label={dir < 0 ? "앞 차수 보기" : "뒤 차수 보기"}
+      isDisabled={dir < 0 ? edge.start : edge.end}
+      onPress={() => slide(dir)}
+      className="size-[28px] min-w-0 shrink-0 rounded-full text-gray-500"
+    >
+      {dir < 0 ? <ChevronLeftIcon className="size-[16px]" /> : <ChevronRightIcon className="size-[16px]" />}
+    </Button>
+  );
+
+  // 가려진 쪽 끝을 흐리게 — 글자가 칼같이 잘려 보이지 않게(넘길 게 남은 쪽만).
+  const fade = `linear-gradient(to right, ${edge.start ? "#000" : "transparent"}, #000 20px, #000 calc(100% - 20px), ${edge.end ? "#000" : "transparent"})`;
   return (
-    <ol aria-label="주고받은 기획안" className="flex flex-wrap items-center gap-y-[10px] px-[6px]">
-      {versions.map((v, i) => {
-        const on = i === selected;
-        const body = (
-          <>
-            <span
-              aria-hidden
-              className={cn(
-                "size-[8px] shrink-0 rounded-full",
-                on ? "bg-primary-500 ring-4 ring-primary-100 dark:ring-primary-500/20" : "bg-gray-300",
-              )}
-            />
-            <span
-              className={cn(
-                "text-[13px] leading-[18px] font-semibold",
-                on ? "text-primary-700" : "text-gray-700",
-                onSelect && !on && "group-hover:text-gray-900",
-              )}
-            >
-              {roundLabel(v)}
-            </span>
-          </>
-        );
-        return (
-          <li key={v.round} className="flex items-center">
-            {i > 0 && <span aria-hidden className="mx-[12px] w-[28px] border-t border-dashed border-gray-300 sm:w-[40px]" />}
-            {onSelect ? (
-              <button
-                type="button"
-                aria-current={on ? "step" : undefined}
-                onClick={() => onSelect(i)}
-                className="group flex cursor-pointer items-center gap-[8px] rounded-[8px] py-[4px] outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+    <div className="flex items-center gap-[2px]">
+      {edge.over && arrow(-1)}
+      <ol
+        ref={listRef}
+        aria-label="주고받은 기획안"
+        onScroll={measure}
+        style={edge.over ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
+        className="relative flex min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain px-[6px] py-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {versions.map((v, i) => {
+          const on = i === selected;
+          const body = (
+            <>
+              <span
+                aria-hidden
+                className={cn(
+                  "size-[8px] shrink-0 rounded-full",
+                  on ? "bg-primary-500 ring-4 ring-primary-100 dark:ring-primary-500/20" : "bg-gray-300",
+                )}
+              />
+              <span
+                className={cn(
+                  "text-[13px] leading-[18px] font-semibold",
+                  on ? "text-primary-700" : "text-gray-700",
+                  onSelect && !on && "group-hover:text-gray-900",
+                )}
               >
-                {body}
-              </button>
-            ) : (
-              <span className="flex items-center gap-[8px] py-[4px]">{body}</span>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+                {roundLabel(v, BRAND_AUTHOR_LABEL)}
+              </span>
+            </>
+          );
+          return (
+            <li key={v.round} className="flex shrink-0 items-center whitespace-nowrap">
+              {i > 0 && <span aria-hidden className="mx-[12px] w-[28px] border-t border-dashed border-gray-300 sm:w-[40px]" />}
+              {onSelect ? (
+                <button
+                  type="button"
+                  aria-current={on ? "step" : undefined}
+                  onClick={() => onSelect(i)}
+                  className="group flex cursor-pointer items-center gap-[8px] rounded-[8px] py-[4px] outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                >
+                  {body}
+                </button>
+              ) : (
+                <span className="flex items-center gap-[8px] py-[4px]">{body}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {edge.over && arrow(1)}
+    </div>
   );
 }

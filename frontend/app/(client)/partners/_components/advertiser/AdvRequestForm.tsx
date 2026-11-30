@@ -199,6 +199,7 @@ const ITEM_PLACEHOLDER = Object.fromEntries(
 ) as Record<BaseItem, string>;
 
 type ErrorKey =
+  | "advertiser"
   | "brand"
   | "title"
   | "contactName"
@@ -216,6 +217,7 @@ const ERROR_FIELD = {
   // 시작 · 종료는 한 칸(달력에서 기간 고르기)이라 이름도 하나로 — 토스트에선 한 번만.
   start: "진행 기간",
   end: "진행 기간",
+  advertiser: "광고주",
   brand: "브랜드",
   title: "캠페인명",
   contactName: "담당자 이름",
@@ -258,7 +260,8 @@ const maxText = (n: number) => `최대 ${n.toLocaleString("ko-KR")}자`;
 /** 이름표 옆 "최대 N자" — 진행 기간 옆 "최소 3일"과 같은 모양. */
 const MaxLen = ({ n }: { n: number }) => <span className="text-[12px] font-medium text-gray-400">{maxText(n)}</span>;
 
-function Field({
+/** 칸 하나 — 이름표 · 칸 · 오류(어드민 의뢰서 작성의 광고주 칸도 같은 모양으로 쓴다). */
+export function Field({
   label,
   required,
   aside,
@@ -338,7 +341,15 @@ function Section({
  * "관심 매장 고르기" — 보라색(secondary) 말고(11-12 사용자) 흰 바탕 회색 테두리 + 관심 매장 메뉴와 같은 하트.
  * 하트는 연한 빨강(11-16 사용자 "아이콘에 연한 빨강으로 해서 색깔을 넣어줘").
  */
-function PickFavoritesButton({ onPress, className }: { onPress: () => void; className?: string }) {
+function PickFavoritesButton({
+  onPress,
+  className,
+  label = "관심 매장 고르기",
+}: {
+  onPress: () => void;
+  className?: string;
+  label?: string;
+}) {
   return (
     <Button
       size="sm"
@@ -347,12 +358,12 @@ function PickFavoritesButton({ onPress, className }: { onPress: () => void; clas
       className={cn("shrink-0 gap-[6px] border-gray-200 bg-white font-semibold text-gray-800 dark:bg-surface", className)}
     >
       <MaskIcon src="/icons/heart.svg" className="size-[14px] text-red-400" />
-      관심 매장 고르기
+      {label}
     </Button>
   );
 }
 
-const INPUT = "h-[44px] rounded-[19px]";
+export const INPUT = "h-[44px] rounded-[19px]";
 
 /**
  * 기본안 안쪽 선택(준비 상태 · 제작 대행)은 바깥 보라와 구분되게 진한 회색으로(11-11).
@@ -455,19 +466,76 @@ const MIN_PERIOD_DAYS = 3;
 
 const num = (v: string, min = 0) => Math.max(min, Math.round(Number(v.replace(/[^\d]/g, "")) || 0));
 
-function RequestForm({
+/** 매장 목록 · 관심 매장 — 광고주는 매장 찾기 · 관심 매장 API, 어드민은 어드민 매장 목록(관심 매장 대신 모든 공개 매장). */
+export interface RequestFormSources {
+  stores: Parameters<typeof refOfStore>[0][];
+  storesLoading: boolean;
+  /** "관심 매장 고르기"에 보일 매장(StoreRef.id). */
+  favoriteIds: Set<string>;
+  favoritesLoading: boolean;
+  refetchFavorites: () => void;
+  /** 계정 담당자(068) — "계정 담당자와 같아요". */
+  me: MeResponse | undefined;
+}
+
+/** "브랜드/계정 담당자와 같아요"로 채울 값. */
+export type ContactSource = { kind: "brand" | "account"; c: ContactFields } | null;
+
+/** 어드민이 보내는 의뢰서 칸 — 브랜드 · 남길 말 · 첨부 유지는 어드민 화면이 정한다. */
+export type AdminRequestFields = Omit<CollabRequestPayload, "brand_id" | "memo" | "keep_plan_file">;
+
+/**
+ * 어드민 의뢰서 작성(103, 2026-11-27 사용자: "광고주의 새 콜라보 의뢰 화면과 동일한 UI로") — 이 화면을 그대로 쓰고 아래만 바꾼다.
+ * 브랜드 칸 자리에 광고주 고르기(advertiser), 담당자 · 브랜드는 모두 선택(같은 날 "다 필수 입력 말고, 선택 입력으로"),
+ * "admix에 남길 말"은 없고, 관심 매장 대신 모든 공개 매장에서 고르고, 확인 창은 짧게, 보내기는 onSend.
+ */
+export interface AdminRequestMode {
+  /** 브랜드 칸 자리 — 광고주 구분 · 광고주 회원(또는 회사 이름) · 브랜드. 값은 어드민 화면이 들고 있다. */
+  advertiser: ReactNode;
+  /** 광고주 칸에 적은 게 있으면 true — 나가기 전에 묻는다. */
+  dirty: boolean;
+  /**
+   * 올리기 전 광고주 칸 검사 — 걸린 칸(광고주 · 브랜드)과 안내. 광고주 · 브랜드는 필수(11-27 사용자 "다시 필수 입력으로").
+   * 부르면 어드민 화면이 칸 아래 안내를 띄운다. 토스트는 이 폼이 다른 칸과 함께 낸다.
+   */
+  validate: () => Partial<Record<"advertiser" | "brand", string>>;
+  /** "계정 담당자와 같아요"로 채울 값 — 고른 회원. 없으면 체크를 막는다. 바뀌면 켜 둔 체크대로 다시 채운다. */
+  contactSource: ContactSource;
+  /** "계정 담당자와 같아요" 줄 — 가입 안 한 광고주는 계정이 없어 숨긴다(11-27 사용자). */
+  sameContact: boolean;
+  /**
+   * 올리기 전 확인 — 어드민 확인 창(useAdminConfirm)을 어드민 화면이 띄우고 true 면 올린다. 적은 캠페인명을 받아
+   * 광고주 · 브랜드와 함께 보여 준다(11-27 사용자: 콜라보 화면 확인 창은 "UI가 좀 틀어진 거 같은데").
+   */
+  confirm: (title: string) => Promise<boolean>;
+  /** 올리기 — 만든 의뢰 id 를 돌려준다(첨부는 같이 받아 올린다). */
+  onSend: (fields: AdminRequestFields, planFile: File | null) => Promise<string>;
+  backHref: string;
+  doneHref: (id: string) => string;
+}
+
+/** 스크롤하는 곳 — 콜라보 화면은 main 이 스크롤하고, 어드민은 창(window)이 스크롤한다(null). */
+function scrollerOf(el: Element | null): HTMLElement | null {
+  const main = el?.closest("main");
+  if (!(main instanceof HTMLElement)) return null;
+  const y = getComputedStyle(main).overflowY;
+  return y === "auto" || y === "scroll" ? main : null;
+}
+
+export function RequestForm({
   initial,
   editing,
   brands,
+  sources,
+  admin,
 }: {
   initial: AdvCollab;
   editing: boolean;
   brands: AdvertiserBrand[];
+  sources: RequestFormSources;
+  admin?: AdminRequestMode;
 }) {
   const router = useRouter();
-  const stores = usePartnersStores({});
-  // 관심 매장 — "관심 매장 고르기" 팝업 맨 위에 하트와 함께. 다른 탭(매장 찾기)에서 누른 하트도 열 때 다시 받아 온다.
-  const favorites = useFavoriteStores();
   const [d, setD] = useState<AdvCollab>(() => toForm(initial));
   // 맨 위 달력 카드 펼침 — 접으면 제목 · 버튼 한 줄만(11-16 사용자 "접었다, 폈다").
   const [calOpen, setCalOpen] = useState(true);
@@ -475,7 +543,7 @@ function RequestForm({
   // 처음 값과 달라졌을 때만 — 손대지 않았거나 원래대로 되돌렸으면 묻지 않는다. 보낸 뒤엔 풀린다.
   const [base] = useState(() => JSON.stringify(toForm(initial)));
   const [sent, setSent] = useState(false);
-  const dirty = !sent && JSON.stringify(d) !== base;
+  const dirty = !sent && (JSON.stringify(d) !== base || !!admin?.dirty);
   const { confirm: confirmLeave, confirmDialog: leaveDialog } = useModalConfirm();
   const { leave } = useUnsavedChangesGuard(
     dirty,
@@ -499,7 +567,7 @@ function RequestForm({
     if (err) setErrors((e) => ({ ...e, [err]: undefined }));
   };
 
-  const real = (stores.data ?? []).map(refOfStore);
+  const real = sources.stores.map(refOfStore);
   const avg = averageFee(real);
   const est = estimateOf(d.preferred, d.targetStores, avg);
   // 진행 기간을 아직 안 골랐으면 계산만 기본 기간(45일 뒤부터 14일)으로 하고, 예상 일정 · 경고는 보이지 않는다.
@@ -517,17 +585,37 @@ function RequestForm({
   const admixTalk = !!tightStart && plan.admixTalk;
   const [pickerOpen, setPickerOpen] = useState(false);
   const openPicker = () => {
-    void favorites.ids.refetch();
+    sources.refetchFavorites();
     setPickerOpen(true);
   };
 
   // 콜라보 담당자 — 같아요를 켜면 채우고, 모든 칸은 고칠 수 있다. 채워 준 칸을 고치면 같아요가 풀린다(11-11 사용자).
-  const { data: me } = useMe();
+  const me = sources.me;
   const contact = d.contact ?? { same: false, name: "", phone: "", role: "" };
-  const contactSource = contactSourceOf(
-    brands.find((b) => b.name === d.brand),
-    me,
-  );
+  const contactSource = admin
+    ? admin.contactSource
+    : contactSourceOf(
+        brands.find((b) => b.name === d.brand),
+        me,
+      );
+  // 어드민 — 고른 회원이 바뀌면 "같아요"를 켜 둔 채로 새 회원 담당자로 다시 채운다(회원을 빼면 체크와 칸을 비운다).
+  const adminSourceKey = admin ? JSON.stringify(admin.contactSource) : "";
+  const lastSourceKey = useRef(adminSourceKey);
+  useEffect(() => {
+    if (!admin || lastSourceKey.current === adminSourceKey) return;
+    lastSourceKey.current = adminSourceKey;
+    const src = admin.contactSource;
+    setD((x) =>
+      x.contact?.same
+        ? {
+            ...x,
+            contact: src
+              ? fillContact({ ...x.contact, name: "", phone: "", role: "" }, src.c)
+              : { same: false, name: "", phone: "", role: "" },
+          }
+        : x,
+    );
+  }, [admin, adminSourceKey]);
   const setContact = (k: (typeof CONTACT_KEYS)[number], v: string, err: ErrorKey) => {
     // 담당자 정보에서 채워 준 칸을 고치면 더는 "같아요"가 아니다. 원래 비어 있어 직접 적는 칸은 그대로 둔다.
     const breaks = contact.same && !!contactSource?.c[k] && v !== contactSource.c[k];
@@ -591,7 +679,7 @@ function RequestForm({
         setPinned(out);
         if (!out) setBarOpen(false);
       },
-      { root: el.closest("main"), threshold: 0 },
+      { root: scrollerOf(el), threshold: 0 },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -602,25 +690,31 @@ function RequestForm({
   const asideRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = asideRef.current;
-    const main = el?.closest("main");
-    if (!el || !main) return;
+    if (!el) return;
+    // 콜라보 화면은 main 이, 어드민은 창이 스크롤한다.
+    const main = scrollerOf(el);
+    const scrollY = () => (main ? main.scrollTop : window.scrollY);
+    const viewH = () => (main ? main.clientHeight : window.innerHeight);
+    const target: HTMLElement | Window = main ?? window;
     let top = ASIDE_TOP;
-    let last = main.scrollTop;
+    let last = scrollY();
     const place = () => {
       const h = el.offsetHeight;
-      const min = Math.min(ASIDE_TOP, main.clientHeight - ASIDE_BOTTOM - h);
-      const y = main.scrollTop;
+      const min = Math.min(ASIDE_TOP, viewH() - ASIDE_BOTTOM - h);
+      const y = scrollY();
       top = Math.min(ASIDE_TOP, Math.max(min, top - (y - last)));
       last = y;
       el.style.top = `${top}px`;
     };
     place();
-    main.addEventListener("scroll", place, { passive: true });
+    target.addEventListener("scroll", place, { passive: true });
+    if (!main) window.addEventListener("resize", place);
     const ro = new ResizeObserver(place);
     ro.observe(el);
-    ro.observe(main);
+    if (main) ro.observe(main);
     return () => {
-      main.removeEventListener("scroll", place);
+      target.removeEventListener("scroll", place);
+      if (!main) window.removeEventListener("resize", place);
       ro.disconnect();
     };
   }, []);
@@ -642,13 +736,15 @@ function RequestForm({
   }, [barOpen]);
 
   const validate = () => {
-    const e: Partial<Record<ErrorKey, string>> = {};
-    if (!d.brand.trim()) e.brand = "브랜드를 골라 주세요.";
+    // 어드민은 광고주 · 브랜드를 어드민 화면이 검사하고(필수), 담당자는 비워도 된다(11-27 사용자) — 적은 전화번호는 형식만 본다.
+    const e: Partial<Record<ErrorKey, string>> = admin ? { ...admin.validate() } : {};
+    if (!admin && !d.brand.trim()) e.brand = "브랜드를 골라 주세요.";
     if (!d.title.trim()) e.title = "캠페인명을 적어 주세요.";
-    if (!contact.name.trim()) e.contactName = "담당자 이름을 적어 주세요.";
-    if (!contact.phone) e.contactPhone = "전화번호를 적어 주세요.";
-    else if (!isValidPhone(contact.phone)) e.contactPhone = "전화번호를 9~11자리 숫자로 적어 주세요.";
-    if (!contact.role.trim()) e.contactRole = "직책 또는 소속팀을 적어 주세요.";
+    if (!admin && !contact.name.trim()) e.contactName = "담당자 이름을 적어 주세요.";
+    if (!contact.phone) {
+      if (!admin) e.contactPhone = "전화번호를 적어 주세요.";
+    } else if (!isValidPhone(contact.phone)) e.contactPhone = "전화번호를 9~11자리 숫자로 적어 주세요.";
+    if (!admin && !contact.role.trim()) e.contactRole = "직책 또는 소속팀을 적어 주세요.";
     if (!d.items.length) e.items = "콜라보 기본안을 하나 이상 골라 주세요.";
     for (const i of d.items) {
       if (!d.itemPrep?.[i]) e[`prep-${i}`] = `${ITEM_LABEL[i]} 준비 상태를 골라 주세요.`;
@@ -677,10 +773,15 @@ function RequestForm({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const rememberSent = useRememberSentRequest();
-  const submit = () => {
+  const submit = async () => {
     const e = validate();
     if (Object.keys(e).length) {
       say(invalidToastOf(e));
+      return;
+    }
+    // 어드민 — 확인 창은 짧게(광고주의 "확실해요" 체크 · 비용 안내 대신), 어드민 확인 창으로.
+    if (admin) {
+      if (await admin.confirm(d.title.trim())) void send();
       return;
     }
     setConfirmOpen(true);
@@ -720,8 +821,8 @@ function RequestForm({
     keep_plan_file: !!next.extraPlanFile,
   });
   const send = async () => {
-    const brandId = brands.find((b) => b.name === d.brand.trim())?.id;
-    if (!brandId) {
+    const brandId = admin ? "" : brands.find((b) => b.name === d.brand.trim())?.id;
+    if (brandId == null || (!admin && !brandId)) {
       say("브랜드를 다시 골라 주세요.");
       return;
     }
@@ -738,6 +839,36 @@ function RequestForm({
       itemNotes: Object.fromEntries(Object.entries(d.itemNotes).filter(([k, v]) => d.items.includes(k as BaseItem) && v?.trim())),
       estimateAvg: avg,
     };
+    if (admin) {
+      setSending(true);
+      try {
+        // 브랜드 · 남길 말 · 첨부 유지는 어드민 화면이 정한다 — 의뢰서 칸만 넘긴다.
+        const full = payloadOf(next, "");
+        const fields: AdminRequestFields = {
+          title: full.title,
+          summary: full.summary,
+          start_date: full.start_date,
+          end_date: full.end_date,
+          contact: full.contact,
+          items: full.items,
+          extra_plan: full.extra_plan,
+          course: full.course,
+          min_stores: full.min_stores,
+          target_stores: full.target_stores,
+          preferred_store_ids: full.preferred_store_ids,
+          estimate: full.estimate,
+          schedule: full.schedule,
+        };
+        const id = await admin.onSend(fields, planFile);
+        setSent(true);
+        void leave(admin.doneHref(id), { force: true });
+      } catch (err) {
+        say(extractApiError(err) || "의뢰서를 올리지 못했어요. 잠시 뒤 다시 올려 주세요.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     setSending(true);
     try {
       const payload = payloadOf(next, brandId);
@@ -786,20 +917,25 @@ function RequestForm({
 
 
   const sendButton = (
-    <Button onPress={submit} className="h-[48px] w-full rounded-[21px] text-[15px] font-bold">
+    <Button onPress={() => void submit()} isPending={sending} className="h-[48px] w-full rounded-[21px] text-[15px] font-bold">
       <MaskIcon src={SEND_ICON} className="size-[16px]" />
-      {editing ? "고친 의뢰 다시 보내기" : "의뢰 보내기"}
+      {admin ? "의뢰서 올리기" : editing ? "고친 의뢰 다시 보내기" : "의뢰 보내기"}
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-[16px] pb-[24px]">
-      <Button size="sm" variant="ghost" onPress={() => router.back()} className="-ml-[8px] self-start font-semibold text-gray-500">
+      <Button
+        size="sm"
+        variant="ghost"
+        onPress={() => (admin ? void leave(admin.backHref) : router.back())}
+        className="-ml-[8px] self-start font-semibold text-gray-500"
+      >
         <ArrowLeft className="size-[16px]" />
         뒤로가기
       </Button>
       {/* 제목 아래 설명("콜라보 기본안과 기간을 적어 보내면 admix가 검토한 뒤 매장 모집을 시작해요.")은 뺐다(11-17 사용자 "없애줘"). */}
-      <PageHead title={editing ? "의뢰 고치기" : "새 콜라보 의뢰"} />
+      <PageHead title={admin ? "의뢰서 작성" : editing ? "의뢰 고치기" : "새 콜라보 의뢰"} />
       {d.reviewNote && (
         <p className="rounded-[18px] bg-error-bg/70 px-[16px] py-[12px] text-[14px] break-keep text-error ring-1 ring-red-200 ring-inset dark:ring-red-900/60">
           <b>admix 보완 요청</b> · {d.reviewNote}
@@ -917,6 +1053,10 @@ function RequestForm({
         <div className="flex min-w-0 flex-col gap-[16px]">
           <Section step={1} title="콜라보 기본">
             <div className="grid gap-[14px] sm:grid-cols-2">
+              {admin ? (
+                // 어드민 — 브랜드 칸 자리에 광고주 고르기(가입한 광고주 · 가입 안 한 광고주, 모두 선택).
+                <div className="sm:col-span-2">{admin.advertiser}</div>
+              ) : (
               <Field label="브랜드" required error={errors.brand}>
                 <BrandPicker
                   brands={brands}
@@ -939,7 +1079,8 @@ function RequestForm({
                   }}
                 />
               </Field>
-              <Field label="캠페인명" required error={errors.title}>
+              )}
+              <Field label="캠페인명" required error={errors.title} className={admin ? "sm:col-span-2" : undefined}>
                 <Input
                   aria-label="캠페인명"
                   aria-required
@@ -969,6 +1110,7 @@ function RequestForm({
                 <h3 className="text-[14px] font-bold text-gray-900">콜라보 담당자</h3>
                 {/* 내 브랜드 등록 창의 "계정 정보와 동일"과 같은 모양(11-11 사용자) — 한 줄을 다 차지하는 회색 바탕 줄,
                     여백은 Checkbox.Content(누르는 label)에 줘서 줄 어디를 눌러도 체크된다. */}
+                {(!admin || admin.sameContact) && (
                 <Checkbox
                   isSelected={contact.same}
                   isDisabled={!contactSource && !contact.same}
@@ -985,12 +1127,13 @@ function RequestForm({
                     </Label>
                   </Checkbox.Content>
                 </Checkbox>
+                )}
               </div>
               <div className="grid gap-[14px] sm:grid-cols-3">
-                <Field label="담당자 이름" required error={errors.contactName}>
+                <Field label="담당자 이름" required={!admin} error={errors.contactName}>
                   <Input
                     aria-label="담당자 이름"
-                    aria-required
+                    aria-required={!admin}
                     aria-invalid={!!errors.contactName}
                     className={INPUT}
                     value={contact.name}
@@ -998,10 +1141,10 @@ function RequestForm({
                     onChange={(e) => setContact("name", e.target.value, "contactName")}
                   />
                 </Field>
-                <Field label="전화번호" required error={errors.contactPhone}>
+                <Field label="전화번호" required={!admin} error={errors.contactPhone}>
                   <Input
                     aria-label="전화번호"
-                    aria-required
+                    aria-required={!admin}
                     aria-invalid={!!errors.contactPhone}
                     type="tel"
                     inputMode="tel"
@@ -1011,10 +1154,10 @@ function RequestForm({
                     onChange={(e) => setContact("phone", e.target.value.replace(/\D/g, "").slice(0, 11), "contactPhone")}
                   />
                 </Field>
-                <Field label="직책 또는 소속팀" required error={errors.contactRole}>
+                <Field label="직책 또는 소속팀" required={!admin} error={errors.contactRole}>
                   <Input
                     aria-label="직책 또는 소속팀"
-                    aria-required
+                    aria-required={!admin}
                     aria-invalid={!!errors.contactRole}
                     className={INPUT}
                     value={contact.role}
@@ -1206,7 +1349,7 @@ function RequestForm({
                   ))}
                 </RadioGroup>
               </Field>
-              <Field label="매장 수" required error={errors.stores} hint="신청은 목표를 넘어도 받아요">
+              <Field label="매장 수" required error={errors.stores}>
                 {/* 칸 너비는 세 자리(최대 200)에 맞춰 84 → 60px(11-16 사용자 "Input의 너비를 줄여줘"). */}
                 <div className="flex flex-wrap items-center gap-[8px] text-[13px] text-gray-500">
                   최소
@@ -1293,38 +1436,40 @@ function RequestForm({
                         aria-label={`${p.name} 빼기`}
                         onPress={() => {
                           set("preferred", d.preferred.filter((x) => x.id !== p.id));
-                          if (!editing) advActions.removeFromCart(p.id);
+                          if (!editing && !admin) advActions.removeFromCart(p.id);
                         }}
                       />
                     </li>
                   ))}
                 </ul>
-                <PickFavoritesButton onPress={openPicker} className="self-end" />
+                <PickFavoritesButton onPress={openPicker} className="self-end" label={admin ? "매장 고르기" : undefined} />
               </div>
             ) : (
               <div className="flex items-center gap-[12px] rounded-[16px] bg-gray-50 px-[14px] py-[12px] max-sm:flex-col max-sm:items-start">
                 <p className="min-w-0 flex-1 text-[13px] break-keep text-gray-500">
                   {/* "지정 희망 매장 없이도 의뢰할 수 있어요." 는 뺐다(11-12 사용자).
                       뒤의 "매장 정보는 매장 찾기(새 탭)에서 자세히 볼 수 있어요."도 뺐다(11-16 사용자 "매장 정보는 이후부터는 지워줘"). */}
-                  원하는 매장이 있다면 관심 매장 고르기로 골라 주세요.
+                  원하는 매장이 있다면 {admin ? "매장 고르기" : "관심 매장 고르기"}로 골라 주세요.
                 </p>
-                <PickFavoritesButton onPress={openPicker} />
+                <PickFavoritesButton onPress={openPicker} label={admin ? "매장 고르기" : undefined} />
               </div>
             )}
             <PreferredStorePicker
               isOpen={pickerOpen}
               onOpenChange={setPickerOpen}
               stores={real}
-              loading={stores.isLoading || favorites.isLoading}
+              loading={sources.storesLoading || sources.favoritesLoading}
               picked={d.preferred}
-              favoriteIds={favorites.storeIds}
+              favoriteIds={sources.favoriteIds}
+              title={admin ? "매장 고르기" : undefined}
               onApply={(next: StoreRef[]) => {
                 set("preferred", next, "stores");
               }}
             />
           </Section>
 
-          {/* 안내 문구 없이 최대 글자 수만 placeholder 로(11-11 사용자). */}
+          {/* 안내 문구 없이 최대 글자 수만 placeholder 로(11-11 사용자). 어드민이 쓰는 의뢰서엔 없다. */}
+          {!admin && (
           <Section step={5} title="admix에 남길 말 (선택)">
             <TextArea
               aria-label="admix에 남길 말"
@@ -1336,6 +1481,7 @@ function RequestForm({
               onChange={(e) => set("memo", e.target.value)}
             />
           </Section>
+          )}
         </div>
 
         {/* 오른쪽 요약 카드 — 왼쪽 입력 카드(흰 유리)와 구분되게 밝은 회색 바탕(11-12 사용자, 옅은 보라 → 회색 → "좀 더 밝게" gray-100 반투명 + 연한 회색 테두리), 안의 작은 상자 · 달력은 흰 바탕. */}
@@ -1435,9 +1581,9 @@ function RequestForm({
 
       <div className="lg:hidden">
         <ActionBar title={`예상 ${estimateText(est.total, est.negotiable)}`} sub={`목표 ${d.targetStores}곳 · ${d.startDate ? `${mdw(d.startDate)} 시작` : "기간 미정"}`}>
-          <Button onPress={submit} className={BAR_BUTTON}>
+          <Button onPress={() => void submit()} isPending={sending} className={BAR_BUTTON}>
             <MaskIcon src={SEND_ICON} className="size-[16px]" />
-            {editing ? "다시 보내기" : "의뢰 보내기"}
+            {admin ? "의뢰서 올리기" : editing ? "다시 보내기" : "의뢰 보내기"}
           </Button>
         </ActionBar>
       </div>
@@ -1510,7 +1656,28 @@ function Loaded({ editId, brands }: { editId?: string; brands: AdvertiserBrand[]
     startDate: "",
     endDate: "",
   };
-  return <RequestForm key={initial.id} initial={initial} editing={!!editing} brands={brands} />;
+  return <AdvertiserRequestForm key={initial.id} initial={initial} editing={!!editing} brands={brands} />;
+}
+
+/** 광고주 의뢰서 — 매장 찾기 매장 · 관심 매장 · 내 계정 담당자를 받아 의뢰서 폼에 넘긴다. */
+function AdvertiserRequestForm(props: { initial: AdvCollab; editing: boolean; brands: AdvertiserBrand[] }) {
+  const stores = usePartnersStores({});
+  // 관심 매장 — "관심 매장 고르기" 팝업 맨 위에 하트와 함께. 다른 탭(매장 찾기)에서 누른 하트도 열 때 다시 받아 온다.
+  const favorites = useFavoriteStores();
+  const { data: me } = useMe();
+  return (
+    <RequestForm
+      {...props}
+      sources={{
+        stores: stores.data ?? [],
+        storesLoading: stores.isLoading,
+        favoriteIds: favorites.storeIds,
+        favoritesLoading: favorites.isLoading,
+        refetchFavorites: () => void favorites.ids.refetch(),
+        me,
+      }}
+    />
+  );
 }
 
 export function AdvRequestForm({ editId }: { editId?: string }) {

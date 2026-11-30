@@ -29,6 +29,7 @@ export function PreferredStorePicker({
   picked,
   favoriteIds,
   onApply,
+  title = "관심 매장 고르기",
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,11 +41,13 @@ export function PreferredStorePicker({
   /** 지금 지정 희망 매장. */
   picked: StoreRef[];
   onApply: (next: StoreRef[]) => void;
+  /** 창 제목 — 어드민 의뢰서 작성(103)은 관심 매장 대신 모든 공개 매장이라 "매장 고르기". */
+  title?: string;
 }) {
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="md" scroll="inside">
-        <Modal.Dialog aria-label="관심 매장 고르기" className="max-w-[520px]">
+        <Modal.Dialog aria-label={title} className="max-w-[520px]">
           <Modal.CloseTrigger />
           {/* 열 때마다 지금 지정 희망 매장에서 다시 시작하도록 안쪽을 따로 둔다(닫히면 사라짐). */}
           <PickerBody
@@ -52,6 +55,7 @@ export function PreferredStorePicker({
             loading={loading}
             picked={picked}
             favoriteIds={favoriteIds}
+            title={title}
             onCancel={() => onOpenChange(false)}
             onApply={(next) => {
               onApply(next);
@@ -69,6 +73,7 @@ function PickerBody({
   loading,
   picked,
   favoriteIds,
+  title,
   onCancel,
   onApply,
 }: {
@@ -76,6 +81,7 @@ function PickerBody({
   loading: boolean;
   picked: StoreRef[];
   favoriteIds: Set<string>;
+  title: string;
   onCancel: () => void;
   onApply: (next: StoreRef[]) => void;
 }) {
@@ -97,7 +103,7 @@ function PickerBody({
   return (
     <>
       <Modal.Header className="flex flex-col items-start gap-[4px] pr-[40px]">
-        <Modal.Heading className="text-[18px] font-bold text-gray-900">관심 매장 고르기</Modal.Heading>
+        <Modal.Heading className="text-[18px] font-bold text-gray-900">{title}</Modal.Heading>
       </Modal.Header>
       <Modal.Body className="flex flex-col gap-[10px]">
         <div className="relative">

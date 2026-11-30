@@ -156,8 +156,12 @@ export interface AdminAdvCollabRequest {
   status: string;
   /** 어드민이 아직 열어 보지 않음 — 취소한 의뢰는 늘 false. */
   isNew: boolean;
-  /** 광고주가 의뢰를 취소한 때(084) — 지우지 않고 "취소"로 남긴다. */
+  /** 의뢰를 취소한 때(084) — 지우지 않고 "취소"로 남긴다. */
   cancelledAt: string | null;
+  /** 누가 취소했나(103) — 광고주(084) · admix(어드민 취소). 취소 안 했으면 null. */
+  cancelledBy?: "advertiser" | "admix" | null;
+  /** 누가 확정했나(103) — 광고주(이대로 확정) · admix(어드민이 대신, 11-27). 확정 안 했으면 null. */
+  confirmedBy?: "advertiser" | "admix" | null;
   brandName: string;
   brandImageUrl: string | null;
   title: string;
@@ -190,6 +194,12 @@ export interface AdminAdvCollabRequest {
   confirmedAt: string | null;
   /** 확정 뒤 어드민이 연 매장 모집 콜라보(101) — 없으면 아직 모집 전. */
   collabId: string | null;
+  /** 1차 의뢰서를 쓴 쪽(103) — admix가 광고주 대신 써서 올렸으면 "admix". 예전 서버면 없다. */
+  writtenBy?: "admix" | "advertiser";
+  /** 가입하지 않은 광고주 의뢰(103) — 회원이 없다(광고주 화면 없음, 확정도 어드민이). */
+  guest?: boolean;
+  /** 가입하지 않은 광고주(103) — 어드민이 직접 적은 회사 이름(비울 수 있다). 회원 의뢰면 null(advertiser 를 본다). */
+  guestCompany?: string | null;
 }
 
 /** 의뢰서 한 장 — 보낸 내용 전부 + 그때 계산한 예상 비용 · 일정(참고용) + 기획안 차수(085). */
@@ -398,7 +408,10 @@ export interface MemberLoginLog {
 }
 
 export interface MemberLogins {
+  /** 줄 수(쪽 넘기기) — 가입 줄 포함. */
   total: number;
+  /** 로그인 횟수 — 가입 줄은 뺀다(11-27). */
+  logins?: number;
   items: MemberLoginLog[];
 }
 
@@ -407,6 +420,8 @@ export const LOGIN_METHOD_LABEL: Record<string, string> = {
   kakao: "카카오 로그인",
   naver: "네이버 로그인",
   auto: "자동 로그인",
+  // 가입도 한 줄(2026-11-27 사용자: "가입날짜도 똑같이 로그인 로그에 기록해 줘") — 맨 아래(가장 오래된) 줄.
+  signup: "가입",
 };
 
 /** ISO 시각 → 2026.11.09 14:20 (브라우저 시간대, 한국에서 쓰므로 KST). */

@@ -23,18 +23,21 @@ import {
   TextArea,
 } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
-import { ArrowRight, Paperclip, RotateCcw, X } from "lucide-react";
+import { ArrowRight, Paperclip, Plus, RotateCcw, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
+import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { FilePreviewModal, fileSizeText } from "@/components/collabPlan/FilePreview";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import {
   COURSE,
   ITEM_EXAMPLE,
+  ITEM_HINT,
   ITEM_LABEL,
   PREP_KEYS,
   PREP_LABEL,
   checkpoints,
+  chosenMidReports,
   estimateText,
   mdw,
   type BaseItem,
@@ -44,11 +47,13 @@ import {
   AUTHOR_LABEL,
   BASE_ITEMS,
   changedKeys,
+  contactOf,
   derivedOf,
   estimateLine,
   fieldText,
   filesOf,
-  midReportOf,
+  MID_REPORT_MAX,
+  midReportsOf,
   OPS_DEFAULT,
   OPS_KEYS,
   OPS_LABEL,
@@ -61,6 +66,8 @@ import {
   scheduleParts,
   shownFields,
   storeText,
+  type PlanAuthor,
+  type PlanContact,
   type PlanContent,
   type OpsKey,
   type PlanFieldKey,
@@ -71,6 +78,7 @@ import {
   type SchedulePart,
 } from "@/lib/collabPlan";
 import { extractApiError } from "@/lib/apiError";
+import { formatPhoneInput, PHONE_INPUT_MAX_LENGTH } from "@/lib/phone";
 import { PREVIEW_TODAY, addDays, periodDays } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
@@ -82,6 +90,8 @@ const NOTE_MAX = 300;
  * 광고주 화면(기본 모양)은 그대로.
  */
 const DocLook = createContext(false);
+/** 차수 · 첨부 쓴 쪽 이름 — 기본은 어드민 이름(광고주), 브랜드 화면은 BRAND_AUTHOR_LABEL 로 감싼다(11-27 사용자). */
+export const PlanAuthorLabels = createContext<Record<PlanAuthor, string>>(AUTHOR_LABEL);
 const DOC_ROW = "grid grid-cols-1 sm:grid-cols-[132px_minmax(0,1fr)]";
 const DOC_LABEL = "flex bg-gray-50 px-[12px] py-[11px] text-sm font-semibold text-tone-4a5565";
 const DOC_VALUE = "min-w-0 px-[12px] py-[11px]";
@@ -111,6 +121,7 @@ function FileList({
 }) {
   const [preview, setPreview] = useState<PlanFile | null>(null);
   const [open, setOpen] = useState(false);
+  const authorLabels = useContext(PlanAuthorLabels);
   if (!files.length) return null;
   const groups = (["advertiser", "admix"] as const)
     .map((by) => ({ by, files: files.filter((f) => f.by === by) }))
@@ -119,7 +130,7 @@ function FileList({
     <div className="flex flex-col gap-[10px]">
       {groups.map((g) => (
         <div key={g.by} className="flex flex-col gap-[6px]">
-          {groups.length > 1 && <span className="text-xs font-medium text-disabled">{AUTHOR_LABEL[g.by]} 첨부</span>}
+          {groups.length > 1 && <span className="text-xs font-medium text-disabled">{authorLabels[g.by]} 첨부</span>}
           <ul className="flex flex-col gap-[6px]">
             {g.files.map((f) => (
               <FileRow
@@ -537,25 +548,70 @@ function DerivedRows({ before, after }: { before: PlanContent | null; after: Pla
         )}
       </>
     );
+  // 카드 모양 — 위 항목과 같은 이름표 | 값 줄(11-27 사용자: 회색 상자가 위 비교 값 상자와 "겹치는데 다르게",
+  // "예상 일정을 좀 더 보기 편하게"). 비용은 크게 + 바뀌었으면 지난 차수 값 작게, 일정은 날짜 순 점 잇기(넓으면 가로 · 좁으면 세로).
+  const costB = before ? estimateLine(before) : null;
+  const rows = scheduleRowsOf(after.schedule);
+  const prev = before ? scheduleRowsOf(before.schedule) : rows;
   return (
-    <dl className="flex flex-col gap-[8px] rounded-[12px] bg-gray-50 px-[14px] py-[12px] text-sm">
+    <ul className="flex flex-col divide-y divide-gray-100 border-t border-gray-200">
       {cost !== "-" && (
-        <div className="flex flex-wrap items-baseline gap-x-[10px] gap-y-[2px]">
-          <dt className="w-[64px] shrink-0 text-disabled">예상 비용</dt>
-          <dd className="min-w-0 flex-1 break-keep text-gray-700">
-            <BeforeAfter b={before && estimateLine(before)} a={cost} />
-          </dd>
-        </div>
+        <li className={cn(ROW_GRID, "items-baseline py-[14px]")}>
+          <span className="text-sm text-disabled">예상 비용</span>
+          <p className="flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
+            <span className="text-lg font-bold break-keep text-black">{cost}</span>
+            {costB && costB !== "-" && costB !== cost && <span className="text-xs text-disabled">지난 차수 {costB}</span>}
+          </p>
+        </li>
       )}
-      {parts.length > 0 && (
-        <div className="flex flex-wrap items-baseline gap-x-[10px] gap-y-[2px]">
-          <dt className="w-[64px] shrink-0 text-disabled">예상 일정</dt>
-          <dd className="min-w-0 flex-1">
-            <ScheduleParts parts={parts} prev={before ? scheduleParts(before.schedule) : []} />
-          </dd>
-        </div>
+      {rows.length > 0 && (
+        <li className={cn(ROW_GRID, "py-[14px]")}>
+          <span className="text-sm text-disabled">예상 일정</span>
+          <ScheduleTimeline rows={rows} prev={prev} />
+        </li>
       )}
-    </dl>
+    </ul>
+  );
+}
+
+/** 예상 일정 점 잇기 — lg 이상은 가로(이름 위 · 날짜 아래), 좁으면 세로(점 | 이름 | 날짜). 앞 차수와 다른 날짜만 진하게. */
+function ScheduleTimeline({ rows, prev }: { rows: { label: string; value: string }[]; prev: { label: string; value: string }[] }) {
+  const changedOf = (r: { label: string; value: string }) => prev.find((x) => x.label === r.label)?.value !== r.value;
+  const dateCls = (r: { label: string; value: string }) =>
+    cn("break-keep text-sm", changedOf(r) ? "font-semibold text-black" : "text-gray-700");
+  return (
+    <>
+      <ol aria-label="예상 일정" className="hidden lg:flex">
+        {rows.map((r, i) => {
+          const [from, to] = r.value.split(" ~ ");
+          return (
+            <li key={r.label} className="relative flex min-w-0 flex-1 flex-col gap-[6px] pr-[10px]">
+              <span aria-hidden className="relative flex h-[9px] items-center">
+                {i < rows.length - 1 && <span className="absolute inset-x-0 h-px bg-gray-200" />}
+                <span className="relative size-[9px] rounded-full bg-primary-400 ring-[3px] ring-surface" />
+              </span>
+              <span className="text-xs text-gray-500">{r.label}</span>
+              <span className={cn(dateCls(r), "flex flex-col")}>
+                <span>{from}</span>
+                {to && <span>~ {to}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <ol aria-label="예상 일정" className="flex flex-col lg:hidden">
+        {rows.map((r, i) => (
+          <li key={r.label} className="relative flex items-baseline gap-[12px] pb-[10px] pl-[20px] last:pb-0">
+            <span aria-hidden className="absolute top-[6px] left-0 size-[9px] rounded-full bg-primary-400" />
+            {i < rows.length - 1 && (
+              <span aria-hidden className="absolute top-[17px] bottom-[-4px] left-[4px] w-px bg-gray-200" />
+            )}
+            <span className="w-[64px] shrink-0 text-xs text-gray-500">{r.label}</span>
+            <span className={cn(dateCls(r), "min-w-0")}>{r.value}</span>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -705,6 +761,7 @@ export function PlanCompare({
   /** 지정 희망 매장 이름을 새 탭 링크로(어드민 매장 상세) — 주면 onStore 대신. */
   storeHref?: (s: PlanStore) => string;
 }) {
+  const authorLabels = useContext(PlanAuthorLabels);
   const fields = shownFields(before?.content, after.content);
   const changed = new Set(before ? changedKeys(before.content, after.content) : []);
   const extraOf = (k: PlanFieldKey, c: PlanContent | undefined) =>
@@ -820,7 +877,7 @@ export function PlanCompare({
       <DocLook.Provider value>
         <div className="flex flex-col gap-[12px]">
           {!changed.size && (
-            <p className="text-sm font-medium text-gray-700">바꾼 항목이 없어요 — {roundLabel(before)} 내용 그대로예요.</p>
+            <p className="text-sm font-medium text-gray-700">바꾼 항목이 없어요 — {roundLabel(before, authorLabels)} 내용 그대로예요.</p>
           )}
           <CompareTable rows={tableRows} beforeLabel={beforeLabel} afterLabel={afterLabel} />
         </div>
@@ -832,7 +889,7 @@ export function PlanCompare({
       <div className="flex flex-col">
         {before && !changed.size && (
           <p className="py-[12px] text-sm font-medium text-gray-700">
-            바꾼 항목이 없어요 — {roundLabel(before)} 내용 그대로예요.
+            바꾼 항목이 없어요 — {roundLabel(before, authorLabels)} 내용 그대로예요.
           </p>
         )}
         {doc ? (
@@ -843,9 +900,7 @@ export function PlanCompare({
         ) : (
           <>
             <ul className="flex flex-col divide-y divide-gray-100">{rows}</ul>
-            <div className="pt-[16px]">
-              <DerivedRows before={before?.content ?? null} after={after.content} />
-            </div>
+            <DerivedRows before={before?.content ?? null} after={after.content} />
           </>
         )}
       </div>
@@ -860,10 +915,8 @@ export function PlanHistory({ versions, formatAt }: { versions: PlanVersion[]; f
   return (
     <ol className="flex flex-col gap-[12px]">
       {versions.map((v, i) => {
-        const prev = versions
-          .slice(0, i)
-          .reverse()
-          .find((x) => x.author !== v.author);
+        // 바로 앞 차수와 비교(11-27 사용자: 앞 차수에서 바꾼 건 이 차수 수정이 아니다 — compareOf 와 같다).
+        const prev = i > 0 ? versions[i - 1] : undefined;
         const changed = prev ? changedKeys(prev.content, v.content) : [];
         return (
           <li key={v.round} className="flex flex-col gap-[2px]">
@@ -892,6 +945,9 @@ export function PlanHistory({ versions, formatAt }: { versions: PlanVersion[]; f
 /** 고치는 줄 — 이름표 · 바뀌면 "수정" + 되돌리기, 지금 값, 입력 칸, 바뀐 줄엔 수정 이유 칸. */
 function EditRow({
   label,
+  head,
+  sub = false,
+  inset = false,
   extra,
   changed,
   baseText,
@@ -903,6 +959,12 @@ function EditRow({
   children,
 }: {
   label: string;
+  /** 이름표 대신 그릴 것(기본안 줄의 체크 박스, 11-27). */
+  head?: ReactNode;
+  /** 묶음(EditGroup) 안의 줄 — 이름표를 한 단계 작게. */
+  sub?: boolean;
+  /** 이름표 아래를 체크 박스 글자 줄에 맞춰 들여 쓴다(기본안 줄). */
+  inset?: boolean;
   notePlaceholder?: string;
   /** 이름표 바로 오른쪽에 붙는 것(진행 기간 달력의 고른 기간, 11-18). */
   extra?: ReactNode;
@@ -912,12 +974,14 @@ function EditRow({
   note: string;
   onNote: (v: string) => void;
   onReset: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-[10px] py-[16px]">
+    <div className={cn("flex flex-col gap-[10px]", sub ? "py-[14px]" : "py-[16px]")}>
       <div className="flex min-h-[28px] flex-wrap items-center gap-[8px]">
-        <span className="text-sm font-bold text-black">{label}</span>
+        {head ?? (
+          <span className={cn("text-sm", sub ? "font-semibold text-gray-800" : "font-bold text-black")}>{label}</span>
+        )}
         {extra}
         {changed && (
           <>
@@ -931,28 +995,32 @@ function EditRow({
           </>
         )}
       </div>
-      {changed && (
-        <p className="whitespace-pre-wrap break-keep text-xs leading-[18px] text-disabled">
-          <span className="mr-[6px] font-semibold text-gray-500">지금</span>
-          {baseText}
-        </p>
-      )}
-      {children}
-      {error && (
-        <p role="alert" className="text-xs font-semibold text-danger">
-          {error}
-        </p>
-      )}
-      {changed && (
-        <Input
-          variant="secondary"
-          aria-label={`${label} 수정 이유`}
-          value={note}
-          maxLength={NOTE_MAX}
-          placeholder={notePlaceholder}
-          onChange={(e) => onNote(e.target.value)}
-          className="w-full"
-        />
+      {(changed || children || error) && (
+        <div className={cn("flex flex-col gap-[10px]", inset && "pl-[28px]")}>
+          {changed && (
+            <p className="whitespace-pre-wrap break-keep text-xs leading-[18px] text-disabled">
+              <span className="mr-[6px] font-semibold text-gray-500">지금</span>
+              {baseText}
+            </p>
+          )}
+          {children}
+          {error && (
+            <p role="alert" className="text-xs font-semibold text-danger">
+              {error}
+            </p>
+          )}
+          {changed && (
+            <Input
+              variant="secondary"
+              aria-label={`${label} 수정 이유`}
+              value={note}
+              maxLength={NOTE_MAX}
+              placeholder={notePlaceholder}
+              onChange={(e) => onNote(e.target.value)}
+              className="w-full"
+            />
+          )}
+        </div>
       )}
     </div>
   );
@@ -1020,28 +1088,29 @@ function PeriodInput({
   );
 }
 
-/** 칩 모양 고르기 — 동그라미 없이 고른 칩만 진하게(의뢰서 준비 상태와 같은 모양). */
 /**
  * 중간 보고 날 고르기(어드민, 2026-11-18 사용자: "콜라보 기간에 따라 달라질 수 있어서 언제 할지도 어드민에서 같이 선택").
- * 진행 기간의 날마다 "12.26 (토) · 진행 3일차". 비움(기본)이면 기간 50% 날이 골라져 보이고, 그날을 고르면 다시 비움
- * — 기간을 바꾸면 따라 움직인다. "기간의 50%" 글자는 따로 두지 않는다(11-26 사용자: "(기간의 50%) 없애줘").
+ * 진행 기간의 날마다 "12.26 (토) · 진행 3일차". 다른 줄에서 고른 날은 고를 수 없다.
+ * "기간의 50%" 글자는 따로 두지 않는다(11-26 사용자: "(기간의 50%) 없애줘").
  */
 function MidReportSelect({
   start,
   end,
   value,
+  taken,
   invalid,
   onChange,
 }: {
   start: string;
   end: string;
   value: string | null;
+  /** 다른 중간 보고 줄에서 이미 고른 날. */
+  taken: readonly string[];
   invalid: boolean;
-  onChange: (v: string | null) => void;
+  onChange: (v: string) => void;
 }) {
   const ok = !!start && !!end && end >= start;
   const days = ok ? Array.from({ length: periodDays(start, end) }, (_, i) => addDays(start, i)) : [];
-  const half = ok ? checkpoints(start, end)[0] : null;
   return (
     <Select
       aria-label="중간 보고 날"
@@ -1050,10 +1119,9 @@ function MidReportSelect({
       placeholder="진행 기간을 먼저 정해 주세요"
       isDisabled={!ok}
       isInvalid={invalid}
-      selectedKey={value && days.includes(value) ? value : (half?.date ?? null)}
+      selectedKey={value && days.includes(value) ? value : null}
       onSelectionChange={(key) => {
-        if (key == null) return;
-        onChange(key === half?.date ? null : String(key));
+        if (key != null) onChange(String(key));
       }}
     >
       <Select.Trigger>
@@ -1063,7 +1131,7 @@ function MidReportSelect({
       <Select.Popover className="max-h-[320px]">
         <ListBox>
           {days.map((d, i) => (
-            <ListBox.Item key={d} id={d} textValue={mdw(d)}>
+            <ListBox.Item key={d} id={d} textValue={mdw(d)} isDisabled={taken.includes(d)}>
               {mdw(d)} · 진행 {i + 1}일차
               <ListBox.ItemIndicator />
             </ListBox.Item>
@@ -1074,6 +1142,139 @@ function MidReportSelect({
   );
 }
 
+/**
+ * 중간 보고 여러 번(2026-11-27 사용자: "중간 보고를 추가할 수도 있게") — 최대 MID_REPORT_MAX 번, 날짜순.
+ * 고른 날이 없으면(기본) 진행 기간 50% 날 한 줄이 골라져 보이고, 그날 하나만 남기면 다시 기본(기간을 바꾸면 따라 움직인다).
+ */
+function MidReportList({
+  start,
+  end,
+  value,
+  invalid,
+  onChange,
+}: {
+  start: string;
+  end: string;
+  value: readonly string[];
+  invalid: boolean;
+  onChange: (v: string[] | null) => void;
+}) {
+  const ok = !!start && !!end && end >= start;
+  const half = ok ? (checkpoints(start, end)[0]?.date ?? null) : null;
+  const shown = value.length ? [...value] : half ? [half] : [];
+  const commit = (list: string[]) => {
+    const next = [...new Set(list)].sort();
+    onChange(!next.length || (next.length === 1 && next[0] === half) ? null : next);
+  };
+  // 더할 날 — 마지막 중간 보고와 종료일 사이 가운데, 이미 고른 날이면 그 뒤 · 앞으로 비어 있는 날.
+  const nextDay = () => {
+    const last = shown[shown.length - 1] ?? start;
+    const gap = periodDays(last, end) - 1;
+    const pick = addDays(last, Math.max(1, Math.round(gap / 2)));
+    const days = Array.from({ length: periodDays(start, end) }, (_, i) => addDays(start, i));
+    const free = days.filter((d) => !shown.includes(d));
+    return free.find((d) => d >= pick && d <= end) ?? free[free.length - 1];
+  };
+  const canAdd = ok && shown.length < Math.min(MID_REPORT_MAX, periodDays(start, end));
+  return (
+    <div className="flex flex-col gap-[8px]">
+      {shown.map((v, i) => (
+        <div key={i} className="flex items-center gap-[6px]">
+          <MidReportSelect
+            start={start}
+            end={end}
+            value={v}
+            taken={shown.filter((_, j) => j !== i)}
+            invalid={invalid}
+            onChange={(d) => commit(shown.map((x, j) => (j === i ? d : x)))}
+          />
+          {shown.length > 1 && (
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label={`${mdw(v)} 중간 보고 빼기`}
+              onPress={() => commit(shown.filter((_, j) => j !== i))}
+              className="text-gray-500"
+            >
+              <X className="size-[14px]" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {canAdd && (
+        <Button size="sm" variant="ghost" onPress={() => commit([...shown, nextDay()])} className="w-fit text-gray-700">
+          <Plus className="size-[14px]" />
+          중간 보고 추가
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** 여러 항목을 한 틀로 묶기(11-27 사용자: "콜라보 기본안이라는 큰 타이틀 안에", "매장 운영이라는 큰 틀 안에"). */
+/** 담당자 세 칸 — 이름 · 전화번호 · 직책 또는 소속팀(의뢰서 폼과 같은 글자 수). */
+function ContactInput({
+  value,
+  invalid,
+  onChange,
+}: {
+  value: PlanContact;
+  invalid: boolean;
+  onChange: (next: PlanContact) => void;
+}) {
+  const fields = [
+    { key: "name", label: "담당자 이름", max: 10 },
+    { key: "phone", label: "전화번호", max: PHONE_INPUT_MAX_LENGTH },
+    { key: "role", label: "직책 또는 소속팀", max: 20 },
+  ] as const;
+  return (
+    <div className="grid gap-[10px] sm:grid-cols-3">
+      {fields.map((f) => (
+        <label key={f.key} className="flex min-w-0 flex-col gap-[6px]">
+          <span className="text-xs text-gray-600">{f.label}</span>
+          <Input
+            variant="secondary"
+            aria-label={f.label}
+            aria-invalid={invalid}
+            type={f.key === "phone" ? "tel" : undefined}
+            inputMode={f.key === "phone" ? "tel" : undefined}
+            value={f.key === "phone" ? formatPhoneInput(value.phone) : value[f.key]}
+            maxLength={f.max}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                [f.key]: f.key === "phone" ? e.target.value.replace(/\D/g, "").slice(0, 11) : e.target.value,
+              })
+            }
+            className="w-full"
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function EditGroup({ title, hint, children }: { title: string; hint?: string; children: ReactNode[] }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-[10px] py-[16px]">
+      <div className="flex min-h-[28px] flex-wrap items-baseline gap-x-[8px]">
+        <h3 className="text-sm font-bold text-black">{title}</h3>
+        {hint && <p className="text-xs text-gray-500">{hint}</p>}
+      </div>
+      <div className="rounded-[12px] border border-gray-200 px-[16px]">
+        {children.map((c, i) => (
+          <div key={i}>
+            {i > 0 && <Separator />}
+            {c}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** 칩 모양 고르기 — 동그라미 없이 고른 칩만 진하게(의뢰서 준비 상태와 같은 모양). */
 function ChipRadio<T extends string>({
   label,
   value,
@@ -1240,8 +1441,10 @@ export function PlanEditor({
     if (k === "extraPlan") return set({ extraPlan: base.extraPlan, files: base.files });
     // 중간 보고는 실제 날로 비교한다 — 지금 날이 고친 기간 안이면 그날로, 밖이면 비운다(50% 날).
     if (k === "midReport") {
-      const was = midReportOf(base)?.date ?? null;
-      return set({ midReport: was && was >= draft.startDate && was <= draft.endDate ? was : null });
+      const was = midReportsOf(base)
+        .map((m) => m.date)
+        .filter((d) => d >= draft.startDate && d <= draft.endDate);
+      return set({ midReport: null, midReports: was.length ? was : null });
     }
     if (k.startsWith("ops:")) {
       const key = k.slice(4) as OpsKey;
@@ -1261,10 +1464,19 @@ export function PlanEditor({
     }
     set({ [k]: base[k as keyof PlanContent] } as Partial<PlanContent>);
   };
-  const row = (k: PlanFieldKey, label: string, editor: ReactNode, extra?: ReactNode) => (
+  const row = (
+    k: PlanFieldKey,
+    label: string,
+    editor: ReactNode,
+    extra?: ReactNode,
+    opt: { sub?: boolean; inset?: boolean; head?: ReactNode } = {},
+  ) => (
     <EditRow
       key={k}
       label={label}
+      sub={opt.sub}
+      inset={opt.inset}
+      head={opt.head}
       extra={extra}
       changed={changed.has(k)}
       baseText={fieldText(base, k)}
@@ -1292,13 +1504,11 @@ export function PlanEditor({
 
   const d = derivedOf(draft, avg, undefined, requestDate);
   const b = derivedOf(base, avg, undefined, requestDate);
-  // 진행 기간을 바꿔 고른 중간 보고 날이 기간 밖이 되면 비운다(다시 50% 날, 서버와 같은 규칙).
-  const setPeriod = (startDate: string, endDate: string) =>
-    set({
-      startDate,
-      endDate,
-      ...(draft.midReport && (draft.midReport < startDate || draft.midReport > endDate) ? { midReport: null } : {}),
-    });
+  // 진행 기간을 바꿔 고른 중간 보고 날이 기간 밖이 되면 뺀다(하나도 안 남으면 다시 50% 날, 서버와 같은 규칙).
+  const setPeriod = (startDate: string, endDate: string) => {
+    const kept = chosenMidReports(draft).filter((m) => m >= startDate && m <= endDate);
+    set({ startDate, endDate, midReport: null, midReports: kept.length ? kept : null });
+  };
 
   const rows: ReactNode[] = [
     row(
@@ -1326,6 +1536,12 @@ export function PlanEditor({
         className="w-full"
       />,
     ),
+    // 담당자(2026-11-27 사용자: "담당자의 정보도 수정할 수 있게") — 의뢰서 담당자 칸과 같은 세 칸, 한 항목으로 비교한다.
+    row(
+      "contact",
+      "담당자",
+      <ContactInput value={contactOf(draft)} invalid={!!errors.contact} onChange={(contact) => set({ contact })} />,
+    ),
     row(
       "period",
       "진행 기간",
@@ -1349,13 +1565,12 @@ export function PlanEditor({
         )}
       </div>
       ),
-      // 달력으로 고를 땐 고른 기간을 이름표 오른쪽에(11-18 사용자: "진행 기간 타이틀 오른쪽에 배치").
-      renderPeriod && (
-        <span className={cn("text-sm font-medium", errors.period ? "text-danger" : "text-gray-700")}>
-          {draft.startDate && draft.endDate
-            ? `${mdw(draft.startDate)} ~ ${mdw(draft.endDate)} · 총 ${periodDays(draft.startDate, draft.endDate)}일`
-            : "아직 고르지 않았어요."}
-        </span>
+      // 달력으로 고를 땐 이름표 오른쪽에 며칠인지만 칩으로(11-18 사용자: "진행 기간 타이틀 오른쪽에 배치",
+      // 11-27 "총 몇일인지만 Chip으로" — 날짜는 달력에 보인다).
+      renderPeriod && draft.startDate && draft.endDate && (
+        <Chip size="sm" variant="soft" color={errors.period ? "danger" : "default"}>
+          총 {periodDays(draft.startDate, draft.endDate)}일
+        </Chip>
       ),
     ),
     // 중간 보고 날 — 어드민만 고른다(2026-11-18 사용자). 광고주 고치기엔 줄이 없고, 비교 화면에서 보기만 한다.
@@ -1364,12 +1579,12 @@ export function PlanEditor({
           row(
             "midReport",
             "중간 보고",
-            <MidReportSelect
+            <MidReportList
               start={draft.startDate}
               end={draft.endDate}
-              value={draft.midReport ?? null}
+              value={chosenMidReports(draft)}
               invalid={!!errors.midReport}
-              onChange={(midReport) => set({ midReport })}
+              onChange={(midReports) => set({ midReport: null, midReports })}
             />,
           ),
         ]
@@ -1412,24 +1627,16 @@ export function PlanEditor({
         ))}
       </div>,
     ),
-    ...BASE_ITEMS.map((key) => {
-      const cur = draft.items.find((x) => x.key === key);
-      return row(
-        `item:${key}`,
-        `기본안 · ${ITEM_LABEL[key]}`,
-        <div className="flex flex-col gap-[10px]">
-          <Checkbox isSelected={!!cur} onChange={(on) => setItem(key, { on })} className="w-fit">
-            <Checkbox.Content className="cursor-pointer items-center gap-[8px]">
-              <Checkbox.Control>
-                <Checkbox.Indicator />
-              </Checkbox.Control>
-              <Label elementType="span" className="cursor-pointer text-sm text-gray-700">
-                이 기본안 넣기
-              </Label>
-            </Checkbox.Content>
-          </Checkbox>
-          {cur && (
-            <>
+    // 콜라보 기본안 — 한 틀 안에 기본안마다 체크 박스(11-27 사용자: "콜라보 기본안이라는 큰 타이틀 안에 … 체크 박스",
+    // "이 기본안 넣기 텍스트는 없애주고"). 비교 · 수정 이유는 그대로 기본안마다.
+    <EditGroup key="items" title="콜라보 기본안">
+      {BASE_ITEMS.map((key) => {
+        const cur = draft.items.find((x) => x.key === key);
+        return row(
+          `item:${key}`,
+          ITEM_LABEL[key],
+          cur && (
+            <div className="flex flex-col gap-[10px]">
               <ChipRadio
                 label={`${ITEM_LABEL[key]} 준비 상태`}
                 value={cur.prep}
@@ -1445,16 +1652,42 @@ export function PlanEditor({
                 onChange={(e) => setItem(key, { note: e.target.value })}
                 className="w-full"
               />
-            </>
-          )}
-        </div>,
-      );
-    }),
+            </div>
+          ),
+          undefined,
+          {
+            sub: true,
+            inset: true,
+            head: (
+              // 어드민엔 HeroUI 기본 색 · 모서리가 없어(가입 화면과 같은 이유) 체크 박스만 되돌린다.
+              <Checkbox
+                isSelected={!!cur}
+                onChange={(on) => setItem(key, { on })}
+                className={cn("w-fit", HEROUI_CHECKBOX_SCOPE)}
+              >
+                <Checkbox.Content className="cursor-pointer items-center gap-[8px]">
+                  {/* 빈 칸도 흰 판 위에서 보이게 회색 테두리(어드민 체크 박스와 같다). */}
+                  <Checkbox.Control className="border border-gray-300 in-data-[selected=true]:border-accent in-data-[selected=true]:bg-accent">
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  <Label elementType="span" className="cursor-pointer text-sm font-semibold text-gray-800">
+                    {ITEM_LABEL[key]}
+                  </Label>
+                  <span className="text-xs text-disabled max-sm:hidden">{ITEM_HINT[key]}</span>
+                </Checkbox.Content>
+              </Checkbox>
+            ),
+          },
+        );
+      })}
+    </EditGroup>,
     // 매장 운영(2026-11-27 사용자) — 매장이 시작 전에 할 일 · 점검 사진 · 받는 것. 모집을 시작하면 콜라보로 넘어간다.
-    ...OPS_KEYS.map((key) =>
+    // 한 틀로 묶고 "매장이 해야 할 일" 설명(11-27 사용자: "매장 운영이라는 큰 틀 안에").
+    <EditGroup key="ops" title="매장 운영" hint="매장이 해야 할 일">
+      {OPS_KEYS.map((key) =>
       row(
         opsKey(key),
-        `매장 운영 · ${OPS_LABEL[key]}`,
+        OPS_LABEL[key],
         key === "staffScript" ? (
           <TextArea
             variant="secondary"
@@ -1470,7 +1703,7 @@ export function PlanEditor({
           <div className="flex flex-col gap-[8px] sm:flex-row">
             <Input
               variant="secondary"
-              aria-label="매장 혜택"
+              aria-label="받을 것"
               value={draft.ops?.benefit ?? ""}
               maxLength={OPS_MAX.benefit}
               placeholder="예: 브랜드 티 세트 1박스"
@@ -1498,8 +1731,11 @@ export function PlanEditor({
             className="w-full"
           />
         ),
+        undefined,
+        { sub: true },
       ),
-    ),
+      )}
+    </EditGroup>,
     row(
       "extraPlan",
       "추가 기획",
@@ -1545,33 +1781,64 @@ export function PlanEditor({
         </div>
       ))}
       <Separator />
-      <div className="flex flex-col gap-[8px] pt-[16px]">
-        <dl className="flex flex-col gap-[8px] rounded-[12px] bg-gray-50 px-[14px] py-[12px] text-sm">
-          <div className="flex flex-wrap items-baseline gap-x-[10px]">
-            <dt className="w-[64px] shrink-0 text-disabled">예상 비용</dt>
-            <dd className="min-w-0 flex-1 text-gray-700">
-              {estimateText(d.estimate.total, d.estimate.negotiable)}
-              {d.estimate.total !== b.estimate.total && (
-                <span className="ml-[6px] text-xs text-disabled">
-                  (지금 {estimateText(b.estimate.total, b.estimate.negotiable)})
-                </span>
-              )}
-            </dd>
+      {/* 예상 비용 · 일정 — 두 칸으로 나눠 한눈에(11-27 사용자: "더 보기 좋게 UI를 깔끔하게"). 바뀐 값만 진하게. */}
+      <section aria-label="예상 비용 · 일정" className="flex flex-col gap-[10px] pt-[16px]">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
+          <h3 className="text-sm font-bold text-black">예상 비용 · 일정</h3>
+          <p className="text-xs text-disabled">지금 보낼 때 기준으로 다시 계산했어요.</p>
+        </div>
+        <div className="grid gap-[10px] sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="flex flex-col gap-[6px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
+            <p className="text-xs font-semibold text-gray-500">예상 비용</p>
+            <p className="text-xl font-bold text-black">{estimateText(d.estimate.total, d.estimate.negotiable)}</p>
+            {d.estimate.total !== b.estimate.total && (
+              <p className="text-xs text-disabled">지금 {estimateText(b.estimate.total, b.estimate.negotiable)}</p>
+            )}
           </div>
-          <div className="flex flex-wrap items-baseline gap-x-[10px]">
-            <dt className="w-[64px] shrink-0 text-disabled">예상 일정</dt>
-            <dd className="min-w-0 flex-1">
-              <ScheduleParts parts={scheduleParts(d.schedule)} />
-            </dd>
+          <div className="flex flex-col gap-[8px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
+            <p className="text-xs font-semibold text-gray-500">예상 일정</p>
+            <ScheduleRows rows={scheduleRowsOf(d.schedule)} prev={scheduleRowsOf(b.schedule)} />
           </div>
-          <p className="text-xs text-disabled">지금 보내면 기준으로 다시 계산한 예상 값이에요.</p>
-        </dl>
+        </div>
         {d.tooSoon && (
           <p role="alert" className="text-xs font-semibold text-danger">
             모집 · 준비 기간이 부족해요 — {mdw(d.earliest)} 이후 시작을 권해요.
           </p>
         )}
-      </div>
+      </section>
     </div>
+  );
+}
+
+/** 고치기 아래 예상 일정 줄 — 모집 공지 · 설치 · 진행 · 중간 보고(여러 번이면 줄마다) · 철수. */
+function scheduleRowsOf(s: Record<string, unknown> | null | undefined): { label: string; value: string }[] {
+  const d = (k: string) => (typeof s?.[k] === "string" ? (s[k] as string) : "");
+  const many = Array.isArray(s?.midReports) ? (s.midReports as unknown[]).map(String).filter(Boolean) : [];
+  const mids = many.length ? many : d("midReport") ? [d("midReport")] : [];
+  const one = (label: string, k: string) => (d(k) ? [{ label, value: mdw(d(k)) }] : []);
+  return [
+    ...one("모집 공지", "noticeDate"),
+    ...one("설치", "installStart"),
+    ...(d("startDate") && d("endDate") ? [{ label: "진행", value: `${mdw(d("startDate"))} ~ ${mdw(d("endDate"))}` }] : []),
+    ...mids.map((m, i) => ({ label: mids.length > 1 ? `중간 보고 ${i + 1}` : "중간 보고", value: mdw(m) })),
+    ...one("철수", "removalDate"),
+  ];
+}
+
+function ScheduleRows({ rows, prev }: { rows: { label: string; value: string }[]; prev: { label: string; value: string }[] }) {
+  return (
+    <dl className="flex flex-col gap-[6px] text-sm">
+      {rows.map((r) => {
+        const was = prev.find((x) => x.label === r.label)?.value;
+        return (
+          <div key={r.label} className="flex items-baseline justify-between gap-[12px]">
+            <dt className="shrink-0 text-gray-500">{r.label}</dt>
+            <dd className={cn("min-w-0 break-keep text-right", was !== r.value ? "font-semibold text-black" : "text-gray-700")}>
+              {r.value}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }

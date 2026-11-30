@@ -377,7 +377,7 @@ def test_plan_rounds_flow(db: Session, advertiser: User):
         rs.confirm(db, advertiser, rid, {"round": 2})
     assert e.value.status_code == 409
     done = rs.confirm(db, advertiser, rid, {"round": 3})
-    assert done["status"] == "confirmed" and done["confirmedAt"]
+    assert done["status"] == "confirmed" and done["confirmedAt"] and done["confirmedBy"] == "advertiser"
 
     # 확정 뒤엔 admix도 광고주도 더 보낼 수 없다.
     with pytest.raises(HTTPException) as e:
@@ -417,67 +417,136 @@ def test_plan_round_validation(db: Session, advertiser: User):
 
 
 def test_plan_round_mid_report(db: Session, advertiser: User):
-    """중간 보고 날(2026-11-18) — admix 만 진행 기간 안에서 고른다. 광고주는 못 바꾸고, 기간을 바꿔 밖이 되면 비워진다."""
+    """중간 보고 날(2026-11-18, 11-27 여러 번) — admix 만 진행 기간 안에서 고른다(최대 3번, 날짜순 · 겹치면 하나).
+    광고주는 못 바꾸고, 기간을 바꿔 밖이 된 날은 빠진다."""
     brand = bs.create(db, advertiser, {"name": "중간보고", "image_url": None})
     req = rs.create(db, advertiser, _payload(brand["id"]))
     rid = req["id"]
     start = date.fromisoformat(req["original"]["startDate"])
     end = date.fromisoformat(req["original"]["endDate"])
-    assert req["original"].get("midReport") is None  # 처음 의뢰서엔 없다(화면이 50% 날로)
+    assert req["original"].get("midReports") is None  # 처음 의뢰서엔 없다(화면이 50% 날로)
 
-    for bad in ((start - timedelta(days=1)).isoformat(), (end + timedelta(days=1)).isoformat(), "x"):
+    day = lambda n: (start + timedelta(days=n)).isoformat()  # noqa: E731
+    for bad in (
+        [(start - timedelta(days=1)).isoformat()],
+        [(end + timedelta(days=1)).isoformat()],
+        ["x"],
+        [day(1), day(2), day(3), day(4)],  # 4번은 안 된다
+    ):
         with pytest.raises(HTTPException) as e:
-            rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(req, midReport=bad), "baseRound": 0})
+            rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(req, midReports=bad), "baseRound": 0})
         assert e.value.status_code == 400, bad
 
-    mid = (start + timedelta(days=3)).isoformat()
+    # 예전 화면처럼 midReport 하나로 보내도 받는다 — 여러 날 목록(midReports)으로 적는다.
+    mid = day(3)
     one = rs.admin_send_round(
         db, _Admin(), rid, {"content": _round_content(req, midReport=mid, schedule={"midReport": mid}), "baseRound": 0}
     )
     r1 = one["rounds"][-1]
-    assert r1["content"]["midReport"] == mid and r1["changed"] == ["midReport"]
+    assert r1["content"]["midReports"] == [mid] and r1["changed"] == ["midReport"]
     assert r1["content"]["schedule"] == {"midReport": mid}
 
     # 광고주는 중간 보고 날을 바꿀 수 없다 — 보낸 값은 버리고 앞 차수 값 그대로.
     mine = rs.list_mine(db, advertiser)[0]
     two = rs.send_round(
-        db, advertiser, rid, {"content": _round_content(mine, midReport=start.isoformat(), title="고친 제목"), "baseRound": 1}
+        db, advertiser, rid, {"content": _round_content(mine, midReports=[day(0)], title="고친 제목"), "baseRound": 1}
     )
-    assert two["rounds"][-1]["content"]["midReport"] == mid and two["rounds"][-1]["changed"] == ["title"]
+    assert two["rounds"][-1]["content"]["midReports"] == [mid] and two["rounds"][-1]["changed"] == ["title"]
 
     # admix 가 비우면 다시 50% 날(None).
     doc = rs.admin_get(db, rid)
-    three = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(doc, midReport=""), "baseRound": 2})
-    assert three["rounds"][-1]["content"]["midReport"] is None and "midReport" in three["rounds"][-1]["changed"]
+    three = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(doc, midReports=[]), "baseRound": 2})
+    assert three["rounds"][-1]["content"]["midReports"] is None and "midReport" in three["rounds"][-1]["changed"]
 
-    # 광고주가 기간을 바꿔 중간 보고 날이 밖이 되면 비운다.
-    four = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(rs.admin_get(db, rid), midReport=mid), "baseRound": 3})
-    assert four["rounds"][-1]["content"]["midReport"] == mid
-    mine = rs.list_mine(db, advertiser)[0]
-    later = end + timedelta(days=10)
-    five = rs.send_round(
+    # 여러 번 — 날짜순 · 겹친 날은 하나로. 예상 일정에도 목록을 남긴다.
+    many = [day(4), mid, day(4), day(1)]
+    four = rs.admin_send_round(
         db,
-        advertiser,
+        _Admin(),
         rid,
-        {
-            "content": _round_content(mine, startDate=later.isoformat(), endDate=(later + timedelta(days=5)).isoformat()),
-            "baseRound": 4,
-        },
+        {"content": _round_content(rs.admin_get(db, rid), midReports=many, schedule={"midReports": [day(1), mid, day(4)]}), "baseRound": 3},
     )
-    assert five["rounds"][-1]["content"]["midReport"] is None
-    assert set(five["rounds"][-1]["changed"]) == {"period", "midReport"}
+    assert four["rounds"][-1]["content"]["midReports"] == [day(1), mid, day(4)]
+    assert four["rounds"][-1]["content"]["schedule"] == {"midReports": [day(1), mid, day(4)]}
+    assert rs._effective_mid_reports(four["rounds"][-1]["content"]) == [day(1), mid, day(4)]
 
-    # 둘 다 비어 있어도 기간이 바뀌어 50% 날이 옮겨지면 '수정'(실제 날로 비교). 3일 → 2일차(.5 올림, 화면과 같다).
+    # 광고주가 기간을 바꿔 중간 보고 날이 밖이 되면 그날만 뺀다(다 빠지면 None).
+    mine = rs.list_mine(db, advertiser)[0]
+    five = rs.send_round(
+        db, advertiser, rid, {"content": _round_content(mine, startDate=day(2), endDate=end.isoformat()), "baseRound": 4}
+    )
+    assert five["rounds"][-1]["content"]["midReports"] == [mid, day(4)]
+    assert set(five["rounds"][-1]["changed"]) == {"period", "midReport"}
+    later = end + timedelta(days=10)
     doc = rs.admin_get(db, rid)
-    s2 = later + timedelta(days=5)  # 앞 차수(6일)의 50% 날은 later+2 — 새 기간(3일)은 s2+1
     six = rs.admin_send_round(
         db,
         _Admin(),
         rid,
-        {"content": _round_content(doc, startDate=s2.isoformat(), endDate=(s2 + timedelta(days=2)).isoformat()), "baseRound": 5},
+        {"content": _round_content(doc, startDate=later.isoformat(), endDate=(later + timedelta(days=5)).isoformat(), midReports=None), "baseRound": 5},
     )
+    assert six["rounds"][-1]["content"]["midReports"] is None
     assert set(six["rounds"][-1]["changed"]) == {"period", "midReport"}
-    assert rs._effective_mid_report(six["rounds"][-1]["content"]) == (s2 + timedelta(days=1)).isoformat()
+
+    # 둘 다 비어 있어도 기간이 바뀌어 50% 날이 옮겨지면 '수정'(실제 날로 비교). 3일 → 2일차(.5 올림, 화면과 같다).
+    mine = rs.list_mine(db, advertiser)[0]
+    s2 = later + timedelta(days=5)  # 앞 차수(6일)의 50% 날은 later+2 — 새 기간(3일)은 s2+1
+    seven = rs.send_round(
+        db,
+        advertiser,
+        rid,
+        {"content": _round_content(mine, startDate=s2.isoformat(), endDate=(s2 + timedelta(days=2)).isoformat()), "baseRound": 6},
+    )
+    assert set(seven["rounds"][-1]["changed"]) == {"period", "midReport"}
+    assert rs._effective_mid_reports(seven["rounds"][-1]["content"]) == [(s2 + timedelta(days=1)).isoformat()]
+
+
+def test_plan_round_contact(db: Session, advertiser: User):
+    """담당자(2026-11-27 사용자: "담당자의 정보도 수정할 수 있게") — 기획안 차수에서 admix · 광고주 모두 고친다.
+    처음 의뢰서 담당자가 0차, 비워도 되고 적은 전화번호는 형식만 본다. 담당자 없이 보낸(예전 화면) 차수는 앞 차수 그대로."""
+    brand = bs.create(db, advertiser, {"name": "담당자", "image_url": None})
+    req = rs.create(db, advertiser, _payload(brand["id"]))
+    rid = req["id"]
+    assert req["original"]["contact"] == {"name": "김담당", "phone": "01012345678", "role": "마케팅팀"}
+
+    for bad in ({"name": "가" * 11}, {"phone": "0101"}, {"role": "가" * 21}):
+        with pytest.raises(HTTPException) as e:
+            rs.admin_send_round(
+                db, _Admin(), rid, {"content": _round_content(req, contact={**req["original"]["contact"], **bad}), "baseRound": 0}
+            )
+        assert e.value.status_code == 400, bad
+
+    # 담당자를 보내지 않으면 앞 차수 그대로 — 바뀐 항목이 아니다.
+    no_contact = {k: v for k, v in _round_content(req, title="제목만").items() if k != "contact"}
+    one = rs.admin_send_round(db, _Admin(), rid, {"content": no_contact, "baseRound": 0})
+    assert one["rounds"][-1]["content"]["contact"] == req["original"]["contact"]
+    assert one["rounds"][-1]["changed"] == ["title"]
+
+    # admix 가 고치면 '수정' — 목록 줄 담당자도 마지막 차수 것.
+    new = {"name": "박새로", "phone": "02-123-4567", "role": ""}
+    two = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(one, contact=new), "baseRound": 1})
+    assert two["rounds"][-1]["content"]["contact"] == {"name": "박새로", "phone": "021234567", "role": ""}
+    assert two["rounds"][-1]["changed"] == ["contact"]
+    assert two["contactName"] == "박새로"
+    assert two["contact"]["name"] == "김담당"  # 처음 의뢰서 담당자는 그대로(1차 의뢰서)
+
+    # 광고주도 고칠 수 있고, 비워도 된다.
+    mine = rs.list_mine(db, advertiser)[0]
+    three = rs.send_round(
+        db, advertiser, rid, {"content": _round_content(mine, contact={"name": "", "phone": "", "role": ""}), "baseRound": 2}
+    )
+    assert three["rounds"][-1]["content"]["contact"] == {"name": "", "phone": "", "role": ""}
+    assert three["rounds"][-1]["changed"] == ["contact"]
+
+    # 담당자 없는 옛 차수(2026-11-27 전)는 앞 차수 담당자를 이어받는다 — 비교에서 '수정'으로 보이지 않게.
+    req_row = db.get(rs.AdvertiserCollabRequest, uuid.UUID(rid))
+    r1 = req_row.rounds[0]
+    r1.content = {k: v for k, v in r1.content.items() if k != "contact"}
+    db.commit()
+    db.refresh(req_row)
+    again = rs.admin_get(db, rid)
+    assert again["rounds"][0]["content"]["contact"] == again["original"]["contact"]
+    assert rs.changed_keys(again["original"], again["rounds"][0]["content"]) == ["title"]
 
 
 def test_plan_round_files(db: Session, advertiser: User):

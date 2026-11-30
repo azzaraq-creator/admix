@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Chip, Input } from "@heroui/react";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -72,6 +72,7 @@ const advertiserOf = (r: AdminAdvCollabRequest) =>
   r.advertiser?.companyName ||
   r.advertiser?.name ||
   r.advertiser?.loginId ||
+  r.guestCompany ||
   "탈퇴한 회원";
 
 const columnList: TableColumn<Row>[] = [
@@ -110,7 +111,12 @@ const columnList: TableColumn<Row>[] = [
     renderer: (r) => (
       <span className="flex flex-col">
         <span>{advertiserOf(r)}</span>
-        <span className="text-xs text-disabled">담당 {r.contactName}</span>
+        <span className="text-xs text-disabled">
+          담당 {r.contactName || "-"}
+          {r.guest
+            ? " · 가입 안 함"
+            : r.writtenBy === "admix" && " · admix 작성"}
+        </span>
       </span>
     ),
   },
@@ -221,7 +227,17 @@ export function CollabRequestsListView() {
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
       {/* 안내 문구는 뺐다(11-26 사용자: "없애줘"). */}
-      <CollabPageHead title="콜라보 의뢰" />
+      <CollabPageHead title="콜라보 의뢰">
+        {/* 의뢰서 작성(103, 11-27 사용자) — 광고주가 전화로 부탁할 때처럼 admix가 대신 써서 올린다. */}
+        <Button
+          variant="primary"
+          size="sm"
+          onPress={() => router.push(`${advRequestHref("new")}`)}
+        >
+          <Plus className="size-[16px]" />
+          의뢰서 작성
+        </Button>
+      </CollabPageHead>
 
       <div className="hidden md:block">
         <CommonTable<Row>

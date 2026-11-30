@@ -208,6 +208,9 @@ def _schedule(raw) -> dict | None:
     for k in ("installDays", "prepBusinessDays"):
         if raw.get(k) is not None:
             out[k] = _int(raw[k], "예상 일정", hi=1000)
+    # 중간 보고가 여러 번(2026-11-27)이면 날짜 목록도 — midReport 는 첫 날(예전 화면이 읽는다).
+    if isinstance(raw.get("midReports"), list):
+        out["midReports"] = [_date(v, "예상 일정").isoformat() for v in raw["midReports"][:MID_REPORT_MAX] if v]
     if "makeItems" in raw:
         out["makeItems"] = bool(raw["makeItems"])
     # 준비 기간이 빠듯한데도 권한 날짜(recommendedStart)보다 일찍 진행하는 데 동의(11-12 사용자) — 광고주 확인 창에서
@@ -219,11 +222,15 @@ def _schedule(raw) -> dict | None:
     return out
 
 
-def _apply(db: Session, user: User, req: AdvertiserCollabRequest, data: dict) -> None:
-    brand = _brand(db, user, data.get("brand_id"))
-    req.brand_id = brand.id
-    req.brand_name = brand.name
-    req.brand_image_url = brand.image_url
+def _apply(db: Session, user: User | None, req: AdvertiserCollabRequest, data: dict, *, admin: bool = False) -> None:
+    """의뢰서 칸 검사 · 저장. admin — admix가 대신 쓰는 의뢰서(103): 담당자는 비워도 된다(2026-11-27 사용자:
+    "다 필수 입력 말고, 선택 입력으로" — 광고주 · 브랜드는 같은 날 "다시 필수 입력으로"). 적은 전화번호는 형식만 본다."""
+    # 회원 아닌 광고주(103, user 없음) — admin_create 가 적은 브랜드 이름 그대로.
+    if user is not None:
+        brand = _brand(db, user, data.get("brand_id"))
+        req.brand_id = brand.id
+        req.brand_name = brand.name
+        req.brand_image_url = brand.image_url
     req.title = _text(data.get("title"), max_len=30, label="캠페인명", required=True)
     req.summary = _text(data.get("summary"), max_len=100, label="한 줄 소개")
 
@@ -235,13 +242,8 @@ def _apply(db: Session, user: User, req: AdvertiserCollabRequest, data: dict) ->
         raise _bad(f"진행 기간은 최소 {MIN_PERIOD_DAYS}일이에요.")
     req.start_date, req.end_date = start, end
 
-    contact = data.get("contact") or {}
-    req.contact_name = _text(contact.get("name"), max_len=10, label="담당자 이름", required=True)
-    phone = "".join(ch for ch in str(contact.get("phone") or "") if ch.isdigit())
-    if not 9 <= len(phone) <= 11:
-        raise _bad("전화번호를 9~11자리 숫자로 적어 주세요.")
-    req.contact_phone = phone
-    req.contact_role = _text(contact.get("role"), max_len=20, label="직책 또는 소속팀", required=True)
+    contact = _contact(data.get("contact"), required=not admin)
+    req.contact_name, req.contact_phone, req.contact_role = contact["name"], contact["phone"], contact["role"]
 
     req.items = _items(data.get("items"))
     req.extra_plan = _text(data.get("extra_plan"), max_len=1000, label="추가 기획")
@@ -259,6 +261,19 @@ def _apply(db: Session, user: User, req: AdvertiserCollabRequest, data: dict) ->
     req.memo = _text(data.get("memo"), max_len=1000, label="admix에 남길 말")
     req.estimate = _estimate(data.get("estimate"))
     req.schedule = _schedule(data.get("schedule"))
+
+
+def _contact(raw, *, required: bool) -> dict:
+    """콜라보 담당자 {name, phone, role} — 의뢰서 · 기획안 차수가 같이 쓴다. required 가 아니면 비워도 되고, 적은 전화번호는 형식만 본다."""
+    raw = raw if isinstance(raw, dict) else {}
+    name = _text(raw.get("name") if isinstance(raw.get("name"), str) else None, max_len=10, label="담당자 이름", required=required)
+    phone = "".join(ch for ch in str(raw.get("phone") or "") if ch.isdigit())
+    if (phone or required) and not 9 <= len(phone) <= 11:
+        raise _bad("전화번호를 9~11자리 숫자로 적어 주세요.")
+    role = _text(
+        raw.get("role") if isinstance(raw.get("role"), str) else None, max_len=20, label="직책 또는 소속팀", required=required
+    )
+    return {"name": name or "", "phone": phone, "role": role or ""}
 
 
 def _next_code(db: Session) -> str:
@@ -285,6 +300,8 @@ def serialize_mine(req: AdvertiserCollabRequest) -> dict:
         "updatedAt": _iso(req.updated_at),
         "cancelledAt": _iso(req.cancelled_at),
         "planFileName": req.plan_file_name,
+        # admix가 대신 써서 올린 의뢰서(103) — 광고주가 직접 보낸 것과 같게 이어진다.
+        "writtenBy": "admix" if req.created_by_admin_id else "advertiser",
     }
 
 
@@ -364,7 +381,12 @@ def cancel(db: Session, user: User, request_id: str) -> dict:
     if req.status != "cancelled":
         M = AdvertiserCollabRequest
         db.query(M).filter(M.id == req.id).update(
-            {M.status: "cancelled", M.cancelled_at: datetime.now(timezone.utc), M.updated_at: M.updated_at},
+            {
+                M.status: "cancelled",
+                M.cancelled_at: datetime.now(timezone.utc),
+                M.cancelled_by: "advertiser",
+                M.updated_at: M.updated_at,
+            },
             synchronize_session=False,
         )
         db.commit()
@@ -425,6 +447,33 @@ def save_plan_file(db: Session, user: User, request_id: str, file: UploadFile) -
     return serialize_mine_full(req)
 
 
+def admin_save_plan_file(db: Session, request_id: str, file: UploadFile) -> dict:
+    """admix가 대신 쓴 의뢰서(103)의 추가 기획 첨부 — 광고주 의뢰서 첨부(save_plan_file)와 같은 규칙(1개, 20MB, 있으면 바꿈).
+    광고주가 직접 보낸 의뢰서의 첨부는 건드리지 않는다(admix 파일은 기획안 차수에 붙인다)."""
+    req = _admin_or_404(db, request_id)
+    if req.created_by_admin_id is None:
+        raise HTTPException(status_code=409, detail="광고주가 보낸 의뢰서의 첨부는 바꿀 수 없어요.")
+    _not_cancelled(req)
+    ext, content = _read_upload(file)
+    _remove_plan_file(req)
+    rel = f"collab-request/{req.user_id or 'admix'}/{uuid.uuid4().hex}{ext}"
+    dest = Path(get_settings().upload_dir) / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content)
+    M = AdvertiserCollabRequest
+    db.query(M).filter(M.id == req.id).update(
+        {
+            M.plan_file_url: f"/uploads/{rel}",
+            M.plan_file_name: (file.filename or dest.name)[:255],
+            M.plan_file_size: len(content),
+            M.updated_at: M.updated_at,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+    return admin_get(db, request_id)
+
+
 def _read_upload(file: UploadFile) -> tuple[str, bytes]:
     """첨부 검사 — 의뢰서 첨부와 같은 확장자 · 20MB."""
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -483,6 +532,10 @@ def _admin_row(req: AdvertiserCollabRequest, user: User | None) -> dict:
         # 취소한 의뢰는 처리할 일이 없어 "새 의뢰"로 세지 않는다.
         "isNew": req.admin_viewed_at is None and req.status != "cancelled",
         "cancelledAt": _iso(req.cancelled_at),
+        # 누가 취소했나(103) — advertiser · admix. 취소 안 했으면 None.
+        "cancelledBy": (req.cancelled_by or "advertiser") if req.status == "cancelled" else None,
+        # 누가 확정했나(103) — advertiser · admix. 확정 안 했으면 None.
+        "confirmedBy": _confirmed_by(req),
         "brandName": req.brand_name,
         "brandImageUrl": req.brand_image_url,
         "title": c.get("title"),
@@ -495,8 +548,14 @@ def _admin_row(req: AdvertiserCollabRequest, user: User | None) -> dict:
         "preferredCount": len(c.get("preferred") or []),
         "estimateTotal": estimate.get("total"),
         "estimateNegotiable": estimate.get("negotiable", 0),
-        "contactName": req.contact_name,
+        # 담당자도 기획안에서 고칠 수 있다(2026-11-27) — 마지막 차수 담당자.
+        "contactName": (c.get("contact") or {}).get("name") or req.contact_name,
         "advertiser": _advertiser(user),
+        # 1차 의뢰서를 누가 썼는지(103) — admix가 광고주 대신 써서 올렸으면 "admix".
+        "writtenBy": "admix" if req.created_by_admin_id else "advertiser",
+        # 가입하지 않은 광고주(103) — 회원이 없는 의뢰(어드민이 직접 적음, 회사 이름은 비울 수 있다). 회원 의뢰면 false · null.
+        "guest": req.user_id is None,
+        "guestCompany": req.advertiser_company if req.user_id is None else None,
         "createdAt": _iso(req.created_at),
         "updatedAt": _iso(req.updated_at),
         # 기획안 차수(085) — 몇 차까지 오갔는지 · 마지막에 누가 보냈는지 · 확정한 때.
@@ -529,6 +588,7 @@ def admin_list(
                 AdvertiserCollabRequest.code.ilike(like),
                 AdvertiserCollabRequest.title.ilike(like),
                 AdvertiserCollabRequest.brand_name.ilike(like),
+                AdvertiserCollabRequest.advertiser_company.ilike(like),
                 AdvertiserCollabRequest.contact_name.ilike(like),
                 AdvertiserCollabRequest.contact_phone.ilike(f"%{''.join(c for c in kw if c.isdigit()) or kw}%"),
                 User.company_name.ilike(like),
@@ -547,6 +607,52 @@ def admin_list(
     return total, [_admin_row(r, u) for r, u in rows]
 
 
+def admin_create(db: Session, admin: Admin, data: dict) -> dict:
+    """admix가 광고주 대신 의뢰서를 써서 올린다(103, 2026-11-27 사용자: "관리자가 직접 의뢰서 작성해서 올릴 수 있게" —
+    광고주가 전화로 부탁할 때). 접수(submitted)로 시작해 기획안을 이어 보낸다. 칸 규칙은 광고주가 보낼 때와 같고(_apply),
+    광고주가 쓰는 "admix에 남길 말"은 비운다. 쓴 관리자만 남기고, 어드민이 쓴 것이라 "새 의뢰"로 세지 않는다.
+
+    - 가입한 광고주(user_id): 그 회원 · 브랜드의 의뢰로 쌓여 광고주 화면에도 보인다. 사업자 인증을 마친 광고주만
+      (광고주 직접 의뢰와 같은 조건).
+    - 가입하지 않은 광고주(user_id 없음, 같은 날 사용자: "가입한 사람 아니어도 수기로"): 광고주(회사) 이름 · 브랜드 이름을
+      글로 적는다. 광고주 화면이 없어 확정도 어드민이 대신 한다(admin_confirm).
+    - 담당자는 비워도 된다(같은 날 사용자: "다 필수 입력 말고, 선택 입력으로"). 광고주 · 브랜드는 꼭 적는다(같은 날
+      "다시 필수 입력으로") — 회원이면 그 회원 브랜드, 가입하지 않은 광고주면 회사 · 브랜드 이름.
+    """
+    from src.services.partners_service import is_verified_advertiser  # partners_service 가 이 모듈을 가져다 쓴다
+
+    user: User | None = None
+    company: str | None = None
+    if data.get("user_id"):
+        try:
+            user = db.get(User, uuid.UUID(str(data.get("user_id"))))
+        except (TypeError, ValueError):
+            user = None
+        if user is None or user.member_category != "advertiser" or user.status == "withdrawn":
+            raise _bad("광고주 회원을 다시 골라 주세요.")
+        if not is_verified_advertiser(user):
+            raise _bad("사업자등록증 승인을 받은 광고주만 고를 수 있어요.")
+    else:
+        company = _text(data.get("guest_company"), max_len=100, label="광고주", required=True)
+    req = AdvertiserCollabRequest(
+        user_id=user.id if user else None,
+        advertiser_company=company,
+        status="submitted",
+        created_by_admin_id=admin.id,
+        admin_viewed_at=datetime.now(timezone.utc),
+    )
+    if user is None:
+        req.brand_id = None
+        req.brand_name = _text(data.get("guest_brand"), max_len=100, label="브랜드", required=True)
+        req.brand_image_url = None
+    _apply(db, user, req, {**data, "memo": None}, admin=True)
+    req.code = _next_code(db)
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+    return admin_get(db, str(req.id))
+
+
 def _admin_or_404(db: Session, request_id: str) -> AdvertiserCollabRequest:
     try:
         req = db.get(AdvertiserCollabRequest, uuid.UUID(request_id))
@@ -560,7 +666,7 @@ def _admin_or_404(db: Session, request_id: str) -> AdvertiserCollabRequest:
 def admin_get(db: Session, request_id: str) -> dict:
     """의뢰서 한 장 — 처음 열면 '봄'으로 적어 사이드 메뉴 숫자에서 빠진다."""
     req = _admin_or_404(db, request_id)
-    user = db.get(User, req.user_id)
+    user = db.get(User, req.user_id) if req.user_id else None
     brand = db.get(AdvertiserBrand, req.brand_id) if req.brand_id else None
     out = _admin_row(req, user)
     if req.admin_viewed_at is None:
@@ -627,8 +733,10 @@ Round = AdvertiserCollabRequestRound
 
 # 항목 키 — 비교 · 수정 이유의 단위. 기본안은 6가지가 각각 한 항목.
 # 중간 보고(midReport, 2026-11-18 사용자) — 진행 기간 안의 하루. 비우면 화면이 기간의 50% 날로 잡는다. 어드민만 고른다.
+# 2026-11-27 사용자 "중간 보고를 추가할 수도 있게" — midReports(날 여러 개, 최대 MID_REPORT_MAX). 예전 차수는 midReport 하나.
+# 담당자(contact, 2026-11-27 사용자: "담당자의 정보도 수정할 수 있게") — 이름 · 전화번호 · 직책을 한 항목으로.
 FIELD_KEYS: tuple[str, ...] = (
-    "title", "summary", "period", "midReport", "course", "stores",
+    "title", "summary", "contact", "period", "midReport", "course", "stores",
     *(f"item:{k}" for k in ITEM_KEYS),
     *(f"ops:{k}" for k in ("space", "staffScript", "checkPhoto", "benefit")),
     "extraPlan", "preferred",
@@ -640,7 +748,7 @@ OPS_FIELDS: dict[str, tuple[str, int]] = {
     "space": ("설치 자리", 200),
     "staffScript": ("직원 안내 멘트", 500),
     "checkPhoto": ("점검 사진", 200),
-    "benefit": ("매장 혜택", 200),
+    "benefit": ("받을 것", 200),  # 11-27 사용자 "혜택이 아니라 받을 것"
     "benefitWhen": ("지급 시점", 100),
 }
 NOTE_MAX = 300
@@ -655,6 +763,7 @@ def _original_content(req: AdvertiserCollabRequest) -> dict:
     return {
         "title": req.title,
         "summary": req.summary,
+        "contact": {"name": req.contact_name or "", "phone": req.contact_phone or "", "role": req.contact_role or ""},
         "startDate": _iso(req.start_date),
         "endDate": _iso(req.end_date),
         "course": req.course,
@@ -670,14 +779,18 @@ def _original_content(req: AdvertiserCollabRequest) -> dict:
 
 
 def _round_contents(req: AdvertiserCollabRequest) -> list[dict]:
-    """차수마다 내용 — files 가 없는 옛 차수(첨부 전)는 바로 앞 차수의 목록을 이어받는다. 0차는 넣지 않는다."""
-    files = _original_content(req)["files"]
+    """차수마다 내용 — files 가 없는 옛 차수(첨부 전)는 바로 앞 차수의 목록을 이어받는다. 0차는 넣지 않는다.
+    담당자(contact)가 없는 옛 차수(2026-11-27 전)도 바로 앞 차수(처음은 의뢰서) 담당자를 이어받는다 — '수정'으로 보이지 않게."""
+    original = _original_content(req)
+    files, contact = original["files"], original["contact"]
     out: list[dict] = []
     for r in req.rounds or []:
         content = dict(r.content or {})
         if not isinstance(content.get("files"), list):
             content["files"] = files
-        files = content["files"]
+        if not isinstance(content.get("contact"), dict):
+            content["contact"] = contact
+        files, contact = content["files"], content["contact"]
         out.append(content)
     return out
 
@@ -687,19 +800,33 @@ def _latest_content(req: AdvertiserCollabRequest) -> dict:
     return contents[-1] if contents else _original_content(req)
 
 
-def _effective_mid_report(content: dict) -> str | None:
-    """실제 중간 보고 날 — 고른 날(기간 안)이 있으면 그날, 없으면 진행 기간의 50% 날(화면 checkpoints 와 같은 계산,
-    반올림은 JS Math.round 처럼 .5 올림)."""
-    s, e, m = content.get("startDate"), content.get("endDate"), content.get("midReport")
+MID_REPORT_MAX = 3  # 콜라보 점검일 check1 · check2 · check3
+
+
+def _chosen_mid_reports(content: dict) -> list[str]:
+    """고른 중간 보고 날 — midReports(여러 개, 11-27), 없으면 예전 차수의 midReport 하나."""
+    many = content.get("midReports")
+    if isinstance(many, list) and many:
+        return [str(x) for x in many if x]
+    one = content.get("midReport")
+    return [str(one)] if one else []
+
+
+def _effective_mid_reports(content: dict) -> list[str]:
+    """실제 중간 보고 날들 — 고른 날(기간 안, 날짜순)이 있으면 그날들, 없으면 진행 기간의 50% 날 하나(화면 checkpoints 와
+    같은 계산, 반올림은 JS Math.round 처럼 .5 올림)."""
+    s, e = content.get("startDate"), content.get("endDate")
+    chosen = _chosen_mid_reports(content)
     try:
         start, end = date.fromisoformat(str(s)), date.fromisoformat(str(e))
     except ValueError:
-        return m or None
-    if m and str(s) <= str(m) <= str(e):
-        return str(m)
+        return chosen
+    picked = sorted({m for m in chosen if str(s) <= m <= str(e)})
+    if picked:
+        return picked
     n = (end - start).days + 1
     day = min(n, max(1, int(n * 0.5 + 0.5)))
-    return (start + timedelta(days=day - 1)).isoformat()
+    return [(start + timedelta(days=day - 1)).isoformat()]
 
 
 def _field_value(content: dict, key: str):
@@ -708,9 +835,13 @@ def _field_value(content: dict, key: str):
         return (content.get("startDate"), content.get("endDate"))
     if key == "midReport":
         # 실제 날로 비교 — 둘 다 비어 있어도 진행 기간이 바뀌어 50% 날이 옮겨졌으면 '수정'(2026-11-18).
-        return _effective_mid_report(content)
+        return tuple(_effective_mid_reports(content))
     if key == "stores":
         return (content.get("minStores"), content.get("targetStores"))
+    if key == "contact":
+        ct = content.get("contact") or {}
+        v = tuple(str(ct.get(k) or "").strip() for k in ("name", "phone", "role"))
+        return v if any(v) else None
     if key.startswith("item:"):
         k = key.removeprefix("item:")
         row = next((x for x in content.get("items") or [] if x.get("key") == k), None)
@@ -770,22 +901,29 @@ def _clean_files(req: AdvertiserCollabRequest, raw, base: dict, *, author: str) 
     return out
 
 
-def _mid_report(raw: dict, base: dict, start: date, end: date, *, author: str) -> str | None:
-    """중간 보고 날 — 어드민만 고른다(2026-11-18 사용자: "중간 보고를 언제 할지도 어드민에서 같이 선택").
-    광고주 차수는 앞 차수 값을 그대로 두고, 진행 기간을 바꿔 그날이 기간 밖이 되면 비운다(화면이 50% 날로 다시 잡는다)."""
-    value = raw.get("midReport") if author == "admix" else base.get("midReport")
-    if value in (None, ""):
-        return None
+def _mid_reports(raw: dict, base: dict, start: date, end: date, *, author: str) -> list[str] | None:
+    """중간 보고 날들 — 어드민만 고른다(2026-11-18 사용자: "중간 보고를 언제 할지도 어드민에서 같이 선택", 11-27 "중간 보고를
+    추가할 수도 있게" — 최대 MID_REPORT_MAX 번). 날짜순 · 겹치지 않게 적고, 비우면 None(화면이 50% 날로 잡는다).
+    광고주 차수는 앞 차수 값을 그대로 두고, 진행 기간을 바꿔 기간 밖이 된 날은 뺀다."""
     if author != "admix":
-        try:
-            d = date.fromisoformat(str(value))
-        except ValueError:
-            return None
-        return d.isoformat() if start <= d <= end else None
-    d = _date(value, "중간 보고 날")
-    if not start <= d <= end:
-        raise _bad("중간 보고 날은 진행 기간 안에서 골라 주세요.")
-    return d.isoformat()
+        kept = []
+        for v in _chosen_mid_reports(base):
+            try:
+                d = date.fromisoformat(v)
+            except ValueError:
+                continue
+            if start <= d <= end:
+                kept.append(d.isoformat())
+        return sorted(set(kept)) or None
+    days: set[str] = set()
+    for v in _chosen_mid_reports(raw):
+        d = _date(v, "중간 보고 날")
+        if not start <= d <= end:
+            raise _bad("중간 보고 날은 진행 기간 안에서 골라 주세요.")
+        days.add(d.isoformat())
+    if len(days) > MID_REPORT_MAX:
+        raise _bad(f"중간 보고는 {MID_REPORT_MAX}번까지예요.")
+    return sorted(days) or None
 
 
 def _clean_content(db: Session, req: AdvertiserCollabRequest, raw, base: dict, *, author: str) -> dict:
@@ -796,6 +934,9 @@ def _clean_content(db: Session, req: AdvertiserCollabRequest, raw, base: dict, *
     out: dict = {
         "title": _text(raw.get("title"), max_len=30, label="캠페인명", required=True),
         "summary": _text(raw.get("summary"), max_len=100, label="한 줄 소개"),
+        # 담당자 — 기획안에선 비워도 된다(admix가 대신 쓴 의뢰서와 같게), 적은 전화번호는 형식만 본다.
+        # 보내지 않으면(예전 화면) 앞 차수 담당자 그대로.
+        "contact": _contact(raw["contact"], required=False) if "contact" in raw else base.get("contact"),
     }
     start = _date(raw.get("startDate"), "시작일")
     end = _date(raw.get("endDate"), "종료일")
@@ -805,7 +946,7 @@ def _clean_content(db: Session, req: AdvertiserCollabRequest, raw, base: dict, *
     if (end - start).days + 1 < MIN_PERIOD_DAYS:
         raise _bad(f"진행 기간은 최소 {MIN_PERIOD_DAYS}일이에요.")
     out["startDate"], out["endDate"] = start.isoformat(), end.isoformat()
-    out["midReport"] = _mid_report(raw, base, start, end, author=author)
+    out["midReports"] = _mid_reports(raw, base, start, end, author=author)
 
     course = raw.get("course")
     if course not in COURSES:
@@ -888,6 +1029,7 @@ def _plan_block(req: AdvertiserCollabRequest) -> dict:
         "original": _original_content(req),
         "rounds": [serialize_round(r, c) for r, c in zip(req.rounds or [], _round_contents(req))],
         "confirmedAt": _iso(req.confirmed_at),
+        "confirmedBy": _confirmed_by(req),
         "recruitStart": collab.recruit_start.isoformat() if collab is not None else None,
     }
 
@@ -950,7 +1092,7 @@ def admin_send_round(db: Session, admin: Admin, request_id: str, data: dict) -> 
     updated_at 은 광고주가 보낸 때로 쓰므로 그대로 둔다."""
     req = _admin_or_404(db, request_id)
     if req.status == "cancelled":
-        raise HTTPException(status_code=409, detail="광고주가 취소한 의뢰예요.")
+        raise HTTPException(status_code=409, detail="취소한 의뢰예요.")
     if req.status == "confirmed":
         raise HTTPException(status_code=409, detail="광고주가 이미 확정한 기획안이에요.")
     _add_round(db, req, data, author="admix", admin_id=admin.id, require_change=False)
@@ -968,7 +1110,7 @@ def admin_upload_round_file(db: Session, request_id: str, file: UploadFile) -> d
     """admix 기획안 첨부 올리기 — 파일만 올려 두고 id 를 돌려준다. 기획안을 보낼 때 content.files 에 넣어야 광고주에게 간다."""
     req = _admin_or_404(db, request_id)
     if req.status == "cancelled":
-        raise HTTPException(status_code=409, detail="광고주가 취소한 의뢰예요.")
+        raise HTTPException(status_code=409, detail="취소한 의뢰예요.")
     if req.status == "confirmed":
         raise HTTPException(status_code=409, detail="광고주가 이미 확정한 기획안이에요.")
     ext, content = _read_upload(file)
@@ -1026,6 +1168,13 @@ def send_round(db: Session, user: User, request_id: str, data: dict) -> dict:
     return serialize_mine_full(req)
 
 
+def _confirmed_by(req: AdvertiserCollabRequest) -> str | None:
+    """누가 확정했나 — 적힌 값, 없으면(103 전) 회원 의뢰는 광고주 · 회원 아닌 광고주 의뢰는 admix."""
+    if req.confirmed_at is None:
+        return None
+    return req.confirmed_by or ("admix" if req.user_id is None else "advertiser")
+
+
 def confirm(db: Session, user: User, request_id: str, data: dict) -> dict:
     """광고주가 admix 기획안을 확정 — 본 차수가 지금 마지막 차수일 때만. updated_at 은 그대로 둔다."""
     ensure_advertiser(user)
@@ -1044,12 +1193,75 @@ def confirm(db: Session, user: User, request_id: str, data: dict) -> dict:
         raise HTTPException(status_code=409, detail="그사이 기획안이 바뀌었어요. 새로 불러와서 다시 확인해 주세요.")
     M = AdvertiserCollabRequest
     db.query(M).filter(M.id == req.id).update(
-        {M.status: "confirmed", M.confirmed_at: datetime.now(timezone.utc), M.updated_at: M.updated_at},
+        {
+            M.status: "confirmed",
+            M.confirmed_at: datetime.now(timezone.utc),
+            M.confirmed_by: "advertiser",
+            M.updated_at: M.updated_at,
+        },
         synchronize_session=False,
     )
     db.commit()
     db.refresh(req)
     return serialize_mine_full(req)
+
+
+def admin_cancel(db: Session, admin: Admin, request_id: str) -> dict:
+    """어드민 의뢰 취소(103, 2026-11-27 사용자: "취소 기능도 추가해서 여기에 취소 버튼을") — 광고주 취소(084)처럼 지우지 않고
+    cancelled 로 남기고, 누가 취소했는지(admix)만 다르다. 광고주가 거둘 수 없는 확정 기획안도 admix는 취소한다
+    (광고주 화면 "admix에 문의해 주세요"). 매장 모집을 시작했으면 콜라보가 돌고 있어 콜라보 진행에서 취소한다.
+    updated_at 은 광고주가 보낸 때라 그대로 둔다. 이미 취소했으면 그대로 돌려준다."""
+    from src.models.collab import Collab
+
+    req = _admin_or_404(db, request_id)
+    if req.status == "cancelled":
+        return admin_get(db, request_id)
+    if req.collab_id and db.get(Collab, req.collab_id) is not None:
+        raise HTTPException(status_code=409, detail="매장 모집을 시작한 의뢰예요. 콜라보 진행에서 취소해 주세요.")
+    M = AdvertiserCollabRequest
+    db.query(M).filter(M.id == req.id).update(
+        {
+            M.status: "cancelled",
+            M.cancelled_at: datetime.now(timezone.utc),
+            M.cancelled_by: "admix",
+            M.updated_at: M.updated_at,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+    return admin_get(db, request_id)
+
+
+def admin_confirm(db: Session, admin: Admin, request_id: str, data: dict) -> dict:
+    """어드민이 대신 확정 — 전화 등으로 광고주에게 확정을 받으면 어드민이 적는다(103: 회원 아닌 광고주, 2026-11-27 사용자
+    "어드민이 직접 확정할 수 있게 확정 버튼도 추가해 줘" 부터 가입한 광고주 의뢰도). 기획안 차수가 있을 때(admix 기획안을 보낸
+    뒤 proposed · 광고주가 고쳐 보낸 뒤 revised), 본 차수가 지금 마지막 차수일 때만 — 마지막 차수 내용이 확정 기획안이 된다.
+    confirmed_by = admix."""
+    req = _admin_or_404(db, request_id)
+    if req.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 의뢰예요.")
+    if req.status == "confirmed":
+        return admin_get(db, request_id)
+    if req.status not in ("proposed", "revised") or not req.rounds:
+        raise HTTPException(status_code=409, detail="확정할 기획안이 없어요. 기획안을 먼저 만들어 주세요.")
+    try:
+        seen = int((data or {}).get("round"))
+    except (TypeError, ValueError):
+        raise _bad("기획안 차수 값이 올바르지 않아요.") from None
+    if seen != req.rounds[-1].round_no:
+        raise HTTPException(status_code=409, detail="그사이 기획안이 바뀌었어요. 새로 불러와서 다시 확인해 주세요.")
+    M = AdvertiserCollabRequest
+    db.query(M).filter(M.id == req.id).update(
+        {
+            M.status: "confirmed",
+            M.confirmed_at: datetime.now(timezone.utc),
+            M.confirmed_by: "admix",
+            M.updated_at: M.updated_at,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+    return admin_get(db, request_id)
 
 
 # ── 확정 → 매장 모집 시작(101, 2026-11-26 사용자: "기획안 확정되면 어드민에서 바로 매장 모집 시작할 수 있게") ──
@@ -1105,6 +1317,8 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
         "benefit_when": ops.get("benefitWhen"),
         "start_date": c.get("startDate"),
         "end_date": c.get("endDate"),
+        # 중간 보고 날 = 매장 점검일(2026-11-27) — 기획안에서 고른 날들, 없으면 50% 날.
+        "check_dates": _effective_mid_reports(c),
         "status": "published",
         "admin_memo": f"광고주 의뢰 {req.code}에서 매장 모집을 시작했어요.",
     }
@@ -1119,7 +1333,8 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
     # 어드민이 모집을 연 것이라 광고주가 보낸 때(updated_at)는 그대로 둔다(onupdate 막기).
     M = AdvertiserCollabRequest
     db.query(M).filter(M.id == req.id).update(
-        {M.collab_id: uuid.UUID(collab["id"]), M.updated_at: M.updated_at}, synchronize_session=False
+        {M.collab_id: uuid.UUID(collab["id"]), M.updated_at: M.updated_at},
+        synchronize_session=False,
     )
     db.commit()
     return collab

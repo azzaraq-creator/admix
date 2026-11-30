@@ -30,8 +30,9 @@ class AdvertiserCollabRequest(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # 문서 번호 — CR-YYMMDD-NN(보낸 날 KST 기준 순번).
     code = Column(String(20), nullable=False, unique=True)
+    # 비어 있으면 가입하지 않은 광고주 — 어드민이 직접 적은 의뢰(103). 광고주 이름은 advertiser_company.
     user_id = Column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
     brand_id = Column(
         UUID(as_uuid=True), ForeignKey("advertiser_brands.id", ondelete="SET NULL"), nullable=True
@@ -59,16 +60,24 @@ class AdvertiserCollabRequest(Base):
     estimate = Column(JSONB, nullable=True)
     schedule = Column(JSONB, nullable=True)
     # submitted(접수) · proposed(admix 기획안 보냄, 085) · revised(광고주가 고쳐 보냄) · confirmed(광고주 확정) ·
-    # cancelled(광고주가 취소, 084). 이 줄은 광고주가 처음 보낸 의뢰서 그대로 두고, 고친 내용은 차수 표에 쌓는다.
+    # cancelled(취소 — 광고주 084 · 어드민 103, cancelled_by). 이 줄은 광고주가 처음 보낸 의뢰서 그대로 두고, 고친 내용은 차수 표에 쌓는다.
     status = Column(String(20), nullable=False, default="submitted")
-    # 광고주가 의뢰를 취소한 때(084) — 지우지 않고 내 콜라보 · 어드민에 "취소"로 남긴다.
+    # 의뢰를 취소한 때(084) — 지우지 않고 내 콜라보 · 어드민에 "취소"로 남긴다.
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    # 누가 취소했나(103) — advertiser(광고주, 084) · admix(어드민, 2026-11-27).
+    cancelled_by = Column(String(20), nullable=True)
+    # 누가 확정했나(103, 2026-11-27 사용자: "어드민이 직접 확정할 수 있게") — advertiser(광고주가 이대로 확정) · admix(어드민이 대신).
+    confirmed_by = Column(String(20), nullable=True)
     # 광고주가 admix 기획안을 확인(확정)한 때(085).
     confirmed_at = Column(DateTime(timezone=True), nullable=True)
     # 어드민이 처음 연 때 — 비어 있으면 사이드 메뉴 "콜라보 의뢰" 옆 숫자에 센다.
     admin_viewed_at = Column(DateTime(timezone=True), nullable=True)
     # 확정 뒤 어드민이 연 매장 모집 콜라보(101) — 한 의뢰에 하나. 콜라보를 지우면 비워진다.
     collab_id = Column(UUID(as_uuid=True), ForeignKey("collab.id", ondelete="SET NULL"), nullable=True, unique=True)
+    # admix가 광고주 대신 쓴 의뢰서(103, 2026-11-27) — 쓴 관리자. 비어 있으면 광고주가 직접 보낸 의뢰서.
+    created_by_admin_id = Column(UUID(as_uuid=True), ForeignKey("admin.id", ondelete="SET NULL"), nullable=True)
+    # 회원 아닌 광고주(user_id 없음)의 회사 이름(103) — 어드민이 직접 적는다. 회원 의뢰는 비운다.
+    advertiser_company = Column(String(100), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 

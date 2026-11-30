@@ -12,6 +12,8 @@ type AdminConfirmOptions = {
   cancelText?: string;
   /** 넓은 창(600px) — 내용이 많은 창만(예: 기획안 보내기 확인, 2026-11-18 사용자: "팝업을 좀 더 크게"). 기본은 sm(384px). */
   wide?: boolean;
+  /** 되돌릴 수 없는 동작(지우기 · 취소 등) — 확인 버튼을 HeroUI danger(빨강)로. useModalConfirm 의 destructive 와 같다. */
+  destructive?: boolean;
 };
 
 type AdminConfirmState = AdminConfirmOptions & { mode: "confirm" | "alert" };
@@ -80,7 +82,10 @@ export function useAdminConfirm() {
                 {state?.cancelText ?? "취소"}
               </Button>
             )}
-            <Button variant="primary" onPress={() => settle(true)}>
+            <Button
+              variant={state?.destructive ? "danger" : "primary"}
+              onPress={() => settle(true)}
+            >
               {state?.confirmText ?? "확인"}
             </Button>
           </AlertDialog.Footer>

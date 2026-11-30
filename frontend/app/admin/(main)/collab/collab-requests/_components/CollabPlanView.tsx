@@ -2,7 +2,8 @@
 
 import { Button, Chip } from "@heroui/react";
 import { ArrowRight } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { ScheduleCalendar } from "@/app/(client)/partners/_components/advertiser/ScheduleCalendar";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -15,11 +16,13 @@ import {
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useAdminPartnersStores } from "@/hooks/adminPartners";
 import { adminCollabApi } from "@/hooks/adminCollab/apis";
-import { useSendAdvRequestRound } from "@/hooks/adminCollab/mutations";
+import {
+  useConfirmAdvRequest,
+  useSendAdvRequestRound,
+} from "@/hooks/adminCollab/mutations";
 import { useSonner } from "@/hooks/useSonner";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import {
-  advRequestStatusOf,
   dotDateTime,
   type AdminAdvCollabRequestDetail,
 } from "@/lib/adminCollab";
@@ -137,9 +140,21 @@ function ChangeSummary({
 export function CollabPlanView({
   doc,
   at,
+  actionsSlot,
+  onViewDoc,
+  onEditingChange,
+  stopRef,
 }: {
   doc: AdminAdvCollabRequestDetail;
   at?: number;
+  /** 버튼을 그릴 자리 — 의뢰 상세 탭 줄 오른쪽(11-27 사용자: "위에 탭이랑 같은 위치에"). 없으면 이 탭 맨 위에 한 줄로. */
+  actionsSlot?: HTMLElement | null;
+  /** 이 차수를 서류로 보기(창) — 11-27 사용자: "팝업?으로 파일 버전도 볼 수 있게". */
+  onViewDoc?: (v: PlanVersion) => void;
+  /** 고치는 중인지 — 탭 위 차수 기록을 고치는 동안 숨기려고(11-18 "수정 단계에서는 차수 기록 안 뜨게"). */
+  onEditingChange?: (editing: boolean) => void;
+  /** 고치기 그만 — 머리 "< 콜라보 의뢰"가 고치는 중엔 목록 대신 이걸 부른다(11-27 사용자: "해당 콜라보 페이지로"). */
+  stopRef?: { current: (() => Promise<void>) | null };
 }) {
   const send = useSendAdvRequestRound();
   const { success, error } = useSonner();
@@ -164,8 +179,10 @@ export function CollabPlanView({
   const latest = cmp.after;
   const past = at != null && at < cmp.versions.length - 1;
   const avg = planAvgOf(doc, averageFee(options));
-  const status = advRequestStatusOf(doc.status);
   const closed = doc.status === "cancelled" || doc.status === "confirmed";
+  // 가입하지 않은 광고주(103) — 광고주 화면이 없어 기획안은 admix가 저장만 하고, 확정도 대신 누른다.
+  const guest = doc.guest ?? !!doc.guestCompany;
+  const confirmPlan = useConfirmAdvRequest();
 
   const [draft, setDraft] = useState<PlanContent | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -173,6 +190,9 @@ export function CollabPlanView({
     {},
   );
   const editing = draft !== null;
+  useEffect(() => {
+    onEditingChange?.(editing);
+  }, [editing, onEditingChange]);
   // 예상 일정 달력(11-17 사용자: "광고주의 예상 일정처럼 아래에 캘린더로") — 고치는 중이면 고친 내용으로 다시 계산한 일정,
   // 아니면 마지막 차수에 적힌 일정. "의뢰"는 광고주가 처음 의뢰한 날.
   // 확정된 의뢰의 마지막 차수는 확정한 날 기준으로 다시 센다 — 광고주 일정 · 확정 기획안 서류와 같게(11-26 사용자: "예상 일정이
@@ -229,6 +249,13 @@ export function CollabPlanView({
     }
     setDraft(null);
   };
+  useEffect(() => {
+    if (!stopRef) return;
+    stopRef.current = stop;
+    return () => {
+      stopRef.current = null;
+    };
+  });
 
   const submit = async () => {
     if (!draft) return;
@@ -244,15 +271,21 @@ export function CollabPlanView({
     }
     const n = changed.length;
     const ok = await confirm({
-      title: n
-        ? `${n}개 항목을 고쳐 광고주에게 보낼까요?`
-        : "바꾼 항목 없이 보낼까요?",
+      title: guest
+        ? n
+          ? `${n}개 항목을 고쳐 기획안으로 저장할까요?`
+          : "바꾼 항목 없이 저장할까요?"
+        : n
+          ? `${n}개 항목을 고쳐 광고주에게 보낼까요?`
+          : "바꾼 항목 없이 보낼까요?",
       description: n ? (
         <ChangeSummary keys={changed} before={latest.content} after={draft} />
+      ) : guest ? (
+        "의뢰 내용 그대로 진행하는 기획안이에요."
       ) : (
         "의뢰 내용 그대로 진행해도 된다는 기획안이에요. 광고주가 바로 확정할 수 있어요."
       ),
-      confirmText: "보내기",
+      confirmText: guest ? "저장하기" : "보내기",
       wide: n > 0,
     });
     if (!ok) return;
@@ -263,20 +296,45 @@ export function CollabPlanView({
         payload: roundPayloadOf(draft, notes, latestRound(doc), avg, requestDate),
       });
       setDraft(null);
-      success("기획안을 광고주에게 보냈어요.");
+      success(
+        guest ? "기획안을 저장했어요." : "기획안을 광고주에게 보냈어요.",
+        guest ? "광고주가 확정하면 ‘기획안 확정’을 눌러 주세요." : undefined,
+      );
     } catch (err) {
-      error("기획안을 보내지 못했어요", extractApiError(err));
+      error(
+        guest ? "기획안을 저장하지 못했어요" : "기획안을 보내지 못했어요",
+        extractApiError(err),
+      );
+    }
+  };
+
+  // 가입 안 한 광고주의 확정 — 전화 등으로 확정을 받았을 때 마지막 차수로(서버가 그사이 바뀐 차수는 409 로 막는다).
+  // 어드민이 대신 확정(103 가입 안 한 광고주 → 11-27 사용자 "어드민이 직접 확정할 수 있게" 회원 의뢰도) — 마지막 차수로.
+  // 광고주가 고쳐 보낸 차수(revised)면 그 내용 그대로 확정한다.
+  const canConfirm =
+    (doc.status === "proposed" || doc.status === "revised") && cmp.versions.length > 1;
+  const confirmByAdmix = async () => {
+    const ok = await confirm({
+      title: `${docNameOf(latest)}으로 확정할까요?`,
+      // 필요한 말만(11-27 사용자: "말이 너무 길어. 간략하고 필요한 말만").
+      description: guest
+        ? "확정하면 더 고칠 수 없어요."
+        : "확정하면 더 고칠 수 없어요.\n광고주 화면에도 확정으로 보여요.",
+      confirmText: "확정하기",
+    });
+    if (!ok) return;
+    try {
+      await confirmPlan.mutateAsync({ id: doc.id, round: latestRound(doc) });
+      success("기획안을 확정했어요.", "이제 매장 모집을 시작할 수 있어요.");
+    } catch (err) {
+      error("확정하지 못했어요", extractApiError(err));
     }
   };
 
   const lastAt = latest.createdAt ? dotDateTime(latest.createdAt) : "";
   // 지금 상황 문장("2차 · admix 기획안을 보냈어요 …")은 뺐다(11-18 사용자: "이런 문구는 없애도 될 듯") — 상태 칩 · 차수 기록으로 본다.
-  const startText =
-    doc.status === "proposed"
-      ? "다시 고쳐 보내기"
-      : doc.rounds.length
-        ? "항목별로 고치기"
-        : "기획안 만들기";
+  // 다음 차수 이름으로(2026-11-27 사용자: "admix가 여러 번 고칠 수 있게(2차, 3차, 4차)" — 광고주 확인 중에도 이어서 만든다).
+  const startText = `${docNameOf({ round: cmp.versions.length })} 만들기`;
 
   // 진행 기간 고치기 — 의뢰서처럼 일정 달력에서 시작일 → 끝날을 눌러 고른다(2026-11-18 사용자). 고르면 모집 · 준비 · 설치 · 철수까지
   // 고친 내용으로 다시 칠한다. 고를 수 있는 날은 내일부터, 최소 3일(기획안 검사와 같다). 모집 코스는 따로 고른다.
@@ -317,42 +375,46 @@ export function CollabPlanView({
           [
             "보낸 쪽",
             latest.author === "advertiser"
-              ? doc.brandName || AUTHOR_LABEL.advertiser
+              ? `${doc.brandName || AUTHOR_LABEL.advertiser}${
+                  // admix가 광고주 대신 쓴 1차 의뢰서(103, 11-27)
+                  latest.round === 0 && doc.writtenBy === "admix"
+                    ? " · admix 대신 작성"
+                    : ""
+                }`
               : AUTHOR_LABEL[latest.author],
           ],
           ["보낸 때", lastAt || "-"],
         ],
       };
 
+  const actions = (
+    <>
+      {/* 늘 같은 색(11-27 사용자: "2차 기획안이랑 동일하게") — 광고주 확인 중이어도 잇달아 보낼 수 있다.
+          옆 "기획안 확정"(보라)과 다른 색으로(같은 날: "n차 기획안 만들기 버튼을 다른 색깔로"). */}
+      <Button size="sm" variant="secondary" onPress={start}>
+        {startText}
+      </Button>
+      {canConfirm && (
+        <Button size="sm" variant="primary" onPress={() => void confirmByAdmix()} isPending={confirmPlan.isPending}>
+          기획안 확정
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-[16px] md:gap-[20px]">
-      {/* 지금 상황 — 카드 없이 한 줄 · 아래 선. 지난 차수 탭엔 없다. */}
-      {!past && (
-        <div className="flex flex-wrap items-center gap-[10px] border-b border-gray-200 pb-[14px]">
-          <Chip size="sm" variant="soft" color={status.color}>
-            {status.label}
-          </Chip>
-          {!closed && !editing && (
-            <Button
-              className="ml-auto"
-              size="sm"
-              variant={doc.status === "proposed" ? "tertiary" : "primary"}
-              onPress={start}
-            >
-              {startText}
-            </Button>
-          )}
-        </div>
-      )}
+      {/* "n차 기획안 만들기" + "기획안 확정"(기획안 차수가 있을 때) — 탭 줄 오른쪽에(actionsSlot). 지난 차수 탭 · 고치는 중 ·
+          확정 · 취소엔 없다. 상태 칩("접수" 등)은 뺐다(11-27 사용자: "중요한 거 아니면 없애도") — 목록 칩 · 차수 기록 · 버튼
+          이름 · 취소 알림에 이미 있다. */}
+      {!past &&
+        !closed &&
+        !editing &&
+        (actionsSlot
+          ? createPortal(actions, actionsSlot)
+          : actionsSlot === undefined && <div className="flex flex-wrap justify-end gap-[8px]">{actions}</div>)}
 
-      {/* 차수 기록 — 오른쪽 칸 대신 종이 위 가로 띠로(11-18 사용자: "다른 데에 배치하고, 문서가 더 크게").
-          고치는 동안엔 뺀다(같은 날: "수정 단계에서는 차수 기록 안 뜨게"). 지난 차수 탭에도 없다. */}
-      {!editing && !past && (
-        <RoundHistory
-          versions={cmp.versions}
-          confirmedAt={doc.status === "confirmed" ? doc.confirmedAt : null}
-        />
-      )}
+      {/* 차수 기록은 의뢰 상세 탭 위로 옮겼다(11-27 사용자: "탭 위에 고정으로") — CollabRequestDocView. */}
 
       <div className="flex flex-col">
         <article
@@ -363,9 +425,22 @@ export function CollabPlanView({
         >
           <section className="flex flex-col gap-[16px]">
             <header className="flex flex-wrap items-end justify-between gap-x-[16px] gap-y-[8px]">
-              <h2 className="text-xl font-extrabold md:text-2xl">
-                {head.title}
-              </h2>
+              <div className="flex flex-wrap items-center gap-[10px]">
+                <h2 className="text-xl font-extrabold md:text-2xl">
+                  {head.title}
+                </h2>
+                {onViewDoc && !editing && (
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    onPress={() => onViewDoc(latest)}
+                    className="font-semibold"
+                  >
+                    <MaskIcon src="/icons/file-text.svg" className="size-[16px]" />
+                    문서로 보기
+                  </Button>
+                )}
+              </div>
               <dl className="grid grid-cols-[auto_auto] gap-x-[12px] gap-y-[2px] text-xs text-tone-4a5565">
                 {head.meta.map(([k, v]) => (
                   <div key={k} className="contents">
@@ -409,8 +484,14 @@ export function CollabPlanView({
                     onPress={submit}
                     isPending={send.isPending}
                   >
-                    <MaskIcon src={SEND_ICON} className="size-[16px]" />
-                    광고주에게 보내기
+                    {guest ? (
+                      "기획안 저장"
+                    ) : (
+                      <>
+                        <MaskIcon src={SEND_ICON} className="size-[16px]" />
+                        광고주에게 보내기
+                      </>
+                    )}
                   </Button>
                 </div>
               </>
@@ -465,12 +546,18 @@ export const docNameOf = (v: Pick<PlanVersion, "round">) =>
  * 차수마다 점 · 이름 · 보낸 쪽 · 일시 · 바꾼 항목, 점끼리 선으로 잇는다. 마지막 차수는 진한 점, 광고주가 확정했으면 맨 끝에 "확정".
  * 차수가 많아 넘치면 옆으로 밀어 본다. 휴대폰은 머리 칸이 위로.
  */
-function RoundHistory({
+/**
+ * 차수 기록 — 가로 띠(11-18 사용자: "다른 데에 배치하고, 문서가 더 크게"). 의뢰 상세 탭 위에 늘(11-27 "탭 위에 고정으로"),
+ * 기획안을 고치는 동안만 뺀다(11-18 "수정 단계에서는 차수 기록 안 뜨게").
+ */
+export function RoundHistory({
   versions,
   confirmedAt,
+  confirmedBy,
 }: {
   versions: PlanVersion[];
   confirmedAt: string | null | undefined;
+  confirmedBy?: "advertiser" | "admix" | null;
 }) {
   const last = versions.length - 1;
   return (
@@ -484,10 +571,8 @@ function RoundHistory({
       <ol className="flex min-w-0 flex-1 overflow-x-auto px-[20px] py-[18px]">
         {versions.map((v, i) => {
           const isLast = i === last && !confirmedAt;
-          const prev = versions
-            .slice(0, i)
-            .reverse()
-            .find((x) => x.author !== v.author);
+          // 바로 앞 차수와 비교(11-27 사용자: "2차에서 수정된 내용은 3차에서 수정으로 뜨면 안 되지" — compareOf · 서버 changed 와 같다).
+          const prev = i > 0 ? versions[i - 1] : null;
           const changed = prev ? changedKeys(prev.content, v.content) : [];
           const labelOf = (k: PlanFieldKey) =>
             shownFields(v.content).find((f) => f.key === k)?.label ?? k;
@@ -541,7 +626,9 @@ function RoundHistory({
         })}
         {confirmedAt && (
           <TimelineItem dot="done" hasNext={false}>
-            <span className="text-sm font-bold text-black">광고주 확정</span>
+            <span className="text-sm font-bold text-black">
+              {confirmedBy === "admix" ? "admix 확정" : "광고주 확정"}
+            </span>
             <span className="text-xs text-disabled">
               {dotDateTime(confirmedAt)}
             </span>

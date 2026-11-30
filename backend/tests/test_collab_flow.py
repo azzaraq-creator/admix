@@ -434,11 +434,15 @@ def test_apply_request_confirm_and_block(db: Session, partner: User):
     with pytest.raises(HTTPException):
         cs.apply(db, partner, b["id"], sid)
 
+    # 공지는 확정한 매장에만(11-27) — 확정 요청 단계에선 안 보인다.
+    cs.admin_add_notice(db, a["id"], {"title": "설치 안내", "body": "내일 설치해요"})
+    items = {i["id"]: i for i in cs.list_for_store(db, partner, sid)["items"]}
+    assert items[a["id"]]["notices"] == []
+
     view = cs.confirm(db, partner, a["id"], sid, "홍길동", 7)
     assert view["standing"] == "confirmed" and view["confirmNo"].startswith("CF-")
 
-    # 공지는 확정한 매장에만, 읽음 기록
-    cs.admin_add_notice(db, a["id"], {"title": "설치 안내", "body": "내일 설치해요"})
+    # 확정하면 보이고, 읽음 기록
     items = {i["id"]: i for i in cs.list_for_store(db, partner, sid)["items"]}
     notice = items[a["id"]]["notices"][0]
     cs.read_notice(db, partner, a["id"], sid, notice["id"])

@@ -66,11 +66,16 @@ def test_start_recruiting_from_confirmed_plan(db: Session, made):  # noqa: F811
 
     # 매장 운영(2026-11-27) — 기획안에 적은 값이 콜라보로 넘어간다(빈 칸은 None).
     ops = {"space": "계산대 옆 선반", "staffScript": " 구매 고객께 샘플을 드려요 ", "checkPhoto": "", "benefit": "브랜드 티 세트"}
+    # 중간 보고 두 번(2026-11-27) — 모집을 시작하면 매장 점검일(check1 · check2)이 된다.
+    from datetime import date
+
+    s0 = date.fromisoformat(req["original"]["startDate"])
+    mids = [(s0 + timedelta(days=1)).isoformat(), (s0 + timedelta(days=3)).isoformat()]
     one = rs.admin_send_round(
         db,
         _Admin(),
         rid,
-        {"content": _round_content(req, title="겨울 콜라보", targetStores=12, ops=ops), "baseRound": 0},
+        {"content": _round_content(req, title="겨울 콜라보", targetStores=12, ops=ops, midReports=mids), "baseRound": 0},
     )
     assert one["rounds"][-1]["content"]["ops"] == {
         "space": "계산대 옆 선반",
@@ -109,6 +114,13 @@ def test_start_recruiting_from_confirmed_plan(db: Session, made):  # noqa: F811
     ]
     assert (out["space"], out["staffScript"], out["benefit"]) == ("계산대 옆 선반", "구매 고객께 샘플을 드려요", "브랜드 티 세트")
     assert out["benefitWhen"] is None and out["checkPhoto"] is None
+    assert [(k["step"], k["date"], k["day"]) for k in out["checks"]] == [("check1", mids[0], 2), ("check2", mids[1], 4)]
+    # 콜라보를 고쳐도 고른 점검일은 남고, 기간을 줄이면 그 안에 남는 날만 둔다.
+    kept = cs.admin_update(db, out["id"], {"title": "겨울 콜라보 2"})
+    assert [k["date"] for k in kept["checks"]] == mids
+    end2 = (s0 + timedelta(days=2)).isoformat()
+    short = cs.admin_update(db, out["id"], {"end_date": end2, "removal_date": (s0 + timedelta(days=3)).isoformat()})
+    assert [k["date"] for k in short["checks"]] == [mids[0]]
     assert req["code"] in (out.get("adminMemo") or "")
     got = rs.admin_get(db, rid)
     assert got["collabId"] == out["id"] and got["status"] == "confirmed"

@@ -116,7 +116,7 @@ import {
 
 /*
  * /partners/collabs/[id] (광고주) — 콜라보 상세.
- * 위에서부터: 브랜드 · 제목 → 지금 상황(상태 색 카드 + 의뢰 → 모집 → 매장 확정 → 진행 확정 → 진행 → 완료)
+ * 위에서부터: 브랜드 · 제목 → 지금 상황(상태 색 카드 + 의뢰 → 모집 → 매장 검토 · 확정 → 준비 → 진행 → 완료)
  * → 탭(의뢰 내용 | 일정(달력 + 점선으로 묶은 상세 일정) | 신청 매장 | 확정 매장 · 비용 | 문서(계산서 · 보고서) | 매장 변동) → 아래 고정 줄(지금 할 일 버튼 하나).
  * 진행 중 소진 현황은 보여 주지 않고 보고 시점의 보고서로만 알린다(프로토타입 원칙). 누른 결과는 이 탭에만 남는다.
  */
@@ -141,38 +141,39 @@ function StatusIcon({ c }: { c: AdvCollab }) {
   return <MaskIcon src="/icons/confetti.svg" className={cls} />;
 }
 
-/** 광고주 기준 흐름 — 의뢰 → 모집 → 매장 확정 → 진행 확정 · 입금 → 진행 → 완료와 지금 단계. 취소면 그리지 않는다. */
+/** 시작~끝 날짜 — 좁은 화면은 시작일만(여섯 칸이 한 줄에 들어가게, 진행 칸과 같다). */
+function spanDate(from: string, to: string) {
+  return (
+    <>
+      {md(from)}
+      <span className="max-sm:hidden">~{md(to)}</span>
+    </>
+  );
+}
+
+/**
+ * 광고주 기준 흐름 — 의뢰 → 모집 → 매장 검토 · 확정 → 준비 → 진행 → 완료와 지금 단계. 취소면 그리지 않는다.
+ * 11-27 사용자: 매장 확정 · 진행 확정을 "매장 검토 · 확정" 한 칸으로(진행 확정 · 입금 대기도 이 칸), 그 뒤 준비 기간(설치 포함),
+ * 모집 · 검토 · 확정 · 준비 칸은 시작~끝 날짜.
+ */
 function lifeOf(c: AdvCollab) {
   if (c.status === "cancelled") return null;
   const s = scheduleOf(c);
-  const st = statsOf(c);
   const p = phaseOf(s);
   const b = c.billing;
   let at = 0;
   if (c.status === "approved") {
-    if (!b) {
-      if (p === "upcoming" || p === "recruiting") at = 1;
-      else if ((p === "review" || p === "confirming") && !(st.confirmed > 0 && st.requested === 0)) at = 2;
-      else at = 3;
-    } else if (!b.paidAt) at = 3;
-    else at = p === "done" ? 6 : p === "removal" ? 5 : 4;
+    if (!b?.paidAt) at = p === "upcoming" || p === "recruiting" ? 1 : 2;
+    else at = p === "done" ? 6 : p === "removal" ? 5 : p === "running" ? 4 : 3;
   }
   return {
     at,
     steps: [
       { label: "의뢰", date: c.requestedAt ? md(kstDate(c.requestedAt)) : "-" },
-      { label: "모집", date: `${md(s.noticeDate)}~` },
-      { label: "매장 확정", date: `~${md(s.confirmDue)}` },
-      { label: "진행 확정", date: b ? md(kstDate(b.confirmedAt)) : `~${md(s.confirmDue)}` },
-      {
-        label: "진행",
-        date: (
-          <>
-            {md(c.startDate)}
-            <span className="max-sm:hidden">~{md(c.endDate)}</span>
-          </>
-        ),
-      },
+      { label: "모집", date: spanDate(s.noticeDate, s.recruitEnd) },
+      { label: "매장 검토 · 확정", date: spanDate(addDays(s.recruitEnd, 1), s.confirmDue) },
+      { label: "준비", date: spanDate(addDays(s.confirmDue, 1), addDays(c.startDate, -1)) },
+      { label: "진행", date: spanDate(c.startDate, c.endDate) },
       { label: "완료", date: md(s.removalDate) },
     ],
   };
@@ -1272,7 +1273,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   else if (c.status === "requested" && planBlock)
     // 기획안이 오간 뒤엔 의뢰서를 통째로 고치지 않는다 — admix 기획안이 오면 기획안 탭에서 항목별로 고친다.
     bar = (
-      <ActionBar title="admix가 고친 기획안을 검토하고 있어요" sub="검토 중에는 의뢰를 취소할 수 있어요">
+      // 설명 줄 "검토 중에는 의뢰를 취소할 수 있어요"는 뺐다(11-27 사용자) — 의뢰 취소는 오른쪽 아래 작은 링크.
+      <ActionBar title="admix가 고친 기획안을 검토하고 있어요">
         {current !== "plan" && (
           <Button onPress={() => setTab("plan")} className={BAR_BUTTON}>
             기획안 보기

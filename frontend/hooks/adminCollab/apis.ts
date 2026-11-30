@@ -28,6 +28,7 @@ import type {
   AdminCollabPayload,
   AdminPartnerMember,
   AdminStoreRequest,
+  CollabRequestPayload,
   AgreementAction,
   CollabAdminSummary,
   CollabPhotoStep,
@@ -35,6 +36,20 @@ import type {
   StoreRequestStatus,
   StoreType,
 } from "@/lib/partners";
+
+/**
+ * 의뢰서 작성(103) — 광고주 의뢰서 칸(백엔드 CollabRequestIn) + 고른 광고주 회원.
+ * 가입하지 않은 광고주면 user_id · brand_id 없이 광고주(회사) 이름 · 브랜드 이름을 글로 보낸다.
+ */
+export type AdminCollabRequestPayload = Omit<
+  CollabRequestPayload,
+  "memo" | "keep_plan_file" | "brand_id"
+> & {
+  user_id: string | null;
+  brand_id: string | null;
+  guest_company?: string;
+  guest_brand?: string;
+};
 
 const enc = encodeURIComponent;
 
@@ -236,6 +251,26 @@ export const adminCollabApi = {
         `/admin/collab/collab-requests/${enc(id)}`,
       )
       .then((r) => r.data),
+  /** 의뢰서 작성(103) — admix가 광고주 대신 써서 올린다. 광고주 의뢰서 칸 + 고른 광고주 회원(user_id). */
+  createAdvRequest: (payload: AdminCollabRequestPayload) =>
+    api
+      .post<AdminAdvCollabRequestDetail>("/admin/collab/collab-requests", payload)
+      .then((r) => r.data),
+  /** 어드민 의뢰 취소(103) — 지우지 않고 "취소"로 남긴다. 매장 모집을 시작한 의뢰는 409(콜라보 진행에서 취소). */
+  cancelAdvRequest: (id: string) =>
+    api
+      .post<AdminAdvCollabRequestDetail>(
+        `/admin/collab/collab-requests/${enc(id)}/cancel`,
+      )
+      .then((r) => r.data),
+  /** 회원 아닌 광고주 의뢰(103)의 확정 — 전화 등으로 확정을 받으면 어드민이 마지막 차수(round)로 확정한다. */
+  confirmAdvRequest: (id: string, round: number) =>
+    api
+      .post<AdminAdvCollabRequestDetail>(
+        `/admin/collab/collab-requests/${enc(id)}/confirm`,
+        { round },
+      )
+      .then((r) => r.data),
   /** admix 기획안 보내기(085) — 항목별로 고친 내용 · 수정 이유. 그사이 광고주가 보냈으면 409. */
   /** 매장 모집 화면(11-26) — 모집 시작 전 확정 의뢰(ready) · 모집 현황 콜라보(collabs). */
   recruitBoard: () =>
@@ -262,6 +297,17 @@ export const adminCollabApi = {
       })
       .then((r) => r.data),
   /** 기획안 첨부 올리기(11-12) — 올려 두기만 한다. 기획안을 보낼 때 content.files 에 넣어야 광고주에게 간다. */
+  /** admix가 대신 쓴 의뢰서(103)의 추가 기획 첨부 — 광고주 의뢰서 첨부와 같은 규칙(1개, 20MB). */
+  uploadAdvRequestFile: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<AdminAdvCollabRequestDetail>(
+        `/admin/collab/collab-requests/${enc(id)}/file`,
+        form,
+      )
+      .then((r) => r.data);
+  },
   uploadAdvRequestPlanFile: (id: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

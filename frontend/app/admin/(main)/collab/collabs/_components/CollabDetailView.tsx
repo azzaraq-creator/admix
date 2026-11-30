@@ -91,20 +91,35 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   const brandSrc = c.brandImageUrl ? mediaSrc(c.brandImageUrl) : null;
 
   const handleDelete = async () => {
+    // 11-27 사용자: 버튼 · 창 이름은 "취소하기"(하는 일은 그대로 지우기), 확인 버튼은 빨강.
+    // 닫는 버튼은 "취소하기"와 헷갈리지 않게 "닫기".
     const ok = await confirm({
-      title: "콜라보를 지울까요?",
-      description:
-        "참여 기록 · 사진 · 공지도 함께 지워져요. 확정한 매장이 있으면 지울 수 없고, 공개 상태를 '취소'로 바꿔 이력을 남겨요.",
-      confirmText: "지우기",
+      title: "콜라보를 취소할까요?",
+      description: (
+        <div className="flex flex-col gap-[12px] whitespace-normal">
+          <p>
+            참여 기록 · 사진 · 공지까지 모두 지워져요.
+            <br />
+            지운 뒤에는 되돌릴 수 없어요.
+          </p>
+          <p className="rounded-[12px] bg-gray-50 px-[14px] py-[12px]">
+            확정한 매장이 있으면 취소할 수 없어요. 이때는 수정에서 공개 상태를
+            &lsquo;취소&rsquo;로 바꿔 이력을 남겨 주세요.
+          </p>
+        </div>
+      ),
+      confirmText: "취소하기",
+      cancelText: "닫기",
+      destructive: true,
     });
     if (!ok) return;
     try {
       await remove.mutateAsync(c.id);
-      success("콜라보를 지웠어요.");
+      success("콜라보를 취소했어요.");
       router.push("/admin/collab/collabs");
     } catch (err) {
       await alert({
-        title: "지우지 못했어요",
+        title: "취소하지 못했어요",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -170,7 +185,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           onPress={handleDelete}
           isDisabled={remove.isPending}
         >
-          지우기
+          취소하기
         </Button>
       </CollabPageHead>
 
@@ -950,9 +965,8 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
   };
 
   return (
-    <CollabSection
-      title={`공지 ${c.notices.length}건`}
-    >
+    // 받는 쪽은 신청 · 확정한 매장의 제휴사뿐(광고주 X) — 설명 줄 대신 제목으로 크게(11-27 사용자).
+    <CollabSection title={`제휴사 공지 ${c.notices.length}건`}>
       {c.notices.length > 0 && (
         <ul className="flex flex-col gap-[8px]">
           {c.notices.map((n) => (

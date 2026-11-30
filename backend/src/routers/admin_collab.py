@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from src.database import get_db
 from src.models.admin import Admin
+from src.routers.partners import CollabRequestIn
 from src.services import (
     collab_advertiser_service,
     collab_request_service,
@@ -311,6 +312,27 @@ def list_collab_requests(
     return {"total": total, "items": items}
 
 
+class AdminCollabRequestIn(CollabRequestIn):
+    """admix가 광고주 대신 쓰는 의뢰서(103) — 광고주 의뢰서 칸 + 고른 광고주 회원.
+    가입하지 않은 광고주면 user_id · brand_id 없이 광고주(회사) 이름 · 브랜드 이름을 글로 적는다."""
+
+    user_id: str | None = Field(default=None, max_length=40)
+    brand_id: str | None = Field(default=None, max_length=40)
+    guest_company: str | None = Field(default=None, max_length=300)
+    guest_brand: str | None = Field(default=None, max_length=300)
+
+
+class AdminCollabRequestConfirmIn(BaseModel):
+    round: int
+
+
+@router.post("/collab-requests", status_code=status.HTTP_201_CREATED)
+def create_collab_request(body: AdminCollabRequestIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """의뢰서 작성(2026-11-27 사용자: "관리자가 직접 의뢰서 작성해서 올릴 수 있게") — 광고주가 전화로 부탁할 때처럼
+    admix가 대신 써서 올린다. 그 광고주의 의뢰로 쌓이고 접수 상태로 시작한다."""
+    return collab_request_service.admin_create(db, admin, body.model_dump())
+
+
 @router.get("/collab-requests/{request_id}")
 def get_collab_request(request_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """의뢰서 한 장 — 처음 열면 사이드 메뉴 숫자에서 빠진다."""
@@ -370,6 +392,28 @@ def start_recruiting(
 ) -> dict:
     """광고주가 기획안을 확정한 의뢰로 매장 모집 콜라보를 연다(11-26 사용자: "확정되면 어드민에서 바로 매장 모집 시작")."""
     return collab_request_service.admin_start_recruiting(db, request_id, body.model_dump())
+
+
+@router.post("/collab-requests/{request_id}/file")
+def upload_collab_request_file(
+    request_id: str, file: UploadFile = File(...), _: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """admix가 대신 쓴 의뢰서(103)의 추가 기획 첨부 — 광고주 의뢰서 첨부와 같은 규칙(1개, 20MB)."""
+    return collab_request_service.admin_save_plan_file(db, request_id, file)
+
+
+@router.post("/collab-requests/{request_id}/cancel")
+def cancel_collab_request(request_id: str, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """어드민 의뢰 취소(103) — 지우지 않고 "취소"로 남긴다. 매장 모집을 시작한 의뢰는 콜라보 진행에서 취소한다."""
+    return collab_request_service.admin_cancel(db, admin, request_id)
+
+
+@router.post("/collab-requests/{request_id}/confirm")
+def confirm_collab_request(
+    request_id: str, body: AdminCollabRequestConfirmIn, admin: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """회원 아닌 광고주 의뢰(103) — 전화 등으로 확정을 받으면 어드민이 마지막 기획안으로 확정한다."""
+    return collab_request_service.admin_confirm(db, admin, request_id, body.model_dump())
 
 
 @router.post("/collab-requests/{request_id}/rounds")

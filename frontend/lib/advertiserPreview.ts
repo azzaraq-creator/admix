@@ -369,8 +369,8 @@ export interface AdvCollab {
   /** 서버에 보낸 의뢰(081) — 고쳐 다시 보내면 같은 의뢰를 바꾼다. code 는 문서 번호 CR-YYMMDD-NN. */
   requestId?: string;
   requestCode?: string;
-  /** 중간 보고 날(11-18) — 어드민이 기획안에서 고른 날. 없으면 진행 기간의 50% 날. */
-  midReport?: string;
+  /** 중간 보고 날(11-18) — 어드민이 기획안에서 고른 날(11-27부터 여러 날). 없으면 진행 기간의 50% 날. */
+  midReport?: string | string[];
   status: PlanStatus;
   requestedAt?: string;
   approvedAt?: string;
@@ -480,16 +480,27 @@ type SchedulePlan = Pick<
 /**
  * 중간 보고일(진행 n일차, 반올림) — 기본은 50% 날(12일 → 6일차). chosen(어드민이 고른 날)이 진행 기간 안이면 그날 하나.
  */
-export function checkpoints(start: string, end: string, chosen?: string | null) {
+export function checkpoints(start: string, end: string, chosen?: string | readonly string[] | null) {
   const len = periodDays(start, end);
-  if (chosen && chosen >= start && chosen <= end) {
-    const day = periodDays(start, chosen);
-    return [{ day, pct: day / len, date: chosen }];
-  }
+  // 고른 날(11-27부터 여러 날) — 기간 안의 날만 날짜순으로, 하나도 없으면 50% 날.
+  const picked = [...new Set(typeof chosen === "string" ? [chosen] : (chosen ?? []))]
+    .filter((d) => d >= start && d <= end)
+    .sort();
+  if (picked.length)
+    return picked.map((date) => {
+      const day = periodDays(start, date);
+      return { day, pct: day / len, date };
+    });
   return CHECK_POINTS.map((pct) => {
     const day = Math.min(len, Math.max(1, Math.round(len * pct)));
     return { day, pct, date: addDays(start, day - 1) };
   });
+}
+
+/** 고른 중간 보고 날 — midReports(여러 날, 11-27 사용자 "중간 보고를 추가할 수도 있게"), 없으면 예전 차수의 midReport 하나. */
+export function chosenMidReports(c: { midReport?: string | null; midReports?: string[] | null } | null | undefined): string[] {
+  if (c?.midReports?.length) return c.midReports;
+  return c?.midReport ? [c.midReport] : [];
 }
 
 /**
@@ -1610,7 +1621,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     id: r.id,
     requestId: r.id,
     requestCode: r.code,
-    midReport: c?.midReport ?? undefined,
+    midReport: c ? chosenMidReports(c) : undefined,
     brand: r.brandName,
     brandId: r.brandId,
     brandImage: r.brandImageUrl,
@@ -1629,7 +1640,8 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     itemPrep,
     extraPlan: (c ? c.extraPlan : r.extraPlan) ?? undefined,
     extraPlanFile: r.planFile ?? undefined,
-    contact: { same: false, ...r.contact },
+    // 담당자도 기획안에서 고칠 수 있다(11-27) — 마지막 차수 담당자, 없으면 처음 의뢰서.
+    contact: { same: false, ...(c?.contact ?? r.contact) },
     task: "",
     // 기획안 "매장 운영"(11-27) — 의뢰 내용 탭에 적힌 것만 보인다(처음 의뢰서엔 없다).
     space: c?.ops?.space ?? "",

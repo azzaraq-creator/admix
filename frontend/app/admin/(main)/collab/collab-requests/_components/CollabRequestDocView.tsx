@@ -6,6 +6,7 @@ import {
   Checkbox,
   Chip,
   Label,
+  Modal,
   Spinner,
   Tabs,
 } from "@heroui/react";
@@ -23,6 +24,8 @@ import {
   adminCollabKeys,
   useAdvCollabRequest,
 } from "@/hooks/adminCollab";
+import { useCancelAdvRequest } from "@/hooks/adminCollab/mutations";
+import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import {
   dotDateTime,
@@ -45,6 +48,7 @@ import {
 import { extractApiError } from "@/lib/apiError";
 import {
   confirmedScheduleOf,
+  contactOf,
   fieldText,
   OPS_KEYS,
   OPS_LABEL,
@@ -60,7 +64,8 @@ import { cn } from "@/lib/utils";
 
 import { AdvertiserInfoModal } from "../../advertisers/_components/AdvertiserInfoModal";
 import { BrandThumb } from "../../advertisers/_components/CollabAdvertisersListView";
-import { CollabPlanView, docNameOf } from "./CollabPlanView";
+import { CollabPlanView, docNameOf, RoundHistory } from "./CollabPlanView";
+import { advRequestHref } from "./CollabRequestsListView";
 import { StartRecruiting } from "./StartRecruiting";
 
 type Doc = AdminAdvCollabRequestDetail;
@@ -118,6 +123,51 @@ export function CollabRequestDocView({ id }: { id: string }) {
   return <RequestDoc doc={doc} />;
 }
 
+/**
+ * 의뢰 취소(103) — 확인 창 뒤 "취소"로 남긴다(지우지 않는다). 광고주가 거둘 수 없는 확정 기획안도 admix는 취소한다.
+ * 가입한 광고주는 광고주 화면에도 취소로 보인다.
+ */
+function CancelRequestButton({ doc }: { doc: Doc }) {
+  const cancel = useCancelAdvRequest();
+  const { confirm, alert, confirmDialog } = useAdminConfirm();
+  const { success } = useSonner();
+  const run = async () => {
+    const ok = await confirm({
+      title: "의뢰를 취소할까요?",
+      description: doc.advertiser
+        ? "취소하면 되돌릴 수 없어요. 내용은 그대로 남고, 광고주 화면에도 취소로 보여요."
+        : "취소하면 되돌릴 수 없어요. 내용은 그대로 남아요.",
+      cancelText: "닫기",
+      confirmText: "의뢰 취소",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await cancel.mutateAsync(doc.id);
+      success("의뢰를 취소했어요.");
+    } catch (err) {
+      await alert({
+        title: "의뢰를 취소하지 못했어요",
+        description: extractApiError(err),
+        confirmText: "확인",
+      });
+    }
+  };
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="danger-soft"
+        isPending={cancel.isPending}
+        onPress={() => void run()}
+      >
+        의뢰 취소
+      </Button>
+      {confirmDialog}
+    </>
+  );
+}
+
 function RequestDoc({ doc }: { doc: Doc }) {
   const [memberOpen, setMemberOpen] = useState(false);
   // 확정 기획안 탭(2026-11-26 사용자: "확정은 확정 전용으로 의뢰서처럼 보이게 따로 탭으로 분리해 줘") — 맨 앞.
@@ -133,6 +183,21 @@ function RequestDoc({ doc }: { doc: Doc }) {
   const [tab, setTab] = useState<string>(
     confirmed ? "confirmed" : doc.rounds.length ? "plan" : "doc",
   );
+  // 기획안 탭 버튼 자리(탭 줄 오른쪽) — CollabPlanView 가 여기에 그린다.
+  const [planActions, setPlanActions] = useState<HTMLDivElement | null>(null);
+  // 차수 서류 창(11-27 사용자: "팝업?으로 파일 버전도 볼 수 있게") — 기획안 비교 종이의 "문서로 보기".
+  // 닫는 동안에도 내용이 남게 고른 차수와 열림을 따로 둔다.
+  // 기획안을 고치는 중 — 탭 위 차수 기록을 그동안 숨긴다.
+  const [planEditing, setPlanEditing] = useState(false);
+  // 고치기 그만(CollabPlanView 가 채운다) — 고치는 중 머리 "< 콜라보 의뢰"는 목록 대신 이 의뢰 화면으로.
+  const planStop = useRef<(() => Promise<void>) | null>(null);
+  const editingPlan = tab === "plan" && planEditing;
+  const [docView, setDocView] = useState<PlanVersion | null>(null);
+  const [docViewOpen, setDocViewOpen] = useState(false);
+  const viewDoc = (v: PlanVersion) => {
+    setDocView(v);
+    setDocViewOpen(true);
+  };
   // 차수마다 탭 하나(2026-11-26 사용자: "2차 기획안이 있으면 따로 2차 기획안 탭을 만들어 줘. 맨 앞에 탭은 최신순으로,
   // 그리고 확정 시에는 확정된 걸 맨 앞으로") — 확정 기획안 → 마지막 차수 → 지난 차수(최신순) → 1차 의뢰서.
   const pastRounds = Array.from(
@@ -144,8 +209,19 @@ function RequestDoc({ doc }: { doc: Doc }) {
   return (
     <div className="flex flex-col gap-[16px] md:gap-[20px]">
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
+        {/* 기획안을 고치는 중엔 목록 대신 이 의뢰 화면으로 돌아온다(11-27 사용자: "수정 페이지에서 뒤로 버튼을 눌렀을 때
+            해당 콜라보 페이지로") — 취소와 같다(고친 게 있으면 버릴지 묻는다). 이 화면 주소라 나가기 확인은 뜨지 않는다. */}
         <Link
-          href="/admin/collab/collab-requests"
+          href={
+            editingPlan
+              ? advRequestHref(doc.id)
+              : "/admin/collab/collab-requests"
+          }
+          onClick={(e) => {
+            if (!editingPlan) return;
+            e.preventDefault();
+            void planStop.current?.();
+          }}
           className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
         >
           <ChevronLeft className="size-[16px]" />
@@ -165,6 +241,10 @@ function RequestDoc({ doc }: { doc: Doc }) {
               광고주 회원
             </Button>
           )}
+          {/* 의뢰 취소(103, 11-27 사용자 "취소 기능도 추가해서 여기에 취소 버튼을") — 매장 모집을 열기 전까지. */}
+          {doc.status !== "cancelled" && !doc.collabId && (
+            <CancelRequestButton doc={doc} />
+          )}
           {/* 확정했으면 바로 매장 모집 시작(101, 11-26 사용자) — 열었으면 콜라보 진행 보기. */}
           {confirmed && (
             <StartRecruiting
@@ -183,53 +263,71 @@ function RequestDoc({ doc }: { doc: Doc }) {
         />
       )}
 
-      {/* 광고주가 취소한 의뢰(084) — 지우지 않고 내용은 그대로 둔다. */}
+      {/* 취소한 의뢰(084 광고주 · 103 admix) — 지우지 않고 내용은 그대로 둔다.
+          제목은 "누가 취소"만, 아래는 취소 일시만(11-27 사용자 "누가, 취소 이렇게 간략하게" · "취소 일시만 띄워줘"). */}
       {doc.cancelledAt && (
         <Alert status="danger">
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>광고주가 취소한 의뢰예요</Alert.Title>
-            <Alert.Description>
-              {dotDateTime(doc.cancelledAt)}에 취소했어요. 보낸 내용은 그대로
-              남겨 두었어요.
-            </Alert.Description>
+            <Alert.Title>
+              {doc.cancelledBy === "admix" ? "admix 취소" : "광고주 취소"}
+            </Alert.Title>
+            <Alert.Description>{dotDateTime(doc.cancelledAt)}</Alert.Description>
           </Alert.Content>
         </Alert>
+      )}
+
+      {/* 차수 기록 — 탭 위에 늘(11-27 사용자: "탭 위에 고정으로 배치해 줘"), 기획안 탭에서 고치는 동안만 뺀다. */}
+      {!(tab === "plan" && planEditing) && (
+        <RoundHistory
+          versions={versions}
+          confirmedAt={doc.status === "confirmed" ? doc.confirmedAt : null}
+          confirmedBy={doc.confirmedBy}
+        />
       )}
 
       <Tabs
         selectedKey={tab}
         onSelectionChange={(k) => setTab(String(k))}
       >
-        <Tabs.ListContainer className="w-fit max-w-full">
-          <Tabs.List aria-label="의뢰 보기">
-            {confirmed && (
-              <Tabs.Tab id="confirmed" className="whitespace-nowrap">
-                확정 기획안
+        {/* 탭 줄 오른쪽 — 기획안 탭의 "n차 기획안 만들기" 버튼 자리(11-27 사용자: "위에 탭이랑 같은 위치에"). */}
+        <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label="의뢰 보기">
+              {confirmed && (
+                <Tabs.Tab id="confirmed" className="whitespace-nowrap">
+                  확정 기획안
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              )}
+              <Tabs.Tab id="plan" className="whitespace-nowrap">
+                {/* 처음 의뢰서가 1차라 마지막 차수 = 기획안 수 + 1(11-12 사용자 "1차 의뢰서로 해서 n차로"). 차수가 없으면 "기획안"(만들기). */}
+                {last > 0 ? docNameOf(versions[last]) : "기획안"}
                 <Tabs.Indicator />
               </Tabs.Tab>
-            )}
-            <Tabs.Tab id="plan" className="whitespace-nowrap">
-              {/* 처음 의뢰서가 1차라 마지막 차수 = 기획안 수 + 1(11-12 사용자 "1차 의뢰서로 해서 n차로"). 차수가 없으면 "기획안"(만들기). */}
-              {last > 0 ? docNameOf(versions[last]) : "기획안"}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            {pastRounds.map((i) => (
-              <Tabs.Tab
-                key={i}
-                id={`round-${i}`}
-                className="whitespace-nowrap"
-              >
-                {docNameOf(versions[i])}
+              {pastRounds.map((i) => (
+                <Tabs.Tab
+                  key={i}
+                  id={`round-${i}`}
+                  className="whitespace-nowrap"
+                >
+                  {docNameOf(versions[i])}
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              ))}
+              <Tabs.Tab id="doc" className="whitespace-nowrap">
+                1차 의뢰서
                 <Tabs.Indicator />
               </Tabs.Tab>
-            ))}
-            <Tabs.Tab id="doc" className="whitespace-nowrap">
-              1차 의뢰서
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
+            </Tabs.List>
+          </Tabs.ListContainer>
+          {tab === "plan" && (
+            <div
+              ref={setPlanActions}
+              className="ml-auto flex flex-wrap items-center gap-[8px]"
+            />
+          )}
+        </div>
 
         {confirmed && (
           <Tabs.Panel id="confirmed" className="p-0 pt-[16px]">
@@ -243,13 +341,19 @@ function RequestDoc({ doc }: { doc: Doc }) {
           shouldForceMount
           className="p-0 pt-[16px] data-[inert]:hidden"
         >
-          <CollabPlanView doc={doc} />
+          <CollabPlanView
+            doc={doc}
+            actionsSlot={planActions}
+            onViewDoc={viewDoc}
+            onEditingChange={setPlanEditing}
+            stopRef={planStop}
+          />
         </Tabs.Panel>
 
         {/* 지난 차수 — 읽기만(그 차수 종이 · 예상 일정). */}
         {pastRounds.map((i) => (
           <Tabs.Panel key={i} id={`round-${i}`} className="p-0 pt-[16px]">
-            <CollabPlanView doc={doc} at={i} />
+            <CollabPlanView doc={doc} at={i} onViewDoc={viewDoc} />
           </Tabs.Panel>
         ))}
 
@@ -257,6 +361,31 @@ function RequestDoc({ doc }: { doc: Doc }) {
           <DocPaper doc={doc} />
         </Tabs.Panel>
       </Tabs>
+
+      <Modal.Backdrop isOpen={docViewOpen} onOpenChange={setDocViewOpen}>
+        <Modal.Container placement="center" size="lg" scroll="inside">
+          <Modal.Dialog
+            aria-label={docView ? docNameOf(docView) : "기획안 문서"}
+            className="max-w-[980px]"
+          >
+            <Modal.CloseTrigger />
+            <Modal.Header className="pr-[40px]">
+              <Modal.Heading className="text-base font-bold text-black">
+                {docView ? docNameOf(docView) : ""}
+              </Modal.Heading>
+            </Modal.Header>
+            <Modal.Body>
+              {/* 1차 의뢰서(0차)는 의뢰서 그대로, 그 뒤 차수는 기획안 서류로. */}
+              {docView && (
+                <DocPaper
+                  doc={doc}
+                  round={docView.round > 0 ? docView : null}
+                />
+              )}
+            </Modal.Body>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
     </div>
   );
 }
@@ -269,18 +398,27 @@ function RequestDoc({ doc }: { doc: Doc }) {
 function DocPaper({
   doc: source,
   confirmed,
+  round,
 }: {
   doc: Doc;
   confirmed?: { v: PlanVersion; at: string } | null;
+  /**
+   * 차수 기획안 서류(11-27 사용자: "팝업?으로 파일 버전도 볼 수 있게") — 그 차수 내용을 확정 기획안처럼 의뢰서 칸으로.
+   * 일정은 그 차수를 보낸 때 적힌 그대로, 끝맺음은 보낸 쪽(admix 기획 · 광고주 수정)으로.
+   */
+  round?: PlanVersion | null;
 }) {
   const { error } = useSonner();
-  const content = confirmed?.v.content;
-  // 확정이면 서류 칸 값을 확정 차수 내용으로 바꿔 끼운다(문서 번호 · 회사 · 담당자 · 브랜드는 그대로).
+  const planDoc = !confirmed && !!round;
+  const content = confirmed?.v.content ?? (planDoc ? round?.content : undefined);
+  // 확정이면 서류 칸 값을 확정 차수 내용으로 바꿔 끼운다(문서 번호 · 회사 · 브랜드는 그대로).
+  // 담당자는 기획안에서 고칠 수 있다(11-27) — 그 차수 담당자(없는 옛 차수는 서버가 앞 차수 것을 채워 준다).
   const doc: Doc = content
     ? {
         ...source,
         title: content.title,
         summary: content.summary,
+        contact: content.contact ? contactOf(content) : source.contact,
         startDate: content.startDate,
         endDate: content.endDate,
         course: content.course as Doc["course"],
@@ -300,13 +438,15 @@ function DocPaper({
             }
           : null,
         // 일정은 확정한 날 기준으로 다시 센다(차수에 적힌 일정은 그 차수를 보낸 때 기준).
-        // 매장 모집을 열었으면 그날부터(11-26).
-        schedule: confirmedScheduleOf(
-          content,
-          kstDate(source.createdAt),
-          confirmed?.at ?? source.createdAt,
-          source.recruitStart,
-        ) as Doc["schedule"],
+        // 매장 모집을 열었으면 그날부터(11-26). 차수 서류는 그 차수에 적힌 일정 그대로.
+        schedule: (confirmed
+          ? confirmedScheduleOf(
+              content,
+              kstDate(source.createdAt),
+              confirmed.at,
+              source.recruitStart,
+            )
+          : content.schedule) as Doc["schedule"],
         memo: null,
       }
     : source;
@@ -322,7 +462,7 @@ function DocPaper({
     try {
       await downloadElementPdf(
         paperRef.current,
-        `${doc.code} ${confirmed ? "확정 기획안" : "콜라보 의뢰서"}.pdf`,
+        `${doc.code} ${confirmed ? "확정 기획안" : round && planDoc ? docNameOf(round) : "콜라보 의뢰서"}.pdf`,
       );
     } catch (err) {
       error("PDF를 만들지 못했어요", extractApiError(err));
@@ -336,13 +476,16 @@ function DocPaper({
     advertiser?.companyName ||
     advertiser?.name ||
     advertiser?.loginId ||
+    doc.guestCompany ||
     "탈퇴한 회원";
   const hasAdmixMake = doc.items.some((i) => i.prep === "admix");
 
   // 예상 일정 아래 안내 — 제작이 있는데 준비 영업일이 MAKE_DAYS 보다 짧음(광고주 동의 체크가 없을 때만, 동의했으면 체크로 보인다),
   // admix 제작 대행 + 14영업일 이하면 협의 요청을 같은 안내에 더한다(11-16 사용자 "기간이 타이트하지만 일단 보고 협의해 보자").
   const prepDays = doc.schedule?.prepBusinessDays;
+  // 광고주가 의뢰서를 보낼 때 본 안내라 1차 의뢰서에만.
   const tightNote =
+    !content &&
     !doc.schedule?.earlyStartAgreed &&
     !!doc.schedule?.makeItems &&
     prepDays != null &&
@@ -409,15 +552,38 @@ function DocPaper({
               </dd>
               <dt>접수</dt>
               <dd className="text-right">{dotDateTime(doc.createdAt)}</dd>
+              {/* admix가 광고주 대신 써서 올린 의뢰서(103, 11-27). */}
+              {doc.writtenBy === "admix" && (
+                <>
+                  <dt>작성</dt>
+                  <dd className="text-right font-semibold text-black">
+                    admix 대신 작성
+                  </dd>
+                </>
+              )}
               {confirmed ? (
                 <>
                   {/* 확정 기획안 — 어느 차수를 언제 확정했는지. */}
                   <dt>확정 차수</dt>
                   <dd className="text-right">{docNameOf(confirmed.v)}</dd>
-                  <dt>광고주 확정</dt>
+                  <dt>{doc.confirmedBy === "admix" ? "admix 확정" : "광고주 확정"}</dt>
                   <dd className="text-right font-semibold text-black">
                     {dotDateTime(confirmed.at)}
                   </dd>
+                </>
+              ) : round && planDoc ? (
+                <>
+                  {/* 차수 서류 — 어느 차수를 누가 언제 보냈는지. */}
+                  <dt>차수</dt>
+                  <dd className="text-right font-semibold text-black">
+                    {docNameOf(round)}
+                  </dd>
+                  <dt>보낸 쪽</dt>
+                  <dd className="text-right">
+                    {round.author === "admix" ? "admix" : doc.brandName}
+                  </dd>
+                  <dt>보낸 때</dt>
+                  <dd className="text-right">{dotDateTime(round.createdAt)}</dd>
                 </>
               ) : (
                 <>
@@ -432,7 +598,7 @@ function DocPaper({
               {doc.cancelledAt && (
                 <>
                   <dt className="font-semibold text-danger">
-                    광고주 취소
+                    {doc.cancelledBy === "admix" ? "admix 취소" : "광고주 취소"}
                   </dt>
                   <dd className="text-right font-semibold text-danger">
                     {dotDateTime(doc.cancelledAt)}
@@ -445,7 +611,7 @@ function DocPaper({
           <div className="flex flex-col items-center">
             {/* 자간을 벌린 만큼 왼쪽도 띄워 가운데를 맞춘다. */}
             <h1 className="pl-[0.5em] text-2xl font-extrabold tracking-[0.5em] md:text-[30px]">
-              {confirmed ? "확정 기획안" : "콜라보 의뢰서"}
+              {confirmed ? "확정 기획안" : planDoc ? "콜라보 기획안" : "콜라보 의뢰서"}
             </h1>
           </div>
 
@@ -476,7 +642,7 @@ function DocPaper({
 
         <DocSection
           no={no("overview")}
-          title={confirmed ? "콜라보 개요" : "의뢰 개요"}
+          title={content ? "콜라보 개요" : "의뢰 개요"}
         >
           <KvTable>
             <Kv label="브랜드">{doc.brandName}</Kv>
@@ -512,17 +678,18 @@ function DocPaper({
         {/* 확정 기획안은 "의뢰 회사" 대신 "광고주"(11-26 사용자: "이거 뭔가 이상한데. 의뢰 회사?"). */}
         <DocSection
           no={no("company")}
-          title={confirmed ? "광고주 · 담당자" : "의뢰 회사 · 담당자"}
+          title={content ? "광고주 · 담당자" : "의뢰 회사 · 담당자"}
         >
           <KvTable>
-            <Kv label={confirmed ? "광고주" : "의뢰 회사"}>{company}</Kv>
+            <Kv label={content ? "광고주" : "의뢰 회사"}>{company}</Kv>
             <Kv label="계정">
               <span className="break-all">
-                {advertiser?.loginId ?? "-"}
+                {/* 가입하지 않은 광고주(103) — 계정이 없다. */}
+                {advertiser?.loginId ?? (doc.guest ? "가입 안 함" : "-")}
               </span>
             </Kv>
             <Kv label="콜라보 담당자">
-              {doc.contact.name}
+              {doc.contact.name || "-"}
               {doc.contact.role && (
                 <span className="ml-[6px] text-tone-4a5565">
                   {doc.contact.role}
@@ -679,9 +846,8 @@ function DocPaper({
               alignLastRight
             />
           ) : (
-            <p className="border-y border-gray-200 py-[14px] text-center text-sm text-disabled">
-              지정한 매장 없이 모집으로 정해요.
-            </p>
+            // 없으면 "-"만(11-27 사용자: "그냥 - 이걸로 바꿔줘").
+            <p className="border-y border-gray-200 py-[14px] text-center text-sm text-disabled">-</p>
           )}
         </DocSection>
 
@@ -766,26 +932,48 @@ function DocPaper({
         {/* 끝맺음 */}
         <footer className="flex flex-col items-center gap-[20px] border-t border-gray-200 pt-[32px] text-center">
           {/* 광고주가 보내기 전에 체크한 확인(11-12 사용자: 머리 대신 서류 맨 아래에 체크 표시로). */}
-          {/* 광고주가 보낼 때 체크한 문장 그대로(RequestConfirmModal). 확정 기획안은 광고주가 누른 "이대로 확정". */}
+          {/* 광고주가 보낼 때 체크한 문장 그대로(RequestConfirmModal). 확정 기획안은 광고주가 누른 "이대로 확정".
+              차수 서류는 보낸 쪽이 확인하고 보낸 것(11-27 사용자: "여기엔 체크 표시가 없네"). */}
           {confirmed ? (
-            <AgreedCheck>{docNameOf(confirmed.v)}으로 확정했어요.</AgreedCheck>
+            <AgreedCheck
+              note={
+                // 어드민이 대신 확정(11-27) — 광고주가 누른 확인이 아니라는 걸 아래에 적는다.
+                doc.confirmedBy === "admix" ? "광고주에게 확정을 받아 admix가 대신 확정했어요." : undefined
+              }
+            >
+              {docNameOf(confirmed.v)}으로 확정했어요.
+            </AgreedCheck>
           ) : (
-            <AgreedCheck>내용을 확인했어요. 이대로 의뢰할게요.</AgreedCheck>
+            <AgreedCheck>
+              {planDoc ? "내용을 확인했어요. 이대로 보낼게요." : "내용을 확인했어요. 이대로 의뢰할게요."}
+            </AgreedCheck>
           )}
           <p className="text-base font-semibold">
-            위와 같이 콜라보를 {confirmed ? "확정" : "의뢰"}합니다.
+            {confirmed
+              ? "위와 같이 콜라보를 확정합니다."
+              : round && planDoc
+                ? round.author === "admix"
+                  ? "위와 같이 콜라보를 기획합니다."
+                  : "위와 같이 기획안을 고쳐 보냅니다."
+                : "위와 같이 콜라보를 의뢰합니다."}
           </p>
           <p className="text-sm text-tone-4a5565">
-            {koDate(confirmed ? confirmed.at : doc.createdAt)}
+            {koDate(
+              confirmed
+                ? confirmed.at
+                : round && planDoc
+                  ? (round.createdAt ?? doc.updatedAt)
+                  : doc.createdAt,
+            )}
           </p>
           <dl className="grid grid-cols-[auto_auto] gap-x-[16px] gap-y-[6px] text-left text-sm">
             <dt className="text-tone-4a5565">
-              {confirmed ? "광고주" : "의뢰 회사"}
+              {content ? "광고주" : "의뢰 회사"}
             </dt>
             <dd className="font-bold">{company}</dd>
             <dt className="text-tone-4a5565">담당자</dt>
             <dd className="font-bold">
-              {doc.contact.name}
+              {doc.contact.name || "-"}
               {doc.contact.role && (
                 <span className="ml-[6px] font-medium text-tone-4a5565">
                   ({doc.contact.role})
@@ -793,9 +981,10 @@ function DocPaper({
               )}
             </dd>
           </dl>
-          {/* 받는 곳은 로고 말고 글자로(11-12 사용자: "로고 말고 그냥 admix 텍스트가 낫겠다"). 서류 머리 로고는 그대로. */}
+          {/* 받는 곳은 로고 말고 글자로(11-12 사용자: "로고 말고 그냥 admix 텍스트가 낫겠다"). 서류 머리 로고는 그대로.
+              admix가 보낸 기획안은 광고주가 받는다. */}
           <p className="self-end text-base font-bold tracking-[0.08em]">
-            admix 귀중
+            {round && planDoc && round.author === "admix" ? `${company} 귀중` : "admix 귀중"}
           </p>
         </footer>
       </article>

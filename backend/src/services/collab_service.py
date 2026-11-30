@@ -69,15 +69,32 @@ def _iso(v: datetime | None) -> str | None:
     return v.isoformat() if v else None
 
 
-def make_checks(start: date, end: date) -> list[dict]:
-    """점검일 — 진행 기간의 50% 날(몇 일차인지와 함께). 화면 checkpoints(Math.round)와 같게 반올림한다."""
+def make_checks(start: date, end: date, chosen: list | None = None) -> list[dict]:
+    """점검일 — 진행 기간의 50% 날(몇 일차인지와 함께). 화면 checkpoints(Math.round)와 같게 반올림한다.
+    chosen — 기획안에서 고른 중간 보고 날(2026-11-27 사용자: "중간 보고를 추가할 수도 있게"). 기간 안의 날만 날짜순으로
+    check1 · check2 · check3 에 담고(최대 3번), 하나도 없으면 50% 날."""
     days = (end - start).days + 1
+    picked = sorted({d for d in (_check_date(x) for x in chosen or []) if d is not None and start <= d <= end})
+    if picked:
+        return [
+            {"step": step, "date": d.isoformat(), "day": (d - start).days + 1}
+            for step, d in zip(CHECK_STEPS, picked)
+        ]
     out = []
     for step, pct in zip(CHECK_STEPS, CHECK_PCTS):
         # round() 는 .5 를 짝수로 보내(2.5 → 2) 화면 Math.round(2.5 → 3)와 어긋난다 — floor(x + 0.5).
         day = min(days, max(1, math.floor(days * pct + 0.5)))
         out.append({"step": step, "date": (start + timedelta(days=day - 1)).isoformat(), "day": day})
     return out
+
+
+def _check_date(v) -> date | None:
+    if isinstance(v, date):
+        return v
+    try:
+        return date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
 
 
 def _default_confirm_due(c: Collab) -> datetime:
@@ -141,7 +158,8 @@ def serialize_for_store(
     blocked: bool = False,
 ) -> dict:
     standing, slot = _standing(c, p, rank, blocked)
-    show_notices = p is not None and p.status in ("requested", "confirmed")
+    # 공지는 확정한 매장에만(2026-11-27 사용자 — 예전엔 확정 요청 단계부터 보였음).
+    show_notices = p is not None and p.status == "confirmed"
     out = dict(
         id=str(c.id),
         brand=c.brand_name,
@@ -826,6 +844,11 @@ def _txt(v, n: int | None = None) -> str | None:
 
 
 def _apply_collab(c: Collab, data: dict) -> None:
+    # 기획안에서 고른 점검일(중간 보고)은 콜라보를 고쳐도 남긴다 — 기간이 바뀌면 그 안에 남는 날만. 기본(50% 날)이던
+    # 점검일은 고른 게 아니라 바뀐 기간으로 다시 센다.
+    was_checks = [k.get("date") for k in (c.checks or [])]
+    if c.start_date and c.end_date and was_checks == [k["date"] for k in make_checks(c.start_date, c.end_date)]:
+        was_checks = []
     for key, label, n in (("brand_name", "브랜드", 100), ("title", "콜라보 이름", 200)):
         if key in data:
             v = _txt(data[key], n)
@@ -899,7 +922,10 @@ def _apply_collab(c: Collab, data: dict) -> None:
             except ValueError:
                 raise HTTPException(status_code=400, detail="최종 확정 기한을 확인해 주세요.") from None
             c.confirm_due = dt if dt.tzinfo else dt.replace(tzinfo=KST)
-    c.checks = make_checks(c.start_date, c.end_date)
+    # 점검일 — 기획안에서 고른 중간 보고 날(check_dates, 모집 시작 때 넘어온다)이 있으면 그날들, 없으면 지금 점검일 중
+    # 기간 안에 남는 날, 그것도 없으면 50% 날.
+    chosen = data["check_dates"] if "check_dates" in data else was_checks
+    c.checks = make_checks(c.start_date, c.end_date, chosen)
 
 
 def _detail(db: Session, c: Collab) -> dict:

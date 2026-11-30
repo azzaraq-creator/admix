@@ -14,6 +14,7 @@ import {
   PREP_OF,
   businessDaysBetween,
   checkpoints,
+  chosenMidReports,
   estimateOf,
   estimateText,
   kstDate,
@@ -30,6 +31,7 @@ import {
 } from "@/lib/advertiserPreview";
 import type { CollabGrade, PartnersStore } from "@/lib/partners";
 import { COLLAB_OPS_DEFAULT, PREVIEW_TODAY, addDays, kst, periodDays } from "@/lib/partnersPreview";
+import { formatPhone } from "@/lib/phone";
 
 // ── 서버 모양 ─────────────────────────────────────────────────────────
 
@@ -96,24 +98,42 @@ export const OPS_LABEL: Record<OpsKey, string> = {
   space: "설치 자리",
   staffScript: "직원 안내 멘트",
   checkPhoto: "점검 사진",
-  benefit: "매장 혜택",
+  // "매장 혜택" → "받을 것"(11-27 사용자: "혜택이 아니라 받을 것 아니야?" — 매장 콜라보 상세 "받는 것"과 같은 뜻).
+  benefit: "받을 것",
 };
 /** 비어 있을 때 매장 화면에 나가는 문구(콜라보 상세 · 확인 항목과 같다). */
 export const OPS_DEFAULT = COLLAB_OPS_DEFAULT;
 /** 글자 수 — 서버 OPS_FIELDS 와 같다. */
 export const OPS_MAX = { space: 200, staffScript: 500, checkPhoto: 200, benefit: 200, benefitWhen: 100 } as const;
 
-/** 한 차수의 고칠 수 있는 내용 전부(회사 · 담당자 · 남긴 말은 의뢰서 그대로). */
+/** 콜라보 담당자 — 이름 · 전화번호(숫자만) · 직책 또는 소속팀. */
+export interface PlanContact {
+  name: string;
+  phone: string;
+  role: string;
+}
+
+/** 한 차수의 고칠 수 있는 내용 전부(회사 · 남긴 말은 의뢰서 그대로). */
 export interface PlanContent {
   title: string;
   summary: string | null;
+  /**
+   * 담당자(2026-11-27 사용자: "담당자의 정보도 수정할 수 있게") — 서버가 늘 채워 준다(담당자 없는 옛 차수는 앞 차수 것을 이어받는다).
+   * 기획안에선 비워도 되고, 적은 전화번호는 형식만 본다.
+   */
+  contact?: PlanContact | null;
   startDate: string;
   endDate: string;
   /**
    * 중간 보고 날(11-18 사용자: "중간 보고를 언제 할지도 어드민에서 같이 선택") — 진행 기간 안의 하루, 어드민만 고른다.
-   * 비어 있으면 진행 기간의 50% 날(midReportOf). 처음 의뢰서 · 예전 차수엔 없다.
+   * 비어 있으면 진행 기간의 50% 날(midReportsOf). 처음 의뢰서 · 예전 차수엔 없다.
    */
   midReport?: string | null;
+  /**
+   * 중간 보고 날 여러 개(2026-11-27 사용자: "중간 보고를 추가할 수도 있게") — 날짜순, 최대 MID_REPORT_MAX. 있으면 midReport 대신 쓴다.
+   * 비어 있으면 진행 기간의 50% 날 하나. 모집을 시작하면 매장 점검일(check1~3)이 된다.
+   */
+  midReports?: string[] | null;
   course: string;
   minStores: number;
   targetStores: number;
@@ -125,8 +145,11 @@ export interface PlanContent {
   files?: PlanFile[];
   preferred: PlanStore[];
   estimate: PlanEstimate | null;
-  schedule: Record<string, string | number | boolean> | null;
+  schedule: Record<string, string | number | boolean | string[]> | null;
 }
+
+/** 중간 보고는 최대 3번 — 매장 점검일 check1 · check2 · check3(서버 MID_REPORT_MAX). */
+export const MID_REPORT_MAX = 3;
 
 export type PlanAuthor = "admix" | "advertiser";
 
@@ -167,6 +190,7 @@ export const BASE_ITEMS = Object.keys(ITEM_LABEL) as BaseItem[];
 export type PlanFieldKey =
   | "title"
   | "summary"
+  | "contact"
   | "period"
   | "midReport"
   | "course"
@@ -183,6 +207,7 @@ export const opsKey = (k: OpsKey): PlanFieldKey => `ops:${k}`;
 export const PLAN_FIELDS: { key: PlanFieldKey; label: string }[] = [
   { key: "title", label: "캠페인명" },
   { key: "summary", label: "한 줄 소개" },
+  { key: "contact", label: "담당자" },
   { key: "period", label: "진행 기간" },
   { key: "midReport", label: "중간 보고" },
   { key: "course", label: "모집 코스" },
@@ -199,6 +224,13 @@ const itemOf = (c: PlanContent, k: BaseItem) => c.items.find((x) => x.key === k)
 export const filesOf = (c: PlanContent | null | undefined): PlanFile[] => c?.files ?? [];
 const blank = (v: string | null | undefined) => (v ?? "").trim();
 const opsOf = (c: PlanContent): PlanOps => c.ops ?? {};
+const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
+/** 담당자 — 빈 칸은 ""(담당자가 없는 차수와 같게 본다). */
+export const contactOf = (c: Pick<PlanContent, "contact">): PlanContact => ({
+  name: blank(c.contact?.name),
+  phone: digits(c.contact?.phone),
+  role: blank(c.contact?.role),
+});
 
 /** 항목 하나의 비교 값(문자열) — 빈 글자와 없음은 같게 본다. 서버 _field_value 와 같은 규칙. */
 export function fieldValue(c: PlanContent, k: PlanFieldKey): string {
@@ -213,11 +245,18 @@ export function fieldValue(c: PlanContent, k: PlanFieldKey): string {
         .join(",")}`;
     case "course":
       return c.course;
+    case "contact": {
+      // 서버 _field_value 와 같다 — 셋 다 비면 "", 담당자 없는 옛 차수도 "".
+      const ct = contactOf(c);
+      return ct.name || ct.phone || ct.role ? `${ct.name}|${ct.phone}|${ct.role}` : "";
+    }
     case "period":
       return `${c.startDate}~${c.endDate}`;
     case "midReport":
-      // 실제 날로 비교 — 둘 다 비어 있어도 진행 기간이 바뀌어 50% 날이 옮겨졌으면 '수정'(서버 _effective_mid_report 와 같다).
-      return midReportOf(c)?.date ?? "";
+      // 실제 날로 비교 — 둘 다 비어 있어도 진행 기간이 바뀌어 50% 날이 옮겨졌으면 '수정'(서버 _effective_mid_reports 와 같다).
+      return midReportsOf(c)
+        .map((k) => k.date)
+        .join(",");
     case "stores":
       return `${c.minStores}/${c.targetStores}`;
     case "preferred":
@@ -275,19 +314,17 @@ export function versionsOf(b: PlanBlock, requestedAt?: string): PlanVersion[] {
 }
 
 /**
- * 지금 펼쳐 볼 비교 — 마지막 차수(after)와 상대가 마지막으로 보낸 차수(before).
- * 같은 쪽이 잇달아 보냈으면(admix가 다시 고쳐 보냄) 그 사이 수정 이유를 모두 합친다(나중 글이 이긴다).
+ * 지금 펼쳐 볼 비교 — 이 차수(after)와 바로 앞 차수(before), 수정 이유는 이 차수 것만.
+ * 11-27 사용자: "2차에서 수정된 내용은 3차에서 수정으로 뜨면 안 되지" — 같은 쪽이 잇달아 보내도(admix가 2 · 3차) 앞 차수와 비교한다
+ * (예전엔 상대가 마지막으로 보낸 차수와 비교해 2차 수정이 3차에도 '수정'으로 떴다). 서버 round.changed 와 같은 기준.
  * at — 지난 차수를 펼쳐 볼 때 그 차수의 자리(versions 순서). 없으면 마지막 차수.
  */
 export function compareOf(b: PlanBlock, requestedAt?: string, at?: number) {
   const versions = versionsOf(b, requestedAt);
   const idx = at == null ? versions.length - 1 : Math.min(Math.max(at, 0), versions.length - 1);
   const after = versions[idx];
-  let i = idx - 1;
-  while (i >= 0 && versions[i].author === after.author) i--;
-  const before = i >= 0 ? versions[i] : null;
-  const notes: Record<string, string> = {};
-  for (const v of versions.slice(i + 1, idx + 1)) Object.assign(notes, v.notes);
+  const before = idx > 0 ? versions[idx - 1] : null;
+  const notes: Record<string, string> = { ...after.notes };
   const changed = before ? changedKeys(before.content, after.content) : [];
   return { versions, before, after, notes, changed };
 }
@@ -296,6 +333,8 @@ export const latestRound = (b: PlanBlock) => b.rounds[b.rounds.length - 1]?.roun
 export const latestContent = (b: PlanBlock) => b.rounds[b.rounds.length - 1]?.content ?? b.original;
 
 export const AUTHOR_LABEL: Record<PlanAuthor, string> = { admix: "admix", advertiser: "광고주" };
+/** 브랜드(광고주)가 보는 /partners 화면 이름 — "광고주" 대신 "브랜드"(11-27 사용자: "광고주 말고 브랜드로"). 어드민은 AUTHOR_LABEL. */
+export const BRAND_AUTHOR_LABEL: Record<PlanAuthor, string> = { admix: "admix", advertiser: "브랜드" };
 
 /**
  * 화면 차수 번호 — 광고주가 처음 보낸 의뢰서(서버 0차)가 "1차", 그다음부터 하나씩(2026-11-12 사용자: "처음이 아니라
@@ -304,8 +343,8 @@ export const AUTHOR_LABEL: Record<PlanAuthor, string> = { admix: "admix", advert
 export const roundNo = (round: number) => round + 1;
 
 /** 차수 이름 — 1차 의뢰서 · 2차 · admix · 3차 · 광고주 …(광고주 화면도 같다). */
-export const roundLabel = (v: Pick<PlanVersion, "round" | "author">) =>
-  v.round === 0 ? "1차 의뢰서" : `${roundNo(v.round)}차 · ${AUTHOR_LABEL[v.author]}`;
+export const roundLabel = (v: Pick<PlanVersion, "round" | "author">, labels: Record<PlanAuthor, string> = AUTHOR_LABEL) =>
+  v.round === 0 ? "1차 의뢰서" : `${roundNo(v.round)}차 · ${labels[v.author]}`;
 
 // ── 보이는 글 ────────────────────────────────────────────────────────
 
@@ -327,6 +366,11 @@ export function fieldText(c: PlanContent, k: PlanFieldKey): string {
       return c.title || "-";
     case "summary":
       return blank(c.summary) || "-";
+    case "contact": {
+      const ct = contactOf(c);
+      const who = [ct.name, ct.role && `(${ct.role})`].filter(Boolean).join(" ");
+      return [who, formatPhone(ct.phone)].filter(Boolean).join(" · ") || "-";
+    }
     case "extraPlan":
       // 글 없이 첨부만 있으면 글 칸은 비우고 아래 파일 줄만 보인다.
       return blank(c.extraPlan) || (filesOf(c).length ? "" : "-");
@@ -337,10 +381,10 @@ export function fieldText(c: PlanContent, k: PlanFieldKey): string {
         ? `${dot(c.startDate)} ~ ${dot(c.endDate)} · 총 ${periodDays(c.startDate, c.endDate)}일`
         : "-";
     case "midReport": {
-      const m = midReportOf(c);
-      if (!m) return "-";
-      // 고른 날이든 기본(기간 50%) 날이든 같은 모양(11-26 사용자: "(기간의 50%) 없애줘").
-      return `${mdw(m.date)} · 진행 ${m.day}일차`;
+      const list = midReportsOf(c);
+      if (!list.length) return "-";
+      // 고른 날이든 기본(기간 50%) 날이든 같은 모양(11-26 사용자: "(기간의 50%) 없애줘"). 여러 번이면 날짜순으로 잇는다.
+      return list.map((m) => `${mdw(m.date)} · 진행 ${m.day}일차`).join(", ");
     }
     case "stores":
       return `최소 ${c.minStores}곳 · 목표 ${c.targetStores}곳`;
@@ -363,10 +407,10 @@ export function fieldText(c: PlanContent, k: PlanFieldKey): string {
   }
 }
 
-/** 중간 보고 날 · 진행 n일차 — 고른 날(기간 안)이 있으면 그날, 없으면 진행 기간의 50% 날. 기간이 없으면 null. */
-export function midReportOf(c: Pick<PlanContent, "startDate" | "endDate" | "midReport">) {
-  if (!c.startDate || !c.endDate || c.endDate < c.startDate) return null;
-  return checkpoints(c.startDate, c.endDate, c.midReport)[0] ?? null;
+/** 중간 보고 날들 · 진행 n일차 — 고른 날(기간 안, 날짜순)이 있으면 그날들, 없으면 진행 기간의 50% 날 하나. 기간이 없으면 []. */
+export function midReportsOf(c: Pick<PlanContent, "startDate" | "endDate" | "midReport" | "midReports">) {
+  if (!c.startDate || !c.endDate || c.endDate < c.startDate) return [];
+  return checkpoints(c.startDate, c.endDate, chosenMidReports(c));
 }
 
 // ── 예상 비용 · 일정 ─────────────────────────────────────────────────
@@ -405,7 +449,7 @@ function scheduleInputOf(c: PlanContent): Parameters<typeof requestPlanPreviewOf
     targetStores: c.targetStores,
     items,
     itemPrep,
-    midReport: c.midReport ?? undefined,
+    midReport: chosenMidReports(c),
   };
 }
 
@@ -432,6 +476,7 @@ export function derivedOf(c: PlanContent, avg: number, today = PREVIEW_TODAY, re
       startDate: s.startDate,
       endDate: s.endDate,
       midReport: s.checks[0]?.date,
+      midReports: s.checks.map((k) => k.date),
       removalDate: s.removalDate,
       prepBusinessDays: Math.max(0, plan.prep),
       makeItems: plan.make,
@@ -475,6 +520,7 @@ export function confirmedScheduleOf(
     startDate: s.startDate,
     endDate: s.endDate,
     midReport: s.checks[0]?.date,
+    midReports: s.checks.map((k) => k.date),
     removalDate: s.removalDate,
     prepBusinessDays: Math.max(0, businessDaysBetween(addDays(s.confirmDue, 1), addDays(s.installStart, -1))),
     makeItems: makeItems(input).length > 0,
@@ -505,6 +551,9 @@ export function scheduleParts(s: PlanContent["schedule"] | undefined): ScheduleP
     ["removalDate", "철수"],
   ] as const;
   return keys.flatMap(([k, label]) => {
+    // 중간 보고가 여러 번이면(11-27) 날짜를 잇는다 — 예전 차수는 midReport 하나.
+    const many = k === "midReport" && Array.isArray(s?.midReports) ? s.midReports.filter(Boolean) : [];
+    if (many.length) return [{ label, value: many.map((d) => mdw(String(d))).join(" · ") }];
     const v = s?.[k];
     return typeof v === "string" && v ? [{ label, value: mdw(v) }] : [];
   });
@@ -536,8 +585,16 @@ export function planCalendarOf(
     startDate: d("startDate"),
     endDate: d("endDate"),
     removalDate: d("removalDate"),
-    // 중간 보고(11-18) — 차수에 적힌 날, 없으면(예전 차수) 고른 날 · 50% 날로 셈한다. 달력에 "보고" 칸으로.
-    checks: checkpoints(d("startDate"), d("endDate"), d("midReport") || c.midReport),
+    // 중간 보고(11-18) — 차수에 적힌 날(11-27부터 여러 날), 없으면(예전 차수) 고른 날 · 50% 날로 셈한다. 달력에 "보고" 칸으로.
+    checks: checkpoints(
+      d("startDate"),
+      d("endDate"),
+      Array.isArray(sc.midReports) && sc.midReports.length
+        ? sc.midReports.map(String)
+        : d("midReport")
+          ? [d("midReport")]
+          : chosenMidReports(c),
+    ),
   };
   const make = c.items.some((x) => (PREP_OF[x.prep] ?? PREP_OF.ready).make);
   return { s, prepLabel: make ? "제작 · 준비" : "준비" };
@@ -572,7 +629,10 @@ export function roundPayloadOf(
       ...rest,
       title: draft.title.trim(),
       summary: blank(draft.summary) || null,
-      midReport: draft.midReport || null,
+      contact: contactOf(draft),
+      // 중간 보고는 여러 날로만 보낸다(11-27) — 예전 차수의 midReport 하나도 midReports 로 옮긴다.
+      midReport: null,
+      midReports: chosenMidReports(draft).length ? [...new Set(chosenMidReports(draft))].sort() : null,
       extraPlan: blank(draft.extraPlan) || null,
       items: draft.items.map((x) => ({ ...x, note: x.note.trim() })),
       ops: opsPayloadOf(draft.ops),
@@ -608,11 +668,19 @@ export function planErrorsOf(c: PlanContent, before: PlanContent): Partial<Recor
   if (!c.title.trim()) e.title = "캠페인명을 적어 주세요.";
   else if (c.title.trim().length > 30) e.title = "캠페인명은 30자까지예요.";
   if (blank(c.summary).length > 100) e.summary = "한 줄 소개는 100자까지예요.";
+  {
+    // 담당자 — 비워도 되고 적은 칸만 본다(서버 _contact required=False 와 같다).
+    const ct = contactOf(c);
+    if (ct.name.length > 10) e.contact = "담당자 이름은 10자까지예요.";
+    else if (ct.role.length > 20) e.contact = "직책 또는 소속팀은 20자까지예요.";
+    else if (ct.phone && (ct.phone.length < 9 || ct.phone.length > 11)) e.contact = "전화번호를 9~11자리 숫자로 적어 주세요.";
+  }
   if (!c.startDate || !c.endDate) e.period = "진행 기간을 골라 주세요.";
   else if (fieldValue(c, "period") !== fieldValue(before, "period") && c.startDate <= PREVIEW_TODAY)
     e.period = "시작일은 내일부터 고를 수 있어요.";
   else if (c.endDate < c.startDate || periodDays(c.startDate, c.endDate) < 3) e.period = "진행 기간은 최소 3일이에요.";
-  else if (c.midReport && (c.midReport < c.startDate || c.midReport > c.endDate))
+  else if (chosenMidReports(c).length > MID_REPORT_MAX) e.midReport = `중간 보고는 ${MID_REPORT_MAX}번까지예요.`;
+  else if (chosenMidReports(c).some((m) => m < c.startDate || m > c.endDate))
     e.midReport = "중간 보고 날은 진행 기간 안에서 골라 주세요.";
   if (c.minStores < 1 || c.targetStores < c.minStores)
     e.stores = "최소 매장 수는 1곳 이상, 목표는 최소보다 같거나 많아야 해요.";
