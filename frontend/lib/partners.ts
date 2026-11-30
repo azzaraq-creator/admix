@@ -850,6 +850,21 @@ export interface AdminCollabParticipant {
   checkedItems: number | null;
   closedAt: string | null;
   restockRequestedAt: string | null;
+  /** 광고주가 고른 때(104) — 어드민은 고른 매장에 확정 요청을 보낸다. 비면 후보. */
+  pickedAt?: string | null;
+  /** 매장이 최종 확정 요청을 거절했는지 · 적은 사유(105, 선택) — 미참여(declined)일 때만. */
+  declinedByStore?: boolean;
+  declineReason?: string | null;
+  /**
+   * 참여 이력(106) — 오래된 것부터, 되돌려도 지우지 않는다. kind = applied · added · picked · unpicked · requested ·
+   * confirmed · declined · cancelled · passed · withdrawn, actor = store · admix · brand(비면 예전 기록).
+   */
+  log?: {
+    at: string;
+    kind: string;
+    actor: string | null;
+    detail: string | null;
+  }[];
   adminMemo: string | null;
   photos: {
     id: string;
@@ -868,6 +883,8 @@ export interface AdminCollabDetail extends AdminCollab {
     body: string;
     author: string;
     createdAt: string | null;
+    /** 확인한 매장(108) — 참여 줄 id · 확인한 때(108 전 확인은 null). 받는 매장 = 확정 매장. */
+    reads?: { participantId: string; at: string | null }[];
   }[];
   /** 결과 보고서 파일(086) — 콜라보 결과에서 올려 모아 둔다. 올린 순. */
   reportFiles: CollabReportFile[];
@@ -918,6 +935,8 @@ export interface CollabAdminSummary {
     noStore: number;
     bizReviewing: number;
     bizProvisional: number;
+    /** 오늘(KST) 가입한 제휴사 회원 — 대시보드 "오늘 가입"(누적은 total). */
+    newToday?: number;
   };
   /** 광고주 회원 — 사업자등록증 검토 대기 수(사이드 메뉴 "광고주 회원" 옆 숫자). */
   advertisers: { bizReviewing: number };
@@ -1029,7 +1048,38 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     avg?: number;
     negotiable?: number;
   } | null;
+  /** 이 의뢰로 연 매장 모집에 들어온 신청(104, 11-30) — 신청 순. 모집 전이면 빈 목록. */
+  entries?: CollabRequestEntry[];
 }
+
+/** 매장 모집 신청 한 곳(104) — declined 는 확정 요청 뒤 빠진 매장(광고주 제외 요청 · 어드민 미참여). */
+export interface CollabRequestEntry {
+  storeId: string;
+  status: "applied" | "requested" | "confirmed" | "declined" | "cancelled";
+  /** 광고주가 고름 — 신청(applied)일 때만 뜻이 있다. */
+  picked: boolean;
+  appliedAt: string | null;
+  pickedAt: string | null;
+  requestedAt: string | null;
+  confirmedAt: string | null;
+  confirmNo: string | null;
+  closedAt: string | null;
+  /** 매장이 확정 요청을 거절했나 · 적은 사유(105 — 광고주 제외 · 어드민 미참여는 false). */
+  declinedByStore?: boolean;
+  declineReason?: string | null;
+  store: {
+    id: string;
+    code: string | null;
+    name: string;
+    area: string;
+    grade: string | null;
+    fee: number | null;
+    image: string | null;
+  };
+}
+
+/** 신청 매장 고르기 · 빼기 · 제외 요청(확정 요청을 보낸 매장) — 104. */
+export type CollabApplicantAction = "pick" | "unpick" | "exclude";
 
 /** 보낸 의뢰 — 문서 번호(CR-YYMMDD-NN). */
 export interface CollabRequestSaved {

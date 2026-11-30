@@ -1,6 +1,7 @@
 import type { PlanFile, PlanRoundPayload } from "@/lib/collabPlan";
 import { api } from "@/lib/api";
 import type { RecruitBoard } from "@/lib/collabRecruit";
+import type { PreviewCollab } from "@/lib/partnersPreview";
 import type {
   BizLicensePage,
   BizLicenseParams,
@@ -359,6 +360,13 @@ export const adminCollabApi = {
   collab: (id: string) =>
     api
       .get<AdminCollabDetail>(`/admin/collab/collabs/${enc(id)}`)
+      .then((r) => r.data),
+  /** 참여 매장 확정서(11-30) — 매장 화면과 같은 모양(PreviewCollab) + 매장 이름. 확정 번호가 있을 때만. */
+  confirmDoc: (participantId: string) =>
+    api
+      .get<PreviewCollab & { storeName: string | null }>(
+        `/admin/collab/participants/${enc(participantId)}/confirm-doc`,
+      )
       .then((r) => r.data),
   updateCollab: (id: string, payload: AdminCollabPayload) =>
     api

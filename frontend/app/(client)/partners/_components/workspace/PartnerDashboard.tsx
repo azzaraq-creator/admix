@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Link, ProgressBar, toast } from "@heroui/react";
+import { Button, Card, Chip, Link, ProgressBar, toast } from "@heroui/react";
 import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useRef, type ChangeEvent, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import {
   diffDays,
   dueStepOf,
   kstStamp,
+  installSpanOf,
   md,
   nextActionOf,
   periodDays,
@@ -26,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
+import { DaySpan } from "./collabFlow";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import { useProvisionalGate } from "./ProvisionalGate";
 import { StartGate } from "./StartGate";
@@ -44,6 +46,7 @@ import {
 /*
  * /partners/dashboard — 제휴사(콜라보) 매장 대시보드(서버, 069).
  * 매장이 여러 곳이면 위에서 고른다(StorePicker). 숫자 4칸 — 진행 중인 콜라보 · 신청한 콜라보 · 확정할 콜라보 · 완료.
+ * 확정한 콜라보는 시작 전이어도 진행 중인 콜라보로 센다(11-30 사용자).
  * 아래는 진행 중인 콜라보 · 최근 활동만. 모집 중인 콜라보는 "콜라보 참여" 메뉴로, 확정할 콜라보(확정 요청)는 알림으로,
  * 신청한 콜라보 구역은 뺐다(2026-11-09 사용자). 협약 전 · 매장 연결 전이면 StartGate.
  * 지금 확인할 일은 사이드바 알림(PartnerNotifications) — 확정 요청이 맨 위.
@@ -79,6 +82,9 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
   const total = periodDays(c.startDate, c.endDate);
   const day = Math.min(total, Math.max(0, diffDays(today, c.startDate) + 1));
   const left = Math.max(0, diffDays(c.endDate, today));
+  // 확정하고 시작 전(11-30부터 진행 중 칸에 같이) — "진행 중" 대신 "시작 전 · D-n", 기간 막대는 비운 채 "시작 전".
+  const toStart = diffDays(c.startDate, today);
+  const before = toStart > 0;
   const steps: { step: PhotoStep; date: string; label: string }[] = [
     { step: "install", date: c.installDate, label: "설치" },
     ...c.checks.map((k, i) => ({
@@ -125,14 +131,17 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-[10px] text-[13px] font-medium text-gray-500">
               {c.brand}
-              <LiveBadge className="sm:hidden" />
+              <LiveBadge before={before ? toStart : undefined} className="sm:hidden" />
             </p>
             <Card.Title className="truncate text-[16px] leading-[1.35] font-bold text-gray-900 max-sm:line-clamp-2 max-sm:whitespace-normal sm:text-[18px]">
               {c.title}
             </Card.Title>
           </div>
         </div>
-        <LiveBadge className="py-[5px] max-sm:hidden" />
+        <LiveBadge
+          before={before ? toStart : undefined}
+          className="py-[5px] max-sm:hidden"
+        />
       </div>
 
       {/*
@@ -149,8 +158,12 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
         >
           <StageHead
             label="진행 기간"
-            value={`${day}일차`}
-            rest={` / ${total}일 · ${left ? `${left}일 남음` : "오늘 종료"}`}
+            value={before ? "시작 전" : `${day}일차`}
+            rest={
+              before
+                ? ` · ${total}일 동안`
+                : ` / ${total}일 · ${left ? `${left}일 남음` : "오늘 종료"}`
+            }
           />
           <div className="flex flex-col gap-[6px]">
             <div className="flex h-[20px] items-center">
@@ -202,14 +215,14 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
                   )}
                   {/* 끝남 초록 square-check · 오늘 보라 네모 · 아직 회색 점선 네모(흰 바탕을 깔아 뒤 선을 가린다). */}
                   <span className="relative z-10 flex rounded-[6px] bg-surface">
+                    {/* 다음 예정 칸도 점선(11-30 사용자 "점선으로") — next 를 넘기지 않고 색만 한 단계 진하게(gray-400). */}
                     <SquareCheck
                       on={done}
                       now={now}
-                      next={next}
                       label={
                         done ? "끝남" : now ? "오늘" : next ? "다음" : "아직"
                       }
-                      className="size-[20px]"
+                      className={cn("size-[20px]", next && "text-gray-400")}
                     />
                   </span>
                   <span
@@ -253,9 +266,36 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
             >
               {due ? "오늘 할 일" : "다음 일정"}
             </p>
-            <p className="text-[13px] leading-[1.4] font-bold break-keep text-gray-900 sm:text-[15px]">
-              {nextActionOf(c, today)}
-            </p>
+            {before ? (
+              // 시작 전 — "설치" + 날짜 칩(콜라보 상세 날짜 칩과 같은 모양)만.
+              // (11-30 사용자 "그냥 텍스트 나열해 놓은 것 같아" — 예전 "설치 01.23 ~ 01.24 · admix가 방문 세팅해요" 한 줄 →
+              // 아래 "admix가 방문해서 세팅해요." 줄은 같은 날 "너무 내용이 길게 … 단순하게"로 뺐다.)
+              <>
+                <div className="mt-[2px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+                  <b className="text-[14px] leading-[1.4] font-bold text-gray-900 sm:text-[15px]">
+                    설치
+                  </b>
+                  {/* 높이 26 → 곡률 10. */}
+                  <Chip
+                    size="sm"
+                    variant="soft"
+                    className="h-[26px] gap-[5px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
+                  >
+                    <MaskIcon
+                      src="/icons/calendar.svg"
+                      className="size-[12px] shrink-0 text-gray-400"
+                    />
+                    <span>
+                      <DaySpan a={installSpanOf(c).start} b={installSpanOf(c).end} />
+                    </span>
+                  </Chip>
+                </div>
+              </>
+            ) : (
+              <p className="text-[13px] leading-[1.4] font-bold break-keep text-gray-900 sm:text-[15px]">
+                {nextActionOf(c, today)}
+              </p>
+            )}
           </div>
         </div>
         <Button
@@ -295,8 +335,17 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
   );
 }
 
-/** 진행 중 — 깜박이는 초록 점(지금 진행 중이라는 표시) + 글자. */
-function LiveBadge({ className }: { className?: string }) {
+/**
+ * 진행 중 — 깜박이는 초록 점(지금 진행 중이라는 표시) + 글자.
+ * before(시작까지 남은 날)가 있으면 확정하고 시작 전 — 깜박이지 않는 회색 점 + "시작 전 · D-n"(11-30).
+ */
+function LiveBadge({
+  before,
+  className,
+}: {
+  before?: number;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -305,10 +354,17 @@ function LiveBadge({ className }: { className?: string }) {
       )}
     >
       <span aria-hidden className="relative flex size-[7px]">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:animate-none" />
-        <span className="relative inline-flex size-[7px] rounded-full bg-emerald-500" />
+        {before == null && (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:animate-none" />
+        )}
+        <span
+          className={cn(
+            "relative inline-flex size-[7px] rounded-full",
+            before == null ? "bg-emerald-500" : "bg-gray-400",
+          )}
+        />
       </span>
-      진행 중
+      {before == null ? "진행 중" : `시작 전 · D-${before}`}
     </span>
   );
 }
@@ -359,12 +415,12 @@ function PhotoStepsFull({
                   className={cn("min-w-0 flex-1", stepLine(done, now, next))}
                 />
               )}
+              {/* 다음 예정 칸도 점선(PC 와 같게, 11-30 사용자 "점선으로"). */}
               <SquareCheck
                 on={done}
                 now={now}
-                next={next}
                 label={done ? "끝남" : now ? "오늘" : next ? "다음" : "아직"}
-                className="size-[20px] shrink-0"
+                className={cn("size-[20px] shrink-0", next && "text-gray-400")}
               />
             </Fragment>
           );
@@ -489,21 +545,29 @@ function StatTile({
 function Overview() {
   const { state, today } = usePartnerWorkspace();
   const cats = state.collabs.map((c) => ({ c, cat: categoryOf(c, today) }));
-  const active = cats.filter((x) => x.cat === "ongoing").map((x) => x.c);
+  // 진행 중인 콜라보 — 지금 진행 중 + 확정하고 시작을 기다리는 콜라보(11-30 사용자 "확정한 거는 '진행 중인 콜라보'로").
+  // 예전엔 확정 · 시작 전이 "신청한 콜라보"에 들어갔다. 지금 진행 중인 것이 먼저, 그다음 시작이 이른 순.
+  const active = cats
+    .filter(
+      (x) =>
+        x.cat === "ongoing" ||
+        (x.cat === "upcoming" && x.c.standing === "confirmed"),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.cat === "ongoing") - Number(a.cat === "ongoing") ||
+        a.c.startDate.localeCompare(b.c.startDate),
+    )
+    .map((x) => x.c);
   // 확정할 콜라보 — 확정 요청을 받아 매장이 최종 확정해야 하는 콜라보(예전 "확정 요청"). 목록은 알림에.
   const toConfirm = state.collabs
     .filter((c) => c.standing === "requested")
     .sort((a, b) => a.confirmDue.localeCompare(b.confirmDue));
-  // 신청한 콜라보 — 신청했거나 확정하고 설치를 기다리는 콜라보(예전 "확정 예정").
+  // 신청한 콜라보 — 신청하고 광고주 선택 · 확정 요청을 기다리는 콜라보. 확정한 것은 위 진행 중으로(11-30).
   const applied = cats
-    .filter((x) => x.cat === "upcoming" && x.c.standing !== "requested")
+    .filter((x) => x.cat === "upcoming" && x.c.standing === "candidate")
     .map((x) => x.c)
-    .sort(
-      (a, b) =>
-        Number(b.standing === "confirmed") -
-          Number(a.standing === "confirmed") ||
-        a.startDate.localeCompare(b.startDate),
-    );
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
   const completed = cats.filter((x) => x.cat === "done").map((x) => x.c);
   const events = activityOf(state).slice(0, 5);
 
@@ -680,8 +744,16 @@ function Overview() {
                   {/* 모바일은 제목 아래 줄에 콜라보 이름 — 좁으면 줄마다 한 줄 · 두 줄이 섞여 들쭉날쭉했다. */}
                   <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[8px] max-sm:flex-col max-sm:gap-y-[3px]">
                     <b className="font-semibold text-gray-900">{e.title}</b>
+                    {/* 브랜드 - 콜라보 이름(알림 목록과 같은 틀) — 브랜드는 옅게, 콜라보 이름은 한 단계 진하게, 사이 "-"
+                        (11-30 사용자 "브랜드명이랑 캠페인명을 구분해서", 예전엔 "참인터랙티브 이것은 …"처럼 붙어 있었다). */}
                     <span className="truncate text-[12px] text-gray-400 max-sm:w-full">
-                      {e.collab}
+                      {e.brand}
+                      <span aria-hidden className="mx-[5px] text-gray-300">
+                        -
+                      </span>
+                      <span className="font-medium text-gray-600">
+                        {e.collabTitle}
+                      </span>
                     </span>
                   </span>
                 </Link>

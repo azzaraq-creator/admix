@@ -89,6 +89,8 @@ export function useCollabCommands() {
       actions.apply.isPending ||
       actions.withdraw.isPending ||
       actions.pass.isPending ||
+      actions.unpass.isPending ||
+      actions.decline.isPending ||
       actions.confirm.isPending ||
       actions.photo.isPending ||
       actions.restock.isPending,
@@ -99,6 +101,15 @@ export function useCollabCommands() {
       run(actions.withdraw.mutateAsync(id), "참여를 취소하지 못했어요."),
     pass: (id: string) =>
       run(actions.pass.mutateAsync(id), "미참여로 답하지 못했어요."),
+    /** 미참여 취소(11-30) — 아직 답하지 않은 상태로. */
+    unpass: (id: string) =>
+      run(actions.unpass.mutateAsync(id), "미참여를 취소하지 못했어요."),
+    /** 최종 확정 요청 거절(105) — 사유는 선택. */
+    decline: (id: string, reason: string) =>
+      run(
+        actions.decline.mutateAsync({ id, reason }),
+        "거절하지 못했어요.",
+      ),
     confirm: async (id: string, confirmer: string, checked: number) =>
       (
         await run(

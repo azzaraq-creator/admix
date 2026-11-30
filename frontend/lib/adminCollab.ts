@@ -356,7 +356,7 @@ export const COLLAB_STATUS_LABEL: Record<
   "draft" | "published" | "cancelled",
   string
 > = {
-  draft: "비공개(작성 중)",
+  draft: "비공개",
   published: "공개",
   cancelled: "취소",
 };

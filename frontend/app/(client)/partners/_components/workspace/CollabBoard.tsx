@@ -1,11 +1,12 @@
 "use client";
 
-import { Link } from "@heroui/react";
+import { Button, Card, Link, toast } from "@heroui/react";
 import { type ReactNode } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   categoryOf,
   diffDays,
@@ -19,8 +20,10 @@ import {
 } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
-import { usePartnerWorkspace } from "./partnerState";
+import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
+import { useProvisionalGate } from "./ProvisionalGate";
 import {
+  CARD_CLASS,
   EmptyBox,
   LinkCard,
   PageHead,
@@ -205,12 +208,15 @@ function LegendItem({
 export function RecruitCard({
   c,
   withPeriod = false,
+  withAnswer = false,
   from,
   today = todayKst(),
   onLockedPress,
 }: {
   c: PreviewCollab;
   withPeriod?: boolean;
+  /** 아직 답하지 않은 콜라보면 카드 아래에 참여 · 미참여 버튼(콜라보 목록, 11-30 사용자). */
+  withAnswer?: boolean;
   /** 콜라보 목록 밖(대시보드)에서 쓸 때 — 상세 위 버튼이 "뒤로가기"가 된다. */
   from?: CollabFrom;
   today?: string;
@@ -219,6 +225,8 @@ export function RecruitCard({
 }) {
   const kind = recruitKindOf(c, today);
   const tone = RECRUIT_TONE[kind];
+  // 미참여로 답한 카드(콜라보 목록) — 아래 줄 "미참여로 답했어요" + 오른쪽 끝 "미참여 취소" 버튼(11-30 사용자).
+  const passRow = withAnswer && !onLockedPress && kind === "passed";
   // 배지는 짧게 — "모집 중 · " 없이 D-day 만.
   const left = diffDays(c.recruitEnd, today);
   const badge = kind === "open" ? `D-${left}` : recruitBadgeOf(c, today);
@@ -271,22 +279,43 @@ export function RecruitCard({
         )}
       </div>
       {/* 참여 매장 수(n / 목표)는 제휴사에게 보이지 않는다(11-26 사용자) — 겹침 · 미참여 안내만 남김. */}
-      {(kind === "blocked" || kind === "passed") && (
+      {(kind === "blocked" || (kind === "passed" && !passRow)) && (
         <div className="mt-auto flex flex-col gap-[6px]">
           {kind === "blocked" ? (
             <span className="text-[12px] break-keep text-gray-500">
               진행 중인 콜라보와 기간이 겹쳐요
             </span>
           ) : (
-            // 미참여로 답함(11-12) — 마감 전까지 상세에서 참여로 바꿀 수 있다.
+            // 미참여로 답함(11-12). "· 마감 전까지 바꿀 수 있어요"는 뺐다(11-30 사용자 — 대신 목록에선 "미참여 취소" 버튼).
             <span className="text-[12px] break-keep text-gray-500">
-              미참여로 답했어요 · 마감 전까지 바꿀 수 있어요
+              미참여로 답했어요
             </span>
           )}
         </div>
       )}
     </>
   );
+  // 참여 · 미참여 버튼이 붙는 카드 — 버튼은 링크 밖이어야 해서 카드(div) 안에 링크(본문) + 버튼 줄로 나눈다.
+  // 미참여로 답한 카드도 같은 틀에 "미참여 취소" 줄(11-30).
+  const answerRow =
+    withAnswer && !onLockedPress && c.standing === "none" ? (
+      <AnswerRow c={c} />
+    ) : passRow ? (
+      <UnpassRow c={c} />
+    ) : null;
+  if (answerRow)
+    return (
+      <Card className={cn(CARD_CLASS, "h-full w-full", cardClass)}>
+        <Link
+          href={collabHref(c.id, from)}
+          aria-label={`${c.brand} ${c.title}`}
+          className="-m-[4px] flex h-auto w-auto flex-1 flex-col items-stretch justify-start gap-[12px] rounded-[16px] p-[4px] text-inherit no-underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-primary-200"
+        >
+          {body}
+        </Link>
+        {answerRow}
+      </Card>
+    );
   return onLockedPress ? (
     <PressCard
       onPress={onLockedPress}
@@ -303,6 +332,82 @@ export function RecruitCard({
     >
       {body}
     </LinkCard>
+  );
+}
+
+/**
+ * 모집 카드 아래 참여 · 미참여(11-30 사용자 "여기에 참여, 미참여 버튼을 누를 수 있게 해줘.
+ * 버튼을 안 누르면 미응답 처리 된다는 작은 설명도") — 상세 아래 고정 줄과 같은 명령 · 같은 알림 문구.
+ * 사업자 인증 전이면 상세처럼 안내 창부터(ProvisionalGate).
+ */
+function AnswerRow({ c }: { c: PreviewCollab }) {
+  const commands = useCollabCommands();
+  const gate = useProvisionalGate();
+  const say = (text: string) => toast(text, { timeout: TOAST_TIMEOUT });
+  const answer = async (kind: "apply" | "pass") => {
+    if (gate.block()) return;
+    if (kind === "apply") {
+      if (await commands.apply(c.id))
+        say("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
+    } else if (await commands.pass(c.id))
+      say("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
+  };
+  return (
+    <div className="mt-auto flex flex-col gap-[8px] border-t border-black/5 pt-[12px] dark:border-white/10">
+      <div className="flex gap-[8px]">
+        {/* 높이 36px → 곡률 15px. */}
+        <Button
+          variant="tertiary"
+          isDisabled={commands.pending}
+          onPress={() => void answer("pass")}
+          className="h-[36px] flex-1 rounded-[15px] text-[14px]"
+        >
+          미참여
+        </Button>
+        <Button
+          variant="primary"
+          isDisabled={commands.pending}
+          onPress={() => void answer("apply")}
+          className="h-[36px] flex-1 rounded-[15px] text-[14px]"
+        >
+          참여
+        </Button>
+      </div>
+      <p className="text-[12px] leading-[1.5] break-keep text-gray-500">
+        {/* 11-30 사용자 "짧고 간결하게" — 예전 "마감까지 누르지 않으면 미응답으로 처리돼요." */}
+        마감까지 안 누르면 미응답이에요.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 미참여로 답한 카드 아래 줄 — 왼쪽 "미참여로 답했어요", 오른쪽 끝 "미참여 취소"(11-30 사용자).
+ * 취소하면 아직 답하지 않은 상태로 돌아가 카드에 참여 · 미참여 버튼이 다시 나온다(서버 unpass, 모집 기간 안에만).
+ */
+function UnpassRow({ c }: { c: PreviewCollab }) {
+  const commands = useCollabCommands();
+  return (
+    <div className="mt-auto flex items-center justify-between gap-[8px]">
+      <span className="text-[12px] break-keep text-gray-500">
+        미참여로 답했어요
+      </span>
+      {/* 높이 32px → 곡률 13px. */}
+      <Button
+        size="sm"
+        variant="tertiary"
+        isDisabled={commands.pending}
+        onPress={async () => {
+          if (await commands.unpass(c.id))
+            toast("미참여를 취소했어요. 참여 · 미참여를 다시 골라 주세요.", {
+              timeout: TOAST_TIMEOUT,
+            });
+        }}
+        className="h-[32px] shrink-0 rounded-[13px] px-[12px] text-[13px] font-semibold"
+      >
+        미참여 취소
+      </Button>
+    </div>
   );
 }
 
@@ -382,7 +487,13 @@ function Board() {
       {recruiting.length ? (
         <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-3">
           {recruiting.map((c) => (
-            <RecruitCard key={c.id} c={c} withPeriod today={today} />
+            <RecruitCard
+              key={c.id}
+              c={c}
+              withPeriod
+              withAnswer
+              today={today}
+            />
           ))}
         </div>
       ) : (

@@ -157,6 +157,14 @@ export const useRecruitBoard = () =>
     staleTime: 15 * 1000,
   });
 
+/** 참여 매장 확정서(11-30) — 확정 번호가 있는 매장 창을 열면 미리 받아 둔다. */
+export const useAdminConfirmDoc = (participantId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: adminCollabKeys.confirmDoc(participantId),
+    queryFn: () => adminCollabApi.confirmDoc(participantId),
+    enabled,
+  });
+
 export const useAdminCollab = (id: string | null) =>
   useQuery({
     queryKey: adminCollabKeys.collab(id ?? ""),

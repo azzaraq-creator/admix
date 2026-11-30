@@ -95,8 +95,12 @@ const dDay = (date: string) => {
   return n > 0 ? `D-${n}` : n === 0 ? "오늘" : "";
 };
 
-/** 단계 칸 카드 아래 한 줄 — 그 칸 안에서 어디쯤인지(모집 마감 · 신청 · 확정 수 · 입금 기한). */
-function boardNoteOf(c: AdvCollab, step: BoardStep): { text: string; warn?: boolean } {
+/** 단계 칸 카드 아래 한 줄 — 그 칸 안에서 어디쯤인지(모집 마감 · 신청 · 확정 수 · 입금 기한).
+ *  모집 중은 글 한 줄 대신 마감 칩 + 신청 막대(recruit, 11-30 사용자 "마감을 Chip으로, 신청 1/10은 다른 UI로"). */
+function boardNoteOf(
+  c: AdvCollab,
+  step: BoardStep,
+): { text: string; warn?: boolean; recruit?: { due: string; applied: number; target: number } } {
   const s = scheduleOf(c);
   const p = phaseOf(s);
   const st = statsOf(c);
@@ -110,7 +114,10 @@ function boardNoteOf(c: AdvCollab, step: BoardStep): { text: string; warn?: bool
     case "recruit":
       return p === "upcoming"
         ? { text: `${md(s.noticeDate)} 모집 시작` }
-        : { text: `마감 ${dDay(s.recruitEnd)} · 신청 ${st.applied}/${c.targetStores}` };
+        : {
+            text: `마감 ${dDay(s.recruitEnd)} · 신청 ${st.applied}/${c.targetStores}`,
+            recruit: { due: dDay(s.recruitEnd), applied: st.applied, target: c.targetStores },
+          };
     case "review":
       return p === "review"
         ? { text: `신청 ${st.applied}곳 · 검토 ${dDay(s.reviewEnd)}` }
@@ -126,6 +133,27 @@ function boardNoteOf(c: AdvCollab, step: BoardStep): { text: string; warn?: bool
       // 준비 · 진행 중은 칸이 없다("진행 중인 콜라보" 카드).
       return { text: stageOf(c).label };
   }
+}
+
+/** 모집 중 카드 아래 — 마감 칩(D-day) + 신청 막대(목표 대비, 넘으면 꽉 참). 칩 · 막대는 은은하게 보라 한 가지. */
+function RecruitNote({ due, applied, target }: { due: string; applied: number; target: number }) {
+  const pct = target > 0 ? Math.min(100, (applied / target) * 100) : 0;
+  return (
+    <span className="mt-[4px] flex flex-col gap-[8px]">
+      <StatusChip tone="purple" className="self-start">
+        마감 {due}
+      </StatusChip>
+      <span className="flex items-center gap-[8px] text-[11px] text-gray-500" aria-label={`신청 ${applied}곳 · 목표 ${target}곳`}>
+        <span aria-hidden className="shrink-0">신청</span>
+        <span aria-hidden className="relative h-[4px] min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100">
+          <span className="absolute inset-y-0 left-0 rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
+        </span>
+        <span aria-hidden className="shrink-0">
+          <b className="font-bold text-gray-900">{applied}</b>/{target}
+        </span>
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -194,14 +222,18 @@ function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
                           <span className="truncate text-[11px] font-semibold text-gray-500">{c.brand}</span>
                         </span>
                         <b title={c.title} className="truncate text-[13px] font-bold text-gray-900">{c.title}</b>
-                        <span
-                          className={cn(
-                            "truncate text-[12px]",
-                            note.warn ? "font-semibold text-red-500" : "text-gray-500",
-                          )}
-                        >
-                          {note.text}
-                        </span>
+                        {note.recruit ? (
+                          <RecruitNote {...note.recruit} />
+                        ) : (
+                          <span
+                            className={cn(
+                              "truncate text-[12px]",
+                              note.warn ? "font-semibold text-red-500" : "text-gray-500",
+                            )}
+                          >
+                            {note.text}
+                          </span>
+                        )}
                         {todo && (
                           <span
                             aria-label="확인할 일 있음"

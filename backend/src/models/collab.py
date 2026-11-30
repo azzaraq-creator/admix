@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -95,6 +95,11 @@ class CollabParticipant(Base):
     checked_items = Column(Integer, nullable=True)
     closed_at = Column(DateTime(timezone=True), nullable=True)  # 미참여 · 취소 처리 시각
     restock_requested_at = Column(DateTime(timezone=True), nullable=True)
+    # 광고주가 고른 때(104) — 비면 후보. 신청(applied)일 때만 뜻이 있고, 확정 요청 · 확정은 고른 매장이다.
+    picked_at = Column(DateTime(timezone=True), nullable=True)
+    # 매장이 최종 확정 요청을 거절한 사유(105, 선택) · 누가 미참여로 닫았는지('store' = 매장 거절, 비면 어드민 · 광고주).
+    decline_reason = Column(Text, nullable=True)
+    declined_by = Column(String(20), nullable=True)
     read_notice_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
     admin_memo = Column(Text, nullable=True)
 
@@ -107,13 +112,35 @@ class CollabParticipant(Base):
         passive_deletes=True,
         order_by="CollabPhoto.created_at",
     )
+    # 참여 이력(106) — 상태가 바뀔 때마다 한 줄씩, 지우지 않고 쌓는다(2026-11-30 사용자 "로그로 이어서 적어줘").
+    logs = relationship(
+        "CollabParticipantLog",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="CollabParticipantLog.created_at",
+    )
+
+
+class CollabParticipantLog(Base):
+    """참여 이력 한 줄(106) — kind 는 신청 · 광고주 고름 · 확정 요청 · 확정 · 거절 · 미참여 · 취소 등, actor 는 누가(store · admix · brand)."""
+
+    __tablename__ = "collab_participant_log"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    participant_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_participant.id", ondelete="CASCADE"), nullable=False
+    )
+    kind = Column(String(20), nullable=False)
+    actor = Column(String(10), nullable=True)
+    detail = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
 class CollabPhoto(Base):
-    """설치(admix) · 1~3차 점검(매장) 사진 — 단계마다 한 장(다시 올리면 바뀐다)."""
+    """설치(admix) · 1~3차 점검(매장) 사진 — 단계마다 여러 장(107, 11-30). 매장이 다시 올리면 매장 사진만 바뀐다."""
 
     __tablename__ = "collab_photo"
-    __table_args__ = (UniqueConstraint("participant_id", "step", name="uq_collab_photo_step"),)
+    __table_args__ = (Index("ix_collab_photo_participant_step", "participant_id", "step"),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     participant_id = Column(
@@ -142,6 +169,24 @@ class CollabNotice(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     collab = relationship("Collab", back_populates="notices")
+    # 매장별 확인 기록(108) — 어드민 공지 칸 "확인 n곳 · 안 확인 n곳".
+    reads = relationship("CollabNoticeRead", cascade="all, delete-orphan", passive_deletes=True)
+
+
+class CollabNoticeRead(Base):
+    """공지 확인(108, 11-30) — 제휴사가 진행 안내함에서 "확인했어요"를 누른 때. 108 전 확인은 때를 몰라 read_at 이 비었다."""
+
+    __tablename__ = "collab_notice_read"
+    __table_args__ = (UniqueConstraint("notice_id", "participant_id", name="uq_collab_notice_read"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    notice_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_notice.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    participant_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_participant.id", ondelete="CASCADE"), nullable=False
+    )
+    read_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class CollabReportFile(Base):

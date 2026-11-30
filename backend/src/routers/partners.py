@@ -250,6 +250,10 @@ class CollabConfirmIn(CollabStoreIn):
     checked_items: int | None = None
 
 
+class CollabDeclineIn(CollabStoreIn):
+    reason: str | None = Field(default=None, max_length=500)
+
+
 @router.get("/collabs/recruiting")
 def recruiting_collabs(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     """모집 중인 콜라보 — 협약 전 · 매장 연결 전 제휴사 대시보드에 보여 준다."""
@@ -286,11 +290,27 @@ def pass_collab(
     return collab_service.pass_collab(db, user, collab_id, body.store_id)
 
 
+@router.post("/me/collabs/{collab_id}/unpass")
+def unpass_collab(
+    collab_id: str, body: CollabStoreIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """미참여 취소 — 아직 답하지 않은 상태로(모집 기간 안에만, 11-30)."""
+    return collab_service.unpass(db, user, collab_id, body.store_id)
+
+
 @router.post("/me/collabs/{collab_id}/confirm")
 def confirm_collab(
     collab_id: str, body: CollabConfirmIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict:
     return collab_service.confirm(db, user, collab_id, body.store_id, body.confirmer, body.checked_items)
+
+
+@router.post("/me/collabs/{collab_id}/decline")
+def decline_collab(
+    collab_id: str, body: CollabDeclineIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """최종 확정 요청 거절(105) — 사유는 선택."""
+    return collab_service.decline_request(db, user, collab_id, body.store_id, body.reason)
 
 
 @router.post("/me/collabs/{collab_id}/photos")
@@ -482,6 +502,24 @@ def confirm_collab_request(
 ) -> dict:
     """admix 기획안 확정 — 의뢰가 '확정'으로 바뀐다."""
     return collab_request_service.confirm(db, user, request_id, body.model_dump())
+
+
+class CollabApplicantActionIn(BaseModel):
+    """신청 매장 고르기(pick) · 빼기(unpick) · 제외 요청(exclude, 확정 요청을 보낸 매장) — 104."""
+
+    action: str
+
+
+@router.post("/me/collab-requests/{request_id}/applicants/{store_id}")
+def collab_request_applicant(
+    request_id: str,
+    store_id: str,
+    body: CollabApplicantActionIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """매장 모집에 들어온 신청 매장을 광고주가 고르기 · 빼기 · 제외 — 바뀐 의뢰 한 건을 돌려준다."""
+    return collab_request_service.applicant_action(db, user, request_id, store_id, body.action)
 
 
 @router.post("/me/collab-requests/{request_id}/plan-file")

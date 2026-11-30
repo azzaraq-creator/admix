@@ -21,7 +21,15 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from src.config import get_settings
-from src.models.collab import Collab, CollabNotice, CollabParticipant, CollabPhoto, CollabReportFile
+from src.models.collab import (
+    Collab,
+    CollabNotice,
+    CollabNoticeRead,
+    CollabParticipant,
+    CollabParticipantLog,
+    CollabPhoto,
+    CollabReportFile,
+)
 from src.models.member_profile import BusinessRegistration
 from src.models.partners_store import PartnersStore, PartnersStoreMember, PartnersStoreRequest
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
@@ -43,6 +51,8 @@ PARTICIPANT_STATUSES = ("applied", "requested", "confirmed", "declined", "cancel
 COLLAB_STATUSES = ("draft", "published", "cancelled")
 COLLAB_TYPES = ("ready", "made")
 COLLAB_PHOTO_MAX_SIDE = 1600
+# 단계마다 올릴 수 있는 사진 수(107, 11-30 사용자 "설치, 점검별로 사진 여러 장").
+COLLAB_PHOTO_MAX_PER_STEP = 10
 # 진행 항목의 준비 주체(2026-11-12 사용자 "콜라보 진행" — admix가 제작할 것을 모아 본다).
 # 광고주 의뢰서 items.prep 과 같은 값: ready 브랜드가 가진 것 · made 브랜드가 만든다 · admix admix가 만든다.
 ITEM_PREPS = ("ready", "made", "admix")
@@ -193,13 +203,17 @@ def serialize_for_store(
         ]
         if show_notices
         else [],
+        # 단계마다 여러 장(107) — 매장 화면은 단계의 첫 장을 보니, 매장이 올린 사진을 앞에(바꿔 올리면 그게 보이게).
         photos=[
             dict(step=ph.step, at=_iso(ph.created_at), by=ph.uploaded_by, thumb=ph.image_url)
-            for ph in (p.photos if p is not None else [])
+            for ph in sorted(p.photos if p is not None else [], key=lambda ph: (ph.uploaded_by != "cafe", ph.created_at))
         ],
         restockRequested=bool(p is not None and p.restock_requested_at),
         readNoticeIds=list(p.read_notice_ids or []) if p is not None else [],
     )
+    # 매장이 최종 확정 요청을 거절했으면(105) — 지금 상황 문구가 "거절했어요"로 바뀐다.
+    if p is not None and p.status == "declined" and p.declined_by == "store":
+        out.update(declinedByStore=True, declineReason=p.decline_reason)
     if slot is not None:
         out["slotNo"] = slot
     if p is not None and p.confirm_no:
@@ -240,6 +254,23 @@ def _ensure_not_provisional(user: User, action: str) -> None:
     raise HTTPException(status_code=403, detail=detail)
 
 
+def _is_recruiting(c: Collab, today: date) -> bool:
+    return c.status == "published" and c.recruit_start <= today <= c.recruit_end
+
+
+# 다시 신청할 수 있는 참여 줄 — 미참여로 답했거나(11-12) 어드민이 참여를 취소한 매장(11-30 사용자 "재신청 가능하게").
+REOPENABLE = ("passed", "cancelled")
+
+
+def _reopen(p: CollabParticipant) -> None:
+    """미참여 · 취소 줄을 새 신청으로 — 신청 순서는 지금부터, 지난 확정 요청 · 고름 · 확정 · 거절 칸은 비운다(이력 106엔 남음)."""
+    p.status = "applied"
+    p.applied_at = datetime.now(timezone.utc)
+    p.closed_at = p.requested_at = p.picked_at = None
+    p.confirmed_at = p.confirm_no = p.confirmer = p.checked_items = None
+    p.decline_reason = p.declined_by = None
+
+
 def list_for_store(db: Session, user: User, store_id: str) -> dict:
     """이 매장이 보는 콜라보 — 지금 모집 중인 공고 + 이 매장이 참여한(했던) 콜라보."""
     store = ps.own_store(db, user, store_id)
@@ -272,6 +303,9 @@ def list_for_store(db: Session, user: User, store_id: str) -> dict:
     items = []
     for c in collabs:
         p = by_collab.get(c.id)
+        # 어드민이 참여를 취소한 매장은 모집 기간 안이면 새 공고처럼 다시 보이고 신청할 수 있다(11-30 사용자).
+        if p is not None and p.status == "cancelled" and _is_recruiting(c, today):
+            p = None
         if p is None and c.status == "cancelled":
             continue
         blocked = p is None and any(_overlaps(c, h) for h in holding)
@@ -326,8 +360,8 @@ def apply(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     if store.status != "active":
         raise HTTPException(status_code=400, detail="숨김 상태인 매장은 신청할 수 없어요. 담당자에게 문의해 주세요.")
     existing = _participant(db, collab, store)
-    # "미참여"로 답했어도 모집 기간 안이면 "참여"로 바꿀 수 있다 — 신청 순서는 다시 누른 때로.
-    if existing is not None and existing.status != "passed":
+    # "미참여"로 답했거나 어드민이 참여를 취소했어도 모집 기간 안이면 다시 신청할 수 있다 — 신청 순서는 다시 누른 때로.
+    if existing is not None and existing.status not in REOPENABLE:
         raise HTTPException(status_code=409, detail="이미 신청한 콜라보예요.")
     holding = (
         db.query(Collab)
@@ -342,12 +376,13 @@ def apply(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     if any(_overlaps(collab, h) for h in holding):
         raise HTTPException(status_code=400, detail="진행 중인 콜라보와 기간이 겹쳐 신청할 수 없어요.")
     if existing is not None:
-        existing.status = "applied"
+        _reopen(existing)
         existing.user_id = user.id
-        existing.applied_at = datetime.now(timezone.utc)
-        existing.closed_at = None
+        _log(existing, "applied", "store")
     else:
-        db.add(CollabParticipant(collab_id=collab.id, store_id=store.id, user_id=user.id, status="applied"))
+        p = CollabParticipant(collab_id=collab.id, store_id=store.id, user_id=user.id, status="applied")
+        _log(p, "applied", "store")
+        db.add(p)
     db.commit()
     return _store_view(db, user, store, collab)
 
@@ -363,6 +398,7 @@ def withdraw(db: Session, user: User, collab_id: str, store_id: str) -> dict:
         raise HTTPException(status_code=400, detail="모집이 끝나 신청을 취소할 수 없어요. 담당자에게 알려 주세요.")
     p.status = "passed"
     p.closed_at = datetime.now(timezone.utc)
+    _log(p, "withdrawn", "store")
     db.commit()
     return _store_view(db, user, store, collab)
 
@@ -379,15 +415,42 @@ def pass_collab(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     p = _participant(db, collab, store)
     now = datetime.now(timezone.utc)
     if p is None:
-        db.add(
-            CollabParticipant(
-                collab_id=collab.id, store_id=store.id, user_id=user.id, status="passed", closed_at=now
-            )
-        )
+        p = CollabParticipant(collab_id=collab.id, store_id=store.id, user_id=user.id, status="passed", closed_at=now)
+        _log(p, "passed", "store")
+        db.add(p)
     elif p.status == "applied":
         p.status, p.closed_at = "passed", now
+        _log(p, "passed", "store")
+    elif p.status == "cancelled":
+        # 어드민이 참여를 취소해 새 공고처럼 다시 보이는 줄(11-30) — 미참여 답으로 바꾼다(지난 칸은 비우고, 이력 106엔 남음).
+        _reopen(p)
+        p.status, p.closed_at, p.user_id = "passed", now, user.id
+        _log(p, "passed", "store")
     elif p.status != "passed":
         raise HTTPException(status_code=400, detail="확정 요청을 받은 콜라보는 담당자에게 알려 주세요.")
+    db.commit()
+    return _store_view(db, user, store, collab)
+
+
+def unpass(db: Session, user: User, collab_id: str, store_id: str) -> dict:
+    """미참여 취소(2026-11-30 사용자) — "미참여"로 답한 것을 지워 아직 답하지 않은 상태로 되돌린다(참여 · 미참여를 다시 고른다).
+    모집 기간 안에만. 줄째 지우므로 신청했다 미참여로 바꾼 매장도 처음 상태가 된다(무응답 집계도 다시 "기다림").
+    어드민이 취소했던 줄(이력에 "cancelled")은 지우지 않고 취소로 되돌린다 — 이력(106)은 이어서 남기고(사용자 "안 지워지고,
+    로그로 이어서"), 모집 중이면 list_for_store 가 새 공고처럼 그려 매장 화면은 똑같이 "아직 답 안 함"이 된다."""
+    store = ps.own_store(db, user, store_id)
+    collab = _get_collab(db, collab_id)
+    today = today_kst()
+    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end):
+        raise HTTPException(status_code=400, detail="모집이 끝나 미참여를 취소할 수 없어요.")
+    p = _participant(db, collab, store)
+    if p is None or p.status != "passed":
+        raise HTTPException(status_code=400, detail="취소할 미참여 답이 없어요.")
+    if any(lg.kind == "cancelled" for lg in p.logs):
+        p.status = "cancelled"
+        p.closed_at = datetime.now(timezone.utc)
+        _log(p, "cancelled", "store", "미참여 취소")
+    else:
+        db.delete(p)
     db.commit()
     return _store_view(db, user, store, collab)
 
@@ -402,13 +465,22 @@ def _next_confirm_no(db: Session) -> str:
     return f"{prefix}{n + 1:04d}"
 
 
-def _mark_confirmed(db: Session, p: CollabParticipant, confirmer: str, checked: int | None) -> None:
+def _log(p: CollabParticipant, kind: str, actor: str | None, detail: str | None = None) -> None:
+    """참여 이력(106) 한 줄 — 지우지 않고 쌓는다(2026-11-30 사용자 "안 지워지고, 로그로 이어서 적어줘").
+    새 참여 줄(아직 db.add 전)에도 붙일 수 있게 관계에 바로 단다."""
+    p.logs.append(CollabParticipantLog(kind=kind, actor=actor, detail=detail, created_at=datetime.now(timezone.utc)))
+
+
+def _mark_confirmed(
+    db: Session, p: CollabParticipant, confirmer: str, checked: int | None, actor: str = "admix"
+) -> None:
     p.status = "confirmed"
     p.confirmed_at = datetime.now(timezone.utc)
     p.confirmer = confirmer[:100]
     p.checked_items = checked
     if not p.confirm_no:
         p.confirm_no = _next_confirm_no(db)
+    _log(p, "confirmed", actor, f"{p.confirm_no} · {p.confirmer}")
 
 
 def confirm(
@@ -425,7 +497,26 @@ def confirm(
     if datetime.now(timezone.utc) > due:
         raise HTTPException(status_code=400, detail="확정 기한이 지났어요. 담당자에게 문의해 주세요.")
     name = (confirmer or "").strip() or (user.name or "").strip() or "매장 담당자"
-    _mark_confirmed(db, p, name, checked)
+    _mark_confirmed(db, p, name, checked, actor="store")
+    db.commit()
+    return _store_view(db, user, store, collab)
+
+
+def decline_request(db: Session, user: User, collab_id: str, store_id: str, reason: str | None) -> dict:
+    """최종 확정 요청 거절(2026-11-30 사용자 "거절하는 버튼도 추가해 줘 … 선택 입력으로 사유") — 확정 요청을 받은 매장이
+    확정 대신 거절한다. 미참여(declined)로 닫고 사유(선택) · declined_by='store'를 남긴다. 확정 기한 안에만."""
+    store = ps.own_store(db, user, store_id)
+    collab = _get_collab(db, collab_id)
+    p = _participant(db, collab, store)
+    if p is None or p.status != "requested" or collab.status == "cancelled":
+        raise HTTPException(status_code=400, detail="거절할 수 있는 상태가 아니에요.")
+    due = collab.confirm_due or _default_confirm_due(collab)
+    if datetime.now(timezone.utc) > due:
+        raise HTTPException(status_code=400, detail="확정 기한이 지났어요. 담당자에게 문의해 주세요.")
+    _set_status(db, p, "declined", actor="store", detail=(reason or "").strip()[:500] or None)
+    p.picked_at = None
+    p.decline_reason = (reason or "").strip()[:500] or None
+    p.declined_by = "store"
     db.commit()
     return _store_view(db, user, store, collab)
 
@@ -439,16 +530,35 @@ def _confirmed_participant(db: Session, user: User, collab_id: str, store_id: st
     return store, collab, p
 
 
+def _check_photo_room(db: Session, p: CollabParticipant, step: str) -> None:
+    n = db.query(CollabPhoto).filter(CollabPhoto.participant_id == p.id, CollabPhoto.step == step).count()
+    if n >= COLLAB_PHOTO_MAX_PER_STEP:
+        raise HTTPException(
+            status_code=400, detail=f"한 단계에 사진은 {COLLAB_PHOTO_MAX_PER_STEP}장까지 올릴 수 있어요."
+        )
+
+
 def _save_photo(db: Session, p: CollabParticipant, step: str, url: str, by: str) -> None:
-    ph = db.query(CollabPhoto).filter(CollabPhoto.participant_id == p.id, CollabPhoto.step == step).first()
-    if ph is None:
-        db.add(CollabPhoto(participant_id=p.id, step=step, image_url=url, uploaded_by=by))
-    else:
-        ph.image_url, ph.uploaded_by, ph.created_at = url, by, datetime.now(timezone.utc)
+    """어드민(admix)은 단계마다 한 장씩 더한다(107). 매장(cafe)은 지금처럼 자기가 올린 사진을 바꾼다 — 매장 화면은 단계마다 한 장."""
+    if by == "cafe":
+        ph = (
+            db.query(CollabPhoto)
+            .filter(
+                CollabPhoto.participant_id == p.id,
+                CollabPhoto.step == step,
+                CollabPhoto.uploaded_by == "cafe",
+            )
+            .order_by(CollabPhoto.created_at)
+            .first()
+        )
+        if ph is not None:
+            ph.image_url, ph.created_at = url, datetime.now(timezone.utc)
+            return
+    db.add(CollabPhoto(participant_id=p.id, step=step, image_url=url, uploaded_by=by))
 
 
 def upload_photo(db: Session, user: User, collab_id: str, store_id: str, step: str, file: UploadFile) -> dict:
-    """점검 사진(1~3차) — 그날이 되면 매장이 올린다. 다시 올리면 바뀐다."""
+    """점검 사진(1~3차) — 그날이 되면 매장이 올린다. 다시 올리면 매장이 올린 사진이 바뀐다."""
     store, collab, p = _confirmed_participant(db, user, collab_id, store_id)
     check = next((k for k in (collab.checks or []) if k.get("step") == step), None)
     if check is None:
@@ -475,6 +585,10 @@ def read_notice(db: Session, user: User, collab_id: str, store_id: str, notice_i
     p = _participant(db, collab, store)
     if p is not None and notice_id not in (p.read_notice_ids or []):
         p.read_notice_ids = [*(p.read_notice_ids or []), notice_id]
+        # 어드민 공지 칸에서 누가 언제 확인했는지 보게(108).
+        n = next((x for x in collab.notices if str(x.id) == notice_id), None)
+        if n is not None:
+            db.add(CollabNoticeRead(notice_id=n.id, participant_id=p.id, read_at=datetime.now(timezone.utc)))
         db.commit()
     return {"ok": True}
 
@@ -938,14 +1052,23 @@ def _detail(db: Session, c: Collab) -> dict:
             .selectinload(PartnersStore.members)
             .joinedload(PartnersStoreMember.user),
             selectinload(CollabParticipant.photos),
+            selectinload(CollabParticipant.logs),
         )
         .filter(CollabParticipant.collab_id == c.id)
         .order_by(CollabParticipant.applied_at, CollabParticipant.id)
         .all()
     )
     out["participants"] = [_admin_participant(c, p, rank.get(p.id)) for p in parts]
+    # reads = 확인한 매장(참여 줄 id · 때, 108) — 받는 매장(확정)과 견줘 어드민이 확인 · 안 확인을 본다.
     out["notices"] = [
-        dict(id=str(n.id), title=n.title, body=n.body, author=n.author, createdAt=_iso(n.created_at))
+        dict(
+            id=str(n.id),
+            title=n.title,
+            body=n.body,
+            author=n.author,
+            createdAt=_iso(n.created_at),
+            reads=[dict(participantId=str(r.participant_id), at=_iso(r.read_at)) for r in n.reads],
+        )
         for n in c.notices
     ]
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
@@ -981,7 +1104,17 @@ def _admin_participant(c: Collab, p: CollabParticipant, rank: int | None) -> dic
         checkedItems=p.checked_items,
         closedAt=_iso(p.closed_at),
         restockRequestedAt=_iso(p.restock_requested_at),
+        # 광고주가 고른 때(104) — 어드민은 고른 매장에 확정 요청을 보낸다.
+        pickedAt=_iso(p.picked_at),
+        # 매장이 최종 확정 요청을 거절했는지 · 사유(105) — 미참여(declined)일 때만.
+        declinedByStore=p.status == "declined" and p.declined_by == "store",
+        declineReason=p.decline_reason if p.status == "declined" else None,
         adminMemo=p.admin_memo,
+        # 참여 이력(106) — 오래된 것부터. 예전 줄은 마이그레이션 때 남은 일시로 채웠다.
+        log=[
+            dict(at=_iso(g.created_at), kind=g.kind, actor=g.actor, detail=g.detail)
+            for g in sorted(p.logs, key=lambda g: g.created_at)
+        ],
         photos=[
             dict(id=str(ph.id), step=ph.step, url=ph.image_url, by=ph.uploaded_by, at=_iso(ph.created_at))
             for ph in p.photos
@@ -1046,45 +1179,70 @@ def admin_add_participant(db: Session, collab_id: str, store_code: str) -> dict:
     store = db.query(PartnersStore).filter(PartnersStore.store_code == raw).first()
     if store is None:
         raise HTTPException(status_code=400, detail=f"매장을 찾지 못했어요: {store_code}")
+    # 회원이 연결된 매장만(11-30 사용자) — 확정 · 사진 · 공지를 받을 제휴사가 없으면 진행할 수 없다.
+    if not store.members:
+        raise HTTPException(status_code=400, detail="회원이 연결된 매장만 신청할 수 있어요.")
     existing = _participant(db, c, store)
-    # 미참여로 답했던 매장(11-12)도 전화로 참여하겠다면 참여로 바꿔 넣는다 — 순서는 지금부터.
-    if existing is not None and existing.status != "passed":
+    # 미참여로 답했던 매장(11-12) · 참여를 취소한 매장(11-30)도 전화로 참여하겠다면 신청으로 다시 넣는다 — 순서는 지금부터.
+    if existing is not None and existing.status not in REOPENABLE:
         raise HTTPException(status_code=409, detail="이미 참여 중인 매장이에요.")
     if existing is not None:
-        existing.status = "applied"
-        existing.applied_at = datetime.now(timezone.utc)
-        existing.closed_at = None
+        _reopen(existing)
+        _log(existing, "added", "admix")
     else:
-        db.add(
-            CollabParticipant(
-                collab_id=c.id,
-                store_id=store.id,
-                user_id=store.members[0].user_id if store.members else None,
-                status="applied",
-            )
+        p = CollabParticipant(
+            collab_id=c.id,
+            store_id=store.id,
+            user_id=store.members[0].user_id if store.members else None,
+            status="applied",
         )
+        _log(p, "added", "admix")
+        db.add(p)
     db.commit()
     return _detail(db, c)
 
 
-def _set_status(db: Session, p: CollabParticipant, status: str, confirmer: str | None = None) -> None:
+def _set_status(
+    db: Session,
+    p: CollabParticipant,
+    status: str,
+    confirmer: str | None = None,
+    *,
+    actor: str = "admix",
+    detail: str | None = None,
+) -> None:
+    """상태 바꾸기 — 누가(actor: admix · brand · store) 바꿨는지 이력(106)에 한 줄 남긴다. 같은 상태면 그대로."""
     now = datetime.now(timezone.utc)
     if status not in PARTICIPANT_STATUSES:
         raise HTTPException(status_code=400, detail="알 수 없는 상태예요.")
     if status == p.status:
         return
+    # 상태가 바뀌면 매장 거절 기록(105)은 지운다 — 매장이 거절할 때는 decline_request 가 이 뒤에 다시 적는다.
+    p.decline_reason = p.declined_by = None
     if status == "applied":
         p.requested_at = p.closed_at = None
     elif status == "requested":
         p.requested_at = now
         p.closed_at = None
     elif status == "confirmed":
-        _mark_confirmed(db, p, (confirmer or "").strip() or ADMIX_CONFIRMER, p.checked_items)
+        _mark_confirmed(db, p, (confirmer or "").strip() or ADMIX_CONFIRMER, p.checked_items, actor)
         p.closed_at = None
         return
     else:  # declined · cancelled
         p.closed_at = now
     p.status = status
+    _log(p, status, actor, detail)
+
+
+def admin_confirm_doc(db: Session, participant_id: str) -> dict:
+    """어드민 확정서 보기(2026-11-30 사용자 "어드민에서도 볼 수 있게") — 매장이 보는 확정서와 같은 내용이라
+    매장 화면 모양(serialize_for_store) 그대로 + 매장 이름. 확정 번호가 있을 때만(대리 확정 포함)."""
+    p = _get_participant(db, participant_id)
+    if not p.confirm_no:
+        raise HTTPException(status_code=404, detail="확정서가 없어요.")
+    out = serialize_for_store(p.collab, p)
+    out["storeName"] = p.store.name if p.store is not None else None
+    return out
 
 
 def admin_update_participant(db: Session, participant_id: str, data: dict) -> dict:
@@ -1112,10 +1270,11 @@ def admin_bulk_status(db: Session, collab_id: str, participant_ids: list[str], s
 
 
 def admin_upload_photo(db: Session, participant_id: str, step: str, file: UploadFile) -> dict:
-    """설치 사진(admix) · 점검 사진 대신 올리기."""
+    """설치 사진(admix) · 점검 사진 대신 올리기 — 단계마다 여러 장(107, 10장까지)."""
     if step not in PHOTO_STEPS:
         raise HTTPException(status_code=400, detail="사진 단계를 다시 골라 주세요.")
     p = _get_participant(db, participant_id)
+    _check_photo_room(db, p, step)
     url = ps.upload_image(file, folder="collab", max_side=COLLAB_PHOTO_MAX_SIDE)
     _save_photo(db, p, step, url, "admix")
     db.commit()
@@ -1285,6 +1444,8 @@ def admin_summary(db: Session) -> dict:
             ).count(),
             bizReviewing=biz_counts.get("reviewing", 0),
             bizProvisional=biz_counts.get("provisional", 0),
+            # 오늘(KST 0시부터) 가입한 제휴사 회원 — 대시보드 "오늘 가입"(11-30 사용자, 누적은 total).
+            newToday=partners.filter(User.created_at >= datetime.combine(today, time(0, 0), tzinfo=KST)).count(),
         ),
         advertisers=dict(bizReviewing=advertiser_biz_reviewing),
         stores=dict(

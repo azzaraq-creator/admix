@@ -237,10 +237,11 @@ export const RECRUIT_TONE: Record<
     card: "border-white/40 bg-gray-50/60 hover:border-white/40 max-sm:border-gray-200 max-sm:hover:border-gray-200 max-sm:dark:border-gray-300 max-sm:dark:hover:border-gray-300",
   },
   // 미참여로 답함(11-12) — 신청 불가와 같이 납작하게. 마감 전까지는 눌러서 참여로 바꿀 수 있다.
+  // 테두리는 넓을 때도 회색(다크는 한 단계 밝은 회색) — 반투명 흰 테두리는 잘 안 보였다(11-30 사용자 "미참여일 때 테두리가 더 잘 보이게").
   passed: {
     badge: "bg-gray-100 text-gray-500",
     bar: "",
-    card: "border-white/40 bg-gray-50/60 hover:border-white/40 max-sm:border-gray-200 max-sm:hover:border-gray-200 max-sm:dark:border-gray-300 max-sm:dark:hover:border-gray-300",
+    card: "border-gray-200 bg-gray-50/60 hover:border-gray-200 dark:border-gray-300 dark:hover:border-gray-300",
   },
 };
 
@@ -411,7 +412,7 @@ export function PartnerOnly({ children }: { children: ReactNode }) {
 }
 
 /**
- * 광고주 회원만. 사업자등록증 승인 전 광고주는 대시보드 · 매장 찾기(allowUnverified)만 — 그 밖은 본문 대신 승인 안내(11-17 사용자).
+ * 광고주 회원만. 사업자등록증 승인 전 광고주는 대시보드 · 매장 찾기 · 내 콜라보 목록(11-30)(allowUnverified)만 — 그 밖은 본문 대신 승인 안내(11-17 사용자).
  */
 export function AdvertiserOnly({
   children,

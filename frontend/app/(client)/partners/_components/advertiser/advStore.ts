@@ -3,9 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { partnersKeys, useMyCollabRequests } from "@/hooks/partners";
+import { partnersApi, partnersKeys, useMyCollabRequests } from "@/hooks/partners";
 import {
   SEED_STATE,
+  applicantsOf,
   cancelCollab,
   collabOfRequest,
   confirmProceed,
@@ -15,9 +16,10 @@ import {
   requestDelay,
   type AdvCollab,
   type AdvState,
+  type Entry,
   type StoreRef,
 } from "@/lib/advertiserPreview";
-import type { CollabRequestMine } from "@/lib/partners";
+import type { CollabApplicantAction, CollabRequestMine } from "@/lib/partners";
 
 /*
  * 광고주 콜라보 상태 — 대시보드 · 내 콜라보 · 상세 · 의뢰가 같이 본다. 11-10부터 빈 상태로 시작.
@@ -172,15 +174,26 @@ export const advActions = {
       .map((c) => {
         const at = c.requestId ? cancelledAt.get(c.requestId) : undefined;
         if (at) {
-          if (c.status === "cancelled") return c;
+          // 취소한 의뢰도 브랜드 사진은 지금 사진으로(11-30).
+          const img = byId.get(c.requestId!)?.brandImageUrl ?? null;
+          if (c.status === "cancelled" && (c.brandImage ?? null) === img) return c;
           changed = true;
-          return { ...cancelCollab(c, at), cancelledAt: at };
+          return { ...(c.status === "cancelled" ? c : { ...cancelCollab(c, at), cancelledAt: at }), brandImage: img };
         }
         // 기획안이 오갔으면(085 — admix가 보냄 · 내가 고쳐 보냄 · 확정) 서버 값으로 새로 — 주소가 그대로이게 id 는 둔다.
         const r = c.requestId ? byId.get(c.requestId) : undefined;
-        if (!r || !planMoved(c, r)) return c;
+        if (!r) return c;
+        if (planMoved(c, r)) {
+          changed = true;
+          return { ...collabOfRequest(r), id: c.id };
+        }
+        // 매장 모집에 들어온 신청 · 고른 매장(104)은 서버 값 그대로 — 새 신청 · 어드민 확정 요청 · 다른 탭에서 고른 것도 보인다.
+        // 브랜드 사진도 지금 브랜드 사진으로(11-30 사용자: "브랜드 사진 새로 업로드했는데 여기엔 업데이트가 안 되네").
+        const next = applicantsOf(r);
+        const brandImage = r.brandImageUrl;
+        if (sameEntries(c.entries, next.entries) && (c.brandImage ?? null) === (brandImage ?? null)) return c;
         changed = true;
-        return { ...collabOfRequest(r), id: c.id };
+        return { ...c, ...next, brandImage };
       });
     const added = list.filter((r) => !known.has(r.id)).map(collabOfRequest);
     if (!synced) {
@@ -201,6 +214,16 @@ function planMoved(c: AdvCollab, r: CollabRequestMine) {
     // 어드민이 매장 모집을 열면(11-26) 그날로 일정을 다시 센다.
     (c.plan?.recruitStart ?? null) !== (r.recruitStart ?? null)
   );
+}
+
+/** 신청 매장 표가 같은지 — 매장 · 상태 · 고름 · 확정 요청 · 확정 · 빠진 때. */
+function sameEntries(a: Entry[], b: Entry[]) {
+  const key = (l: Entry[]) =>
+    JSON.stringify(
+      // 매장 거절 · 사유(105)도 — 105 전에 담아 둔 탭도 새로 받는다.
+      l.map((e) => [e.storeId, e.status, !!e.picked, e.appliedAt, e.requestedAt ?? null, e.confirmedAt ?? null, e.closedAt ?? null, !!e.declinedByStore, e.closedReason ?? null]),
+    );
+  return key(a) === key(b);
 }
 
 const isSynced = () => synced;
@@ -235,5 +258,29 @@ export function useRememberSentRequest() {
       });
     },
     [queryClient],
+  );
+}
+
+/**
+ * 신청 매장 고르기 · 빼기 · 제외 요청(104, 11-30) — 누르는 즉시 화면부터 바꾸고, 서버 의뢰면 서버에 남긴 뒤 받은 값으로 다시 그린다
+ * (어드민 확정 요청 · 제휴사 화면으로 이어진다). 실패하면 서버 값으로 되돌리고 오류를 던진다. 예시 콜라보는 이 탭에서만.
+ */
+export function useApplicantAction() {
+  const queryClient = useQueryClient();
+  const rememberSent = useRememberSentRequest();
+  return useCallback(
+    async (c: AdvCollab, storeId: string, action: CollabApplicantAction) => {
+      if (action === "exclude") advActions.exclude(c.id, storeId);
+      else advActions.pick(c.id, storeId, action === "pick");
+      if (!c.requestId) return;
+      try {
+        rememberSent(await partnersApi.collabRequestApplicant(c.requestId, storeId, action));
+      } catch (err) {
+        const list = queryClient.getQueryData<CollabRequestMine[]>(partnersKeys.collabRequests());
+        if (list) advActions.syncRequests(list);
+        throw err;
+      }
+    },
+    [queryClient, rememberSent],
   );
 }

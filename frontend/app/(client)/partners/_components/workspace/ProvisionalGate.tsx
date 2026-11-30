@@ -29,10 +29,11 @@ const COLLAB_DETAIL_PATH = /^\/partners\/collabs\/(?!new\/?$)[^/]+\/?$/;
 
 /**
  * 승인 전 광고주가 못 여는 콜라보 화면 — 대시보드 · 매장 찾기 · 내 정보 · 도움말 말고 모두
- * (내 콜라보 · 새 의뢰 · 콜라보 상세 · 관심 매장 · 내 브랜드 · 매장 화면 · 옛 대화 · 문서함, 11-17 사용자).
+ * (새 의뢰 · 콜라보 상세 · 관심 매장 · 내 브랜드 · 매장 화면 · 옛 대화 · 문서함, 11-17 사용자).
+ * 내 콜라보 목록(/partners/collabs)은 11-30부터 연다(사용자 "인증을 안 받았어도 콜라보 목록은 볼 수 있게") — 그 아래 주소만 막는다.
  */
 const ADV_LOCKED_PATH =
-  /^\/partners\/(collabs|favorites|brands|stores|messages|documents|history)(\/|$)/;
+  /^\/partners\/(collabs\/[^/]|(favorites|brands|stores|messages|documents|history)(\/|$))/;
 
 // 창 열림 — 레이아웃의 창 하나를 상세 링크 · 알림 · 상세 화면이 같이 연다.
 let gateOpen = false;
@@ -97,12 +98,12 @@ export const ADV_LOCK_COPY: Record<
 > = {
   unregistered: {
     title: "사업자등록증 승인이 필요해요",
-    body: "사업자등록증을 올리고 승인을 받으면 콜라보를 진행할 수 있어요. 그 전에는 대시보드와 매장 찾기만 볼 수 있어요.",
+    body: "사업자등록증을 올리고 승인을 받으면 콜라보를 진행할 수 있어요. 그 전에는 대시보드 · 내 콜라보 목록 · 매장 찾기만 볼 수 있어요.",
     action: "사업자등록증 올리기",
   },
   reviewing: {
     title: "사업자등록증을 확인하고 있어요",
-    body: "담당자가 승인하면 콜라보를 진행할 수 있어요. 그 전에는 대시보드와 매장 찾기만 볼 수 있어요.",
+    body: "담당자가 승인하면 콜라보를 진행할 수 있어요. 그 전에는 대시보드 · 내 콜라보 목록 · 매장 찾기만 볼 수 있어요.",
     action: "내 정보로 이동",
   },
   rejected: {
@@ -243,8 +244,10 @@ export function ProvisionalGate() {
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label="사업자 인증 안내">
           <Modal.CloseTrigger />
+          {/* 먹색 창(11-30 사용자 "다른 색깔의 팝업으로" → 먹색) — 보라 창들과 구분되게 아이콘 칸 · 오른쪽 버튼을 회색 · 먹색으로.
+              먹색은 bg-gray-900 + text-surface(어두운 화면에선 둘 다 뒤집혀 밝은 버튼 · 어두운 글자). */}
           <Modal.Header className="flex flex-col items-start gap-[10px] pr-[36px]">
-            <span className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">
+            <span className="flex size-[44px] items-center justify-center rounded-[16px] bg-gray-100 text-gray-900 dark:bg-gray-200">
               <MaskIcon src="/icons/file-text.svg" className="size-[20px]" />
             </span>
             <Modal.Heading className="text-[17px] font-bold break-keep text-gray-900">
@@ -269,7 +272,7 @@ export function ProvisionalGate() {
                 setGateOpen(false);
                 router.push(PROFILE_BIZ_HREF);
               }}
-              className="h-[44px] flex-1 rounded-[19px] font-bold"
+              className="h-[44px] flex-1 rounded-[19px] bg-gray-900 font-bold text-surface hover:bg-gray-800"
             >
               {copy.action}
             </Button>

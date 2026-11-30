@@ -32,6 +32,8 @@ export const adminCollabKeys = {
   collabs: (params?: CollabListParams) =>
     [...adminCollabKeys.all, "collabs", params ?? {}] as const,
   collab: (id: string) => [...adminCollabKeys.all, "collab", id] as const,
+  confirmDoc: (participantId: string) =>
+    [...adminCollabKeys.all, "confirmDoc", participantId] as const,
   calendar: (start: string, end: string) =>
     [...adminCollabKeys.all, "collabs", "calendar", start, end] as const,
   // "collabs" 아래 — 콜라보를 고치면(collabs 무효화) 진행 화면도 다시 불러온다.

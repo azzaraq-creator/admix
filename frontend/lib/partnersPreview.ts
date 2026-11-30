@@ -109,6 +109,9 @@ export interface PreviewCollab {
   photos: PreviewPhoto[];
   /** 재입고를 요청했는지(서버). */
   restockRequested?: boolean;
+  /** 최종 확정 요청을 이 매장이 거절했는지 · 적은 사유(105, 선택). */
+  declinedByStore?: boolean;
+  declineReason?: string | null;
   /** 이 매장이 확인한 공지 id(서버). */
   readNoticeIds?: string[];
 }
@@ -263,7 +266,7 @@ export function chipOf(
     case "confirmed":
       if (cat === "done") return { label: "완료", tone: "green" };
       if (cat === "ongoing") return { label: "진행 중", tone: "purple" };
-      return { label: `확정 · 설치 ${installLabelOf(c)}`, tone: "green" };
+      return { label: `설치 ${installLabelOf(c)}`, tone: "green" };
     default: {
       const left = diffDays(c.recruitEnd, today);
       return {
@@ -295,7 +298,9 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
     case "requested":
       return `${kstStamp(c.confirmDue)}까지 진행 항목을 확인하고 최종 확정해 주세요`;
     case "declined":
-      return "이번 콜라보에는 참여하지 않았어요";
+      return c.declinedByStore
+        ? "최종 확정 요청을 거절했어요"
+        : "이번 콜라보에는 참여하지 않았어요";
     case "passed":
       return cat === "recruiting"
         ? `미참여로 답했어요. 모집 마감(${md(c.recruitEnd)}) 전까지 참여로 바꿀 수 있어요`
@@ -310,7 +315,7 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
           ? `다음 점검 ${md(next.date)} · ${next.day}일차 사진`
           : `철수 ${md(c.removalDate)} · admix가 회수해요`;
       }
-      return `설치 ${installLabelOf(c)} · admix가 방문 세팅해요`;
+      return `admix가 방문 세팅해요`;
     default:
       return `${md(c.recruitEnd)}까지 참여 · 미참여를 알려 주세요`;
   }
@@ -390,19 +395,27 @@ export function activityOf(state: PreviewState) {
     collabId: string;
     title: string;
     collab: string;
+    /** 브랜드 · 콜라보 이름 따로 — 최근 활동이 둘을 나눠 보여 준다(11-30 사용자 "브랜드명이랑 캠페인명을 구분해서"). */
+    brand: string;
+    collabTitle: string;
     at: string;
   }[] = [];
   for (const c of state.collabs) {
     const name = `${c.brand} ${c.title}`;
+    const names = { brand: c.brand, collabTitle: c.title };
     if (c.confirmedAt)
       out.push({
         id: `${c.id}-cf`,
         collabId: c.id,
         title: "최종 확정",
         collab: name,
+        ...names,
         at: c.confirmedAt,
       });
-    for (const p of c.photos)
+    // 단계마다 사진이 여러 장일 수 있어(107, 11-30) 단계의 첫 장만 한 줄로 — id 가 겹치지 않게.
+    for (const p of c.photos.filter(
+      (ph, i, all) => all.findIndex((x) => x.step === ph.step) === i,
+    ))
       out.push({
         id: `${c.id}-${p.step}`,
         collabId: c.id,
@@ -411,6 +424,7 @@ export function activityOf(state: PreviewState) {
             ? "설치 완료"
             : `${STEP_LABEL[p.step]} 사진 제출`,
         collab: name,
+        ...names,
         at: p.at,
       });
     for (const n of c.notices)
@@ -419,6 +433,7 @@ export function activityOf(state: PreviewState) {
         collabId: c.id,
         title: `공지 · ${n.title}`,
         collab: name,
+        ...names,
         at: n.at,
       });
   }

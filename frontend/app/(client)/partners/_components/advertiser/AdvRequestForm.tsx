@@ -61,6 +61,7 @@ import {
   type CollabContact,
   type Course,
   type ItemPrep,
+  type PrepKey,
   type StoreRef,
 } from "@/lib/advertiserPreview";
 import { addDays, periodDays } from "@/lib/partnersPreview";
@@ -300,7 +301,8 @@ export function Field({
   );
 }
 
-function Section({
+/** 번호 붙은 칸 — 의뢰서 · 어드민 콜라보 수정(11-30)이 같이 쓴다. */
+export function Section({
   step,
   title,
   description,
@@ -334,6 +336,117 @@ function Section({
       </header>
       {children}
     </PanelCard>
+  );
+}
+
+/**
+ * 기본안 카드 하나 — 체크하면 아래에 준비 상태(칩 셋) · 조건 칸이 열린다. Input 과 같은 모양(테두리 없이 흰 바탕 + 옅은 그림자),
+ * 고르면 연보라 바탕(11-11). 광고주 의뢰서 · 어드민 의뢰서 작성 · 어드민 콜라보 수정이 같이 쓴다
+ * (2026-11-30 사용자: 콜라보 수정 화면을 "추가 화면과 동일하게").
+ */
+export function BaseItemCard({
+  label,
+  hint,
+  on,
+  onToggle,
+  prep,
+  onPrep,
+  note,
+  onNote,
+  noteMax,
+  notePlaceholder,
+  prepError,
+  noteError,
+  prepNote,
+}: {
+  label: string;
+  hint?: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  prep: PrepKey | null;
+  onPrep: (k: PrepKey) => void;
+  note: string;
+  onNote: (v: string) => void;
+  noteMax: number;
+  notePlaceholder?: string;
+  prepError?: string;
+  noteError?: string;
+  /** 준비 상태 칩 아래 덧붙임 — 광고주 의뢰서는 admix 제작 기간 · 비용 안내. */
+  prepNote?: ReactNode;
+}) {
+  return (
+    <div className={cn("flex flex-col rounded-[18px] shadow-field transition-colors", on ? "bg-primary-50/60" : "bg-field")}>
+      <Checkbox isSelected={on} onChange={onToggle} className={cn(HEROUI_CHECKBOX_SCOPE, "flex w-full")}>
+        <Checkbox.Content className="w-full cursor-pointer items-start gap-[12px] px-[14px] py-[12px]">
+          <Checkbox.Control className="mt-[3px] border border-gray-300 in-data-[selected=true]:border-accent in-data-[selected=true]:bg-accent">
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+          <span className="flex min-w-0 flex-col">
+            <Label className="text-[14px] font-bold text-gray-900">{label}</Label>
+            {hint && <Description className="text-[12px] break-keep text-gray-500">{hint}</Description>}
+          </span>
+        </Checkbox.Content>
+      </Checkbox>
+      {on && (
+        <div className="flex flex-col gap-[6px] px-[14px] pb-[12px] pl-[42px]">
+          {/* 고르면 준비 상태 · 조건은 꼭 정해야 한다 — 다른 필수 칸과 같은 * 표시(11-11). */}
+          <span aria-hidden className="text-[12px] font-semibold text-gray-700">
+            준비 상태
+            <span className="ml-[2px] text-danger">*</span>
+          </span>
+          {/* 세 칩을 처음부터 나란히 — 준비됨 · 직접 제작 예정 · admix에 제작을 맡김(11-11 사용자). admix 제작 비용은 콜라보 비용과 별도. */}
+          <RadioGroup
+            aria-label={`${label} 준비 상태`}
+            orientation="horizontal"
+            value={prep}
+            onChange={(v) => onPrep(v as PrepKey)}
+            className={cn(NEUTRAL_ACCENT, "flex flex-wrap gap-[6px]")}
+          >
+            {PREP_KEYS.map((k) => (
+              <Radio key={k} value={k} className="group mt-0">
+                {/* 동그라미 없이 칩 테두리 · 바탕으로만 고른 것을 보인다(11-11). 고른 칩은 마우스를 올려도 고른 테두리 그대로. */}
+                <Radio.Content className="flex cursor-pointer items-center rounded-[12px] border border-gray-200 bg-surface px-[12px] py-[6px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-gray-700 group-data-[selected=true]:bg-gray-50 group-data-[selected=true]:data-[hovered=true]:border-gray-700">
+                  <Radio.Control className="hidden">
+                    <Radio.Indicator />
+                  </Radio.Control>
+                  <Label className="cursor-pointer text-[12px] font-semibold break-keep text-gray-500 group-data-[selected=true]:text-gray-900">
+                    {PREP_LABEL[k]}
+                  </Label>
+                </Radio.Content>
+              </Radio>
+            ))}
+          </RadioGroup>
+          {prepError && (
+            <span role="alert" className="text-[12px] font-semibold text-error">
+              {prepError}
+            </span>
+          )}
+          {prepNote}
+          <span aria-hidden className="mt-[4px] flex items-center gap-[6px] text-[12px] font-semibold text-gray-700">
+            <span>
+              조건
+              <span className="ml-[2px] text-danger">*</span>
+            </span>
+            <MaxLen n={noteMax} />
+          </span>
+          <Input
+            aria-label={`${label} 조건`}
+            aria-required
+            aria-invalid={!!noteError}
+            className="h-[40px] w-full rounded-[17px]"
+            value={note}
+            maxLength={noteMax}
+            placeholder={notePlaceholder}
+            onChange={(e) => onNote(e.target.value)}
+          />
+          {noteError && (
+            <span role="alert" className="text-[12px] font-semibold text-error">
+              {noteError}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1183,94 +1296,31 @@ export function RequestForm({
             </p>
             <div className="flex flex-col gap-[8px]">
               {ITEMS.map((i) => {
-                const on = d.items.includes(i);
                 const prep = d.itemPrep?.[i];
                 return (
-                  <div
+                  <BaseItemCard
                     key={i}
-                    // Input 과 같은 모양 — 테두리 없이 흰 바탕 + 옅은 그림자, 고르면 연보라 바탕(11-11).
-                    className={cn("flex flex-col rounded-[18px] shadow-field transition-colors", on ? "bg-primary-50/60" : "bg-field")}
-                  >
-                    <Checkbox
-                      isSelected={on}
-                      onChange={(v) => toggleItem(i, v)}
-                      className={cn(HEROUI_CHECKBOX_SCOPE, "flex w-full")}
-                    >
-                      <Checkbox.Content className="w-full cursor-pointer items-start gap-[12px] px-[14px] py-[12px]">
-                        <Checkbox.Control className="mt-[3px] border border-gray-300 in-data-[selected=true]:border-accent in-data-[selected=true]:bg-accent">
-                          <Checkbox.Indicator />
-                        </Checkbox.Control>
-                        <span className="flex min-w-0 flex-col">
-                          <Label className="text-[14px] font-bold text-gray-900">{ITEM_LABEL[i]}</Label>
-                          <Description className="text-[12px] break-keep text-gray-500">{ITEM_HINT[i]}</Description>
+                    label={ITEM_LABEL[i]}
+                    hint={ITEM_HINT[i]}
+                    on={d.items.includes(i)}
+                    onToggle={(v) => toggleItem(i, v)}
+                    prep={prepKeyOf(prep)}
+                    onPrep={(k) => setPrep(i, PREP_OF[k])}
+                    note={d.itemNotes[i] ?? ""}
+                    onNote={(v) => set("itemNotes", { ...d.itemNotes, [i]: v }, `note-${i}`)}
+                    noteMax={MAX_LEN.note}
+                    notePlaceholder={ITEM_PLACEHOLDER[i]}
+                    prepError={errors[`prep-${i}`]}
+                    noteError={errors[`note-${i}`]}
+                    prepNote={
+                      prep?.byAdmix && (
+                        <span className="text-[12px] leading-[1.5] font-medium break-keep text-gray-600">
+                          admix 제작은 <b className="font-bold text-gray-800">영업일 약 {MAKE_DAYS}일</b> 걸려요. 제작 비용은 콜라보 비용과 별도로
+                          견적을 안내드립니다.
                         </span>
-                      </Checkbox.Content>
-                    </Checkbox>
-                    {on && (
-                      <div className="flex flex-col gap-[6px] px-[14px] pb-[12px] pl-[42px]">
-                        {/* 고르면 준비 상태 · 조건은 꼭 정해야 한다 — 다른 필수 칸과 같은 * 표시(11-11). */}
-                        <span aria-hidden className="text-[12px] font-semibold text-gray-700">
-                          준비 상태
-                          <span className="ml-[2px] text-danger">*</span>
-                        </span>
-                        {/* 세 칩을 처음부터 나란히 — 준비됨 · 직접 제작 예정 · admix에 제작을 맡김(11-11 사용자). admix 제작 비용은 콜라보 비용과 별도. */}
-                        <RadioGroup
-                          aria-label={`${ITEM_LABEL[i]} 준비 상태`}
-                          orientation="horizontal"
-                          value={prepKeyOf(prep)}
-                          onChange={(v) => setPrep(i, PREP_OF[v as keyof typeof PREP_OF])}
-                          className={cn(NEUTRAL_ACCENT, "flex flex-wrap gap-[6px]")}
-                        >
-                          {PREP_KEYS.map((k) => (
-                            <Radio key={k} value={k} className="group mt-0">
-                              {/* 동그라미 없이 칩 테두리 · 바탕으로만 고른 것을 보인다(11-11). 고른 칩은 마우스를 올려도 고른 테두리 그대로. */}
-                              <Radio.Content className="flex cursor-pointer items-center rounded-[12px] border border-gray-200 bg-surface px-[12px] py-[6px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-gray-700 group-data-[selected=true]:bg-gray-50 group-data-[selected=true]:data-[hovered=true]:border-gray-700">
-                                <Radio.Control className="hidden">
-                                  <Radio.Indicator />
-                                </Radio.Control>
-                                <Label className="cursor-pointer text-[12px] font-semibold break-keep text-gray-500 group-data-[selected=true]:text-gray-900">
-                                  {PREP_LABEL[k]}
-                                </Label>
-                              </Radio.Content>
-                            </Radio>
-                          ))}
-                        </RadioGroup>
-                        {errors[`prep-${i}`] && (
-                          <span role="alert" className="text-[12px] font-semibold text-error">
-                            {errors[`prep-${i}`]}
-                          </span>
-                        )}
-                        {prep?.byAdmix && (
-                          <span className="text-[12px] leading-[1.5] font-medium break-keep text-gray-600">
-                            admix 제작은 <b className="font-bold text-gray-800">영업일 약 {MAKE_DAYS}일</b> 걸려요. 제작 비용은 콜라보 비용과 별도로
-                            견적을 안내드립니다.
-                          </span>
-                        )}
-                        <span aria-hidden className="mt-[4px] flex items-center gap-[6px] text-[12px] font-semibold text-gray-700">
-                          <span>
-                            조건
-                            <span className="ml-[2px] text-danger">*</span>
-                          </span>
-                          <MaxLen n={MAX_LEN.note} />
-                        </span>
-                        <Input
-                          aria-label={`${ITEM_LABEL[i]} 조건`}
-                          aria-required
-                          aria-invalid={!!errors[`note-${i}`]}
-                          className="h-[40px] w-full rounded-[17px]"
-                          value={d.itemNotes[i] ?? ""}
-                          maxLength={MAX_LEN.note}
-                          placeholder={ITEM_PLACEHOLDER[i]}
-                          onChange={(e) => set("itemNotes", { ...d.itemNotes, [i]: e.target.value }, `note-${i}`)}
-                        />
-                        {errors[`note-${i}`] && (
-                          <span role="alert" className="text-[12px] font-semibold text-error">
-                            {errors[`note-${i}`]}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                      )
+                    }
+                  />
                 );
               })}
               {errors.items && (

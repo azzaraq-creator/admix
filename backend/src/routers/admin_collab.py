@@ -586,6 +586,12 @@ def update_participant(
     return collab_service.admin_update_participant(db, participant_id, _data(body))
 
 
+@router.get("/participants/{participant_id}/confirm-doc")
+def participant_confirm_doc(participant_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """확정서 — 매장이 보는 것과 같은 내용(11-30)."""
+    return collab_service.admin_confirm_doc(db, participant_id)
+
+
 @router.post("/participants/{participant_id}/photos")
 def upload_participant_photo(
     participant_id: str,

@@ -9,7 +9,7 @@ import { ExternalTrigger } from "@/components/common/ExternalTrigger";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { CloseMediumIcon } from "@/components/icons";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
-import { todosOf } from "@/lib/partnersPreview";
+import { chipOf, todosOf, type Tone } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
@@ -24,13 +24,18 @@ import { useProvisionalGate } from "./ProvisionalGate";
  */
 
 const LABEL = "알림";
-/** 종류는 제목 앞 점 색으로만 구분 — 사진(노랑) · 확정 요청(하늘) · 참여 여부(초록, 11-12) · 공지(회색). */
-const KIND_DOT = {
-  photo: "bg-amber-400",
-  confirm: "bg-sky-400",
-  answer: "bg-emerald-400",
-  notice: "bg-gray-300",
-} as const;
+/**
+ * 제목 앞 점 색 = 그 콜라보 "지금 상황" 아이콘 색(CollabDetail STATUS_TONE.icon 과 같은 값 — 큰 상세 파일을
+ * 사이드바로 끌어오지 않으려고 여기 따로 둔다). 확정 요청 주황 · 진행 중 · 모집 중 보라 · 확정 · 완료 초록 · 신청함 하늘.
+ */
+const TONE_DOT: Record<Tone, string> = {
+  purple: "bg-primary-500 dark:bg-primary-500/60",
+  blue: "bg-sky-600 dark:bg-sky-600/70",
+  amber: "bg-amber-500 dark:bg-amber-600/70",
+  green: "bg-emerald-500 dark:bg-emerald-600/70",
+  gray: "bg-gray-400",
+  red: "bg-red-500 dark:bg-red-600/70",
+};
 
 /**
  * 종 — public/icons/notification.svg 그대로(MaskIcon, 옆 메뉴 아이콘과 같은 gray-800).
@@ -74,9 +79,16 @@ function BellWithCount({
   );
 }
 
+/**
+ * 알림 목록 — 제목 앞 점 색은 그 콜라보 "지금 상황" 아이콘 색과 같게(chipOf 톤 → TONE_DOT)
+ * (11-30 사용자 "이 색깔을 상황에 따라 아이콘 색깔과 맞추는 게 좋을 것 같아" — 예전엔 종류마다 따로 정한 노랑 · 하늘 · 초록 · 회색.)
+ */
 function useNotifications() {
   const { state, today } = usePartnerWorkspace();
-  return todosOf(state, today);
+  return todosOf(state, today).map((t) => {
+    const c = state.collabs.find((x) => x.id === t.collabId);
+    return { ...t, dot: c ? TONE_DOT[chipOf(c, today).tone] : "bg-gray-300" };
+  });
 }
 
 /** 패널 안 — 제목 · 닫기 · 알림 목록. */
@@ -131,7 +143,7 @@ function NotificationContent({ onClose }: { onClose: () => void }) {
                 aria-hidden
                 className={cn(
                   "mt-[7px] size-[7px] shrink-0 self-start rounded-full",
-                  KIND_DOT[t.kind],
+                  t.dot,
                 )}
               />
               <span className="flex min-w-0 flex-1 flex-col gap-[2px]">

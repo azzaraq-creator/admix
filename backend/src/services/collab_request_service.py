@@ -155,22 +155,19 @@ def _preferred(db: Session, ids) -> list[dict]:
         if u not in uids:
             uids.append(u)
     stores = {s.id: s for s in db.query(PartnersStore).filter(PartnersStore.id.in_(uids)).all()} if uids else {}
-    out = []
-    for u in uids:
-        s = stores.get(u)
-        if s is None:
-            continue
-        out.append(
-            {
-                "id": str(s.id),
-                "code": s.store_code,
-                "name": s.name,
-                "area": " ".join(x for x in (s.city, s.district) if x) or (s.address or ""),
-                "grade": s.collab_grade,
-                "fee": s.collab_fee,
-            }
-        )
-    return out
+    return [_store_ref(stores[u]) for u in uids if u in stores]
+
+
+def _store_ref(s: PartnersStore) -> dict:
+    """광고주에게 보이는 매장 한 줄 — 이름 · 지역 · 등급 · 금액(지정 희망 매장 · 신청 매장이 같이 쓴다)."""
+    return {
+        "id": str(s.id),
+        "code": s.store_code,
+        "name": s.name,
+        "area": " ".join(x for x in (s.city, s.district) if x) or (s.address or ""),
+        "grade": s.collab_grade,
+        "fee": s.collab_fee,
+    }
 
 
 def _int(value, label: str, *, lo: int = 0, hi: int = 10**10) -> int:
@@ -291,6 +288,12 @@ def _next_code(db: Session) -> str:
 # ── 광고주 ───────────────────────────────────────────────────────────────
 
 
+def brand_image(req: AdvertiserCollabRequest) -> str | None:
+    """브랜드 사진 — 지금 브랜드 사진(2026-11-30 사용자: "브랜드 사진 새로 업로드했는데 여기엔 업데이트가 안 되네").
+    브랜드를 지웠거나 회원 아닌 광고주 의뢰(103)면 보낸 때 사진."""
+    return req.brand.image_url if req.brand is not None else req.brand_image_url
+
+
 def serialize_mine(req: AdvertiserCollabRequest) -> dict:
     return {
         "id": str(req.id),
@@ -311,7 +314,7 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
         **serialize_mine(req),
         "brandId": str(req.brand_id) if req.brand_id else None,
         "brandName": req.brand_name,
-        "brandImageUrl": req.brand_image_url,
+        "brandImageUrl": brand_image(req),
         "title": req.title,
         "summary": req.summary,
         "startDate": _iso(req.start_date),
@@ -329,7 +332,43 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
         "memo": req.memo,
         "estimate": req.estimate,
         **_plan_block(req),
+        "entries": _entries(req),
     }
+
+
+# 광고주에게 보내는 참여 — 신청 · 확정 요청 · 확정 · 빠짐(declined) · 취소. "미참여"(passed)로 답한 매장은 신청한 적이 없을 수도 있어 뺀다.
+ENTRY_STATUSES = ("applied", "requested", "confirmed", "declined", "cancelled")
+
+
+def _entries(req: AdvertiserCollabRequest) -> list[dict]:
+    """이 의뢰로 연 매장 모집에 들어온 신청(2026-11-30 사용자: "제휴사 하나 콜라보 신청했는데 왜 광고주한테 신청이 안 들어와?").
+    신청 순 — 광고주 상세 "신청 매장" 표가 이걸로 그린다. picked 는 광고주가 고른 매장(104)."""
+    collab = req.collab
+    if collab is None:
+        return []
+    parts = sorted(
+        (p for p in collab.participants if p.status in ENTRY_STATUSES and p.store is not None),
+        key=lambda p: (p.applied_at, str(p.id)),
+    )
+    return [
+        {
+            "storeId": str(p.store_id),
+            "status": p.status,
+            "picked": p.picked_at is not None,
+            "appliedAt": _iso(p.applied_at),
+            "pickedAt": _iso(p.picked_at),
+            "requestedAt": _iso(p.requested_at),
+            "confirmedAt": _iso(p.confirmed_at),
+            "confirmNo": p.confirm_no,
+            "closedAt": _iso(p.closed_at),
+            # 매장이 확정 요청을 거절했나 · 적은 사유(105, 2026-11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
+            # 광고주 제외 · 어드민 미참여도 declined 라 declined_by 로 가른다.
+            "declinedByStore": p.status == "declined" and p.declined_by == "store",
+            "declineReason": p.decline_reason if p.status == "declined" else None,
+            "store": {**_store_ref(p.store), "image": (p.store.image_urls or [None])[0]},
+        }
+        for p in parts
+    ]
 
 
 def list_mine(db: Session, user: User) -> list[dict]:
@@ -537,7 +576,7 @@ def _admin_row(req: AdvertiserCollabRequest, user: User | None) -> dict:
         # 누가 확정했나(103) — advertiser · admix. 확정 안 했으면 None.
         "confirmedBy": _confirmed_by(req),
         "brandName": req.brand_name,
-        "brandImageUrl": req.brand_image_url,
+        "brandImageUrl": brand_image(req),
         "title": c.get("title"),
         "startDate": c.get("startDate"),
         "endDate": c.get("endDate"),
@@ -1206,6 +1245,58 @@ def confirm(db: Session, user: User, request_id: str, data: dict) -> dict:
     return serialize_mine_full(req)
 
 
+APPLICANT_ACTIONS = ("pick", "unpick", "exclude")
+
+
+def applicant_action(db: Session, user: User, request_id: str, store_id: str, action: str) -> dict:
+    """광고주가 신청 매장에 확정 요청 보내기 · 빼기 · 제외 요청(104, 2026-11-30 사용자) — 화면 규칙(advertiserPreview pickStore · excludeStore) 그대로.
+
+    pick 은 그 매장에 바로 확정 요청을 보낸다(같은 날 사용자: "확정 요청 보내기로 바꿔줘" — 예전엔 고르기만 하고 어드민이 보냈다).
+    pick · unpick 은 신청(applied) 매장만, 모집 시작부터 매장 확정 기한까지(모집 중에도 · 목표보다 많이도, 11-26).
+    unpick 은 예전에 고르기만 해 둔 매장(신청 + picked_at)을 후보로 되돌린다.
+    exclude 는 확정 요청을 보낸 매장의 요청을 거둔다(미참여 처리 — 어드민 "미참여"와 같다). 빈자리는 후보 중에서 다시 고른다.
+    """
+    from src.services import collab_service
+
+    ensure_verified_advertiser(user)
+    req = _mine_or_404(db, user, request_id)
+    _not_cancelled(req)
+    if action not in APPLICANT_ACTIONS:
+        raise _bad("알 수 없는 요청이에요.")
+    collab = req.collab
+    if req.status != "confirmed" or collab is None or collab.status != "published":
+        raise HTTPException(status_code=409, detail="매장 모집 중인 콜라보에서만 고를 수 있어요.")
+    try:
+        sid = uuid.UUID(str(store_id))
+    except ValueError:
+        sid = None
+    p = next((x for x in collab.participants if x.store_id == sid), None)
+    if p is None:
+        raise HTTPException(status_code=404, detail="신청 매장을 찾을 수 없어요.")
+    today = _today_kst()
+    due = (collab.confirm_due or collab_service._default_confirm_due(collab)).astimezone(collab_service.KST).date()
+    if not (collab.recruit_start <= today <= due):
+        raise HTTPException(status_code=409, detail="매장 확정 기한이 지나 바꿀 수 없어요. 담당자에게 알려 주세요.")
+    now = datetime.now(timezone.utc)
+    if action == "exclude":
+        if p.status != "requested":
+            raise HTTPException(status_code=409, detail="확정 요청을 보낸 매장만 제외할 수 있어요.")
+        collab_service._set_status(db, p, "declined", actor="brand")
+        p.picked_at = None
+    else:
+        if p.status != "applied":
+            raise HTTPException(status_code=409, detail="신청 상태인 매장만 고르거나 뺄 수 있어요. 새로고침해 주세요.")
+        if action == "unpick":
+            p.picked_at = None
+            collab_service._log(p, "unpicked", "brand")
+        else:
+            p.picked_at = p.picked_at or now
+            collab_service._set_status(db, p, "requested", actor="brand")
+    db.commit()
+    db.refresh(req)
+    return serialize_mine_full(req)
+
+
 def admin_cancel(db: Session, admin: Admin, request_id: str) -> dict:
     """어드민 의뢰 취소(103, 2026-11-27 사용자: "취소 기능도 추가해서 여기에 취소 버튼을") — 광고주 취소(084)처럼 지우지 않고
     cancelled 로 남기고, 누가 취소했는지(admix)만 다르다. 광고주가 거둘 수 없는 확정 기획안도 admix는 취소한다
@@ -1303,7 +1394,7 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
     ]
     payload = {
         "brand_name": req.brand_name,
-        "brand_image_url": req.brand_image_url,
+        "brand_image_url": brand_image(req),
         "title": c.get("title") or req.title,
         "summary": c.get("summary"),
         "collab_type": "made" if any(i["prep"] in ("made", "admix") for i in items) else "ready",

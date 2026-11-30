@@ -6,12 +6,47 @@ import type { ReactNode } from "react";
 
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { marketingStatus, PARTICIPANT_STATUS_LABEL } from "@/lib/adminCollab";
+import { mdw } from "@/lib/advertiserPreview";
 import {
   COLLAB_PHASE_LABEL,
   type CollabPhase,
   type ParticipantStatus,
 } from "@/lib/partners";
 import { cn } from "@/lib/utils";
+
+/**
+ * 날짜 — 월.일은 진하게(글자 굵기는 감싼 쪽을 따른다), 요일은 옅게(2026-11-30 사용자 "보기 편하게": 굵은 괄호 요일이
+ * 날짜마다 붙어 빽빽했다). 콜라보 수정 일정 · 콜라보 진행 · 콜라보 상세가 같이 쓴다.
+ */
+export function DayText({ d }: { d: string }) {
+  const t = mdw(d);
+  return (
+    <span className="whitespace-nowrap">
+      {t.slice(0, 5)}
+      {/* 요일은 gray-500(11-30 "글씨가 흐려" — 처음 gray-400). */}
+      <span className="ml-[3px] font-medium text-gray-500">{t.slice(6)}</span>
+    </span>
+  );
+}
+
+export function DateRange({ a, b }: { a: string; b: string }) {
+  return (
+    <>
+      <DayText d={a} />
+      <span className="mx-[4px] font-medium text-gray-500">~</span>
+      {/* 좁은 칸에선 물결 뒤에서 줄을 바꾼다. */}
+      <wbr />
+      <DayText d={b} />
+    </>
+  );
+}
+
+/** D-day 글 — 오늘 · D-n · D+n. */
+export const dLabel = (n: number) =>
+  n === 0 ? "오늘" : n > 0 ? `D-${n}` : `D+${-n}`;
+/** 두 날짜(YYYY-MM-DD) 사이 일수. */
+export const dayDiff = (from: string, to: string) =>
+  Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000);
 
 /** 콜라보 어드민 화면 제목 — 기존 어드민과 같은 크기(모바일은 한 단계 작게). */
 export function CollabPageHead({

@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import {
   type AdvertiserBrand,
   type AdvertiserBrandPayload,
+  type CollabApplicantAction,
   type CollabRequestMine,
   type CollabRequestPayload,
   type PartnersStore,
@@ -98,6 +99,21 @@ export const partnersApi = {
     api
       .post<PreviewCollab>(`/partners/me/collabs/${id}/pass`, {
         store_id: storeId,
+      })
+      .then((r) => r.data),
+  /** 미참여 취소(11-30) — 아직 답하지 않은 상태로, 모집 기간 안에만. */
+  unpassCollab: (id: string, storeId: string) =>
+    api
+      .post<PreviewCollab>(`/partners/me/collabs/${id}/unpass`, {
+        store_id: storeId,
+      })
+      .then((r) => r.data),
+  /** 최종 확정 요청 거절(105) — 사유는 선택. */
+  declineCollab: (id: string, storeId: string, reason: string) =>
+    api
+      .post<PreviewCollab>(`/partners/me/collabs/${id}/decline`, {
+        store_id: storeId,
+        reason: reason.trim() || null,
       })
       .then((r) => r.data),
   confirmCollab: (
@@ -240,6 +256,14 @@ export const partnersApi = {
       .post<CollabRequestMine>(
         `/partners/me/collab-requests/${encodeURIComponent(id)}/confirm`,
         { round },
+      )
+      .then((r) => r.data),
+  /** 신청 매장 고르기 · 빼기 · 제외 요청(104) — 어드민 확정 요청 · 제휴사 화면에 이어진다. 바뀐 의뢰 한 건을 돌려준다. */
+  collabRequestApplicant: (id: string, storeId: string, action: CollabApplicantAction) =>
+    api
+      .post<CollabRequestMine>(
+        `/partners/me/collab-requests/${encodeURIComponent(id)}/applicants/${encodeURIComponent(storeId)}`,
+        { action },
       )
       .then((r) => r.data),
   /** 기획안 첨부 받기(11-12) — admix 가 기획안에 붙인 파일 · 내 의뢰서 첨부("request"). */
@@ -558,6 +582,15 @@ export function useCollabActions(storeId: string | null | undefined) {
     mutationFn: (id: string) => partnersApi.passCollab(id, sid),
     onSuccess: put,
   });
+  const unpass = useMutation({
+    mutationFn: (id: string) => partnersApi.unpassCollab(id, sid),
+    onSuccess: put,
+  });
+  const decline = useMutation({
+    mutationFn: (v: { id: string; reason: string }) =>
+      partnersApi.declineCollab(v.id, sid, v.reason),
+    onSuccess: put,
+  });
   const confirm = useMutation({
     mutationFn: (v: { id: string; confirmer: string; checked: number }) =>
       partnersApi.confirmCollab(v.id, sid, v.confirmer, v.checked),
@@ -594,7 +627,17 @@ export function useCollabActions(storeId: string | null | undefined) {
           },
       ),
   });
-  return { apply, withdraw, pass, confirm, photo, restock, readNotice };
+  return {
+    apply,
+    withdraw,
+    pass,
+    unpass,
+    decline,
+    confirm,
+    photo,
+    restock,
+    readNotice,
+  };
 }
 
 /** 내 매장 수정 기록. */

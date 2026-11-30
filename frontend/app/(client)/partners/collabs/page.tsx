@@ -19,10 +19,12 @@ export default async function PartnersCollabsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab } = await searchParams;
+  // 승인 전 광고주도 내 콜라보 목록은 본다(11-30 사용자) — 상세 · 새 의뢰는 그대로 승인 안내(ProvisionalGate).
   return (
     <ByMember
       partner={<CollabBoard />}
       advertiser={<AdvCollabList tab={tab} />}
+      advertiserAllowUnverified
     />
   );
 }

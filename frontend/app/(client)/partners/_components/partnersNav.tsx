@@ -156,9 +156,12 @@ const ADVERTISER_MENU: PartnersMenuItem[] = [
   },
 ];
 
-/** 사업자등록증 승인 전 광고주 — 대시보드 · 매장 찾기만(11-17 사용자, 제휴사 PARTNER_MENU_START 와 같은 방식). */
+/**
+ * 사업자등록증 승인 전 광고주 — 대시보드 · 매장 찾기만(11-17 사용자, 제휴사 PARTNER_MENU_START 와 같은 방식).
+ * 11-30부터 내 콜라보 목록도(사용자 "인증을 안 받았어도 콜라보 목록은 볼 수 있게") — 상세 · 새 의뢰는 승인 안내 창.
+ */
 const ADVERTISER_MENU_START = ADVERTISER_MENU.filter((m) =>
-  ["dashboard", "find"].includes(m.key),
+  ["dashboard", "collabs", "find"].includes(m.key),
 );
 
 /** 모바일 아래 탭 바에 탭으로 두는 메뉴 수 — 나머지는 "더보기". 메뉴가 하나만 넘치면 더보기 대신 탭으로 다 둔다(광고주 5칸). */

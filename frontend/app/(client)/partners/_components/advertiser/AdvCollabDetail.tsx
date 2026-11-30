@@ -76,7 +76,7 @@ import {
   type Schedule,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
-import { latestRound, roundNo } from "@/lib/collabPlan";
+import { latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
 import { COLLAB_GRADE_LABEL } from "@/lib/partners";
 import {
   addDays,
@@ -93,10 +93,11 @@ import {
   openedHere,
 } from "../workspace/CollabDetail";
 import { PanelCard, SectionHead, StatusChip } from "../workspace/workspaceUi";
-import { advActions, useAdvServerSync, useAdvState, useRememberSentRequest } from "./advStore";
+import { advActions, useAdvServerSync, useAdvState, useApplicantAction, useRememberSentRequest } from "./advStore";
 import { advListHref } from "./AdvCollabList";
 import { AdvPlanReview, type PlanReviewHandle } from "./AdvPlanReview";
 import { PlanFilePreview } from "./PlanFilePreview";
+import { PlanStoreDetail } from "./PlanStoreModal";
 import { InvoiceModal, ReportModal } from "./advDocs";
 import { ScheduleCalendar, scheduleMonthCount } from "./ScheduleCalendar";
 import {
@@ -182,7 +183,7 @@ function lifeOf(c: AdvCollab) {
 /**
  * 지금 상황 카드 아이콘 칸 색(광고주만) — 카드는 흰 바탕(11-12 사용자: 노란 바탕 "이 색깔도 맘에 안 들어", 목록 상황 칸도 흰 칸).
  * 검토 · 입금 대기 같은 노랑(amber) 단계도 노랑 대신 보라로. 보완 요청 · 입금 지연(빨강), 완료(초록), 취소(회색)만 다른 색.
- * 제휴사 상세는 그대로 색 카드(STATUS_TONE).
+ * 제휴사 상세도 11-30부터 흰 카드(STATUS_TONE 은 아이콘 · 제목 색만).
  */
 const ADV_PANEL_TONE: Record<ReturnType<typeof stageOf>["tone"], { icon: string; title: string }> = {
   purple: { icon: "bg-primary-50 text-primary-600", title: "text-gray-900" },
@@ -616,14 +617,37 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
   const p = phaseOf(s);
   const st = statsOf(c);
   const rows = applicantRows(c);
+  // 확정 요청을 거절한 매장(105) — 신청 매장 표 아래에 "매장 거절" + 사유(11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
+  // 광고주 제외 · 어드민 미참여는 그대로 표에서 빠진다.
+  const declined = c.entries
+    .filter((e) => e.status === "excluded" && e.declinedByStore)
+    .sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
   const cost = costOf(c);
   const reviewing = isReviewing(c);
   // 11-26 사용자: 선착순 대신 신청 순으로 보여 주고 광고주가 직접 고른다 — 모집 중에도, 목표보다 많이도. 안 고른 매장은 후보.
   const picking = canPick(c);
-  // 확정 요청이 이미 나갔으면 고르는 즉시 그 매장에도 확정 요청이 간다(pickStore).
-  const sending = c.entries.some((e) => e.requestedAt);
+  // 11-30 사용자 "확정 요청 보내기로 바꿔줘" — 고르기 대신 광고주가 그 매장에 바로 확정 요청을 보낸다(서버 104, 제휴사 화면으로 이어진다).
+  // 예전에 고르기만 해 둔 매장(신청 + 고름)은 빼기로 되돌릴 수 있다. 누르는 동안 그 줄 버튼은 잠근다.
+  const applicantAction = useApplicantAction();
+  const [busy, setBusy] = useState<string | null>(null);
+  const pick = async (storeId: string, name: string, on: boolean) => {
+    setBusy(storeId);
+    try {
+      await applicantAction(c, storeId, on ? "pick" : "unpick");
+      say(on ? `${name}에 확정 요청을 보냈어요.` : `${eulReul(name)} 뺐어요. 후보로 남아요.`);
+    } catch (err) {
+      say(extractApiError(err) || "바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+    } finally {
+      setBusy(null);
+    }
+  };
   const outcome = outcomeOf(st.applied, c.minStores, c.targetStores);
   const preferred = new Set(c.preferred.map((x) => x.id));
+  // 신청 매장을 누르면 매장 상세 팝업(11-30 사용자) — 기획안 지정 희망 매장과 같은 팝업. 실제 매장(서버 의뢰)만, 예시 콜라보는 그대로.
+  const [storeView, setStoreView] = useState<PlanStore | null>(null);
+  // 확정 요청 보내기는 한 번 더 묻는다(11-30 사용자 "한번 더 고를 거냐고 물어봐 줘") — 빼기는 바로. 닫히는 동안 제목이 남게 매장은 따로 둔다.
+  const [pickTarget, setPickTarget] = useState<{ id: string; name: string } | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
   return (
     <div className="flex flex-col gap-[16px]">
       {reviewing && outcome !== "full" && (
@@ -667,9 +691,9 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
 
       <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
         <PanelHead
-          title={`신청 매장 ${st.applied}곳`}
-          // "먼저 신청한 순서예요"는 뺐다(11-26 사용자 "이거 없애줘") — 표가 신청 순인 건 그대로.
-          hint={picking ? "함께할 매장을 골라 주세요" : undefined}
+          // 제목 수는 표에 보이는 줄 그대로 — 거절한 매장도 신청한 매장이다(105).
+          title={`신청 매장 ${st.applied + declined.length}곳`}
+          // "먼저 신청한 순서예요"(11-26) · "함께할 매장을 골라 주세요"(11-30) 모두 사용자 "없애줘"로 뺐다 — 표가 신청 순인 건 그대로.
         />
         {/* 고르는 동안 위에 있던 회색 안내("모집 중이에요(… 마감). 신청이 들어오는 대로 고를 수 있어요. 고른 매장에 … 확정 요청을
             보내요.")는 뺐다(11-27 사용자 "이건 필요 없는 듯?"). 고른 뒤 토스트가 확정 요청 여부를 알려 준다. */}
@@ -684,8 +708,8 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
             </span>
           </EmptyBox>
         )}
-        {rows.length > 0 && (
-          <div className="grid grid-cols-[minmax(0,1fr)_96px_92px_104px_84px] gap-[12px] border-b border-gray-100 px-[4px] pb-[8px] text-[12px] font-semibold text-gray-500 max-sm:hidden">
+        {rows.length + declined.length > 0 && (
+          <div className="grid grid-cols-[minmax(0,1fr)_96px_92px_104px_120px] gap-[12px] border-b border-gray-100 px-[4px] pb-[8px] text-[12px] font-semibold text-gray-500 max-sm:hidden">
             <span>매장</span>
             <span>상태</span>
             <span className="text-right">금액(1건)</span>
@@ -706,36 +730,44 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
                 <Button
                   size="sm"
                   variant={picked ? "tertiary" : "secondary"}
+                  isDisabled={busy === e.storeId}
                   onPress={() => {
-                    advActions.pick(c.id, e.storeId, !picked);
-                    say(
-                      picked
-                        ? `${eulReul(name)} 뺐어요. 후보로 남아요.`
-                        : `${eulReul(name)} 골랐어요.${sending ? " 확정 요청을 보냈어요." : ""}`,
-                    );
+                    if (picked) return void pick(e.storeId, name, false);
+                    setPickTarget({ id: e.storeId, name });
+                    setPickOpen(true);
                   }}
                   className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold"
                 >
-                  {picked ? "빼기" : "고르기"}
+                  {picked ? "빼기" : "확정 요청 보내기"}
                 </Button>
-              ) : reviewing && e.status === "requested" ? (
+              ) : picking && e.status === "requested" ? (
                 <Button size="sm" variant="tertiary" onPress={() => onExclude(e.storeId)} className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold">
-                  제외 요청
+                  {/* 11-30 사용자 "제외라고 줄여줘"(예전 "제외 요청") — 확인 창 버튼 · 안내도 같은 말로. */}
+                  제외
                 </Button>
               ) : null;
             return (
               <li
                 key={e.storeId}
                 className={cn(
-                  "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_84px]",
+                  "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_120px]",
                   i > 0 && "border-t border-gray-100",
                 )}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-[10px]">
+                <StoreCell
+                  onPress={
+                    c.requestId && store
+                      ? () => setStoreView({ id: e.storeId, name: store.name, area: store.area, grade: store.grade, fee: store.fee })
+                      : undefined
+                  }
+                  label={`${name} 매장 정보 보기`}
+                >
                   <StoreThumb store={store} className="max-sm:size-[36px]" />
                   <div className="flex min-w-0 flex-col gap-[2px]">
                     <span className="flex items-center gap-[6px]">
-                      <b className="truncate text-[14px] font-semibold text-gray-900">{store?.name ?? e.storeId}</b>
+                      <b className="truncate text-[14px] font-semibold text-gray-900 underline-offset-[3px] group-data-[hovered=true]:underline">
+                        {store?.name ?? e.storeId}
+                      </b>
                       {preferred.has(e.storeId) && <span className="shrink-0 text-[11px] font-bold text-primary-600">지정</span>}
                     </span>
                     <span className="truncate text-[12px] text-gray-500">
@@ -746,10 +778,11 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
                     <span className="flex flex-wrap items-center gap-[6px] text-[12px] text-gray-600 sm:hidden">
                       {chip}
                       <b className="text-gray-900">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
-                      <span className="text-gray-400">· 예상 소진 {expectedRate(c, store) ?? "-"}%</span>
+                      {/* 값이 없으면(실제 매장은 아직 영수증 수가 없다) 빼서 "확정 요청 보내기" 버튼 옆에서 줄이 꺾이지 않게(휴대폰만). */}
+                      {expectedRate(c, store) !== null && <span className="text-gray-400">· 예상 소진 {expectedRate(c, store)}%</span>}
                     </span>
                   </div>
-                </div>
+                </StoreCell>
                 <span className="max-sm:hidden">{chip}</span>
                 <b className="text-right text-[13px] text-gray-900 max-sm:hidden">
                   {store?.fee ? wonText(store.fee) : "금액 협의"}
@@ -761,17 +794,148 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
               </li>
             );
           })}
+          {declined.map((e, i) => {
+            const store = storeOf(c, e.storeId);
+            const chip = <StatusChip tone="red">매장 거절</StatusChip>;
+            const reason = e.closedReason ? `거절 사유 · ${e.closedReason}` : "거절 사유를 적지 않았어요.";
+            return (
+              <li
+                key={e.storeId}
+                className={cn(
+                  "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_120px]",
+                  (rows.length > 0 || i > 0) && "border-t border-gray-100",
+                )}
+              >
+                <StoreCell
+                  onPress={
+                    c.requestId && store
+                      ? () => setStoreView({ id: e.storeId, name: store.name, area: store.area, grade: store.grade, fee: store.fee })
+                      : undefined
+                  }
+                  label={`${store?.name ?? "매장"} 매장 정보 보기`}
+                >
+                  <StoreThumb store={store} className="max-sm:size-[36px]" />
+                  <div className="flex min-w-0 flex-col gap-[2px]">
+                    <b className="truncate text-[14px] font-semibold text-gray-900 underline-offset-[3px] group-data-[hovered=true]:underline">
+                      {store?.name ?? e.storeId}
+                    </b>
+                    <span className="truncate text-[12px] text-gray-500">
+                      {store?.area}
+                      {e.closedAt ? ` · ${kstStamp(e.closedAt)} 거절` : ""}
+                    </span>
+                    {/* 휴대폰은 칩 · 사유가 이 칸에 차례로(칩 바로 아래 사유). 사유는 줄이 꺾여도 다 보이게(truncate 없이). */}
+                    <span className="flex items-center gap-[6px] sm:hidden">{chip}</span>
+                    <span className="text-[12px] break-keep text-gray-600 sm:hidden">{reason}</span>
+                  </div>
+                </StoreCell>
+                {/* PC: 거절 사유는 상태의 "매장 거절" 칩 아래(11-30 사용자). 금액은 그대로 보인다(같은 날 사용자 "금액은 다시 보이게") —
+                    상태 칸(96px) 안에서 사유가 길면 여러 줄로 꺾인다. */}
+                <span className="flex min-w-0 flex-col items-start gap-[4px] max-sm:hidden">
+                  {chip}
+                  <span className="text-[12px] break-keep text-gray-600">{reason}</span>
+                </span>
+                <b className="text-right text-[13px] text-gray-400 max-sm:hidden">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
+                <span className="text-[13px] text-gray-400 max-sm:hidden">-</span>
+                <span />
+              </li>
+            );
+          })}
         </ul>
-        {!rows.length && p !== "upcoming" && <EmptyBox>아직 신청한 매장이 없어요.</EmptyBox>}
-        {rows.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-[8px] rounded-[14px] bg-gray-50 px-[12px] py-[10px] text-[13px]">
-            <span className="text-gray-600">
-              고른 매장 {cost.selectedCount}곳 금액 합계 <span className="text-gray-400">· 목표 {c.targetStores}곳</span>
-            </span>
-            <b className="text-gray-900">{wonText(cost.selected)}</b>
-          </div>
+        {!rows.length && !declined.length && p !== "upcoming" && <EmptyBox>아직 신청한 매장이 없어요.</EmptyBox>}
+        {rows.length + declined.length > 0 && (
+          <SelectedReceipt
+            items={rows.filter((r) => r.picked).map((r) => ({ id: r.e.storeId, name: r.store?.name ?? "매장", fee: r.store?.fee ?? null }))}
+            target={c.targetStores}
+            total={cost.selected}
+          />
         )}
       </PanelCard>
+      {storeView && <PlanStoreDetail store={storeView} onClose={() => setStoreView(null)} />}
+      <ConfirmModal
+        isOpen={pickOpen}
+        onOpenChange={setPickOpen}
+        title={`${pickTarget?.name ?? "이 매장"}에 확정 요청을 보낼까요?`}
+        confirmLabel="확정 요청 보내기"
+        isDisabled={!!busy}
+        example={!c.requestId}
+        onConfirm={() => {
+          setPickOpen(false);
+          if (pickTarget) void pick(pickTarget.id, pickTarget.name, true);
+        }}
+      >
+        <p>매장이 {mdw(s.confirmDue)}까지 확정하면 함께해요.</p>
+        <p>확정 전에는 제외할 수 있어요.</p>
+      </ConfirmModal>
+    </div>
+  );
+}
+
+/** 신청 매장 줄의 매장 칸 — onPress 가 있으면 눌러서 매장 상세 팝업(마우스를 올리면 이름에 밑줄), 없으면 그냥 칸. */
+function StoreCell({ onPress, label, children }: { onPress?: () => void; label: string; children: ReactNode }) {
+  if (!onPress) return <div className="flex min-w-0 flex-1 items-center gap-[10px]">{children}</div>;
+  return (
+    <Button
+      variant="ghost"
+      onPress={onPress}
+      aria-label={label}
+      className="group h-auto min-h-0 w-full min-w-0 flex-1 justify-start gap-[10px] rounded-[12px] bg-transparent p-0 text-left font-normal whitespace-normal data-[hovered=true]:bg-transparent"
+    >
+      {children}
+    </Button>
+  );
+}
+
+/**
+ * 고른 매장 합계(신청 매장 탭) · 확정 매장 합계(확정 매장 탭) — 영수증 모양(11-30 사용자 "영수증처럼 보이게"): 고른 매장 줄(이름 | 금액, 사이 점선은 같은 날 뺌) → 점선 → 합계, 아래 가장자리는 톱니.
+ * 예전엔 회색 띠 한 줄("고른 매장 n곳 금액 합계 · 목표 n곳 ··· 0원"). 금액 협의 매장은 합계에 넣지 않는다(costOf 와 같다).
+ * 합계 아래 "금액 협의 n곳은 합계에 넣지 않았어요." 줄은 뺐다(11-30 사용자 "이 문구 없애줘") — 줄마다 "금액 협의"로 보인다.
+ */
+function SelectedReceipt({
+  title = "고른 매장",
+  items,
+  target,
+  total,
+}: {
+  /** 확정 매장 탭도 같은 영수증(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼 보여줘"). */
+  title?: string;
+  items: { id: string; name: string; fee: number | null }[];
+  target: number;
+  total: number;
+}) {
+  return (
+    <div
+      // 다크에선 gray-50 이 카드 바탕과 거의 같아 한 단계 밝게(gray-100).
+      className="flex flex-col gap-[10px] rounded-t-[14px] bg-gray-50 px-[16px] pt-[14px] pb-[26px] text-[13px] dark:bg-gray-100"
+      // 아래 가장자리 톱니(16px 간격 · 8px 높이) — 바탕색과 상관없이 잘라 내 라이트 · 다크 모두 같다.
+      style={{
+        mask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
+        WebkitMask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
+      }}
+    >
+      <p className="flex items-baseline justify-between gap-[8px]">
+        <b className="font-semibold text-gray-900">{title}</b>
+        <span className="text-[12px] text-gray-500">목표 {target}곳</span>
+      </p>
+      {items.length ? (
+        <ul className="flex flex-col gap-[6px]">
+          {items.map((x) => (
+            // 이름과 금액 사이 점선은 뺐다(11-30 사용자 "가운데 줄을 없애줘") — 양 끝 정렬만.
+            <li key={x.id} className="flex items-baseline justify-between gap-[12px] text-gray-700">
+              <span className="min-w-0 truncate">{x.name}</span>
+              <span className={cn("shrink-0", x.fee ? "text-gray-900" : "text-gray-500")}>{x.fee ? wonText(x.fee) : "금액 협의"}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        // 고른 매장이 없으면 "-" 한 글자(11-30 사용자 — 예전 "아직 고른 매장이 없어요.").
+        <p className="text-gray-400">-</p>
+      )}
+      <div className="flex flex-col gap-[4px] border-t border-dashed border-gray-300 pt-[10px]">
+        <p className="flex items-baseline justify-between gap-[8px]">
+          <span className="text-gray-700">합계 {items.length}곳</span>
+          <b className="text-[16px] font-bold text-gray-900">{wonText(total)}</b>
+        </p>
+      </div>
     </div>
   );
 }
@@ -913,7 +1077,8 @@ function Confirmed({
 
       <PanelCard className="gap-[10px] p-[14px] sm:p-[22px]">
         <PanelHead
-          title={`확정 매장 ${confirmed.length}곳 · ${wonText(cost.confirmed)}`}
+          // 금액은 아래 영수증으로(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼") — 예전 제목 "확정 매장 n곳 · n원".
+          title={`확정 매장 ${confirmed.length}곳`}
           // 11-26 사용자: "언제까지 확정해야 한다는 문구로" — 예전 "설치 … 5곳당 1일, 확정 순서대로"(매장별 설치일은 줄에 그대로).
           hint={
             PREVIEW_TODAY <= s.confirmDue ? `${mdw(s.confirmDue)}까지 매장이 확정해야 해요` : `${mdw(s.confirmDue)}에 매장 확정을 마감했어요`
@@ -942,6 +1107,17 @@ function Confirmed({
             );
           })}
         </ul>
+        {!(cancelled && !confirmed.length) && (
+          <SelectedReceipt
+            title="확정 매장"
+            items={confirmed.map((e) => {
+              const st = storeOf(c, e.storeId);
+              return { id: e.storeId, name: st?.name ?? "매장", fee: st?.fee ?? null };
+            })}
+            target={c.targetStores}
+            total={cost.confirmed}
+          />
+        )}
       </PanelCard>
 
       {b && isLive(c) && (
@@ -1153,6 +1329,23 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const [dialog, setDialog] = useState<"proceed" | "cancel" | "withdraw" | null>(null);
   const [excluding, setExcluding] = useState<string | null>(null);
+  // 제외 요청도 서버에 남긴다(104, 11-30) — 보낸 확정 요청을 거두고 제휴사 화면엔 미참여로 보인다.
+  const applicantAction = useApplicantAction();
+  const [excludeBusy, setExcludeBusy] = useState(false);
+  const exclude = async () => {
+    if (!excluding) return;
+    const name = storeOf(c, excluding)?.name ?? "매장";
+    setExcludeBusy(true);
+    try {
+      await applicantAction(c, excluding, "exclude");
+      setExcluding(null);
+      say(`${eulReul(name)} 제외했어요.`);
+    } catch (err) {
+      say(extractApiError(err) || "제외하지 못했어요. 잠시 뒤 다시 해 주세요.");
+    } finally {
+      setExcludeBusy(false);
+    }
+  };
   // 기획안 탭 동작을 아래 줄에서 부른다(11-26) — 고치는 동안엔 줄 버튼을 숨긴다.
   const planRef = useRef<PlanReviewHandle>(null);
   const [planEditing, setPlanEditing] = useState(false);
@@ -1511,13 +1704,11 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         isOpen={!!excluding}
         onOpenChange={(o) => !o && setExcluding(null)}
         title={`${eulReul(exStore?.name ?? "이 매장")} 제외할까요?`}
-        confirmLabel="제외 요청"
+        confirmLabel="제외"
         danger
-        onConfirm={() => {
-          if (excluding) advActions.exclude(c.id, excluding);
-          setExcluding(null);
-          say(`${eulReul(exStore?.name ?? "매장")} 제외했어요.`);
-        }}
+        isDisabled={excludeBusy}
+        example={!c.requestId}
+        onConfirm={() => void exclude()}
       >
         <p>제외하면 보낸 확정 요청을 거둬요. 빈자리는 후보 매장에서 다시 고를 수 있어요.</p>
       </ConfirmModal>

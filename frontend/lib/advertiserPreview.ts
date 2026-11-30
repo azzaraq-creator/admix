@@ -284,6 +284,8 @@ export interface Entry {
   confirmNo?: string;
   closedAt?: string;
   closedReason?: string;
+  /** 매장이 확정 요청을 거절함(105) — closedReason 은 매장이 적은 사유(선택). */
+  declinedByStore?: boolean;
 }
 
 /** 진행 확정 → 계산서 → 입금(영업일 5일) · 취소. */
@@ -397,6 +399,8 @@ export interface AdvCollab {
   billing?: Billing;
   delay?: DelayRequest;
   entries: Entry[];
+  /** 신청 매장 정보(104) — 서버 의뢰의 매장 모집에 들어온 실제 매장. 예시 콜라보엔 없다(예시 매장에서 찾는다). */
+  applicantStores?: StoreRef[];
   changes: StoreChange[];
   reports: StoreReport[];
 }
@@ -409,9 +413,9 @@ export interface AdvState {
   cart: StoreRef[];
 }
 
-/** 신청 매장 · 확정 매장 정보 — 예시 매장, 없으면 지정 희망 매장에서. */
-export const storeOf = (c: Pick<AdvCollab, "preferred">, id: string) =>
-  exampleOf(id) ?? c.preferred.find((s) => s.id === id);
+/** 신청 매장 · 확정 매장 정보 — 예시 매장, 없으면 신청 매장(서버, 104) · 지정 희망 매장에서. */
+export const storeOf = (c: Pick<AdvCollab, "preferred" | "applicantStores">, id: string) =>
+  exampleOf(id) ?? c.applicantStores?.find((s) => s.id === id) ?? c.preferred.find((s) => s.id === id);
 
 // ── 날짜 ─────────────────────────────────────────────────────────────
 
@@ -883,21 +887,21 @@ export const canPick = (c: AdvCollab, today = PREVIEW_TODAY) => {
 };
 
 /**
- * 고르기 · 빼기(신청 · 후보 매장). 확정 요청이 이미 나간 콜라보에서 고르면 바로 확정 요청을 보낸다.
+ * 확정 요청 보내기 · 빼기(신청 · 후보 매장). 11-30부터 고르면 그 매장에 바로 확정 요청이 간다(사용자 "확정 요청 보내기로 바꿔줘",
+ * 예전엔 고르기만 하고 admix가 보냈다). 빼기는 예전에 고르기만 해 둔 매장용 — 확정 요청을 보낸 매장은 제외 요청(excludeStore).
  * 순번이 없어 빼도 다른 매장이 저절로 올라오지 않는다 — 광고주가 후보 중에서 다시 고른다(11-26 사용자 "후보로 남기기").
  */
 export function pickStore(c: AdvCollab, storeId: string, on: boolean, now: string): AdvCollab {
   const target = c.entries.find((e) => e.storeId === storeId);
   if (!target || target.status !== "applied") return c;
-  const sending = on && c.entries.some((e) => e.requestedAt);
   return {
     ...c,
     entries: c.entries.map((e) =>
       e.storeId !== storeId
         ? e
-        : sending
+        : on
           ? { ...e, picked: true, status: "requested", requestedAt: now }
-          : { ...e, picked: on },
+          : { ...e, picked: false },
     ),
   };
 }
@@ -1600,6 +1604,38 @@ export function blankRequest(state: AdvState, brand: string): AdvCollab {
 const isBaseItem = (k: string): k is BaseItem => Object.hasOwn(ITEM_LABEL, k);
 
 /**
+ * 서버 신청 매장(104) → 신청 매장 표 — 11-30까지는 늘 빈 목록이라 제휴사가 신청해도 광고주에게 보이지 않았다
+ * (11-30 사용자: "제휴사 하나 콜라보 신청했는데 왜 광고주한테 신청이 안 들어와?").
+ * declined(확정 요청 뒤 빠짐 — 광고주 제외 요청 · 어드민 미참여)는 화면의 excluded.
+ */
+export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCollab, "entries" | "applicantStores"> {
+  const list = r.entries ?? [];
+  return {
+    entries: list.map((e) => ({
+      storeId: e.storeId,
+      appliedAt: e.appliedAt ?? "",
+      status: e.status === "declined" ? "excluded" : e.status,
+      picked: e.picked,
+      requestedAt: e.requestedAt ?? undefined,
+      confirmedAt: e.confirmedAt ?? undefined,
+      confirmNo: e.confirmNo ?? undefined,
+      closedAt: e.closedAt ?? undefined,
+      // 매장 거절(105) — 사유는 광고주 신청 매장 표에 보인다(11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
+      declinedByStore: e.declinedByStore || undefined,
+      closedReason: e.declinedByStore ? (e.declineReason ?? undefined) : undefined,
+    })),
+    applicantStores: list.map((e) => ({
+      id: e.store.id,
+      name: e.store.name,
+      area: e.store.area,
+      grade: (e.store.grade as CollabGrade | null) ?? null,
+      fee: e.store.fee,
+      image: e.store.image,
+    })),
+  };
+}
+
+/**
  * 서버에 보낸 의뢰(081) → 내 콜라보 한 줄(11-12). 다른 탭 · 다시 로그인하면 이 탭 저장소엔 없으니 서버 값으로 다시 그린다.
  * 아직 admix 검토 단계(검토 중)만 있다 — 승인 뒤 단계는 예시 화면 그대로. id 는 서버 의뢰 id 를 그대로 쓴다.
  */
@@ -1683,6 +1719,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
       fee: p.fee,
     })),
     ...(avg ? { estimateAvg: avg } : {}),
+    ...applicantsOf(r),
   });
 }
 

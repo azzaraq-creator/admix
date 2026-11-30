@@ -91,6 +91,8 @@ class AdvertiserCollabRequest(Base):
     )
     # 이은 매장 모집 콜라보(101) — 실제 모집 시작일(recruit_start)로 광고주 · 확정 기획안 일정을 다시 센다(2026-11-26).
     collab = relationship("Collab", foreign_keys=[collab_id], lazy="selectin", viewonly=True)
+    # 지금 브랜드(2026-11-30) — 브랜드 사진을 바꾸면 보낸 의뢰에도 새 사진이 보이게(brand_image_url 은 보낸 때 사진).
+    brand = relationship("AdvertiserBrand", foreign_keys=[brand_id], lazy="selectin", viewonly=True)
 
 
 class AdvertiserCollabRequestRound(Base):
