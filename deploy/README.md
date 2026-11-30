@@ -154,7 +154,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-re
 ## 운영
 
 ### 프론트 재배포
-`git push origin main` 만 하면 Amplify 가 알아서 빌드/배포한다.
+`main` 푸시로 Amplify 가 빌드/배포한다. 푸시는 `deploy/redeploy.sh` 마지막 단계가 하므로
+프런트만 바뀌어도 `bash deploy/redeploy.sh` 로 배포한다(슬랙 알림 · 커밋 목록이 같이 나간다).
 
 ### 백엔드 재배포 — **로컬 rsync → EC2 rebuild** 방식
 
@@ -163,10 +164,12 @@ git pull 이 아니라 로컬 코드를 통째로 EC2 에 동기화한 뒤 컨�
 설정되어 있지 않은 환경에서도 동작해야 하고, 로컬 검증 결과(`docker compose`
 로 돌려본 그 코드 그대로)를 그대로 띄우는 게 가장 안전하기 때문.
 
-**한 줄 흐름**: 커밋된 HEAD → `rsync`(삭제 없음) → EC2 → `docker compose build` → `alembic upgrade head` → `up -d` → `/health` 확인.
+**한 줄 흐름**: 커밋된 HEAD → `rsync`(삭제 없음) → EC2 → `docker compose build` → `alembic upgrade head` → `up -d` → `/health` 확인
+→ `main` 푸시 → www.admix.co.kr 의 Next 빌드 번호가 바뀔 때까지 기다림(Amplify 반영).
 
-이 단계들이 `deploy/redeploy.sh` 한 스크립트로 묶여 있다. 바뀌는 파일 목록을 보여 주고 확인을 받은 뒤 진행하며,
+이 단계들이 `deploy/redeploy.sh` 한 스크립트로 묶여 있다. 바뀌는 파일과 배포할 커밋 목록을 보여 주고 확인을 받은 뒤 진행하며,
 끝에 **단계별 걸린 시간**을 찍는다(배포가 어디서 오래 걸리는지 보려고).
+`main` 브랜치에서만 돌고, 원격 `main` 에 로컬에 없는 커밋이 있으면 시작 전에 멈춘다.
 
 ```bash
 bash deploy/redeploy.sh
@@ -180,6 +183,20 @@ bash deploy/redeploy.sh
 | `SSH_KEY` | `~/.ssh/admix-key.pem` | SSH 키 위치 |
 | `REPO_DIR` | `/home/ubuntu/ooh-recommend` | EC2 의 monorepo 루트 |
 | `ASSUME_YES` | `0` | `1` 이면 바뀌는 파일 확인을 묻지 않음 |
+| `FRONT_URL` | `https://www.admix.co.kr` | 프런트 반영을 확인할 주소 |
+| `FRONT_WAIT` | `900` | Amplify 반영을 기다리는 최대 초 |
+| `SLACK_WEBHOOK_URL` | (`~/.config/admix/slack-webhook` 파일) | 슬랙 알림 주소. 둘 다 없으면 알림 없이 배포 |
+
+슬랙 알림:
+
+- 확인 뒤 **"🚀 배포 시작합니다"** + 배포할 커밋 제목 목록 — `feat:` 같은 머리는 떼고 ` + ` 로 이은 내용은 한 줄씩 나눔(최대 30줄) + 새 마이그레이션 파일 이름.
+- 프런트 반영까지 끝나면 **"✅ 배포를 마쳤습니다"** + 걸린 시간. 프런트 반영을 못 봤으면 그 말을 붙인다.
+- 중간에 멈추면(오류 · Ctrl-C) **"❌ 배포가 멈췄어요"** + 멈춘 단계.
+- 커밋 목록 기준은 EC2 `~/ooh-recommend/.deployed-commit`(배포 때마다 적음)과 `origin/main` 중 오래된 쪽.
+- 주소는 Slack 앱의 Incoming Webhook(`https://hooks.slack.com/services/...`). 이 Mac 의
+  `~/.config/admix/slack-webhook` 에 한 줄로 둔다(저장소에 넣지 않음).
+- Amplify 반영을 기다려서 몇 분 걸린다. Claude 세션에서는 백그라운드로 돌린다
+  (Bash 시간 제한으로 끊기면 "멈췄어요"가 잘못 나간다).
 
 지킬 것:
 
