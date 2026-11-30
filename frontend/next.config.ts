@@ -15,6 +15,15 @@ const nextConfig: NextConfig = {
       { protocol: "http", hostname: "localhost", port: "8001", pathname: "/uploads/**" },
       { protocol: "https", hostname: "43-201-172-34.sslip.io", pathname: "/uploads/**" },
       { protocol: "https", hostname: "ooh-image-public.s3.ap-northeast-2.amazonaws.com", pathname: "/**" },
+      // 휴대폰 등에서 IP로 접속하면 사진 주소도 그 IP(예: 192.168.50.63:8001)가 된다 — dev 에서만 허용.
+      ...(process.env.NODE_ENV !== "production"
+        ? ["192.168.**", "10.**", "172.**"].map((hostname) => ({
+            protocol: "http" as const,
+            hostname,
+            port: "8001",
+            pathname: "/uploads/**",
+          }))
+        : []),
     ],
   },
 };
