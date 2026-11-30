@@ -2103,7 +2103,8 @@ def admin_member_logins(db: Session, member_id: str, page: int = 1, size: int = 
     """제휴사 회원 로그인 기록(100, 2026-11-26 사용자: "회원을 선택하면 로그인 로그를 확인할 수 있게") — 최근 것부터.
     10줄씩 쪽을 넘겨 본다(11-26 사용자: "10개씩 페이지 넘겨서 볼 수 있게")."""
     user = _partner_or_404(db, member_id)
-    return login_log_service.recent(db, user.id, page, size)
+    # 가입도 한 줄로(11-27 사용자) — 가입 때 남긴 줄이 없으면 가입일시로 붙인다.
+    return login_log_service.recent(db, user.id, page, size, joined_at=user.created_at)
 
 
 def admin_lookup_member(db: Session, code: str) -> dict:

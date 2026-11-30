@@ -47,7 +47,7 @@ LICENSE_MAX_UPLOAD_SIZE = member_service.LICENSE_MAX_UPLOAD_SIZE
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def register(body: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     user = auth_service.register(
         db,
         body.email,
@@ -62,8 +62,11 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> TokenRespo
         marketing_email=body.marketing_email,
         store_info=body.store_info.model_dump() if body.store_info else None,
     )
-    # 가입하고 바로 들어온 건 로그인 기록(100)에 남기지 않는다 — 가입일시가 따로 있다(11-26 사용자).
-    access, refresh = auth_service.issue_tokens(db, user, remember=True)
+    # 가입도 로그인 기록(100)에 "가입" 한 줄로 남긴다(2026-11-27 사용자: "가입날짜도 똑같이 로그인 로그에 기록해 줘") —
+    # 그 전엔 가입하고 바로 들어온 건 빼서(11-26) 기록이 비어 보였다.
+    access, refresh = auth_service.issue_tokens(
+        db, user, remember=True, method="signup", ip=client_ip(request), user_agent=user_agent(request)
+    )
     proposal_service.claim_session_proposals(
         db, member_id=user.id, session_id=body.session_id
     )

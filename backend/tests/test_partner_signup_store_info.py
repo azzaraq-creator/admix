@@ -115,3 +115,44 @@ def test_sns_partner_signup_saves_store_info(db):
         session, user, email, False, member_category="partner", name="소셜", store_info=STORE
     )
     assert done.verified and done.business_registration.business_registration_no == "123-45-67890"
+
+
+def test_email_signup_is_logged_as_signup(db):
+    """이메일 가입하고 바로 들어온 것도 로그인 기록에 "가입" 한 줄(기기 · IP 포함, 2026-11-27 사용자:
+    "가입날짜도 똑같이 로그인 로그에 기록해 줘")."""
+    from starlette.requests import Request
+
+    from src.models.user_login_log import UserLoginLog
+    from src.routers import auth as auth_router
+    from src.schemas.auth import PartnerStoreInfo, RegisterRequest
+
+    session, made = db
+    email = _verified_email(session, made)
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/auth/register",
+            "headers": [(b"user-agent", b"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1"),
+                        (b"x-forwarded-for", b"9.8.7.6, 10.0.0.1")],
+            "client": ("10.0.0.1", 1234),
+        }
+    )
+    auth_router.register(
+        # 시험용 메일 주소(test.local)는 EmailStr 검사를 못 넘어서 검사 없이 만든다 — 가입 규칙은 auth_service 가 다시 본다.
+        RegisterRequest.model_construct(
+            email=email,
+            password="Passw0rd!",
+            name="홍길동",
+            member_category="partner",
+            store_info=PartnerStoreInfo(**STORE),
+        ),
+        request,
+        session,
+    )
+    user = session.query(User).filter(User.email == email).one()
+    logs = session.query(UserLoginLog).filter(UserLoginLog.user_id == user.id).all()
+    assert [(r.method, r.ip) for r in logs] == [("signup", "9.8.7.6")]
+    got = partners_service.admin_member_logins(session, str(user.id))
+    assert got["total"] == 1 and got["logins"] == 0
+    assert [(i["method"], i["device"]) for i in got["items"]] == [("signup", "iPhone · Safari")]

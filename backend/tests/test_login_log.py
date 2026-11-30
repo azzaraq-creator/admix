@@ -1,5 +1,5 @@
 """회원 로그인 기록(100, 2026-11-26 사용자: "회원을 선택하면 로그인 로그를 확인할 수 있게").
-로그인 · 가입 · 소셜 · 계정 전환은 한 줄씩. 자동 로그인은 오래 쉬었다가 다시 들어올 때만 — 쓰는 동안 바꾸는 토큰은 남기지 않는다."""
+로그인 · 소셜 로그인은 한 줄씩, 가입도 한 줄(11-27) — 계정 전환은 남기지 않는다. 자동 로그인은 오래 쉬었다가 다시 들어올 때만 — 쓰는 동안 바꾸는 토큰은 남기지 않는다."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -71,14 +71,29 @@ def test_admin_reads_newest_first_with_device(db: Session, partner):  # noqa: F8
     auth_service.issue_tokens(db, partner, method="kakao", user_agent=IPHONE_SAFARI)
     auth_service.issue_tokens(db, partner, method="password", ip="1.2.3.4", user_agent=MAC_CHROME)
     got = ps.admin_member_logins(db, str(partner.id))
-    assert got["total"] == 2
+    # 가입 때 남긴 줄이 없으면 가입일시로 "가입" 한 줄을 맨 끝에 붙인다(11-27 사용자) — 로그인 횟수엔 안 센다.
+    assert got["total"] == 3 and got["logins"] == 2
     assert [(i["method"], i["device"], i["ip"]) for i in got["items"]] == [
         ("password", "Mac · Chrome", "1.2.3.4"),
         ("kakao", "iPhone · Safari", None),
+        ("signup", None, None),
     ]
-    # 쪽 넘기기 — 1줄씩이면 2쪽은 더 오래된 줄, 전체 개수는 그대로
+    assert got["items"][-1]["at"] == partner.created_at.isoformat()
+    # 쪽 넘기기 — 1줄씩이면 2쪽은 더 오래된 줄, 3쪽은 가입, 전체 개수는 그대로
     second = ps.admin_member_logins(db, str(partner.id), page=2, size=1)
-    assert second["total"] == 2 and [i["method"] for i in second["items"]] == ["kakao"]
+    assert second["total"] == 3 and [i["method"] for i in second["items"]] == ["kakao"]
+    third = ps.admin_member_logins(db, str(partner.id), page=3, size=1)
+    assert [i["method"] for i in third["items"]] == ["signup"]
+    assert ps.admin_member_logins(db, str(partner.id), page=4, size=1)["items"] == []
+
+
+def test_email_signup_row_replaces_join_line(db: Session, partner):  # noqa: F811
+    """이메일 가입은 가입 때 "signup" 줄(기기 · IP 포함)이 쌓여, 가입일시 줄을 따로 붙이지 않는다(11-27 사용자)."""
+    auth_service.issue_tokens(db, partner, method="signup", ip="9.9.9.9", user_agent=MAC_CHROME)
+    auth_service.issue_tokens(db, partner, method="password", ip="1.2.3.4", user_agent=MAC_CHROME)
+    got = ps.admin_member_logins(db, str(partner.id))
+    assert got["total"] == 2 and got["logins"] == 1
+    assert [(i["method"], i["ip"]) for i in got["items"]] == [("password", "1.2.3.4"), ("signup", "9.9.9.9")]
 
 
 def test_admin_logins_only_for_partner(db: Session, partner):  # noqa: F811
