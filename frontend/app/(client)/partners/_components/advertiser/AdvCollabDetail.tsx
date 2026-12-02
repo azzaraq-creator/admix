@@ -5,36 +5,38 @@ import {
   Card,
   Chip,
   Input,
-  Label,
   Link,
-  Radio,
-  RadioGroup,
+  Popover,
   Tabs,
+  Tooltip,
 } from "@heroui/react";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  CircleAlert,
   CircleX,
   FileText,
   Pencil,
+  PenLine,
   Receipt,
   RotateCcw,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { LoadingState } from "@/components/common/RouteStates";
+import { useMyContract, useMyContractActions } from "@/hooks/collabContract";
 import { partnersApi } from "@/hooks/partners";
+import { useIsDesktop } from "@/hooks/useIsDesktop";
 import {
   CANCEL_HALF_REFUND_DAYS,
   COURSE,
   EXTRA_LABEL,
   ITEM_LABEL,
-  OUTCOME_OPTIONS,
   PREVIEW_TODAY,
   STORES_PER_INSTALL_DAY,
   admixMakeItems,
@@ -46,17 +48,18 @@ import {
   delayBlockers,
   endOfDay,
   estimateOf,
+  feeOf,
   estimateText,
   expectedRate,
   installDateFor,
   installOrder,
+  lineup,
   isLive,
   isReviewing,
   kstDate,
   makeItems,
   mdw,
-  optionLabel,
-  outcomeOf,
+  needsDecision,
   paymentOf,
   phaseOf,
   prepKeyOf,
@@ -71,11 +74,14 @@ import {
   todoOf,
   wonText,
   type AdvCollab,
+  type Billing,
   type PrepKey,
   type ReportKind,
   type Schedule,
+  type StoreRef,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
+import { PAYMENT_NOTICE_DAYS } from "@/lib/collabContract";
 import { latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
 import { COLLAB_GRADE_LABEL } from "@/lib/partners";
 import {
@@ -95,6 +101,7 @@ import {
 import { PanelCard, SectionHead, StatusChip } from "../workspace/workspaceUi";
 import { advActions, useAdvServerSync, useAdvState, useApplicantAction, useRememberSentRequest } from "./advStore";
 import { advListHref } from "./AdvCollabList";
+import { contractRowText } from "./AdvContract";
 import { AdvPlanReview, type PlanReviewHandle } from "./AdvPlanReview";
 import { PlanFilePreview } from "./PlanFilePreview";
 import { PlanStoreDetail } from "./PlanStoreModal";
@@ -118,11 +125,13 @@ import {
 /*
  * /partners/collabs/[id] (광고주) — 콜라보 상세.
  * 위에서부터: 브랜드 · 제목 → 지금 상황(상태 색 카드 + 의뢰 → 모집 → 매장 검토 · 확정 → 준비 → 진행 → 완료)
- * → 탭(의뢰 내용 | 일정(달력 + 점선으로 묶은 상세 일정) | 신청 매장 | 확정 매장 · 비용 | 문서(계산서 · 보고서) | 매장 변동) → 아래 고정 줄(지금 할 일 버튼 하나).
+ * → 탭(의뢰 내용 | 일정(달력 + 점선으로 묶은 상세 일정 + 일정 조정 요청) | 매장(신청 · 확정) | 비용(진행 확정 · 계산서 · 입금 + 영수증)
+ *   | 문서(계산서 · 보고서) | 매장 변동) → 아래 고정 줄(지금 할 일 버튼 하나).
+ * 12-01 사용자 "신청 매장과 확정 매장을 합쳐주고, 비용을 따로 분리해 줘" — 예전 탭 "신청 매장" · "확정 매장 · 비용".
  * 진행 중 소진 현황은 보여 주지 않고 보고 시점의 보고서로만 알린다(프로토타입 원칙). 누른 결과는 이 탭에만 남는다.
  */
 
-type Tab = "overview" | "plan" | "schedule" | "stores" | "confirmed" | "documents" | "changes";
+type Tab = "overview" | "plan" | "schedule" | "stores" | "cost" | "documents" | "changes";
 
 function StatusIcon({ c }: { c: AdvCollab }) {
   const cls = "size-[22px]";
@@ -134,6 +143,7 @@ function StatusIcon({ c }: { c: AdvCollab }) {
   const phase = phaseOf(scheduleOf(c));
   const pay = paymentOf(c);
   if (canConfirmProceed(c)) return <MaskIcon src="/icons/ringing.svg" className={cls} />;
+  if (pay === "contract") return <PenLine className={cls} />;
   if (pay === "awaiting" || pay === "overdue") return <MaskIcon src="/icons/receipt.svg" className={cls} />;
   if (phase === "upcoming" || phase === "recruiting") return <MaskIcon src="/icons/megaphone.svg" className={cls} />;
   if (phase === "review" || phase === "confirming") return <MaskIcon src="/icons/store.svg" className={cls} />;
@@ -208,7 +218,8 @@ function StatusPanel({ c, showSub }: { c: AdvCollab; showSub: boolean }) {
     isLive(c) && p === "running"
       ? `${day}일차 / ${total}일`
       : isLive(c) && p === "recruiting"
-        ? `마감 D-${diffDays(s.recruitEnd, PREVIEW_TODAY)}`
+        ? // 마감 날엔 "D-0" 대신 "오늘"(12-01 사용자) — 대시보드 모집 칩(dDay)과 같은 말.
+          `마감 ${diffDays(s.recruitEnd, PREVIEW_TODAY) === 0 ? "오늘" : `D-${diffDays(s.recruitEnd, PREVIEW_TODAY)}`}`
         : null;
   return (
     <section
@@ -313,7 +324,7 @@ function Fact({ label, value, sub, className }: { label: string; value: ReactNod
  * 기본안(+ 추가 기획) → 매장 운영(옛 의뢰) → 지정 희망 매장 → 남긴 말 → 담당자. 11-17까진 넓은 화면에서 두 칸 묶음이었다.
  * 일정은 따로 "일정" 탭(11-12 사용자 "의뢰 내용 따로, 일정 따로").
  */
-function Overview({ c }: { c: AdvCollab }) {
+function Overview({ c, title }: { c: AdvCollab; title: string }) {
   const live = isLive(c);
   const cost = costOf(c);
   const est = estimateOf(c.preferred, c.targetStores, c.estimateAvg);
@@ -339,7 +350,7 @@ function Overview({ c }: { c: AdvCollab }) {
     <PanelCard className="gap-[24px] p-[18px] sm:p-[24px]">
       {/* 의뢰 일시는 11-17 사용자 "오른쪽에 배치해 줘" — 제목 아래에서 오른쪽 문서 번호 옆으로. */}
       <PanelHead
-        title="의뢰 내용"
+        title={title}
         right={
           (c.requestedAt || c.requestCode) && (
             <span className="flex flex-wrap items-center justify-end gap-x-[8px] text-[12px] font-medium">
@@ -495,9 +506,10 @@ function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: bool
         [s.reviewEnd, "신청 매장 검토 마감"],
         [s.confirmDue, "매장 확정 → 진행 확정 · 계산서"],
         // 입금 기한은 기획안 확정 직전에 admix와 정한다(2026-11-18 사용자: "입금 기한은 아직 안 정해") — 정해지기 전엔 날짜 대신 글.
-        c.billing
+        // 12-01 사용자: 계약서 작성 일자 기준으로 일주일 내로 입금 날짜를 공지 — 알리기 전엔 날짜 대신 글.
+        c.billing && !c.billing.pendingNotice
           ? [kstDate(c.billing.dueAt), "입금 기한"]
-          : [s.confirmDue, "입금 기한", "확정 전에 정해요"],
+          : [s.confirmDue, "입금 기한", "계약을 마치면 알려 드려요"],
       ],
     },
     {
@@ -599,6 +611,54 @@ function ScheduleTab({ c }: { c: AdvCollab }) {
   );
 }
 
+/**
+ * 진행 여부에 답하기 전 잠근 확정 버튼(12-01 사용자 "응답하기 전까진 확정 버튼을 비활성화"). 안내는 PC(sm 이상)에선 Tooltip —
+ * 올리면 바로 뜨고 눌러도 닫히지 않는다 —, 휴대폰에선 눌렀을 때 Popover(12-01 사용자 "PC에서는 Tooltip, 모바일에서는 Popover").
+ * HeroUI 비활성(isDisabled · aria-disabled)은 누름 · 올림까지 막아 안내를 못 띄워서 흐린 모양만 입힌다.
+ */
+// 진행 여부는 아래 고정 줄에서 묻는다(12-01 — 위 카드에서 옮김).
+const LOCKED_HINT = "아래에서 진행할지 먼저 답해 주세요.";
+function LockedButton({
+  size,
+  variant,
+  className,
+  children,
+}: {
+  size?: "sm" | "md" | "lg";
+  variant?: "primary" | "secondary" | "tertiary";
+  className?: string;
+  children: ReactNode;
+}) {
+  const isDesktop = useIsDesktop();
+  const button = (
+    <Button size={size} variant={variant} className={cn(className, "cursor-not-allowed opacity-[var(--disabled-opacity)]")}>
+      {children}
+    </Button>
+  );
+  if (isDesktop)
+    return (
+      <Tooltip delay={0} closeDelay={0} shouldCloseOnPress={false}>
+        {button}
+        {/* 화살표(12-01 사용자 "Tooltip이나 Popover에 화살표도 넣어줘") — showArrow 는 간격만 띄우고 모양은 Tooltip.Arrow 가 그린다. */}
+        <Tooltip.Content placement="top" showArrow>
+          <Tooltip.Arrow />
+          {LOCKED_HINT}
+        </Tooltip.Content>
+      </Tooltip>
+    );
+  return (
+    <Popover>
+      {button}
+      <Popover.Content placement="top" offset={10} className="max-w-[260px] rounded-[14px]">
+        <Popover.Arrow />
+        <Popover.Dialog aria-label="진행 여부 안내" className="px-[12px] py-[9px] text-[13px] leading-[1.5] break-keep text-gray-800 outline-none">
+          {LOCKED_HINT}
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
+  );
+}
+
 function RateText({ c, storeId }: { c: AdvCollab; storeId: string }) {
   const r = expectedRate(c, storeOf(c, storeId));
   if (r === null) return <span className="text-gray-400">-</span>;
@@ -612,18 +672,15 @@ function RateText({ c, storeId }: { c: AdvCollab; storeId: string }) {
   );
 }
 
-function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) => void }) {
+function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExclude: (storeId: string) => void }) {
   const s = scheduleOf(c);
   const p = phaseOf(s);
-  const st = statsOf(c);
   const rows = applicantRows(c);
   // 확정 요청을 거절한 매장(105) — 신청 매장 표 아래에 "매장 거절" + 사유(11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
   // 광고주 제외 · 어드민 미참여는 그대로 표에서 빠진다.
   const declined = c.entries
     .filter((e) => e.status === "excluded" && e.declinedByStore)
     .sort((a, b) => (a.closedAt ?? "").localeCompare(b.closedAt ?? ""));
-  const cost = costOf(c);
-  const reviewing = isReviewing(c);
   // 11-26 사용자: 선착순 대신 신청 순으로 보여 주고 광고주가 직접 고른다 — 모집 중에도, 목표보다 많이도. 안 고른 매장은 후보.
   const picking = canPick(c);
   // 11-30 사용자 "확정 요청 보내기로 바꿔줘" — 고르기 대신 광고주가 그 매장에 바로 확정 요청을 보낸다(서버 104, 제휴사 화면으로 이어진다).
@@ -641,59 +698,133 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
       setBusy(null);
     }
   };
-  const outcome = outcomeOf(st.applied, c.minStores, c.targetStores);
   const preferred = new Set(c.preferred.map((x) => x.id));
   // 신청 매장을 누르면 매장 상세 팝업(11-30 사용자) — 기획안 지정 희망 매장과 같은 팝업. 실제 매장(서버 의뢰)만, 예시 콜라보는 그대로.
   const [storeView, setStoreView] = useState<PlanStore | null>(null);
   // 확정 요청 보내기는 한 번 더 묻는다(11-30 사용자 "한번 더 고를 거냐고 물어봐 줘") — 빼기는 바로. 닫히는 동안 제목이 남게 매장은 따로 둔다.
   const [pickTarget, setPickTarget] = useState<{ id: string; name: string } | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
+  // 신청과 확정을 칸 둘로 나눈다(12-01 사용자 "신청과 확정도 분리해서 보여줘. 그리고 신청, 확정 각각 금액 총합도 보여줘").
+  // 신청 칸 = 아직 확정하지 않은 매장(후보 · 고름 · 확정 요청 중) + 거절한 매장, 확정 칸 = 확정한 매장.
+  const pending = rows.filter((r) => r.e.status !== "confirmed");
+  const confirmedRows = rows.filter((r) => r.e.status === "confirmed");
+  const cancelled = c.status === "cancelled";
+  // 줄 하나 — 신청 매장 · 확정 매장 칸이 같이 쓴다.
+  const rowItem = ({ e, slot, picked, store }: (typeof rows)[number], i: number) => {
+    const chip = (
+      <StatusChip tone={e.status === "confirmed" ? "green" : e.status === "requested" ? "amber" : picked ? "purple" : "gray"}>
+        {slot}
+      </StatusChip>
+    );
+    const name = store?.name ?? "매장";
+    const action =
+      picking && e.status === "applied" && locked && !picked ? (
+        <LockedButton size="sm" variant="secondary" className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold">
+          확정 요청 보내기
+        </LockedButton>
+      ) : picking && e.status === "applied" ? (
+        <Button
+          size="sm"
+          variant={picked ? "tertiary" : "secondary"}
+          isDisabled={busy === e.storeId}
+          onPress={() => {
+            if (picked) return void pick(e.storeId, name, false);
+            setPickTarget({ id: e.storeId, name });
+            setPickOpen(true);
+          }}
+          className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold"
+        >
+          {picked ? "빼기" : "확정 요청 보내기"}
+        </Button>
+      ) : picking && e.status === "requested" ? (
+        <Button size="sm" variant="tertiary" onPress={() => onExclude(e.storeId)} className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold">
+          {/* 11-30 사용자 "제외라고 줄여줘"(예전 "제외 요청") — 확인 창 버튼 · 안내도 같은 말로. */}
+          제외
+        </Button>
+      ) : null;
+    return (
+      <li
+        key={e.storeId}
+        className={cn(
+          "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_120px]",
+          i > 0 && "border-t border-gray-100",
+        )}
+      >
+        <StoreCell
+          onPress={
+            c.requestId && store
+              ? () => setStoreView({ id: e.storeId, name: store.name, area: store.area, grade: store.grade, fee: store.fee })
+              : undefined
+          }
+          label={`${name} 매장 정보 보기`}
+        >
+          <StoreThumb store={store} className="max-sm:size-[36px]" />
+          <div className="flex min-w-0 flex-col gap-[2px]">
+            <span className="flex items-center gap-[6px]">
+              <b className="truncate text-[14px] font-semibold text-gray-900 underline-offset-[3px] group-data-[hovered=true]:underline">
+                {store?.name ?? e.storeId}
+              </b>
+              {preferred.has(e.storeId) && <span className="shrink-0 text-[11px] font-bold text-primary-600">지정</span>}
+            </span>
+            <span className="truncate text-[12px] text-gray-500">
+              {store?.area}
+              {store?.grade ? ` · ${COLLAB_GRADE_LABEL[store.grade]}` : ""}
+              {/* 확정한 매장은 공간 대신 설치일 · 확정서 번호(예전 확정 매장 탭 줄, 12-01 탭 합침). */}
+              {e.status === "confirmed" ? (
+                <>
+                  {` · 설치 ${mdw(installDateFor(s, installOrder(c.entries, e.storeId)))}`}
+                  <span className="max-sm:hidden">{e.confirmNo ? ` · 확정서 ${e.confirmNo}` : ""}</span>
+                </>
+              ) : (
+                <span className="max-sm:hidden">{store?.spaces?.length ? ` · ${store.spaces.join(" · ")}` : ""}</span>
+              )}
+            </span>
+            <span className="flex flex-wrap items-center gap-[6px] text-[12px] text-gray-600 sm:hidden">
+              {chip}
+              <b className="text-gray-900">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
+              {/* 값이 없으면(실제 매장은 아직 영수증 수가 없다) 빼서 "확정 요청 보내기" 버튼 옆에서 줄이 꺾이지 않게(휴대폰만). */}
+              {expectedRate(c, store) !== null && <span className="text-gray-400">· 예상 소진 {expectedRate(c, store)}%</span>}
+            </span>
+          </div>
+        </StoreCell>
+        <span className="max-sm:hidden">{chip}</span>
+        <b className="text-right text-[13px] text-gray-900 max-sm:hidden">
+          {store?.fee ? wonText(store.fee) : "금액 협의"}
+        </b>
+        <span className="text-[13px] max-sm:hidden">
+          <RateText c={c} storeId={e.storeId} />
+        </span>
+        <span className="shrink-0 text-right">{action}</span>
+      </li>
+    );
+  };
+  const tableHead = (
+    <div className="grid grid-cols-[minmax(0,1fr)_96px_92px_104px_120px] gap-[12px] border-b border-gray-100 px-[4px] pb-[8px] text-[12px] font-semibold text-gray-500 max-sm:hidden">
+      <span>매장</span>
+      <span>상태</span>
+      <span className="text-right">금액(1건)</span>
+      <span>예상 소진율</span>
+      <span />
+    </div>
+  );
   return (
     <div className="flex flex-col gap-[16px]">
-      {reviewing && outcome !== "full" && (
-        <PanelCard className={cn("gap-[12px] p-[18px] sm:p-[22px]", !c.decision && "ring-2 ring-amber-200 dark:ring-amber-900/60")}>
-          <PanelHead
-            title={`신청 ${st.applied}곳 — 진행 방법을 골라 주세요`}
-            hint={`최소 ${c.minStores} · 목표 ${c.targetStores}곳 · ${outcome === "partial" ? "최소는 넘었어요" : "최소에 못 미쳐요"}`}
-          />
-          <RadioGroup
-            aria-label="진행 방법"
-            value={c.decision?.option ?? null}
-            onChange={(v) => {
-              advActions.decide(c.id, v);
-              say(`"${optionLabel(v)}"(으)로 admix에 알렸어요.`);
-            }}
-            className="flex flex-col gap-[8px]"
-          >
-            {OUTCOME_OPTIONS[outcome].map((o) => (
-              <Radio key={o.id} value={o.id} className="group mt-0 w-full">
-                <Radio.Content className="flex w-full cursor-pointer items-center gap-[10px] rounded-[16px] border border-gray-200 bg-surface px-[14px] py-[11px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-primary-200 group-data-[selected=true]:bg-primary-50">
-                  <Radio.Control>
-                    <Radio.Indicator />
-                  </Radio.Control>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <Label className="cursor-pointer text-[14px] font-semibold text-gray-900">{o.label}</Label>
-                    <span className="text-[12px] text-gray-500">{o.hint}</span>
-                  </div>
-                </Radio.Content>
-              </Radio>
-            ))}
-          </RadioGroup>
-          {c.decision && <p className="text-[12px] text-gray-400">{kstStamp(c.decision.at)}에 골랐어요 · 검토 기간 안에는 바꿀 수 있어요</p>}
-        </PanelCard>
-      )}
-      {!reviewing && c.decision && (
-        <p className="text-[13px] text-gray-600">
-          진행 방법: <b className="text-gray-900">{optionLabel(c.decision.option)}</b>
-          <span className="text-gray-400"> · {kstStamp(c.decision.at)}</span>
-        </p>
-      )}
-
+      {/* 목표 미달 때 "진행 방법" 라디오는 캠페인명 밑 질문으로 옮겼다(12-01 사용자 "신청 매장 탭에서 물어보는 게 아니라 캠페인명 밑에"). */}
       <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
         <PanelHead
           // 제목 수는 표에 보이는 줄 그대로 — 거절한 매장도 신청한 매장이다(105).
-          title={`신청 매장 ${st.applied + declined.length}곳`}
+          // 곳 수는 칩으로(12-01 사용자 "1곳, 2곳 이거는 Chip으로").
+          title={<CountTitle label="신청 매장" n={pending.length + declined.length} />}
           // "먼저 신청한 순서예요"(11-26) · "함께할 매장을 골라 주세요"(11-30) 모두 사용자 "없애줘"로 뺐다 — 표가 신청 순인 건 그대로.
+          // 확정 마감은 신청 매장 머리에 짧게(12-01 사용자 "이 문구를 신청 매장에 … 말은 간결하게" — 예전 확정 매장 머리 "…까지 매장이 확정해야 해요").
+          // 제목 아래 줄 대신 머리 오른쪽 끝(같은 날 "오른쪽 끝에 배치해서 칸을 줄이는 게") — 머리가 한 줄이 된다.
+          right={
+            p !== "upcoming" && (
+              <span className="text-[12px] text-gray-500">
+                {mdw(s.confirmDue)}에 확정 마감{PREVIEW_TODAY <= s.confirmDue ? "해요" : "했어요"}
+              </span>
+            )
+          }
         />
         {/* 고르는 동안 위에 있던 회색 안내("모집 중이에요(… 마감). 신청이 들어오는 대로 고를 수 있어요. 고른 매장에 … 확정 요청을
             보내요.")는 뺐다(11-27 사용자 "이건 필요 없는 듯?"). 고른 뒤 토스트가 확정 요청 여부를 알려 준다. */}
@@ -708,92 +839,9 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
             </span>
           </EmptyBox>
         )}
-        {rows.length + declined.length > 0 && (
-          <div className="grid grid-cols-[minmax(0,1fr)_96px_92px_104px_120px] gap-[12px] border-b border-gray-100 px-[4px] pb-[8px] text-[12px] font-semibold text-gray-500 max-sm:hidden">
-            <span>매장</span>
-            <span>상태</span>
-            <span className="text-right">금액(1건)</span>
-            <span>예상 소진율</span>
-            <span />
-          </div>
-        )}
+        {pending.length + declined.length > 0 && tableHead}
         <ul className="flex flex-col">
-          {rows.map(({ e, slot, picked, store }, i) => {
-            const chip = (
-              <StatusChip tone={e.status === "confirmed" ? "green" : e.status === "requested" ? "amber" : picked ? "purple" : "gray"}>
-                {slot}
-              </StatusChip>
-            );
-            const name = store?.name ?? "매장";
-            const action =
-              picking && e.status === "applied" ? (
-                <Button
-                  size="sm"
-                  variant={picked ? "tertiary" : "secondary"}
-                  isDisabled={busy === e.storeId}
-                  onPress={() => {
-                    if (picked) return void pick(e.storeId, name, false);
-                    setPickTarget({ id: e.storeId, name });
-                    setPickOpen(true);
-                  }}
-                  className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold"
-                >
-                  {picked ? "빼기" : "확정 요청 보내기"}
-                </Button>
-              ) : picking && e.status === "requested" ? (
-                <Button size="sm" variant="tertiary" onPress={() => onExclude(e.storeId)} className="h-[30px] rounded-[12px] px-[10px] text-[12px] font-semibold">
-                  {/* 11-30 사용자 "제외라고 줄여줘"(예전 "제외 요청") — 확인 창 버튼 · 안내도 같은 말로. */}
-                  제외
-                </Button>
-              ) : null;
-            return (
-              <li
-                key={e.storeId}
-                className={cn(
-                  "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_120px]",
-                  i > 0 && "border-t border-gray-100",
-                )}
-              >
-                <StoreCell
-                  onPress={
-                    c.requestId && store
-                      ? () => setStoreView({ id: e.storeId, name: store.name, area: store.area, grade: store.grade, fee: store.fee })
-                      : undefined
-                  }
-                  label={`${name} 매장 정보 보기`}
-                >
-                  <StoreThumb store={store} className="max-sm:size-[36px]" />
-                  <div className="flex min-w-0 flex-col gap-[2px]">
-                    <span className="flex items-center gap-[6px]">
-                      <b className="truncate text-[14px] font-semibold text-gray-900 underline-offset-[3px] group-data-[hovered=true]:underline">
-                        {store?.name ?? e.storeId}
-                      </b>
-                      {preferred.has(e.storeId) && <span className="shrink-0 text-[11px] font-bold text-primary-600">지정</span>}
-                    </span>
-                    <span className="truncate text-[12px] text-gray-500">
-                      {store?.area}
-                      {store?.grade ? ` · ${COLLAB_GRADE_LABEL[store.grade]}` : ""}
-                      <span className="max-sm:hidden">{store?.spaces?.length ? ` · ${store.spaces.join(" · ")}` : ""}</span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-[6px] text-[12px] text-gray-600 sm:hidden">
-                      {chip}
-                      <b className="text-gray-900">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
-                      {/* 값이 없으면(실제 매장은 아직 영수증 수가 없다) 빼서 "확정 요청 보내기" 버튼 옆에서 줄이 꺾이지 않게(휴대폰만). */}
-                      {expectedRate(c, store) !== null && <span className="text-gray-400">· 예상 소진 {expectedRate(c, store)}%</span>}
-                    </span>
-                  </div>
-                </StoreCell>
-                <span className="max-sm:hidden">{chip}</span>
-                <b className="text-right text-[13px] text-gray-900 max-sm:hidden">
-                  {store?.fee ? wonText(store.fee) : "금액 협의"}
-                </b>
-                <span className="text-[13px] max-sm:hidden">
-                  <RateText c={c} storeId={e.storeId} />
-                </span>
-                <span className="shrink-0 text-right">{action}</span>
-              </li>
-            );
-          })}
+          {pending.map(rowItem)}
           {declined.map((e, i) => {
             const store = storeOf(c, e.storeId);
             const chip = <StatusChip tone="red">매장 거절</StatusChip>;
@@ -803,7 +851,7 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
                 key={e.storeId}
                 className={cn(
                   "flex items-center gap-[12px] px-[4px] py-[11px] sm:grid sm:grid-cols-[minmax(0,1fr)_96px_92px_104px_120px]",
-                  (rows.length > 0 || i > 0) && "border-t border-gray-100",
+                  (pending.length > 0 || i > 0) && "border-t border-gray-100",
                 )}
               >
                 <StoreCell
@@ -841,15 +889,30 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
             );
           })}
         </ul>
-        {!rows.length && !declined.length && p !== "upcoming" && <EmptyBox>아직 신청한 매장이 없어요.</EmptyBox>}
-        {rows.length + declined.length > 0 && (
-          <SelectedReceipt
-            items={rows.filter((r) => r.picked).map((r) => ({ id: r.e.storeId, name: r.store?.name ?? "매장", fee: r.store?.fee ?? null }))}
-            target={c.targetStores}
-            total={cost.selected}
-          />
+        {/* 합계는 칸 맨 아래(12-01 사용자 "합계는 맨 밑에 배치해 줘! 위에 신청 매장도 동일하게"). */}
+        {pending.length > 0 && <FeeSum rows={pending} />}
+        {!pending.length && !declined.length && p !== "upcoming" && (
+          <EmptyBox>
+            {cancelled ? "취소한 콜라보예요." : confirmedRows.length ? "확정을 기다리는 매장이 없어요." : "아직 신청한 매장이 없어요."}
+          </EmptyBox>
         )}
+        {/* 고른 매장 영수증은 비용 탭으로 옮겼다(12-01 사용자 "비용을 따로 분리해 줘"). */}
       </PanelCard>
+      {p !== "upcoming" && !(cancelled && !confirmedRows.length) && (
+        <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
+          <PanelHead title={<CountTitle label="확정 매장" n={confirmedRows.length} />} />
+          {confirmedRows.length ? (
+            <>
+              {tableHead}
+              <ul className="flex flex-col">{confirmedRows.map(rowItem)}</ul>
+              <FeeSum rows={confirmedRows} />
+            </>
+          ) : (
+            // 11-26 사용자: "아직 확정한 매장이 없어요.만 남겨주고, UI는 신청 매장과 동일하게".
+            <EmptyBox>아직 확정한 매장이 없어요.</EmptyBox>
+          )}
+        </PanelCard>
+      )}
       {storeView && <PlanStoreDetail store={storeView} onClose={() => setStoreView(null)} />}
       <ConfirmModal
         isOpen={pickOpen}
@@ -867,6 +930,30 @@ function Stores({ c, onExclude }: { c: AdvCollab; onExclude: (storeId: string) =
         <p>확정 전에는 제외할 수 있어요.</p>
       </ConfirmModal>
     </div>
+  );
+}
+
+/** 칸 제목 + 곳 수 칩(12-01 사용자 "1곳, 2곳 이거는 Chip으로"). */
+function CountTitle({ label, n }: { label: string; n: number }) {
+  return (
+    <span className="flex items-center gap-[8px]">
+      {label}
+      <StatusChip tone="gray">{n}곳</StatusChip>
+    </span>
+  );
+}
+
+/**
+ * 칸 맨 아래 금액 합계 줄(12-01 사용자 "신청, 확정 각각 금액 총합도" → "합계는 맨 밑에"). 점선 위는 영수증 합계 줄과 같은 모양.
+ * 금액 협의 매장은 넣지 않는다(costOf · 영수증과 같다). 모두 금액 협의면 "금액 협의".
+ */
+function FeeSum({ rows }: { rows: { store?: StoreRef }[] }) {
+  const sum = rows.reduce((a, r) => a + feeOf(r.store), 0);
+  return (
+    <p className="flex items-baseline justify-between gap-[8px] border-t border-dashed border-gray-300 px-[4px] pt-[12px] text-[13px] text-gray-600">
+      합계
+      <b className="text-[16px] font-bold text-gray-900">{sum ? wonText(sum) : "금액 협의"}</b>
+    </p>
   );
 }
 
@@ -895,12 +982,18 @@ function SelectedReceipt({
   items,
   target,
   total,
+  footer,
+  extras = [],
 }: {
   /** 확정 매장 탭도 같은 영수증(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼 보여줘"). */
   title?: string;
   items: { id: string; name: string; fee: number | null }[];
   target: number;
   total: number;
+  /** 합계 아래 점선 다음 줄들 — 계산서의 입금 기한 · 입금(12-01 사용자 "입금 날짜 … 영수증처럼 계산서를 보여줘"). */
+  footer?: ReactNode;
+  /** admix 제작비 줄 — 제작 항목마다 금액(12-01 사용자 "제작 항목마다 금액"). 금액이 null 이면 아직 정하지 않은 것. */
+  extras?: { label: string; amount: number | null }[];
 }) {
   return (
     <div
@@ -930,12 +1023,51 @@ function SelectedReceipt({
         // 고른 매장이 없으면 "-" 한 글자(11-30 사용자 — 예전 "아직 고른 매장이 없어요.").
         <p className="text-gray-400">-</p>
       )}
+      {extras.length > 0 && (
+        <>
+          <b className="pt-[4px] font-semibold text-gray-900">admix 제작</b>
+          <ul className="flex flex-col gap-[6px]">
+            {extras.map((x, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-[12px] text-gray-700">
+                <span className="min-w-0 truncate">{x.label}</span>
+                <span className={cn("shrink-0", x.amount !== null ? "text-gray-900" : "text-gray-500")}>
+                  {x.amount !== null ? wonText(x.amount) : "금액 미정"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="flex flex-col gap-[4px] border-t border-dashed border-gray-300 pt-[10px]">
         <p className="flex items-baseline justify-between gap-[8px]">
-          <span className="text-gray-700">합계 {items.length}곳</span>
+          <span className="text-gray-700">
+            합계 {items.length}곳{extras.length ? ` · 제작 ${extras.length}건` : ""}
+          </span>
           <b className="text-[16px] font-bold text-gray-900">{wonText(total)}</b>
         </p>
+        {extras.some((x) => x.amount === null) && (
+          // 기한을 알리기 전 — 합계엔 아직 제작비가 없다.
+          <span className="self-end text-[12px] text-gray-500">제작비는 계산서를 발행할 때 더해요.</span>
+        )}
       </div>
+      {footer && <div className="flex flex-col gap-[6px] border-t border-dashed border-gray-300 pt-[10px]">{footer}</div>}
+    </div>
+  );
+}
+
+/** 계산서 영수증 아랫단 한 줄 — 이름 | 값(+작은 설명). */
+function ReceiptLine({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "error" | "warning" }) {
+  return (
+    <div className="flex items-start justify-between gap-[12px]">
+      <span className="shrink-0 text-gray-700">{label}</span>
+      <span className="flex min-w-0 flex-col items-end text-right">
+        <b className={cn("font-semibold text-gray-900", tone === "error" && "text-error")}>{value}</b>
+        {sub && (
+          <span className={cn("text-[12px] break-keep text-gray-500", tone === "warning" && "text-amber-700 dark:text-warning", tone === "error" && "text-error")}>
+            {sub}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
@@ -949,28 +1081,246 @@ function EmptyBox({ children }: { children: ReactNode }) {
   );
 }
 
-function Confirmed({
+/**
+ * 비용 탭 — 진행 확정 · 계약서 카드 + 영수증(12-01 사용자 "비용을 따로 분리해 줘").
+ * 영수증은 확정 매장이 생기면(또는 진행 확정 뒤) 확정 매장 합계, 그 전엔 고른 매장(확정 요청 · 확정) 합계 — 예전 신청 매장 · 확정 매장 탭 아래 영수증.
+ * 진행 확정 뒤엔 영수증이 곧 계산서 — 합계 아래에 입금 기한(계약일로부터 7일 이내) · 입금(같은 날 사용자 "입금 날짜 … 영수증처럼 계산서를 보여줘").
+ * 그래서 위 카드의 계산서 · 입금 기한 · 입금 · 위약금 줄은 영수증으로 옮겼다.
+ */
+/**
+ * 진행 확정 카드 — 비용 탭 안에 있던 것을 콜라보 정보 위로 올렸다(12-01 사용자 "진행 확정 내용을 비용 탭에서 보여주는 게 아니라 따로 상단에").
+ * 확정할 차례면 안내 + 버튼, 확정 뒤엔 진행 확정 · 계약서 · admix 제작 · 취소. 금액은 매장 · admix 제작 · 합계를 나란히("같이 보여줘").
+ */
+function ProceedCard({
   c,
+  locked,
   onProceed,
   onCancel,
-  onInvoice,
+  contractText,
+  onContract,
 }: {
   c: AdvCollab;
+  locked: boolean;
   onProceed: () => void;
   onCancel: () => void;
-  onInvoice: () => void;
+  /** 계약서 상태 한 줄(110) — 진행 확정 뒤 서버 의뢰만. */
+  contractText?: string | null;
+  onContract?: () => void;
 }) {
-  const [newStart, setNewStart] = useState("");
-  const s = scheduleOf(c);
+  const cost = costOf(c);
+  const b = c.billing;
+  const canProceed = canConfirmProceed(c);
+  const cancelled = c.status === "cancelled";
+  const confirmedCount = c.entries.filter((e) => e.status === "confirmed").length;
+  const refund = b ? refundFor(b, previewNow()) : null;
+  // 계산서를 냈으면 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
+  const issued = !!b && !b.pendingNotice;
+  const stores = issued ? (b.storesAmount ?? b.amount) : cost.confirmed;
+  const costs = b?.productionCosts ?? [];
+  // admix 제작비는 서버 의뢰만(예시 콜라보는 제작비를 따로 두지 않는다).
+  const needsMake = !!c.requestId && (b?.production?.needed ?? admixMakeItems(c).length > 0);
+  const makeOpen = needsMake && !costs.length && !issued;
+  const storesText = !issued && !stores && confirmedCount ? "금액 협의" : wonText(stores);
+  const cells: [string, string, string?][] = [
+    ["매장", storesText, `확정 ${confirmedCount}곳`],
+    [
+      "admix 제작",
+      costs.length ? wonText(costs.reduce((a, x) => a + x.amount, 0)) : makeOpen ? "금액 미정" : "없음",
+      costs.length ? `${costs.length}건` : makeOpen ? "발행 때 정해요" : undefined,
+    ],
+    ["합계", issued ? wonText(b.amount) : storesText, makeOpen ? "제작비 별도" : undefined],
+  ];
+  return (
+    <PanelCard className={cn("gap-[12px] p-[18px] sm:p-[22px]", canProceed && "ring-2 ring-primary-200")}>
+      <PanelHead title={b ? "진행 확정 · 계약서" : "진행 확정"} />
+      {canProceed && (
+        <div className="flex flex-col gap-[10px]">
+          <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
+            매장 확정이 끝났어요. 진행을 확정하면 계약서 작성으로 넘어가요.{" "}
+            <b>계약을 마치면 admix가 일주일 안의 입금 기한과 계산서를 보내 드려요.</b>
+            {/* 12-01 사용자 흐름 "계약서 작성 일자 기준으로 일주일 내로 입금 날짜 공지" — 예전 "입금 기한은 확정 직전에 admix와 정해요"(11-18). */}
+          </p>
+          <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[12px] leading-[1.7] break-keep text-gray-500">
+            <li>정한 입금 기한을 넘기면 위약금이 생겨요.</li>
+            <li>진행 확정은 매장들과의 약속이에요. 확정 뒤 진행하지 않으면 브랜드 신뢰도에 남아요.</li>
+            <li>확정 뒤 취소: {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불 · 그 뒤는 admix와 협의해요.</li>
+            <li>일정은 설치 전까지 조정을 요청할 수 있어요 — 확정 매장 모두 확인해야 하고, 바뀐 기간에 다른 콜라보가 있는 매장이 있으면 조정하지 않아요.</li>
+          </ul>
+        </div>
+      )}
+      {/* 매장 금액 · admix 제작 · 합계(12-01 사용자 "매장 총 금액 + admix 제작 비용을 같이 보여줘"). */}
+      <dl className="grid grid-cols-3 gap-[8px]">
+        {cells.map(([k, v, sub]) => (
+          <div key={k} className="flex min-w-0 flex-col gap-[2px] rounded-[12px] bg-gray-50 px-[12px] py-[10px] dark:bg-gray-100">
+            <dt className="text-[12px] text-gray-500">{k}</dt>
+            <dd className="text-[15px] font-bold break-keep text-gray-900">{v}</dd>
+            {sub && <dd className="text-[11px] break-keep text-gray-500">{sub}</dd>}
+          </div>
+        ))}
+      </dl>
+      {canProceed &&
+        (locked ? (
+          <LockedButton className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
+            <CheckCircle2 className="size-[16px]" />
+            진행 확정 · 계산서 발행
+          </LockedButton>
+        ) : (
+          <Button onPress={onProceed} className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
+            <CheckCircle2 className="size-[16px]" />
+            진행 확정 · 계산서 발행
+          </Button>
+        ))}
+      {b && (
+        <InfoRows
+          rows={[
+            ["진행 확정", kstStamp(b.confirmedAt)],
+            // 진행 확정 → 계약서(12-01 사용자 "확정을 하면 계약서 작성으로 넘어가게 해줘!").
+            ...(contractText
+              ? [
+                  [
+                    "계약서",
+                    <span key="k" className="flex flex-wrap items-center gap-x-[10px] gap-y-[2px]">
+                      {contractText}
+                      <Link onPress={onContract} className="cursor-pointer text-[13px] font-semibold">
+                        계약서 보기
+                      </Link>
+                    </span>,
+                  ] as [string, ReactNode],
+                ]
+              : []),
+            // 계산서 · 입금 기한 · 입금은 비용 탭 계산서 영수증에(12-01).
+            // admix 제작(110) — 입금 확인 뒤 admix가 시작 · 완료를 남긴다.
+            ...(b.paidAt && b.production?.needed
+              ? [
+                  [
+                    "admix 제작",
+                    b.production.doneAt
+                      ? `${kstStamp(b.production.doneAt)} 완료`
+                      : b.production.startedAt
+                        ? `${kstStamp(b.production.startedAt)} 시작 · 제작 중`
+                        : "곧 시작해요",
+                  ] as [string, ReactNode],
+                ]
+              : []),
+            ...(b.cancelledAt
+              ? [
+                  [
+                    "취소",
+                    `${kstStamp(b.cancelledAt)} · ${b.refund !== undefined ? `50% 공제 후 ${wonText(b.refund)} 환불` : "환불은 admix와 협의"}`,
+                  ] as [string, ReactNode],
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {b && !cancelled && (
+        <div className="flex flex-wrap items-center gap-[10px] border-t border-gray-100 pt-[12px]">
+          <Button size="sm" variant="danger-soft" onPress={onCancel} className="font-semibold">
+            콜라보 취소
+          </Button>
+          <span className="text-[12px] break-keep text-gray-500">
+            {refund === null
+              ? `확정 ${CANCEL_HALF_REFUND_DAYS}일이 지나 환불은 admix와 협의해요`
+              : `지금 취소하면 50% 공제 후 ${wonText(refund)} 환불`}
+          </span>
+        </div>
+      )}
+    </PanelCard>
+  );
+}
+
+function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
   const cost = costOf(c);
   const b = c.billing;
   const pay = paymentOf(c);
-  const canProceed = canConfirmProceed(c);
   const cancelled = c.status === "cancelled";
   const confirmed = c.entries
     .filter((e) => e.status === "confirmed")
     .sort((x, y) => (x.confirmedAt ?? "").localeCompare(y.confirmedAt ?? ""));
-  const refund = b ? refundFor(b, previewNow()) : null;
+  // 확정 매장 합계 — 확정 매장이 있거나 진행 확정 · 취소 뒤. 그 전엔 고른 매장(확정 요청 · 확정) 합계.
+  const showConfirmed = confirmed.length > 0 || !!b || cancelled;
+  const picked = lineup(c.entries).selected;
+  return (
+    <div className="flex flex-col gap-[16px]">
+      {/* 진행 확정 전엔 카드 제목 없이 영수증만(영수증 머리가 제목 노릇). 확정 뒤엔 "계산서" — 발행 전이면 그렇다고, 발행되면 번호 · 보기. */}
+      <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
+        {b && (
+          <PanelHead
+            title="계산서"
+            hint={b.pendingNotice ? "계약을 마치면 발행돼요" : `${b.invoiceNo}${b.issuedAt ? "" : " (예시 번호)"}`}
+            right={
+              !b.pendingNotice && (
+                <Button size="sm" variant="tertiary" onPress={onInvoice} className="font-semibold">
+                  <FileText className="size-[14px]" />
+                  계산서 보기
+                </Button>
+              )
+            }
+          />
+        )}
+        {cancelled && !confirmed.length ? (
+          <EmptyBox>취소한 콜라보예요.</EmptyBox>
+        ) : (
+          <SelectedReceipt
+            title={showConfirmed ? "확정 매장" : "고른 매장"}
+            items={(showConfirmed ? confirmed : picked).map((e) => {
+              const st = storeOf(c, e.storeId);
+              return { id: e.storeId, name: st?.name ?? "매장", fee: st?.fee ?? null };
+            })}
+            target={c.targetStores}
+            // 발행된 계산서는 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
+            total={b && !b.pendingNotice ? b.amount : showConfirmed ? cost.confirmed : cost.selected}
+            footer={b && !cancelled && <InvoicePayment b={b} pay={pay} />}
+            // 제작비 — 알린 계산서면 그 금액, 알리기 전이면 admix 제작 항목만 "금액 미정"으로.
+            extras={
+              !b
+                ? []
+                : b.productionCosts?.length
+                  ? b.productionCosts
+                  : b.pendingNotice && b.production?.needed
+                    ? (b.production.items ?? []).map((label) => ({ label, amount: null }))
+                    : []
+            }
+          />
+        )}
+      </PanelCard>
+    </div>
+  );
+}
+
+/**
+ * 계산서 영수증 아랫단 — 입금 기한 · 입금(12-01 사용자 "입금 날짜(계약일로부터 7일 이내)와 영수증처럼 계산서를 보여줘").
+ * 기한: admix가 알리기 전엔 계약서 확인일 + 7일(서버 기본값), 계약서 확인 전이면 "계약일로부터 7일 이내". 알린 뒤엔 그 날짜.
+ */
+function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof paymentOf> }) {
+  const due = b.pendingNotice
+    ? b.suggestedDue
+      ? { value: `${mdw(b.suggestedDue)}까지`, sub: `계약일 ${mdw(kstDate(b.contractDoneAt ?? b.confirmedAt))}로부터 ${PAYMENT_NOTICE_DAYS}일 이내` }
+      : { value: `계약일로부터 ${PAYMENT_NOTICE_DAYS}일 이내`, sub: "계약서를 확인하면 날짜를 알려 드려요" }
+    : {
+        value: `${b.issuedAt ? mdw(kstDate(b.dueAt)) : kstStamp(b.dueAt)}까지`,
+        sub: pay === "overdue" ? "기한이 지나 진행이 멈췄어요 · admix에 연락해 주세요" : pay === "awaiting" ? "기한을 넘기면 위약금이 생겨요" : undefined,
+      };
+  return (
+    <>
+      <ReceiptLine label="입금 기한" value={due.value} sub={due.sub} tone={pay === "overdue" ? "error" : pay === "awaiting" ? "warning" : undefined} />
+      {!b.pendingNotice && (
+        <ReceiptLine
+          label="입금"
+          value={b.paidAt ? `${kstStamp(b.paidAt)} 확인` : pay === "overdue" ? "입금 지연" : "확인 대기"}
+          sub={b.paidAt ? "준비를 시작했어요" : undefined}
+          tone={pay === "overdue" ? "error" : undefined}
+        />
+      )}
+    </>
+  );
+}
+
+/** 일정 조정 요청 — 예전 확정 매장 · 비용 탭 아래 카드, 12-01 탭을 나누며 일정 탭 아래로 옮겼다. 진행 확정 뒤 · 진행 중에만. */
+function DelayRequest({ c }: { c: AdvCollab }) {
+  const [newStart, setNewStart] = useState("");
+  const s = scheduleOf(c);
+  const confirmed = c.entries.filter((e) => e.status === "confirmed");
   const delayOk = canDelay(c);
   const changing = newStart && newStart !== c.startDate;
   const blockers = changing ? delayBlockers(c, newStart) : [];
@@ -984,143 +1334,8 @@ function Confirmed({
     );
     setNewStart("");
   };
+  if (!c.billing || !isLive(c)) return null;
   return (
-    <div className="flex flex-col gap-[16px]">
-      {(canProceed || b) && (
-        <PanelCard className={cn("gap-[12px] p-[18px] sm:p-[22px]", canProceed && "ring-2 ring-primary-200")}>
-          <PanelHead
-            title="진행 확정 · 계산서 · 입금"
-            hint={b ? b.invoiceNo : `확정 매장 ${confirmed.length}곳`}
-            right={
-              b && (
-                <Button size="sm" variant="tertiary" onPress={onInvoice} className="font-semibold">
-                  <FileText className="size-[14px]" />
-                  계산서 보기
-                </Button>
-              )
-            }
-          />
-          {canProceed && (
-            <div className="flex flex-col gap-[10px]">
-              <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
-                매장 확정이 끝났어요.{" "}
-                <b>
-                  확정 매장 {confirmed.length}곳 · {wonText(cost.confirmed)}
-                </b>
-                으로 진행을 확정하면 계산서가 바로 발행돼요. <b>입금 기한은 확정 직전에 admix와 정해요.</b>
-                {/* 11-18 사용자: "입금 기한은 아직 안 정해. 확정하기 직전에 입금 기한을 정해" — "영업일 5일 안"을 뺐다. */}
-              </p>
-              <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[12px] leading-[1.7] break-keep text-gray-500">
-                <li>정한 입금 기한을 넘기면 위약금이 생겨요.</li>
-                <li>진행 확정은 매장들과의 약속이에요. 확정 뒤 진행하지 않으면 브랜드 신뢰도에 남아요.</li>
-                <li>확정 뒤 취소: {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불 · 그 뒤는 admix와 협의해요.</li>
-                <li>일정은 설치 전까지 조정을 요청할 수 있어요 — 확정 매장 모두 확인해야 하고, 바뀐 기간에 다른 콜라보가 있는 매장이 있으면 조정하지 않아요.</li>
-              </ul>
-              <Button onPress={onProceed} className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
-                <CheckCircle2 className="size-[16px]" />
-                진행 확정 · 계산서 발행
-              </Button>
-            </div>
-          )}
-          {b && (
-            <InfoRows
-              rows={[
-                ["진행 확정", kstStamp(b.confirmedAt)],
-                ["계산서", `${b.invoiceNo} · ${wonText(b.amount)} · 확정 매장 ${b.stores}곳 (예시 번호)`],
-                [
-                  "입금 기한",
-                  <span key="d" className={cn(pay === "overdue" && "font-semibold text-error")}>
-                    {kstStamp(b.dueAt)}
-                    {pay === "overdue" ? " · 기한이 지나 위약금이 생기고 진행이 멈췄어요 — admix에 연락해 주세요" : ""}
-                  </span>,
-                ],
-                [
-                  "입금",
-                  b.paidAt ? `${kstStamp(b.paidAt)} 확인 · 준비 시작` : pay === "cancelled" ? "—" : "입금 확인 대기 (admix가 확인하면 준비를 시작해요)",
-                ],
-                // 확정했는데 아직 입금 전이면 위약금을 눈에 띄게(11-11 사용자).
-                ...(pay === "awaiting"
-                  ? [
-                      [
-                        "위약금",
-                        <span key="p" className="font-semibold text-warning">
-                          {mdw(kstDate(b.dueAt))}까지 입금하지 않으면 위약금이 생겨요
-                        </span>,
-                      ] as [string, ReactNode],
-                    ]
-                  : []),
-                ...(b.cancelledAt
-                  ? [
-                      [
-                        "취소",
-                        `${kstStamp(b.cancelledAt)} · ${b.refund !== undefined ? `50% 공제 후 ${wonText(b.refund)} 환불` : "환불은 admix와 협의"}`,
-                      ] as [string, ReactNode],
-                    ]
-                  : []),
-              ]}
-            />
-          )}
-          {b && !cancelled && (
-            <div className="flex flex-wrap items-center gap-[10px] border-t border-gray-100 pt-[12px]">
-              <Button size="sm" variant="danger-soft" onPress={onCancel} className="font-semibold">
-                콜라보 취소
-              </Button>
-              <span className="text-[12px] break-keep text-gray-500">
-                {refund === null
-                  ? `확정 ${CANCEL_HALF_REFUND_DAYS}일이 지나 환불은 admix와 협의해요`
-                  : `지금 취소하면 50% 공제 후 ${wonText(refund)} 환불`}
-              </span>
-            </div>
-          )}
-        </PanelCard>
-      )}
-
-      <PanelCard className="gap-[10px] p-[14px] sm:p-[22px]">
-        <PanelHead
-          // 금액은 아래 영수증으로(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼") — 예전 제목 "확정 매장 n곳 · n원".
-          title={`확정 매장 ${confirmed.length}곳`}
-          // 11-26 사용자: "언제까지 확정해야 한다는 문구로" — 예전 "설치 … 5곳당 1일, 확정 순서대로"(매장별 설치일은 줄에 그대로).
-          hint={
-            PREVIEW_TODAY <= s.confirmDue ? `${mdw(s.confirmDue)}까지 매장이 확정해야 해요` : `${mdw(s.confirmDue)}에 매장 확정을 마감했어요`
-          }
-        />
-        {/* 비었으면 신청 매장 탭과 같은 큰 회색 칸(11-26 사용자: "아직 확정한 매장이 없어요.만 남겨주고, UI는 신청 매장과 동일하게"). */}
-        {!confirmed.length && <EmptyBox>{cancelled ? "취소한 콜라보예요." : "아직 확정한 매장이 없어요."}</EmptyBox>}
-        <ul className="flex flex-col empty:hidden">
-          {confirmed.map((e, i) => {
-            const st = storeOf(c, e.storeId);
-            return (
-              <li key={e.storeId} className={cn("flex items-center gap-[10px] px-[4px] py-[11px]", i > 0 && "border-t border-gray-100")}>
-                <StoreThumb store={st} className="max-sm:size-[36px]" />
-                <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="flex items-center gap-[6px]">
-                    <GradeMark grade={st?.grade ?? null} />
-                    <b className="truncate text-[14px] font-semibold text-gray-900">{st?.name}</b>
-                  </span>
-                  <span className="truncate text-[12px] text-gray-500">
-                    {st?.area} · 설치 {mdw(installDateFor(s, installOrder(c.entries, e.storeId)))}
-                    <span className="max-sm:hidden">{e.confirmNo ? ` · 확정서 ${e.confirmNo}` : ""}</span>
-                  </span>
-                </div>
-                <b className="shrink-0 text-[13px] text-gray-900">{st?.fee ? wonText(st.fee) : "금액 협의"}</b>
-              </li>
-            );
-          })}
-        </ul>
-        {!(cancelled && !confirmed.length) && (
-          <SelectedReceipt
-            title="확정 매장"
-            items={confirmed.map((e) => {
-              const st = storeOf(c, e.storeId);
-              return { id: e.storeId, name: st?.name ?? "매장", fee: st?.fee ?? null };
-            })}
-            target={c.targetStores}
-            total={cost.confirmed}
-          />
-        )}
-      </PanelCard>
-
-      {b && isLive(c) && (
         <PanelCard className="gap-[12px] p-[18px] sm:p-[22px]">
           <PanelHead
             title="일정 조정 요청"
@@ -1186,14 +1401,13 @@ function Confirmed({
             있으면 조정하지 않아요.
           </p>
         </PanelCard>
-      )}
-    </div>
   );
 }
 
 const PAY_CHIP: Record<ReturnType<typeof paymentOf>, ReactNode> = {
   paid: <StatusChip tone="green">입금 완료</StatusChip>,
   awaiting: <StatusChip tone="amber">입금 대기</StatusChip>,
+  contract: null,
   overdue: <StatusChip tone="red">입금 지연</StatusChip>,
   cancelled: <StatusChip tone="gray">취소</StatusChip>,
   none: null,
@@ -1274,9 +1488,15 @@ function Documents({
           first
           icon={<Receipt className="size-[17px]" />}
           title="계산서"
-          chip={b ? PAY_CHIP[paymentOf(c)] : undefined}
-          sub={b ? `${b.invoiceNo} · ${wonText(b.amount)} · ${kstStamp(b.confirmedAt)} 발행` : "진행을 확정하면 발행돼요"}
-          ready={Boolean(b)}
+          chip={b && !b.pendingNotice ? PAY_CHIP[paymentOf(c)] : undefined}
+          sub={
+            b && !b.pendingNotice
+              ? `${b.invoiceNo} · ${wonText(b.amount)} · ${kstStamp(b.issuedAt ?? b.confirmedAt)} 발행`
+              : b
+                ? "계약을 마치면 발행돼요"
+                : "진행을 확정하면 발행돼요"
+          }
+          ready={Boolean(b && !b.pendingNotice)}
           pending="예정"
           onOpen={onInvoice}
         />
@@ -1324,10 +1544,60 @@ function Changes({ c }: { c: AdvCollab }) {
   );
 }
 
+/** 신청 한 건의 열쇠 — 취소했다 다시 신청하면 신청한 때가 달라 다시 새 신청. */
+const applicantKey = (e: { storeId: string; appliedAt: string }) => `${e.storeId}@${e.appliedAt}`;
+const SEEN_EVENT = "admix:adv-seen-applicants";
+const seenKeyOf = (id: string) => `admix:adv-seen-applicants:${id}`;
+function readSeen(id: string) {
+  try {
+    return localStorage.getItem(seenKeyOf(id)) ?? "";
+  } catch {
+    return "";
+  }
+}
+/** 이 콜라보에서 본 신청(매장 탭을 연 때까지) — 서버 렌더 · 읽기 전엔 null(N을 띄우지 않는다). */
+function useSeenApplicants(id: string) {
+  const raw = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(SEEN_EVENT, cb);
+      window.addEventListener("storage", cb);
+      return () => {
+        window.removeEventListener(SEEN_EVENT, cb);
+        window.removeEventListener("storage", cb);
+      };
+    },
+    () => readSeen(id),
+    () => null,
+  );
+  return useMemo(() => {
+    if (raw === null) return null;
+    try {
+      return new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [raw]);
+}
+function markApplicantsSeen(id: string, keys: string[]) {
+  const raw = readSeen(id);
+  let prev: string[] = [];
+  try {
+    prev = raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {}
+  const next = [...new Set([...prev, ...keys])];
+  if (next.length === prev.length) return;
+  try {
+    localStorage.setItem(seenKeyOf(id), JSON.stringify(next));
+  } catch {
+    return;
+  }
+  window.dispatchEvent(new Event(SEEN_EVENT));
+}
+
 function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab | null>(null);
-  const [dialog, setDialog] = useState<"proceed" | "cancel" | "withdraw" | null>(null);
+  const [dialog, setDialog] = useState<"proceed" | "cancel" | "decline" | "withdraw" | null>(null);
   const [excluding, setExcluding] = useState<string | null>(null);
   // 제외 요청도 서버에 남긴다(104, 11-30) — 보낸 확정 요청을 거두고 제휴사 화면엔 미참여로 보인다.
   const applicantAction = useApplicantAction();
@@ -1370,6 +1640,59 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   };
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [report, setReport] = useState<ReportKind | null>(null);
+  // 계약서(110) — 진행 확정은 서버에 남겨 광고주 · 매장 계약서를 연다. 확정하면 계약서 작성 화면으로 넘어간다(12-01 사용자).
+  const contract = useMyContract(c.requestId, isLive(c));
+  const contractActions = useMyContractActions(c.requestId);
+  const contractHref = `/partners/collabs/${encodeURIComponent(c.id)}/contract`;
+  // 서버 거래(진행 답 · 진행 확정 · 계약서 · 입금 · 제작)를 이 탭에도 — 다른 탭 · 기기 · 어드민이 바꾼 것도 따라온다.
+  useEffect(() => {
+    if (contract.data) advActions.syncDeals([contract.data]);
+  }, [contract.data]);
+  const proceed = async () => {
+    if (c.requestId) {
+      try {
+        advActions.syncDeals([await contractActions.proceed.mutateAsync()]);
+      } catch (err) {
+        say(extractApiError(err) || "진행을 확정하지 못했어요. 잠시 뒤 다시 해 주세요.");
+        return;
+      }
+      setDialog(null);
+      say("진행을 확정했어요. 이제 계약서를 보내 주세요.");
+      router.push(contractHref);
+      return;
+    }
+    // 예시 콜라보는 이 탭에서만(계산서 바로 발행).
+    advActions.proceed(c.id);
+    setDialog(null);
+    setTab("cost");
+    say("진행을 확정했어요. 계산서가 발행됐고, 정한 기한까지 입금하면 준비가 시작돼요.");
+  };
+  // 목표 미달 "이대로 진행" · 캠페인 취소 · 콜라보 취소 — 서버 의뢰면 서버에 남겨 어드민 · 매장 화면도 따라온다(12-01).
+  const decide = async () => {
+    if (c.requestId) {
+      try {
+        advActions.syncDeals([await contractActions.decide.mutateAsync()]);
+      } catch (err) {
+        say(extractApiError(err) || "답을 남기지 못했어요. 잠시 뒤 다시 해 주세요.");
+        return;
+      }
+    } else advActions.decide(c.id, "proceed");
+    say("이대로 진행해요. 이제 매장을 확정할 수 있어요.");
+  };
+  const cancelCampaign = async (done: string) => {
+    if (c.requestId) {
+      try {
+        await contractActions.cancel.mutateAsync();
+      } catch (err) {
+        say(extractApiError(err) || "취소하지 못했어요. 잠시 뒤 다시 해 주세요.");
+        return;
+      }
+    }
+    // 환불액 · 매장 줄 정리는 이 탭 계산(cancelCollab)으로 — 서버엔 취소한 때가 남는다.
+    advActions.cancel(c.id);
+    setDialog(null);
+    say(done);
+  };
 
   const s = scheduleOf(c);
   const p = phaseOf(s);
@@ -1385,6 +1708,10 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const reports = reportsOf(c);
   const ready = reports.filter((r) => r.ready);
   const confirmedCount = st.confirmed;
+  // 확정 매장이 목표보다 적다 — 진행 확정 창이 한 번 더 묻는다.
+  const short = confirmedCount < c.targetStores;
+  // 목표보다 적게 신청했는데 진행 여부를 아직 안 답했다 — 캠페인명 밑에서 묻고, 그 전엔 확정 버튼을 잠근다(12-01 사용자).
+  const deciding = needsDecision(c);
   const refund = c.billing ? refundFor(c.billing, previewNow()) : null;
   // admix와 기획안이 오갔으면(085) "기획안" 탭 — 확정 전엔 기획안부터 연다.
   const planBlock = c.plan?.rounds.length ? c.plan : null;
@@ -1395,12 +1722,15 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       : cancelledBeforeApproval
       ? "overview"
       : cancelled
-      ? "confirmed"
+      ? c.billing
+        ? "cost"
+        : "stores"
       : !live
         ? "overview"
-        : canProceed || (c.billing && !c.billing.paidAt)
-          ? "confirmed"
-          : isReviewing(c) || p === "recruiting"
+        : c.billing && !c.billing.paidAt
+          ? "cost"
+          : // 확정할 차례(canProceed)는 위 진행 확정 카드가 묻는다 — 탭은 매장.
+            isReviewing(c) || p === "recruiting" || canProceed
             ? "stores"
             : ready.length && p !== "preparing"
               ? "documents"
@@ -1412,15 +1742,33 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     else router.back();
   };
 
+  // 의뢰 내용은 늘 마지막 차수 기준 — 기획안을 확정하기 전엔 "현재", 확정한 뒤엔 "최종"(12-01 사용자 "탭 이름을 현재 의뢰 내용,
+  // 최종 의뢰 내용 이런 식으로"). 처음 낸 의뢰서는 기획안 탭 "1차 의뢰서"에서 본다.
+  const overviewLabel = c.status === "approved" || c.plan?.confirmedAt || c.approvedAt ? "최종 의뢰 내용" : "현재 의뢰 내용";
   const tabs: [Tab, string, number?][] = [
-    ["overview", "의뢰 내용"],
+    ["overview", overviewLabel],
     ["plan", "기획안", planBlock?.rounds.length],
     ["schedule", "일정"],
-    ["stores", "신청 매장", st.applied],
-    ["confirmed", "확정 매장 · 비용", confirmedCount],
-    ["documents", "문서", ready.length + (c.billing ? 1 : 0)],
+    // 12-01 사용자 "신청 매장과 확정 매장을 합쳐주고, 비용을 따로 분리해 줘".
+    ["stores", "매장", st.applied],
+    // 탭 이름은 "결제"(12-02 사용자 "탭에 대놓고 비용은 좀 그렇고" — 계산서 · 입금 기한 · 입금이 들어 있다).
+    ["cost", "결제"],
+    ["documents", "문서", ready.length + (c.billing && !c.billing.pendingNotice ? 1 : 0)],
     ["changes", "매장 변동", c.changes.length],
   ];
+  // 진행 확정 전엔 아직 차례가 아닌 탭(비용 · 문서 · 매장 변동)을 잠근다(12-01 사용자 "비용, 문서같은 아직 순서가 되지 않은 탭은 못 누르게").
+  // 문서 · 매장 변동에 이미 내용이 있으면(예시 데이터) 연다.
+  const tabLocked = (t: Tab, count?: number) =>
+    !c.billing && (t === "cost" || ((t === "documents" || t === "changes") && !count));
+  // 새로 신청한 매장 — 매장 탭 숫자 옆 빨간 N, 매장 탭을 열면 없어진다(12-01 사용자). 본 신청은 이 브라우저에 남긴다.
+  const seenApplicants = useSeenApplicants(c.id);
+  const freshApplicants =
+    seenApplicants === null
+      ? 0
+      : c.entries.filter((e) => e.status === "applied" && !seenApplicants.has(applicantKey(e))).length;
+  useEffect(() => {
+    if (current === "stores") markApplicantsSeen(c.id, c.entries.map(applicantKey));
+  }, [current, c.id, c.entries]);
   const shownTabs = tabs.filter(([t]) =>
     t === "plan"
       ? !!planBlock
@@ -1433,34 +1781,31 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   // 아래 고정 줄 — 지금 할 일 하나.
   let bar: ReactNode = null;
   if (c.status === "returned" && planBlock)
-    bar = (
+    // 기획안을 고치는 동안엔 줄째 띄우지 않는다(12-01 사용자 "기획안 고치기 눌렀을 때는 이거 띄우지 말아줘") — 예전엔 제목만 남겼다.
+    bar = planEditing ? null : (
       // 설명 줄은 뺐다(11-18 사용자). 의뢰 취소 대신 다시 고치기 · 이대로 확정(11-26 사용자) — 누르면 기획안 탭으로 가서 마지막 차수에 한다.
       // 제목은 차수 번호로(11-26 사용자 "2차 기획안이 도착했어요" — 예전 "admix 기획안이 왔어요").
       <ActionBar title={`${roundNo(latestRound(planBlock))}차 기획안이 도착했어요`}>
-        {!planEditing && (
-          <>
-            <Button
-              onPress={() => {
-                setTab("plan");
-                planRef.current?.edit();
-              }}
-              className={BAR_GHOST}
-            >
-              <MaskIcon src="/icons/square-pen.svg" className="size-[16px]" />
-              다시 고치기
-            </Button>
-            <Button
-              onPress={() => {
-                setTab("plan");
-                planRef.current?.confirm();
-              }}
-              className={BAR_BUTTON}
-            >
-              <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
-              이대로 확정
-            </Button>
-          </>
-        )}
+        <Button
+          onPress={() => {
+            setTab("plan");
+            planRef.current?.edit();
+          }}
+          className={BAR_GHOST}
+        >
+          <MaskIcon src="/icons/square-pen.svg" className="size-[16px]" />
+          다시 고치기
+        </Button>
+        <Button
+          onPress={() => {
+            setTab("plan");
+            planRef.current?.confirm();
+          }}
+          className={BAR_BUTTON}
+        >
+          <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
+          이대로 확정
+        </Button>
       </ActionBar>
     );
   else if (c.status === "requested" && planBlock)
@@ -1494,15 +1839,66 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         </Button>
       </ActionBar>
     );
+  else if (deciding)
+    // 목표 미달일 때 그래도 진행할지(12-01 사용자) — 위 카드로 묻다가 아래 고정 줄로 옮겼다("아래 플로팅을 저걸로 할까?").
+    // 진행하면 확정 버튼 잠금이 풀리고 이 줄은 진행 확정 줄로 바뀐다. 캠페인 취소는 확인 창 뒤 취소.
+    // 설명 줄("목표 N곳 중 N곳이 신청했어요 …")은 사용자가 뺐다. 휴대폰은 제목이 길어 버튼을 아래 줄로(stack).
+    bar = (
+      <ActionBar
+        icon={<CircleAlert className="size-[20px] max-sm:size-[18px]" />}
+        // 아이콘은 주황(12-01 사용자 "주황 또는 빨강으로 할까?" — 오류가 아닌 주의라 주황, 빨강은 캠페인 취소를 재촉하는 느낌).
+        // 판이 다크 모드에서도 어두워 같은 값.
+        iconClassName="bg-orange-400/15 text-orange-400 dark:bg-orange-400/15"
+        stack
+        title={
+          <>
+            {/* 휴대폰에선 "그래도 / 진행할까요?"로 끊기지 않게 문장마다 줄을 나눈다. */}
+            목표 매장을 채우지 못했어요. <br className="sm:hidden" />
+            그래도 진행할까요?
+          </>
+        }
+      >
+        <Button onPress={() => setDialog("decline")} className={BAR_GHOST}>
+          캠페인 취소
+        </Button>
+        <Button onPress={() => void decide()} isDisabled={contractActions.decide.isPending} className={BAR_BUTTON}>
+          이대로 진행
+        </Button>
+      </ActionBar>
+    );
   else if (canProceed)
     bar = (
-      <ActionBar title={`확정 매장 ${confirmedCount}곳 · ${wonText(cost.confirmed)}`} sub="진행을 확정하면 계산서가 발행돼요. 입금 기한은 확정 직전에 admix와 정해요.">
+      <ActionBar
+        title={`확정 매장 ${confirmedCount}곳 · ${wonText(cost.confirmed)}`}
+        sub={c.requestId ? "진행을 확정하면 계약서 작성으로 넘어가요. 계약을 마치면 admix가 입금 기한을 알려 드려요." : "진행을 확정하면 계산서가 발행돼요"}
+      >
         <Button onPress={() => setDialog("proceed")} className={BAR_BUTTON}>
           <CheckCircle2 className="size-[16px]" />
           진행 확정
         </Button>
       </ActionBar>
     );
+  else if (pay === "contract" && c.billing)
+    // 계약서(110) — 광고주가 보낼 차례면 "계약서 작성", 그 뒤(admix 확인 · 입금 기한 안내 전)는 계약서 보기만.
+    bar =
+      c.billing.contract === "pending" ? (
+        <ActionBar title="계약서를 보내 주세요" sub="서명 · 날인한 계약서를 스캔본으로 올리거나 원본으로 전해 주세요">
+          <Button onPress={() => router.push(contractHref)} className={BAR_BUTTON}>
+            <FileText className="size-[16px]" />
+            계약서 작성
+          </Button>
+        </ActionBar>
+      ) : (
+        <ActionBar
+          title={c.billing.contract === "submitted" ? "admix가 계약서를 확인하고 있어요" : "계약을 마쳤어요"}
+          sub={c.billing.contract === "submitted" ? "확인하면 입금 기한을 알려 드려요" : "admix가 곧 입금 기한과 계산서를 보내 드려요"}
+        >
+          <Button onPress={() => router.push(contractHref)} className={BAR_GHOST}>
+            <FileText className="size-[16px]" />
+            계약서 보기
+          </Button>
+        </ActionBar>
+      );
   else if (pay === "awaiting" && c.billing)
     bar = (
       <ActionBar title={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금`} sub="기한을 넘기면 위약금이 생겨요 · 입금이 확인되면 준비를 시작해요">
@@ -1521,7 +1917,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         </Button>
       </ActionBar>
     );
-  else if (todo && (todo.kind === "decide" || todo.kind === "review") && current !== "stores")
+  // 진행 여부(decide)는 캠페인명 밑에서 바로 묻는다 — 신청 매장으로 보내는 줄은 검토(review) 때만.
+  else if (todo?.kind === "review" && current !== "stores")
     bar = (
       <ActionBar title={todo.text} sub={`검토는 ${mdw(s.reviewEnd)}까지예요`}>
         <Button onPress={() => setTab("stores")} className={BAR_BUTTON}>
@@ -1575,10 +1972,27 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         )}
       </header>
 
+      {/* 목표 미달 진행 여부는 위 카드로 물었다가 아래 고정 줄로 옮겼다(12-01 사용자 "아래 플로팅을 저걸로 할까? 그게 나을 거 같은데?").
+          답한 뒤엔 여기 한 줄로 남긴다. */}
+      {isReviewing(c) && c.decision && (
+        <p className="-mt-[4px] text-[13px] text-gray-500">목표 매장을 채우지 못했지만 이대로 진행하기로 했어요 · {kstStamp(c.decision.at)}</p>
+      )}
+
       {/* 머리 · 지금 상황 · 콜라보 정보 사이 구분선은 뺐다(11-12 사용자 "구분선 없애줘") — 여백으로만 띄운다. */}
       <div className="py-[2px] sm:py-[6px]">
         <StatusPanel c={c} showSub={!bar} />
       </div>
+
+      {(canProceed || c.billing) && (
+        <ProceedCard
+          c={c}
+          locked={deciding}
+          onProceed={() => setDialog("proceed")}
+          contractText={contractRowText(contract.data)}
+          onContract={() => router.push(contractHref)}
+          onCancel={() => setDialog("cancel")}
+        />
+      )}
 
       <section className="flex flex-col gap-[14px]">
         <SectionHead icon="/icons/open-folder.svg" title="콜라보 정보" />
@@ -1586,41 +2000,53 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
           <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px] max-sm:w-full">
             <Tabs.List aria-label="콜라보 정보">
               {shownTabs.map(([id, label, count]) => (
-                <Tabs.Tab key={id} id={id} className="gap-[5px] rounded-[13px] whitespace-nowrap max-sm:px-[10px] max-sm:text-[13px]">
+                <Tabs.Tab
+                  key={id}
+                  id={id}
+                  isDisabled={tabLocked(id, count)}
+                  className="gap-[5px] rounded-[13px] whitespace-nowrap max-sm:px-[10px] max-sm:text-[13px]"
+                >
                   {label}
                   {!!count && <span className="opacity-60">{count}</span>}
+                  {id === "stores" && freshApplicants > 0 && current !== "stores" && (
+                    // 빨간 N(매장 화면 공지 NEW와 같은 빨강) — 작은 탭이라 한 글자.
+                    <Chip
+                      size="sm"
+                      aria-label={`새로 신청한 매장 ${freshApplicants}곳`}
+                      className="h-[18px] min-w-[18px] justify-center rounded-[6px] bg-red-500 px-[4px] text-[11px] font-bold text-white"
+                    >
+                      N
+                    </Chip>
+                  )}
                   <Tabs.Indicator className="rounded-[13px]" />
                 </Tabs.Tab>
               ))}
             </Tabs.List>
           </Tabs.ListContainer>
-          <Tabs.Panel id="overview" className="pt-[14px]">
-            <Overview c={c} />
+          {/* 탭 패널 기본 여백(좌우 · 아래 8px)은 뺐다(12-01 사용자 "여백 없애줘!") — 카드가 탭 줄 · 진행 확정 카드와 같은 줄에 선다. */}
+          <Tabs.Panel id="overview" className="px-0 pb-0 pt-[14px]">
+            <Overview c={c} title={overviewLabel} />
           </Tabs.Panel>
           {planBlock && (
             // 다른 탭에서도 줄 버튼이 부를 수 있게 늘 붙여 두고 숨긴다(고치던 내용도 탭을 오가도 남는다).
-            <Tabs.Panel id="plan" shouldForceMount className="pt-[14px] data-[inert=true]:hidden">
+            <Tabs.Panel id="plan" shouldForceMount className="px-0 pb-0 pt-[14px] data-[inert=true]:hidden">
               <AdvPlanReview c={c} block={planBlock} ref={planRef} onEditingChange={setPlanEditing} />
             </Tabs.Panel>
           )}
-          <Tabs.Panel id="schedule" className="pt-[14px]">
+          <Tabs.Panel id="schedule" className="px-0 pb-0 flex flex-col gap-[16px] pt-[14px]">
             <ScheduleTab c={c} />
+            <DelayRequest c={c} />
           </Tabs.Panel>
-          <Tabs.Panel id="stores" className="pt-[14px]">
-            <Stores c={c} onExclude={setExcluding} />
+          <Tabs.Panel id="stores" className="px-0 pb-0 pt-[14px]">
+            <Stores c={c} locked={deciding} onExclude={setExcluding} />
           </Tabs.Panel>
-          <Tabs.Panel id="confirmed" className="pt-[14px]">
-            <Confirmed
-              c={c}
-              onProceed={() => setDialog("proceed")}
-              onCancel={() => setDialog("cancel")}
-              onInvoice={() => setInvoiceOpen(true)}
-            />
+          <Tabs.Panel id="cost" className="px-0 pb-0 pt-[14px]">
+            <Cost c={c} onInvoice={() => setInvoiceOpen(true)} />
           </Tabs.Panel>
-          <Tabs.Panel id="documents" className="pt-[14px]">
+          <Tabs.Panel id="documents" className="px-0 pb-0 pt-[14px]">
             <Documents c={c} onInvoice={() => setInvoiceOpen(true)} onReport={setReport} />
           </Tabs.Panel>
-          <Tabs.Panel id="changes" className="pt-[14px]">
+          <Tabs.Panel id="changes" className="px-0 pb-0 pt-[14px]">
             <Changes c={c} />
           </Tabs.Panel>
         </Tabs>
@@ -1644,24 +2070,30 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       <ConfirmModal
         isOpen={dialog === "proceed"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="진행을 확정할까요?"
+        // 목표 매장 수를 못 채웠으면 그래도 진행할지 묻는다(12-01 사용자 "목표 매장만큼 안 채워졌는데도 진행할 거냐고 물어봐 줘").
+        title={short ? "목표를 다 채우지 못했는데 진행할까요?" : "진행을 확정할까요?"}
         confirmLabel="진행 확정"
-        onConfirm={() => {
-          advActions.proceed(c.id);
-          setDialog(null);
-          setTab("confirmed");
-          say("진행을 확정했어요. 계산서가 발행됐고, 정한 기한까지 입금하면 준비가 시작돼요.");
-        }}
+        isDisabled={contractActions.proceed.isPending}
+        onConfirm={() => void proceed()}
+        example={!c.requestId}
       >
+        {short && (
+          <p className="text-[15px] text-gray-900">
+            목표 {c.targetStores}곳 중 <b>{confirmedCount}곳</b>이 확정했어요.
+          </p>
+        )}
         <p className="text-[15px] text-gray-900">
           확정 매장{" "}
           <b>
             {confirmedCount}곳 · {wonText(cost.confirmed)}
           </b>
         </p>
+        {c.requestId && <p className="text-[15px] text-gray-900">확정하면 계약서 작성으로 넘어가요.</p>}
         <p>
-          확정과 함께 계산서가 발행되고, admix와 정한 기한까지 입금하면 준비가 시작돼요. 기한을 넘기면 위약금이 생겨요. 진행 확정은 매장들과의 약속이에요 — 확정 뒤
-          취소는 {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불이고, 그 뒤는 admix와 협의해요.
+          {c.requestId
+            ? "계약을 마치면 admix가 일주일 안의 입금 기한과 계산서를 보내 드려요. 입금하면 준비가 시작되고, 기한을 넘기면 위약금이 생겨요."
+            : "확정과 함께 계산서가 발행되고, admix와 정한 기한까지 입금하면 준비가 시작돼요. 기한을 넘기면 위약금이 생겨요."}{" "}
+          진행 확정은 매장들과의 약속이에요 — 확정 뒤 취소는 {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불이고, 그 뒤는 admix와 협의해요.
         </p>
       </ConfirmModal>
 
@@ -1671,11 +2103,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         title="콜라보를 취소할까요?"
         confirmLabel="취소 확정"
         danger
-        onConfirm={() => {
-          advActions.cancel(c.id);
-          setDialog(null);
-          say("콜라보를 취소했어요. 확정 매장에는 admix가 안내하고, 환불은 기준에 따라 처리해요.");
-        }}
+        isDisabled={contractActions.cancel.isPending}
+        onConfirm={() => void cancelCampaign("콜라보를 취소했어요. 확정 매장에는 admix가 안내하고, 환불은 기준에 따라 처리해요.")}
       >
         <p>
           확정 매장 {confirmedCount}곳에는 admix가 취소를 안내해요(매장 책임 없음).{" "}
@@ -1684,6 +2113,20 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
             : `진행 확정 ${CANCEL_HALF_REFUND_DAYS}일이 지나 환불은 admix와 협의해요.`}
         </p>
         <p>확정 뒤 취소는 브랜드 신뢰도에 남아요.</p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        isOpen={dialog === "decline"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="캠페인을 취소할까요?"
+        confirmLabel="캠페인 취소"
+        danger
+        isDisabled={contractActions.cancel.isPending}
+        onConfirm={() => void cancelCampaign("캠페인을 취소했어요. 내 콜라보에 취소 내역으로 남아요.")}
+      >
+        <p>진행을 확정하기 전이라 비용은 들지 않아요.</p>
+        {st.confirmed + st.requested > 0 && <p>확정 요청을 보낸 매장에는 admix가 취소를 안내해요.</p>}
+        <p>취소한 캠페인은 내 콜라보에 취소 내역으로 남아요.</p>
       </ConfirmModal>
 
       <ConfirmModal

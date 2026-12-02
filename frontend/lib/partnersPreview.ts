@@ -3,6 +3,7 @@
  * 2026-11-09부터 매장 콜라보는 서버 값이다(069, GET /partners/me/collabs — 같은 모양 PreviewCollab 으로 내려온다).
  * 광고주 화면(lib/advertiserPreview.ts)은 아직 예시 데이터라 PREVIEW_TODAY 와 날짜 도우미를 여기서 같이 쓴다.
  */
+import type { StoreContractBrief } from "@/lib/collabContract";
 
 /** 오늘(KST) "YYYY-MM-DD" — 매장 화면의 단계(모집 중 · 예정 · 진행 중 · 완료)를 이 날짜로 나눈다. */
 export const todayKst = () =>
@@ -114,7 +115,21 @@ export interface PreviewCollab {
   declineReason?: string | null;
   /** 이 매장이 확인한 공지 id(서버). */
   readNoticeIds?: string[];
+  /** 매장 계약서(110, 12-01) — 확정 매장 · 브랜드 진행 확정 뒤에만(서명 링크 token). 예시 데이터는 비워 둔다. */
+  contract?: StoreContractBrief | null;
+  /**
+   * 콜라보 취소(12-01) — 참여 중에 광고주(brand)나 admix가 콜라보를 취소한 때 · 누가(서버 참여 이력 collab_cancelled).
+   * 최근 활동 · 알림 · 참여 이력이 쓴다. 예전에 취소된 콜라보는 비어 있다.
+   */
+  collabCancelledAt?: string;
+  collabCancelledBy?: "brand" | "admix" | null;
 }
+
+/** 콜라보 취소 알림을 확인한 표시 — 공지 확인 기록(readNoticeIds)에 콜라보마다 이 값을 남긴다(서버는 아무 id나 받는다). */
+export const COLLAB_CANCEL_SEEN = "collab-cancelled";
+/** 콜라보를 취소한 쪽 이름 — 광고주 · admix. */
+export const cancellerOf = (c: Pick<PreviewCollab, "collabCancelledBy">) =>
+  c.collabCancelledBy === "admix" ? "admix" : "광고주";
 
 /** 매장 하나가 보는 콜라보 묶음 — 화면들이 같이 쓰는 모양. */
 export interface PreviewState {
@@ -256,7 +271,7 @@ export function chipOf(
         tone: "gray",
       };
     case "cancelled":
-      return { label: "광고주 취소", tone: "red" };
+      return { label: c.collabCancelledBy === "admix" ? "admix 취소" : "광고주 취소", tone: "red" };
     case "blocked":
       return { label: "기간이 겹쳐요", tone: "gray" };
     case "candidate":
@@ -436,6 +451,16 @@ export function activityOf(state: PreviewState) {
         ...names,
         at: n.at,
       });
+    // 콜라보 취소(12-01 사용자 "제휴사 대시보드의 최근 활동 … 에 남게").
+    if (c.standing === "cancelled" && c.collabCancelledAt)
+      out.push({
+        id: `${c.id}-cancel`,
+        collabId: c.id,
+        title: `콜라보 취소 · ${cancellerOf(c)}`,
+        collab: name,
+        ...names,
+        at: c.collabCancelledAt,
+      });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
@@ -445,7 +470,7 @@ export function todosOf(state: PreviewState, today = todayKst()) {
   const todos: {
     id: string;
     collabId: string;
-    kind: "photo" | "confirm" | "answer" | "notice";
+    kind: "photo" | "confirm" | "cancelled" | "contract" | "answer" | "notice";
     title: string;
     /** 브랜드 · 콜라보 이름 — 알림 목록이 콜라보 이름만 한 단계 진하게 보여 준다(11-27 사용자 "조금 임팩트"). */
     brand: string;
@@ -480,6 +505,21 @@ export function todosOf(state: PreviewState, today = todayKst()) {
         detail: "",
         due: md(c.recruitEnd),
       });
+    // 콜라보 취소 — 알림을 누르면(확인) 빠진다(12-01 사용자 "… 알림에 남게").
+    if (
+      c.standing === "cancelled" &&
+      c.collabCancelledAt &&
+      !c.readNoticeIds?.includes(COLLAB_CANCEL_SEEN)
+    )
+      todos.push({
+        id: `cancelled-${c.id}`,
+        collabId: c.id,
+        kind: "cancelled",
+        title: `${cancellerOf(c)}가 콜라보를 취소했어요`,
+        brand: c.brand,
+        collabTitle: c.title,
+        detail: kstStamp(c.collabCancelledAt),
+      });
     if (c.standing === "requested")
       todos.push({
         id: `confirm-${c.id}`,
@@ -489,6 +529,17 @@ export function todosOf(state: PreviewState, today = todayKst()) {
         brand: c.brand,
         collabTitle: c.title,
         detail: `${kstStamp(c.confirmDue)}까지`,
+      });
+    // 매장 계약서(110) — 브랜드가 진행을 확정하면 확정 매장에 서명 요청(12-01 사용자 흐름 "각 확정 매장 계약서 작성").
+    if (c.contract?.status === "pending" && c.standing === "confirmed")
+      todos.push({
+        id: `contract-${c.id}`,
+        collabId: c.id,
+        kind: "contract",
+        title: "매장 계약서에 서명해 주세요",
+        brand: c.brand,
+        collabTitle: c.title,
+        detail: "",
       });
     const unread = c.notices.filter((n) => !state.reads.includes(n.id)).length;
     if (unread && c.standing === "confirmed")
@@ -505,4 +556,4 @@ export function todosOf(state: PreviewState, today = todayKst()) {
   // 확정 요청은 기한이 있으니 맨 위 — 대시보드 "확정할 콜라보" 구역을 알림으로 옮겼다(2026-11-09 사용자).
   return todos.sort((a, b) => TODO_ORDER[a.kind] - TODO_ORDER[b.kind]);
 }
-const TODO_ORDER = { confirm: 0, photo: 1, answer: 2, notice: 3 } as const;
+const TODO_ORDER = { confirm: 0, cancelled: 1, contract: 2, photo: 3, answer: 4, notice: 5 } as const;

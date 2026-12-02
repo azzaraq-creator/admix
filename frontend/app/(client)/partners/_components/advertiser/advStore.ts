@@ -3,10 +3,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
+import { useMyDeals } from "@/hooks/collabContract";
 import { partnersApi, partnersKeys, useMyCollabRequests } from "@/hooks/partners";
 import {
   SEED_STATE,
   applicantsOf,
+  applyDeal,
   cancelCollab,
   collabOfRequest,
   confirmProceed,
@@ -19,6 +21,7 @@ import {
   type Entry,
   type StoreRef,
 } from "@/lib/advertiserPreview";
+import type { CollabDeal } from "@/lib/collabContract";
 import type { CollabApplicantAction, CollabRequestMine } from "@/lib/partners";
 
 /*
@@ -113,7 +116,8 @@ export const advActions = {
       ...s,
       collabs: editing
         ? s.collabs.map((c) => (c.id === sent.id ? sent : c))
-        : [sent, ...s.collabs],
+        : // 첨부를 올리는 사이 서버 목록이 먼저 합쳐져 같은 의뢰가 이미 들어와 있을 수 있다 — 그건 빼고 이 탭 것만(12-01 사용자 "같은 데이터가 2개 떠").
+          [sent, ...s.collabs.filter((c) => !sent.requestId || c.requestId !== sent.requestId)],
       cart: editing ? s.cart : [],
     }));
   },
@@ -137,6 +141,23 @@ export const advActions = {
   },
   proceed(id: string) {
     patch(id, (c) => confirmProceed(c, previewNow()));
+  },
+  /**
+   * 서버 거래(110)를 이 탭에도 — 진행 답 · 취소 · 진행 확정 · 계약서 · 입금 기한 · 입금 · admix 제작(applyDeal).
+   * 진행 확정 · 입금 단계는 예전엔 이 탭에서만 돌았다(예시). 서버 의뢰는 이제 서버 값을 따른다.
+   */
+  syncDeals(list: CollabDeal[]) {
+    const s = load();
+    const byRequest = new Map(list.filter((d) => d.requestId).map((d) => [d.requestId!, d]));
+    let changed = false;
+    const collabs = s.collabs.map((c) => {
+      const d = c.requestId ? byRequest.get(c.requestId) : undefined;
+      if (!d) return c;
+      const next = applyDeal(c, d);
+      if (next !== c) changed = true;
+      return next;
+    });
+    if (changed) update((x) => ({ ...x, collabs }));
   },
   cancel(id: string) {
     patch(id, (c) => cancelCollab(c, previewNow()));
@@ -169,8 +190,10 @@ export const advActions = {
     );
     const byId = new Map(list.map((r) => [r.id, r]));
     let changed = false;
+    // 같은 의뢰가 두 번 담겼으면(첨부를 올리는 사이 합쳐진 것, 12-01) 앞의 것만 — 보낸 탭 것이 앞이라 상세 주소가 그대로다.
+    const seen = new Set<string>();
     const kept = s.collabs
-      .filter((c) => !c.requestId || onServer.has(c.requestId))
+      .filter((c) => !c.requestId || (onServer.has(c.requestId) && !seen.has(c.requestId) && !!seen.add(c.requestId)))
       .map((c) => {
         const at = c.requestId ? cancelledAt.get(c.requestId) : undefined;
         if (at) {
@@ -180,6 +203,9 @@ export const advActions = {
           changed = true;
           return { ...(c.status === "cancelled" ? c : { ...cancelCollab(c, at), cancelledAt: at }), brandImage: img };
         }
+        // 이 화면에서 취소한 콜라보(진행 여부 "취소할게요" · 진행 확정 뒤 취소 — 진행 확정처럼 아직 서버엔 안 남는다)는 그대로 둔다.
+        // 안 그러면 서버 신청 매장 값이 취소한 매장 상태를 되살린다.
+        if (c.status === "cancelled") return c;
         // 기획안이 오갔으면(085 — admix가 보냄 · 내가 고쳐 보냄 · 확정) 서버 값으로 새로 — 주소가 그대로이게 id 는 둔다.
         const r = c.requestId ? byId.get(c.requestId) : undefined;
         if (!r) return c;
@@ -234,9 +260,13 @@ const isSynced = () => synced;
  */
 export function useAdvServerSync() {
   const q = useMyCollabRequests();
+  // 모집을 시작한 콜라보의 거래(110) — 의뢰를 합친 뒤에 얹는다(진행 확정 · 계약서 · 입금 · 제작).
+  const deals = useMyDeals();
   useEffect(() => {
-    if (q.data) advActions.syncRequests(q.data);
-  }, [q.data]);
+    if (!q.data) return;
+    advActions.syncRequests(q.data);
+    if (deals.data) advActions.syncDeals(deals.data);
+  }, [q.data, deals.data]);
   const merged = useSyncExternalStore(subscribe, isSynced, () => false);
   return merged || q.isError;
 }

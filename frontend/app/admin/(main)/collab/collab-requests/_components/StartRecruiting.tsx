@@ -100,7 +100,8 @@ export function useStartRecruitingFlow(
               },
               {
                 label: "매장",
-                value: `최소 ${src.content.minStores}곳 · 목표 ${src.content.targetStores}곳`,
+                // 가운데 점 말고 " / "(12-01 사용자).
+                value: `최소 ${src.content.minStores}곳 / 목표 ${src.content.targetStores}곳`,
               },
             ].map((row) => (
               <span key={row.label} className="contents">

@@ -156,14 +156,39 @@ export function InfoRows({ rows }: { rows: [string, ReactNode][] }) {
 export function ActionBar({
   title,
   sub,
+  icon,
+  iconClassName,
+  stack = false,
   children,
 }: {
   title: ReactNode;
   sub?: ReactNode;
+  /** 제목 앞 동그라미 아이콘(12-01 광고주 진행 여부 줄). */
+  icon?: ReactNode;
+  /** 아이콘 동그라미 색(기본 반투명 흰색). */
+  iconClassName?: string;
+  /** 휴대폰에서 버튼을 제목 아래 한 줄로 반씩 — 제목이 길어 옆에 두면 여러 줄로 접힐 때. */
+  stack?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <Card className="sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200">
+    <Card
+      className={cn(
+        "sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200",
+        stack && "max-sm:flex-wrap max-sm:pr-[16px]",
+      )}
+    >
+      {icon && (
+        <span
+          aria-hidden
+          className={cn(
+            "flex size-[40px] shrink-0 items-center justify-center rounded-full bg-white/10 text-white max-sm:size-[34px] dark:bg-black/10",
+            iconClassName,
+          )}
+        >
+          {icon}
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Card.Title className="text-[15px] font-bold break-keep text-white max-sm:text-[14px]">
           {title}
@@ -174,7 +199,7 @@ export function ActionBar({
           </Card.Description>
         )}
       </div>
-      {children}
+      {stack ? <div className="flex shrink-0 gap-[8px] max-sm:w-full max-sm:*:flex-1">{children}</div> : children}
     </Card>
   );
 }

@@ -1,10 +1,9 @@
 "use client";
 
-import { Button, Checkbox, Label, ScrollShadow, toast } from "@heroui/react";
+import { Checkbox, Label, ScrollShadow, toast } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -561,36 +560,7 @@ function AgreementBody({
                   </Label>
                 </Checkbox.Content>
               </Checkbox>
-
-              <div className="mt-[14px] flex items-center justify-between">
-                {/* 첫 쪽이면 "이전"은 두지 않는다(빈 자리로 "다음"을 오른쪽에 둔다). */}
-                {topic > 0 ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-[13px] font-semibold text-gray-600"
-                    onPress={() => goTopic(topic - 1)}
-                  >
-                    <ChevronLeftIcon className="size-[14px]" />
-                    이전
-                  </Button>
-                ) : (
-                  <span />
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-[13px] font-semibold text-gray-600"
-                  onPress={() =>
-                    topic < PAGES.length - 1
-                      ? goTopic(topic + 1)
-                      : goStage("annex")
-                  }
-                >
-                  다음
-                  <ChevronRightIcon className="size-[14px]" />
-                </Button>
-              </div>
+              {/* 아래 이전 · 다음 버튼은 뺐다(12-01 사용자: "동의 누르면 자동으로 넘어가니까") — 쪽 · 단계 이동은 위 버튼으로. */}
             </>
           )}
 

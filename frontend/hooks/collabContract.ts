@@ -1,0 +1,213 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { partnersKeys } from "@/hooks/partners";
+import { api } from "@/lib/api";
+import type {
+  AdminCollabContracts,
+  AdminCollabDeals,
+  AdvertiserContract,
+  CollabDeal,
+  ProductionCost,
+  PublicStoreContract,
+  StoreContractRow,
+} from "@/lib/collabContract";
+
+/* 콜라보 계약서(110) — 광고주 · 제휴사 매장 · 서명 링크 · 어드민. 서버 routers/collab_contracts.py. */
+
+const enc = encodeURIComponent;
+
+export const contractApi = {
+  deals: () => api.get<CollabDeal[]>("/partners/me/collab-deals").then((r) => r.data),
+  decide: (requestId: string) =>
+    api.post<CollabDeal>(`/partners/me/collab-requests/${enc(requestId)}/decide`).then((r) => r.data),
+  cancel: (requestId: string) =>
+    api.post<CollabDeal>(`/partners/me/collab-requests/${enc(requestId)}/collab-cancel`).then((r) => r.data),
+  mine: (requestId: string) =>
+    api.get<AdvertiserContract>(`/partners/me/collab-requests/${enc(requestId)}/contract`).then((r) => r.data),
+  proceed: (requestId: string) =>
+    api
+      .post<AdvertiserContract>(`/partners/me/collab-requests/${enc(requestId)}/contract/proceed`)
+      .then((r) => r.data),
+  upload: (requestId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<AdvertiserContract>(`/partners/me/collab-requests/${enc(requestId)}/contract/file`, form)
+      .then((r) => r.data);
+  },
+  direct: (requestId: string) =>
+    api
+      .post<AdvertiserContract>(`/partners/me/collab-requests/${enc(requestId)}/contract/direct`)
+      .then((r) => r.data),
+  mineFile: (requestId: string) =>
+    api
+      .get<Blob>(`/partners/me/collab-requests/${enc(requestId)}/contract/file`, { responseType: "blob" })
+      .then((r) => r.data),
+  store: (collabId: string, storeId: string) =>
+    api
+      .get<{ contract: StoreContractRow | null }>(`/partners/me/collabs/${enc(collabId)}/contract`, {
+        params: { store_id: storeId },
+      })
+      .then((r) => r.data.contract),
+  publicGet: (token: string) => api.get<PublicStoreContract>(`/partners/contracts/${enc(token)}`).then((r) => r.data),
+  sign: (token: string, body: { signer_name: string; signature: string }) =>
+    api.post<PublicStoreContract>(`/partners/contracts/${enc(token)}/sign`, body).then((r) => r.data),
+  admin: (collabId: string) =>
+    api.get<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts`).then((r) => r.data),
+  adminUpload: (collabId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/file`, form)
+      .then((r) => r.data);
+  },
+  adminConfirm: (collabId: string) =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/confirm`)
+      .then((r) => r.data),
+  adminReopen: (collabId: string) =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/reopen`)
+      .then((r) => r.data),
+  adminBrandFile: (collabId: string) =>
+    api
+      .get<Blob>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/file`, { responseType: "blob" })
+      .then((r) => r.data),
+  adminDeals: () => api.get<AdminCollabDeals>("/admin/collab/deals").then((r) => r.data),
+  adminProceed: (collabId: string) =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/proceed`)
+      .then((r) => r.data),
+  adminNotice: (collabId: string, body: { due_date: string; amount: number; production_costs?: ProductionCost[] }) =>
+    api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment`, body).then((r) => r.data),
+  adminPaid: (collabId: string, paid: boolean) =>
+    api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/paid`, { paid }).then((r) => r.data),
+  adminProduction: (collabId: string, action: "start" | "done" | "reset") =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/production`, { action })
+      .then((r) => r.data),
+  adminStore: (contractId: string) =>
+    api
+      .get<PublicStoreContract & { id: string; token: string | null }>(`/admin/collab/contracts/${enc(contractId)}`)
+      .then((r) => r.data),
+};
+
+export const contractKeys = {
+  deals: () => ["collab-contract", "deals"] as const,
+  adminDeals: () => ["collab-contract", "admin-deals"] as const,
+  mine: (requestId: string) => ["collab-contract", "mine", requestId] as const,
+  store: (collabId: string, storeId: string) => ["collab-contract", "store", collabId, storeId] as const,
+  public: (token: string) => ["collab-contract", "public", token] as const,
+  admin: (collabId: string) => ["collab-contract", "admin", collabId] as const,
+  adminStore: (contractId: string) => ["collab-contract", "admin-store", contractId] as const,
+};
+
+/** 광고주 — 내 콜라보 계약서(서버 의뢰만). */
+export function useMyContract(requestId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: contractKeys.mine(requestId ?? ""),
+    queryFn: () => contractApi.mine(requestId!),
+    enabled: Boolean(requestId) && enabled,
+  });
+}
+
+/** 광고주 — 모집을 시작한 내 콜라보 거래 전부(대시보드 · 내 콜라보 · 상세가 이 탭 상태에 합친다). */
+export function useMyDeals(enabled = true) {
+  return useQuery({ queryKey: contractKeys.deals(), queryFn: contractApi.deals, enabled });
+}
+
+/** 광고주 거래 동작(진행 확정 · 스캔본 · 직접 전달 · 이대로 진행 · 콜라보 취소) — 받은 값으로 캐시를 바로 고친다. */
+export function useMyContractActions(requestId: string | undefined) {
+  const qc = useQueryClient();
+  const put = (data: AdvertiserContract) => {
+    qc.setQueryData(contractKeys.mine(requestId ?? ""), data);
+    qc.setQueryData<CollabDeal[]>(contractKeys.deals(), (old) =>
+      old ? [data, ...old.filter((d) => d.collabId !== data.collabId)] : old,
+    );
+  };
+  return {
+    proceed: useMutation({ mutationFn: () => contractApi.proceed(requestId!), onSuccess: put }),
+    upload: useMutation({ mutationFn: (file: File) => contractApi.upload(requestId!, file), onSuccess: put }),
+    direct: useMutation({ mutationFn: () => contractApi.direct(requestId!), onSuccess: put }),
+    decide: useMutation({ mutationFn: () => contractApi.decide(requestId!), onSuccess: put }),
+    cancel: useMutation({ mutationFn: () => contractApi.cancel(requestId!), onSuccess: put }),
+  };
+}
+
+/** 제휴사 매장 — 이 매장의 매장 계약서(확정 매장만, 없으면 null). */
+export function useStoreContract(collabId: string, storeId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: contractKeys.store(collabId, storeId ?? ""),
+    queryFn: () => contractApi.store(collabId, storeId!),
+    enabled: Boolean(storeId) && enabled,
+  });
+}
+
+/** 서명 링크 — 로그인한 그 매장 연결 회원만(서버가 403). 회원이 바뀌면 다시 받는다. */
+export function usePublicContract(token: string, userId: string | undefined) {
+  return useQuery({
+    queryKey: [...contractKeys.public(token), userId ?? ""],
+    queryFn: () => contractApi.publicGet(token),
+    enabled: Boolean(userId),
+    retry: false,
+  });
+}
+
+export function useSignContract(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { signer_name: string; signature: string }) => contractApi.sign(token, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: contractKeys.public(token) });
+      // 매장 콜라보 목록(계약서 상태 · 알림 "매장 계약서에 서명해 주세요")도 새로.
+      void qc.invalidateQueries({ queryKey: partnersKeys.storeCollabs("").slice(0, -1) });
+    },
+  });
+}
+
+export function useAdminContracts(collabId: string) {
+  return useQuery({ queryKey: contractKeys.admin(collabId), queryFn: () => contractApi.admin(collabId) });
+}
+
+/** 어드민 "계약 · 입금" 목록 · 대시보드 할 일 수 · 메뉴 숫자(refetchInterval). */
+export function useAdminDeals(enabled = true, refetchInterval?: number) {
+  return useQuery({
+    queryKey: contractKeys.adminDeals(),
+    queryFn: contractApi.adminDeals,
+    enabled,
+    refetchInterval,
+  });
+}
+
+export function useAdminContractActions(collabId: string) {
+  const qc = useQueryClient();
+  const put = (data: AdminCollabContracts) => {
+    qc.setQueryData(contractKeys.admin(collabId), data);
+    void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
+  };
+  return {
+    upload: useMutation({ mutationFn: (file: File) => contractApi.adminUpload(collabId, file), onSuccess: put }),
+    confirm: useMutation({ mutationFn: () => contractApi.adminConfirm(collabId), onSuccess: put }),
+    reopen: useMutation({ mutationFn: () => contractApi.adminReopen(collabId), onSuccess: put }),
+    proceed: useMutation({ mutationFn: () => contractApi.adminProceed(collabId), onSuccess: put }),
+    notice: useMutation({
+      mutationFn: (body: { due_date: string; amount: number; production_costs?: ProductionCost[] }) => contractApi.adminNotice(collabId, body),
+      onSuccess: put,
+    }),
+    paid: useMutation({ mutationFn: (paid: boolean) => contractApi.adminPaid(collabId, paid), onSuccess: put }),
+    production: useMutation({
+      mutationFn: (action: "start" | "done" | "reset") => contractApi.adminProduction(collabId, action),
+      onSuccess: put,
+    }),
+  };
+}
+
+export function useAdminStoreContract(contractId: string | null) {
+  return useQuery({
+    queryKey: contractKeys.adminStore(contractId ?? ""),
+    queryFn: () => contractApi.adminStore(contractId!),
+    enabled: Boolean(contractId),
+  });
+}

@@ -9,11 +9,11 @@ import { ExternalTrigger } from "@/components/common/ExternalTrigger";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { CloseMediumIcon } from "@/components/icons";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
-import { chipOf, todosOf, type Tone } from "@/lib/partnersPreview";
+import { chipOf, COLLAB_CANCEL_SEEN, todosOf, type Tone } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
-import { usePartnerWorkspace } from "./partnerState";
+import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import { useProvisionalGate } from "./ProvisionalGate";
 
 /*
@@ -96,6 +96,7 @@ function NotificationContent({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const gate = useProvisionalGate();
   const items = useNotifications();
+  const commands = useCollabCommands();
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-[8px] border-b border-gray-100 py-[12px] pr-[12px] pl-[20px]">
@@ -124,6 +125,8 @@ function NotificationContent({ onClose }: { onClose: () => void }) {
           onAction={(key) => {
             const item = items.find((t) => t.id === key);
             if (!item) return;
+            // 콜라보 취소 알림은 누르면 확인한 것으로 — 알림에서 빠진다(최근 활동 · 참여 이력엔 남는다).
+            if (item.kind === "cancelled") commands.readNotice(item.collabId, COLLAB_CANCEL_SEEN);
             onClose();
             // 임시 승인이면 상세 대신 안내 창(ProvisionalGate).
             if (gate.block()) return;

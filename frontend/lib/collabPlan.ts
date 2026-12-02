@@ -39,6 +39,31 @@ export interface PlanItem {
   key: string;
   prep: PrepKey;
   note: string;
+  /** admix 제작 가능 확인(12-01) — admix 제작(prep admix)일 때 admix가 적는다. 없으면 확인 전. */
+  makeCheck?: MakeCheck | null;
+}
+
+/**
+ * admix 제작 가능 확인(12-01 사용자: "의뢰서, 기획안 적을 때 admix 제작이 있으면 제작이 가능한지 체크해서 알려주는 기능",
+ * "admix가 확인해 표시") — checking 확인 중(같은 날 "확인 중도 넣어줘") · ok 제작 가능 · hard 어려움(사유 필수).
+ * 광고주가 조건을 고치면 서버가 지운다(다시 확인).
+ */
+export interface MakeCheck {
+  status: "checking" | "ok" | "hard";
+  note: string | null;
+}
+export const MAKE_CHECK_LABEL: Record<MakeCheck["status"], string> = {
+  checking: "제작 확인 중",
+  ok: "제작 가능",
+  hard: "제작 어려움",
+};
+
+/** 제작 가능 확인 한 줄 글 — admix 제작이 아니면 "". 기획안 고치기 "지금" 줄에 붙인다. */
+export function makeCheckText(item: Pick<PlanItem, "prep" | "makeCheck"> | undefined): string {
+  if (item?.prep !== "admix") return "";
+  const ch = item.makeCheck;
+  if (!ch) return "제작 가능 여부 확인 전";
+  return [MAKE_CHECK_LABEL[ch.status], blank(ch.note)].filter(Boolean).join(" · ");
 }
 
 /** 지정 희망 매장 — 차수에 넣은 그때 이름 · 지역 · 등급 · 금액. */
@@ -271,8 +296,12 @@ export function fieldValue(c: PlanContent, k: PlanFieldKey): string {
     case "ops:checkPhoto":
       return blank(opsOf(c)[k.slice(4) as OpsKey]);
     default: {
+      // 제작 가능 확인(admix 제작만)도 비교에 — 확인만 바꿔도 '수정'(12-01 사용자 "제작 확인 중, 제작 가능, 제작 어려움도
+      // 2차 수정 내역에 보이게 해줘"). 서버 _field_value 와 같다.
       const row = itemOf(c, k.slice(5) as BaseItem);
-      return row ? `${row.prep}|${blank(row.note)}` : "";
+      if (!row) return "";
+      const check = row.prep === "admix" && row.makeCheck ? `|${row.makeCheck.status}|${blank(row.makeCheck.note)}` : "";
+      return `${row.prep}|${blank(row.note)}${check}`;
     }
   }
 }
@@ -553,7 +582,8 @@ export function scheduleParts(s: PlanContent["schedule"] | undefined): ScheduleP
   return keys.flatMap(([k, label]) => {
     // 중간 보고가 여러 번이면(11-27) 날짜를 잇는다 — 예전 차수는 midReport 하나.
     const many = k === "midReport" && Array.isArray(s?.midReports) ? s.midReports.filter(Boolean) : [];
-    if (many.length) return [{ label, value: many.map((d) => mdw(String(d))).join(" · ") }];
+    // 날짜끼리는 " / "(12-01 사용자 "가운데 점 말고 /로 구분해 줘") — "01.04 (월) / 01.08 (금)".
+    if (many.length) return [{ label, value: many.map((d) => mdw(String(d))).join(" / ") }];
     const v = s?.[k];
     return typeof v === "string" && v ? [{ label, value: mdw(v) }] : [];
   });
@@ -634,7 +664,13 @@ export function roundPayloadOf(
       midReport: null,
       midReports: chosenMidReports(draft).length ? [...new Set(chosenMidReports(draft))].sort() : null,
       extraPlan: blank(draft.extraPlan) || null,
-      items: draft.items.map((x) => ({ ...x, note: x.note.trim() })),
+      items: draft.items.map((x) => ({
+        ...x,
+        note: x.note.trim(),
+        // 제작 가능 확인은 admix 제작에만(서버도 그 밖은 버린다).
+        makeCheck:
+          x.prep === "admix" && x.makeCheck ? { ...x.makeCheck, note: blank(x.makeCheck.note) || null } : null,
+      })),
       ops: opsPayloadOf(draft.ops),
       preferredIds: preferred.map((p) => p.id),
       estimate: d.estimate,
@@ -663,7 +699,12 @@ export function planAvgOf(b: PlanBlock, fallback: number) {
 }
 
 /** 보내기 전 검사 — 서버와 같은 규칙. 오류가 있는 항목 키 → 글. */
-export function planErrorsOf(c: PlanContent, before: PlanContent): Partial<Record<PlanFieldKey, string>> {
+export function planErrorsOf(
+  c: PlanContent,
+  before: PlanContent,
+  /** admix가 보내는 기획안 — admix 제작 항목은 제작 가능 확인을 꼭 고른다(12-01 사용자 "앞에 빨간색 * 붙여줘"). */
+  opts: { requireMakeCheck?: boolean } = {},
+): Partial<Record<PlanFieldKey, string>> {
   const e: Partial<Record<PlanFieldKey, string>> = {};
   if (!c.title.trim()) e.title = "캠페인명을 적어 주세요.";
   else if (c.title.trim().length > 30) e.title = "캠페인명은 30자까지예요.";
@@ -687,6 +728,12 @@ export function planErrorsOf(c: PlanContent, before: PlanContent): Partial<Recor
   else if (c.preferred.length > c.targetStores) e.preferred = `지정 희망 매장(${c.preferred.length}곳)보다 목표가 적어요.`;
   if (!c.items.length) e[itemKey(BASE_ITEMS[0])] = "콜라보 기본안을 하나 이상 넣어 주세요.";
   for (const x of c.items) if (!x.note.trim()) e[itemKey(x.key as BaseItem)] = "조건을 적어 주세요.";
+  for (const x of c.items) {
+    if (x.prep !== "admix") continue;
+    if (opts.requireMakeCheck && !x.makeCheck) e[itemKey(x.key as BaseItem)] ??= "제작 가능 여부를 골라 주세요.";
+    else if (x.makeCheck?.status === "hard" && !blank(x.makeCheck.note))
+      e[itemKey(x.key as BaseItem)] ??= "제작이 어려운 이유를 적어 주세요.";
+  }
   for (const k of OPS_KEYS)
     if (blank(opsOf(c)[k]).length > OPS_MAX[k]) e[opsKey(k)] = `${OPS_LABEL[k]}은(는) ${OPS_MAX[k]}자까지예요.`;
   if (blank(opsOf(c).benefitWhen).length > OPS_MAX.benefitWhen)

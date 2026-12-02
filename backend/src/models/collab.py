@@ -49,6 +49,8 @@ class Collab(Base):
     check_photo = Column(String(200), nullable=True)
     staff_script = Column(Text, nullable=True)
     target_stores = Column(Integer, nullable=False, default=1, server_default="1")
+    # 최소 매장 수(109, 12-01) — 이만큼은 확정돼야 진행. 비면 정하지 않음. 의뢰에서 모집을 시작하면 기획안 값을 옮긴다.
+    min_stores = Column(Integer, nullable=True)
     status = Column(String(20), nullable=False, default="draft", server_default="draft")  # draft/published/cancelled
     admin_memo = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)

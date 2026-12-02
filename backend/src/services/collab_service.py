@@ -214,6 +214,11 @@ def serialize_for_store(
     # 매장이 최종 확정 요청을 거절했으면(105) — 지금 상황 문구가 "거절했어요"로 바뀐다.
     if p is not None and p.status == "declined" and p.declined_by == "store":
         out.update(declinedByStore=True, declineReason=p.decline_reason)
+    # 콜라보 취소(광고주 · admix) — 언제 · 누가. 최근 활동 · 알림 · 참여 이력이 쓴다(12-01).
+    if standing == "cancelled" and p is not None:
+        last = next((lg for lg in reversed(p.logs) if lg.kind == "collab_cancelled"), None)
+        if last is not None:
+            out.update(collabCancelledAt=_iso(last.created_at), collabCancelledBy=last.actor)
     if slot is not None:
         out["slotNo"] = slot
     if p is not None and p.confirm_no:
@@ -273,6 +278,8 @@ def _reopen(p: CollabParticipant) -> None:
 
 def list_for_store(db: Session, user: User, store_id: str) -> dict:
     """이 매장이 보는 콜라보 — 지금 모집 중인 공고 + 이 매장이 참여한(했던) 콜라보."""
+    from src.services import collab_contract_service  # 서로 부르는 모듈이라 함수 안에서
+
     store = ps.own_store(db, user, store_id)
     today = today_kst()
     mine = (
@@ -309,9 +316,10 @@ def list_for_store(db: Session, user: User, store_id: str) -> dict:
         if p is None and c.status == "cancelled":
             continue
         blocked = p is None and any(_overlaps(c, h) for h in holding)
-        items.append(
-            serialize_for_store(c, p, rank=rank.get(p.id) if p else None, applied=count.get(c.id, 0), blocked=blocked)
-        )
+        row = serialize_for_store(c, p, rank=rank.get(p.id) if p else None, applied=count.get(c.id, 0), blocked=blocked)
+        # 매장 계약서(110) — 확정 매장 · 광고주 진행 확정 뒤에만(대시보드 할 일 · 상세 서명 줄 · 단계 표시).
+        row["contract"] = collab_contract_service.store_brief(db, c, p)
+        items.append(row)
     return {"today": today.isoformat(), "items": items}
 
 
@@ -469,6 +477,15 @@ def _log(p: CollabParticipant, kind: str, actor: str | None, detail: str | None 
     """참여 이력(106) 한 줄 — 지우지 않고 쌓는다(2026-11-30 사용자 "안 지워지고, 로그로 이어서 적어줘").
     새 참여 줄(아직 db.add 전)에도 붙일 수 있게 관계에 바로 단다."""
     p.logs.append(CollabParticipantLog(kind=kind, actor=actor, detail=detail, created_at=datetime.now(timezone.utc)))
+
+
+def log_collab_cancelled(c: Collab, actor: str) -> None:
+    """콜라보 자체를 취소할 때(광고주 콜라보 취소 brand · 어드민 상태 "취소" admix) — 참여 중인 매장마다 이력 한 줄.
+    참여 줄 상태는 그대로 두고(확정했던 매장임을 남긴다) 매장 화면은 콜라보 상태로 "취소"를 그린다.
+    매장 최근 활동 · 알림 · 참여 이력이 이 줄의 일시 · 누가를 쓴다(12-01 사용자 "제휴사 대시보드의 최근 활동과 참여이력과 알림에 남게")."""
+    for p in c.participants:
+        if p.status in ACTIVE:
+            _log(p, "collab_cancelled", actor)
 
 
 def _mark_confirmed(
@@ -654,6 +671,7 @@ def admin_serialize(c: Collab, counts: dict | None = None) -> dict:
         checkPhoto=c.check_photo,
         staffScript=c.staff_script,
         targetStores=c.target_stores,
+        minStores=c.min_stores,
         status=c.status,
         phase=phase_of(c),
         adminMemo=c.admin_memo,
@@ -988,6 +1006,8 @@ def _apply_collab(c: Collab, data: dict) -> None:
     if "status" in data:
         if data["status"] not in COLLAB_STATUSES:
             raise HTTPException(status_code=400, detail="상태를 다시 골라 주세요.")
+        if data["status"] == "cancelled" and c.status != "cancelled":
+            log_collab_cancelled(c, "admix")
         c.status = data["status"]
     if "items" in data:
         c.items = _clean_items(data["items"])
@@ -999,6 +1019,15 @@ def _apply_collab(c: Collab, data: dict) -> None:
         if n < 1:
             raise HTTPException(status_code=400, detail="목표 매장 수는 1곳 이상이어야 해요.")
         c.target_stores = n
+    # 최소 매장 수(109, 12-01) — 비우면 정하지 않음. 목표보다 많을 수 없다.
+    if "min_stores" in data:
+        m = data["min_stores"]
+        m = int(m) if m not in (None, "") else None
+        if m is not None and m < 1:
+            raise HTTPException(status_code=400, detail="최소 매장 수는 1곳 이상이어야 해요.")
+        c.min_stores = m
+    if c.min_stores is not None and c.min_stores > c.target_stores:
+        raise HTTPException(status_code=400, detail="최소 매장 수는 목표 매장 수보다 많을 수 없어요.")
     labels = {
         "recruit_start": "모집 시작",
         "recruit_end": "모집 마감",
@@ -1072,6 +1101,84 @@ def _detail(db: Session, c: Collab) -> dict:
         for n in c.notices
     ]
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
+    out["advertiserLog"] = _advertiser_log(db, c, parts)
+    return out
+
+
+# 광고주 기록(12-01 사용자 "광고주의 로그를 찍어줘. 상태 변경, 확정, 등등") — 서버에 남는 광고주 행동만 시간순.
+# 이어진 의뢰: 의뢰서 보냄(광고주가 쓴 것만) · 광고주가 고쳐 보낸 기획안 차수 · 기획안 확정(admix 대리 확정도 표시) · 광고주 취소.
+# 매장: 참여 이력(106) 중 actor brand — 확정 요청 보내기(requested) · 빼기(unpicked) · 제외(declined) · 예전 고름(picked).
+# 계약 · 입금(110, admix-9f): 진행 여부 답 · 진행 확정 · 광고주 계약서 올림/원본 직접 전달 · 광고주 취소 · 입금 확인(admix).
+_BRAND_STORE_KINDS = ("requested", "unpicked", "declined", "picked")
+
+
+def _advertiser_log(db: Session, c: Collab, parts: list[CollabParticipant]) -> list[dict]:
+    from src.models.advertiser_collab_request import AdvertiserCollabRequest
+
+    out: list[dict] = []
+    req = db.query(AdvertiserCollabRequest).filter(AdvertiserCollabRequest.collab_id == c.id).first()
+    if req is not None:
+        if req.created_by_admin_id is None:
+            out.append(dict(at=_iso(req.created_at), kind="submitted", actor="brand", detail=req.code))
+        for r in req.rounds or []:
+            if r.author == "advertiser":
+                # 화면 차수 번호는 1차 의뢰서부터라 round_no + 1.
+                out.append(dict(at=_iso(r.created_at), kind="round", actor="brand", detail=f"{r.round_no + 1}차"))
+        if req.confirmed_at is not None:
+            by = req.confirmed_by or ("admix" if req.user_id is None else "advertiser")
+            out.append(
+                dict(at=_iso(req.confirmed_at), kind="confirmed", actor="admix" if by == "admix" else "brand")
+            )
+        if req.cancelled_at is not None and (req.cancelled_by or "advertiser") == "advertiser":
+            out.append(dict(at=_iso(req.cancelled_at), kind="cancelled", actor="brand"))
+    out.extend(_deal_log(db, c, req))
+    for p in parts:
+        s = p.store
+        for g in p.logs:
+            if g.actor == "brand" and g.kind in _BRAND_STORE_KINDS:
+                out.append(
+                    dict(
+                        at=_iso(g.created_at),
+                        kind=f"store_{g.kind}",
+                        actor="brand",
+                        storeCode=s.store_code if s else None,
+                        storeName=s.name if s else None,
+                    )
+                )
+    out.sort(key=lambda e: e["at"] or "")
+    return out
+
+
+def _deal_log(db: Session, c: Collab, req) -> list[dict]:
+    """계약 · 입금(110) 중 광고주 쪽 일 — 표가 없거나 아직 없으면 빈 목록."""
+    from src.models.collab_contract import CollabContract, CollabDeal
+
+    out: list[dict] = []
+    brand = (
+        db.query(CollabContract)
+        .filter(CollabContract.collab_id == c.id, CollabContract.party == "brand")
+        .first()
+    )
+    deal = db.get(CollabDeal, c.id)
+    if deal is not None and deal.decided_at is not None:
+        out.append(dict(at=_iso(deal.decided_at), kind="decision", actor="brand"))
+    if brand is not None:
+        # 누가 진행 확정했나(110 proceeded_by) — 예전 줄(값 없음)은 회원 아닌 광고주 의뢰(어드민이 대신 씀)만 admix 대리로 본다.
+        by = deal.proceeded_by if deal is not None else None
+        if by is None:
+            by = "admix" if req is None or req.user_id is None else "advertiser"
+        out.append(
+            dict(at=_iso(brand.created_at), kind="proceeded", actor="admix" if by == "admix" else "brand")
+        )
+        if brand.submitted_at is not None and brand.received_via in ("upload", "direct"):
+            out.append(dict(at=_iso(brand.submitted_at), kind=f"contract_{brand.received_via}", actor="brand"))
+    if deal is not None and deal.cancelled_at is not None:
+        after = brand is not None and brand.created_at <= deal.cancelled_at
+        out.append(
+            dict(at=_iso(deal.cancelled_at), kind="collab_cancelled" if after else "campaign_cancelled", actor="brand")
+        )
+    if deal is not None and deal.paid_at is not None:
+        out.append(dict(at=_iso(deal.paid_at), kind="paid", actor="admix"))
     return out
 
 

@@ -68,6 +68,7 @@ import {
   type FlowTask,
 } from "./collabFlow";
 import { ConfirmDocModal } from "./ConfirmDocModal";
+import { StoreContractCard } from "./StoreContractCard";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import {
   BIZ_LOCK_COPY,
@@ -617,12 +618,26 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
     default:
       return null;
   }
+  // 매장 계약서(110, 12-01) — 브랜드가 진행을 확정한 확정 매장만 "계약서" 칸이 최종 확정과 설치 사이에 생긴다.
+  // 서명 전이면 그 칸이 지금 단계. 진행 순서 표(collabFlow)와 확정서는 확정 때 본 그대로 둔다.
+  const k = c.standing === "confirmed" ? c.contract : null;
+  if (k) at = k.status === "pending" ? 2 : at + 1;
+  const contractStep: LifeStep[] = k
+    ? [
+        {
+          label: "계약서",
+          // 서명한 날(KST).
+          date: k.signedAt ? md(new Date(Date.parse(k.signedAt) + 9 * 3_600_000).toISOString()) : "서명 전",
+        },
+      ]
+    : [];
   const steps: LifeStep[] = [
     { label: "신청", date: `~${md(c.recruitEnd)}` },
     {
       label: "최종 확정",
       date: c.confirmedAt ? md(c.confirmedAt) : `~${md(c.confirmDue)}`,
     },
+    ...contractStep,
     {
       label: "설치",
       // 설치 기간(5곳당 하루, 11-26 사용자 "설치일이 달라") — 좁은 화면은 첫날만(진행 칸처럼).
@@ -640,7 +655,7 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
     },
     {
       label: "진행",
-      // 좁은 화면은 시작일만(다섯 칸이 한 줄에 들어가게).
+      // 좁은 화면은 시작일만(다섯 칸 — 계약서가 있으면 여섯 칸이 한 줄에 들어가게).
       date: (
         <>
           {md(c.startDate)}
@@ -1109,6 +1124,8 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
           — "최종 확정하기"를 누르면 기간 · 해야 할 일만 담은 확인 창이 바로 뜬다. */}
       <>
           <StatusPanel c={c} showSub={!action} />
+          {/* 매장 계약서(12-01) — 광고주가 진행을 확정하면 지금 상황 바로 아래에 서명 줄. */}
+          <StoreContractCard c={c} />
 
           <SectionGap />
 

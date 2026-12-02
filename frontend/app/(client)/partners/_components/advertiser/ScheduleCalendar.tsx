@@ -266,13 +266,23 @@ export function ScheduleCalendar({
     );
   };
 
+  /** 그 달 주마다 첫날(일요일) — 달이 걸친 주만. */
+  const weekStartsOf = (month: string) => {
+    const firstDay = `${month}-01`;
+    const lastDay = addDays(`${nextMonth(month)}-01`, -1);
+    const out: string[] = [];
+    for (let w = addDays(firstDay, -dow(firstDay)); w <= lastDay; w = addDays(w, 7)) out.push(w);
+    return out;
+  };
+  // 함께 보이는 달의 주 수를 맞춘다 — 5주 달 옆에 6주 달이 있으면 높이가 어긋나서(12-01 사용자 "달력이 서로 높이가 안 맞아!").
+  // 모자란 주는 날짜 없는 빈 줄로 채운다.
+  const weekRows = Math.max(...shown.map((m) => weekStartsOf(m).length));
+
   const monthView = (month: string, i: number) => {
     const [y, mo] = month.split("-").map(Number);
-    const firstDay = `${month}-01`;
-    const gridStart = addDays(firstDay, -dow(firstDay));
-    const lastDay = addDays(`${nextMonth(month)}-01`, -1);
-    const weeks: string[][] = [];
-    for (let w = gridStart; w <= lastDay; w = addDays(w, 7)) weeks.push(Array.from({ length: 7 }, (_, k) => addDays(w, k)));
+    const starts = weekStartsOf(month);
+    while (starts.length < weekRows) starts.push(addDays(starts[starts.length - 1], 7));
+    const weeks = starts.map((w) => Array.from({ length: 7 }, (_, k) => addDays(w, k)));
     return (
       <div key={month} className={cn("flex min-w-0 flex-col", lg ? "gap-[12px]" : "gap-[8px]")}>
         {/* 달 머리 — 맨 앞 달에만 이전, 맨 뒤 달에만 다음(한 달이면 한 줄에 둘 다). 다 펼쳐 보이면 달 이름만. */}

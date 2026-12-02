@@ -255,15 +255,8 @@ export function AdvPlanReview({
       <div className="flex min-w-0 flex-col gap-[16px]">
         {editing && draft ? (
           <PanelCard className={CARD}>
-            <div className="flex flex-col">
-              <Card.Title className="text-[16px] font-bold break-keep text-gray-900">
-                항목별로 고치기
-              </Card.Title>
-              <Card.Description className="text-[12px] break-keep text-gray-500">
-                {roundLabel(latest, BRAND_AUTHOR_LABEL)}에서 고쳐요 · {changed.length}개 항목 수정 ·
-                고친 항목엔 이유를 적어 주면 admix가 빨리 이해해요
-              </Card.Description>
-            </div>
+            {/* 제목 아래 "n차 · …에서 고쳐요 · n개 항목 수정 · 고친 항목엔 이유를 …" 안내는 뺐다(12-01 사용자 "이 문구는 빼줘"). */}
+            <Card.Title className="text-[16px] font-bold break-keep text-gray-900">항목별로 고치기</Card.Title>
             <PlanEditor
               base={latest.content}
               draft={draft}

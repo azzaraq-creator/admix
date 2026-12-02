@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Chip,
   Checkbox,
   CloseButton,
   Description,
@@ -18,6 +19,7 @@ import { ArrowLeft, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
+import { MakeCheckInput } from "@/components/collabPlan/PlanSheet";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { LoadingState } from "@/components/common/RouteStates";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -26,6 +28,7 @@ import { partnersApi, useMyBrands, usePartnersStores } from "@/hooks/partners";
 import { useModalConfirm } from "@/hooks/useModalConfirm";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { extractApiError } from "@/lib/apiError";
+import type { MakeCheck } from "@/lib/collabPlan";
 import type { AdvertiserBrand, CollabRequestPayload } from "@/lib/partners";
 import {
   MAKE_DAYS,
@@ -158,23 +161,23 @@ const toForm = (c: AdvCollab): AdvCollab => ({
 
 /**
  * 콜라보 담당자 "브랜드 담당자와 같아요" / "계정 담당자와 같아요"(11-11 사용자) — 고른 브랜드에 담당자 정보(079)가 있으면 그걸로,
- * 없으면 계정 담당자 정보(068 — 담당자 이름 · 직함 · 소속팀, 없으면 계정 이름 · 전화번호)로 채운다.
+ * 없으면 계정 담당자 정보(068 — 담당자 이름 · 직책 또는 소속팀, 없으면 계정 이름 · 전화번호)로 채운다.
+ * 직책 또는 소속팀 칸엔 그 칸 값(브랜드 contactDept · 계정 department)만 — 직함은 붙이지 않는다(12-01 사용자 "직함과 … 둘 다 가져오는 것 같아").
  * 한 사람 정보가 섞이지 않게 칸마다 고르지 않고 한쪽에서만 가져온다. 비어 있는 칸은 직접 적게 둔다(모두 필수).
  * 채운 칸도 고칠 수 있고, 고치면 체크가 풀린다(11-11 사용자). 체크 아래 안내 문구는 없앴다.
  * 체크 글자는 실제로 채울 쪽 이름만 — 브랜드 담당자가 등록돼 있으면 "브랜드", 아니면 "계정"(11-11 사용자).
  */
 type ContactFields = Pick<CollabContact, "name" | "phone" | "role">;
 const CONTACT_KEYS = ["name", "phone", "role"] as const;
-const roleOf = (dept?: string | null, title?: string | null) =>
-  [dept, title].map((v) => v?.trim()).filter(Boolean).join(" ");
+const roleOf = (dept?: string | null) => dept?.trim() ?? "";
 const anyContact = (c: ContactFields) => CONTACT_KEYS.some((k) => c[k]);
 function contactSourceOf(brand: AdvertiserBrand | undefined, me: MeResponse | undefined) {
   if (brand) {
-    const c = { name: brand.contactName?.trim() ?? "", phone: (brand.contactPhone ?? "").replace(/\D/g, ""), role: roleOf(brand.contactDept, brand.contactTitle) };
+    const c = { name: brand.contactName?.trim() ?? "", phone: (brand.contactPhone ?? "").replace(/\D/g, ""), role: roleOf(brand.contactDept) };
     if (anyContact(c)) return { kind: "brand" as const, c };
   }
   if (me) {
-    const c = { name: (me.contact_name || me.name || "").trim(), phone: (me.phone ?? "").replace(/\D/g, ""), role: roleOf(me.department, me.position) };
+    const c = { name: (me.contact_name || me.name || "").trim(), phone: (me.phone ?? "").replace(/\D/g, ""), role: roleOf(me.department) };
     if (anyContact(c)) return { kind: "account" as const, c };
   }
   return null;
@@ -211,7 +214,8 @@ type ErrorKey =
   | "end"
   | "stores"
   | `note-${BaseItem}`
-  | `prep-${BaseItem}`;
+  | `prep-${BaseItem}`
+  | `make-${BaseItem}`;
 
 /** 보내기 검사에 걸린 칸 이름 — 토스트에 쓴다. 순서 = 화면 위에서 아래(진행 기간은 맨 위 예상 일정 달력, 11-16). */
 const ERROR_FIELD = {
@@ -230,7 +234,7 @@ const ERROR_FIELD = {
 const ERROR_ORDER = Object.keys(ERROR_FIELD);
 const fieldOrder = (k: string) => {
   // 기본안별 준비 상태 · 조건은 "콜라보 기본안" 자리에(같은 기본안 안에서는 준비 상태 → 조건, 원래 순서 그대로).
-  const base = k.startsWith("prep-") || k.startsWith("note-") ? "items" : k;
+  const base = k.startsWith("prep-") || k.startsWith("note-") || k.startsWith("make-") ? "items" : k;
   return ERROR_ORDER.indexOf(base) + (base === k ? 0 : 0.5);
 };
 const fieldName = (k: string) =>
@@ -238,6 +242,8 @@ const fieldName = (k: string) =>
     ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 준비 상태`
     : k.startsWith("note-")
       ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 조건`
+      : k.startsWith("make-")
+        ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 제작 확인`
       : ERROR_FIELD[k as keyof typeof ERROR_FIELD];
 /** 걸린 칸 토스트(11-11 사용자: "빠진 칸이 뭔지 알려줘") — 하나면 그 칸 안내 그대로, 여럿이면 칸 이름(셋까지 + 외 N칸). */
 const SHOWN_FIELDS = 3;
@@ -675,6 +681,8 @@ export function RequestForm({
   // 고른 기획서 파일 — 화면엔 이름 · 크기만 두고, 보낼 때 서버에 올린다(081).
   const [planFile, setPlanFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
+  // admix 제작 가능 확인(12-01) — 관리자가 의뢰서를 직접 쓸 때만. 광고주 의뢰서엔 admix가 기획안에서 적는다.
+  const [makeChecks, setMakeChecks] = useState<Partial<Record<BaseItem, MakeCheck>>>({});
   const set = <K extends keyof AdvCollab>(k: K, v: AdvCollab[K], err?: ErrorKey) => {
     setD((x) => ({ ...x, [k]: v }));
     if (err) setErrors((e) => ({ ...e, [err]: undefined }));
@@ -862,6 +870,8 @@ export function RequestForm({
     for (const i of d.items) {
       if (!d.itemPrep?.[i]) e[`prep-${i}`] = `${ITEM_LABEL[i]} 준비 상태를 골라 주세요.`;
       if (!d.itemNotes[i]?.trim()) e[`note-${i}`] = `${ITEM_LABEL[i]} 조건을 적어 주세요.`;
+      if (admin && d.itemPrep?.[i]?.byAdmix && makeChecks[i]?.status === "hard" && !makeChecks[i]?.note?.trim())
+        e[`make-${i}`] = "제작이 어려운 이유를 적어 주세요.";
     }
     // 진행 기간은 비워 두고 시작하므로(11-11) 안 골랐으면 그것부터 알린다.
     if (!hasPeriod) e.start = "진행 기간을 골라 주세요.";
@@ -907,7 +917,16 @@ export function RequestForm({
     start_date: next.startDate,
     end_date: next.endDate,
     contact: { name: next.contact?.name ?? "", phone: next.contact?.phone ?? "", role: next.contact?.role ?? "" },
-    items: next.items.map((i) => ({ key: i, prep: prepKeyOf(next.itemPrep?.[i]) ?? "ready", note: next.itemNotes[i]?.trim() ?? "" })),
+    items: next.items.map((i) => {
+      const prep = prepKeyOf(next.itemPrep?.[i]) ?? "ready";
+      const check = admin && prep === "admix" ? makeChecks[i] : undefined;
+      return {
+        key: i,
+        prep,
+        note: next.itemNotes[i]?.trim() ?? "",
+        ...(check ? { makeCheck: { status: check.status, note: check.note?.trim() || null } } : {}),
+      };
+    }),
     extra_plan: next.extraPlan ?? null,
     course: next.course,
     min_stores: next.minStores,
@@ -1132,8 +1151,14 @@ export function RequestForm({
                 진행 기간
               </span>
               <span className={cn("min-w-0 truncate text-[13px] text-gray-600", (errors.start ?? errors.end) && "font-semibold text-error")}>
-                {errors.start ?? errors.end ?? (len ? `${mdw(d.startDate)} ~ ${mdw(d.endDate)} · ${len}일` : "아직 고르지 않았어요.")}
+                {errors.start ?? errors.end ?? (len ? `${mdw(d.startDate)} ~ ${mdw(d.endDate)}` : "아직 고르지 않았어요.")}
               </span>
+              {/* 일수는 날짜 옆 회색 칩(12-01 사용자 "10일은 Chip으로 보여줘") — 예전엔 "· 10일" 글자. */}
+              {!(errors.start ?? errors.end) && len > 0 && (
+                <Chip size="sm" variant="soft" className="-ml-[4px] shrink-0">
+                  {len}일
+                </Chip>
+              )}
               <Button
                 size="sm"
                 variant="tertiary"
@@ -1313,12 +1338,28 @@ export function RequestForm({
                     prepError={errors[`prep-${i}`]}
                     noteError={errors[`note-${i}`]}
                     prepNote={
-                      prep?.byAdmix && (
+                      prep?.byAdmix &&
+                      // 관리자가 쓸 때는 제작 가능 확인(12-01), 광고주에겐 기간 · 비용 · 확인 안내.
+                      (admin ? (
+                        <MakeCheckInput
+                          label={ITEM_LABEL[i]}
+                          value={makeChecks[i]}
+                          error={errors[`make-${i}`]}
+                          onChange={(v) => {
+                            setMakeChecks((m) => {
+                              const { [i]: _drop, ...rest } = m;
+                              void _drop;
+                              return v ? { ...rest, [i]: v } : rest;
+                            });
+                            setErrors((x) => ({ ...x, [`make-${i}`]: undefined }));
+                          }}
+                        />
+                      ) : (
                         <span className="text-[12px] leading-[1.5] font-medium break-keep text-gray-600">
                           admix 제작은 <b className="font-bold text-gray-800">영업일 약 {MAKE_DAYS}일</b> 걸려요. 제작 비용은 콜라보 비용과 별도로
-                          견적을 안내드립니다.
+                          견적을 안내드립니다. 제작 가능 여부는 admix가 확인해 기획안으로 알려 드려요.
                         </span>
-                      )
+                      ))
                     }
                   />
                 );
@@ -1551,10 +1592,14 @@ export function RequestForm({
             )}
             {/* 고른 진행 기간 — 달력은 맨 위로 옮겼다(11-16 사용자, 석 달 보기 · 달력에서 바로 고르기 · 위에 고정). */}
             {hasPeriod && (
-              <p className="flex items-baseline justify-between gap-[8px] rounded-[14px] bg-surface px-[12px] py-[10px]">
+              <p className="flex items-center justify-between gap-[8px] rounded-[14px] bg-surface px-[12px] py-[10px]">
                 <span className="text-[13px] font-semibold text-gray-700">진행 기간</span>
-                <span className="text-right text-[13px] font-bold text-gray-900">
-                  {mdw(d.startDate)} ~ {mdw(d.endDate)} <span className="font-semibold text-gray-500">· {len}일</span>
+                {/* 일수는 위 고정 줄과 같은 회색 칩(12-01 사용자 "준비 기간 카드도 Chip으로 맞춰줘"). */}
+                <span className="flex items-center gap-[6px] text-right text-[13px] font-bold text-gray-900">
+                  {mdw(d.startDate)} ~ {mdw(d.endDate)}
+                  <Chip size="sm" variant="soft" className="shrink-0">
+                    {len}일
+                  </Chip>
                 </span>
               </p>
             )}

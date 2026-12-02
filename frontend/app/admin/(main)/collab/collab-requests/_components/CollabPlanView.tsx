@@ -259,7 +259,7 @@ export function CollabPlanView({
 
   const submit = async () => {
     if (!draft) return;
-    const e = planErrorsOf(draft, latest.content);
+    const e = planErrorsOf(draft, latest.content, { requireMakeCheck: true });
     setErrors(e);
     const first = Object.keys(e)[0];
     if (first) {
@@ -390,12 +390,13 @@ export function CollabPlanView({
   const actions = (
     <>
       {/* 늘 같은 색(11-27 사용자: "2차 기획안이랑 동일하게") — 광고주 확인 중이어도 잇달아 보낼 수 있다.
-          옆 "기획안 확정"(보라)과 다른 색으로(같은 날: "n차 기획안 만들기 버튼을 다른 색깔로"). */}
-      <Button size="sm" variant="secondary" onPress={start}>
+          12-01 사용자 "눈에 잘 띄게 보라색 버튼으로" — 만들기가 보라, 옆 "기획안 확정"은 연보라로 바꿔 둘을 가른다
+          (11-27 "n차 기획안 만들기 버튼을 다른 색깔로"). */}
+      <Button size="sm" variant="primary" onPress={start}>
         {startText}
       </Button>
       {canConfirm && (
-        <Button size="sm" variant="primary" onPress={() => void confirmByAdmix()} isPending={confirmPlan.isPending}>
+        <Button size="sm" variant="secondary" onPress={() => void confirmByAdmix()} isPending={confirmPlan.isPending}>
           기획안 확정
         </Button>
       )}
@@ -459,7 +460,7 @@ export function CollabPlanView({
                   onDraft={(next) => {
                     setDraft(next);
                     if (Object.keys(errors).length)
-                      setErrors(planErrorsOf(next, latest.content));
+                      setErrors(planErrorsOf(next, latest.content, { requireMakeCheck: true }));
                   }}
                   notes={notes}
                   onNotes={setNotes}

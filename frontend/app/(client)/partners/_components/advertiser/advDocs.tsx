@@ -231,21 +231,36 @@ export function InvoiceModal({
         sub={`${c.brand} · ${c.title}`}
         meta={[
           ["계산서 번호", b.invoiceNo],
-          ["발행", kstStamp(b.confirmedAt)],
+          ["발행", kstStamp(b.issuedAt ?? b.confirmedAt)],
           ["입금 기한", kstStamp(b.dueAt)],
           ["진행 기간", `${dot(c.startDate)} ~ ${dot(c.endDate).slice(5)}`],
         ]}
       />
       <Table
-        head={["매장", "등급", "금액(1건)"]}
-        rows={stores.map((s) => [
-          <StoreCell key="n" name={s?.name} area={s?.area} />,
-          s?.grade ? COLLAB_GRADE_LABEL[s.grade] : "-",
-          <span key="f" className="right font-semibold text-gray-900">
-            {s?.fee ? wonText(s.fee) : "금액 협의"}
-          </span>,
-        ])}
-        foot={[`확정 매장 ${b.stores}곳`, "", wonText(b.amount)]}
+        // 제작비 줄이 있으면 머리를 "항목 · 금액"으로(매장 · 1건 기준이 아닌 줄이 섞인다).
+        head={b.productionCosts?.length ? ["항목", "등급", "금액"] : ["매장", "등급", "금액(1건)"]}
+        rows={[
+          ...stores.map((s) => [
+            <StoreCell key="n" name={s?.name} area={s?.area} />,
+            s?.grade ? COLLAB_GRADE_LABEL[s.grade] : "-",
+            <span key="f" className="right font-semibold text-gray-900">
+              {s?.fee ? wonText(s.fee) : "금액 협의"}
+            </span>,
+          ]),
+          // admix 제작비 — 제작 항목마다 한 줄(12-01 사용자 "제작 항목마다 금액").
+          ...(b.productionCosts ?? []).map((x) => [
+            <StoreCell key="n" name={x.label} area="admix 제작" />,
+            "-",
+            <span key="f" className="right font-semibold text-gray-900">
+              {wonText(x.amount)}
+            </span>,
+          ]),
+        ]}
+        foot={[
+          `확정 매장 ${b.stores}곳${b.productionCosts?.length ? ` · 제작 ${b.productionCosts.length}건` : ""}`,
+          "",
+          wonText(b.amount),
+        ]}
       />
       <p>
         {b.paidAt

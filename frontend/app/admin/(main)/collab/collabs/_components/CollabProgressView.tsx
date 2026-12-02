@@ -10,6 +10,8 @@ import { useMemo, useState } from "react";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { LoadingState } from "@/components/common/RouteStates";
 import { useAdminCollabProgress } from "@/hooks/adminCollab";
+import { useAdminDeals } from "@/hooks/collabContract";
+import type { CollabDeal } from "@/lib/collabContract";
 import {
   type AdminCollabProgress,
   COLLAB_TYPE_LABEL,
@@ -180,6 +182,9 @@ function AdmixMakes({
   rows: AdminCollabProgress[];
   today: string;
 }) {
+  // 입금 · 제작 상태(110, 12-01 사용자 "admix 제작 있으면 제작 시작") — 입금 확인 뒤에만 시작한다.
+  const { data: deals } = useAdminDeals();
+  const dealOf = new Map((deals?.items ?? []).map((d) => [d.collabId, d]));
   const groups = rows
     .map((c) => ({ c, items: c.items.filter((it) => it.prep === "admix") }))
     .filter((g) => g.items.length > 0)
@@ -226,6 +231,7 @@ function AdmixMakes({
                         {c.title}
                       </span>
                       <span className={cn(LABEL, "truncate")}>{c.brandName}</span>
+                      <MakeChip d={dealOf.get(c.id)} />
                     </span>
                     <ul className="flex flex-col gap-[4px]">
                       {items.map((it) => (
@@ -256,6 +262,24 @@ function AdmixMakes({
         <p className="text-sm text-disabled">-</p>
       )}
     </AdminPanel>
+  );
+}
+
+/** 제작 상태 칩 — 입금 전 · 시작 전 · 제작 중 · 완료(은은하게, 시작할 차례만 노랑). */
+function MakeChip({ d }: { d: CollabDeal | undefined }) {
+  const paid = Boolean(d?.payment.paidAt);
+  const m = d?.production;
+  const [label, color] = m?.doneAt
+    ? (["제작 완료", "success"] as const)
+    : m?.startedAt
+      ? (["제작 중", "accent"] as const)
+      : paid
+        ? (["제작 시작 전", "warning"] as const)
+        : (["입금 전", "default"] as const);
+  return (
+    <Chip size="sm" variant="soft" color={color} className="mt-[4px] w-fit">
+      {label}
+    </Chip>
   );
 }
 

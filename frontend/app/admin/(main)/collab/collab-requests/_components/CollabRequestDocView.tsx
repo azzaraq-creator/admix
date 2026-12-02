@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FilePreviewModal } from "@/components/collabPlan/FilePreview";
+import { MakeCheckLine } from "@/components/collabPlan/PlanSheet";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { LoadingState } from "@/components/common/RouteStates";
 import {
@@ -727,8 +728,10 @@ function DocPaper({
               >
                 {PREP_DOC[it.prep] ?? it.prep}
               </Chip>,
-              <span key="note" className="whitespace-pre-line break-keep">
+              <span key="note" className="flex flex-col whitespace-pre-line break-keep">
                 {it.note}
+                {/* admix 제작 가능 확인(12-01) — admix가 적은 확인, 없으면 확인 전. */}
+                {it.prep === "admix" && <MakeCheckLine check={it.makeCheck} />}
               </span>,
             ])}
           />

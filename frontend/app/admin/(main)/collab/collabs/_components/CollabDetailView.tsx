@@ -9,12 +9,13 @@ import {
   ListBox,
   Modal,
   Spinner,
+  Tabs,
   TextArea,
 } from "@heroui/react";
 import { ChevronDown, ChevronLeft, ImagePlus, Phone, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ConfirmDocDialog } from "@/app/(client)/partners/_components/workspace/ConfirmDocModal";
@@ -71,6 +72,14 @@ import {
   ParticipantChip,
   PhaseChip,
 } from "../../_components/collabUi";
+import { CollabContractsSection } from "./CollabContractsSection";
+
+/**
+ * 상세 탭(12-01 사용자 "이것저것 다 모아둔 거 같아. 탭으로 분리를 하던 정리해 줘") — 주소 ?tab= 로 남겨
+ * 수정 화면 · 다른 메뉴에서 돌아와도 보던 탭이 열린다(계약 · 입금 화면은 ?tab=deal 로 바로 보낸다).
+ */
+const DETAIL_TABS = ["overview", "stores", "deal", "notices", "log"] as const;
+type DetailTab = (typeof DETAIL_TABS)[number];
 
 /** 콜라보 상세 — 일정 · 참여 매장(확정 요청 · 대리 확정 · 사진 · 재입고) · 공지. */
 export function CollabDetailView({ id }: { id: string }) {
@@ -94,6 +103,30 @@ export function CollabDetailView({ id }: { id: string }) {
 
 function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("tab");
+  const tab: DetailTab = DETAIL_TABS.includes(q as DetailTab)
+    ? (q as DetailTab)
+    : "overview";
+  const setTab = (next: DetailTab) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (next === "overview") sp.delete("tab");
+    else sp.set("tab", next);
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  const tabs: { id: DetailTab; label: string; n?: number }[] = [
+    { id: "overview", label: "개요" },
+    {
+      id: "stores",
+      label: "참여 매장",
+      n: c.participants.filter((p) => p.status !== "passed").length,
+    },
+    { id: "deal", label: "계약 · 입금" },
+    { id: "notices", label: "공지", n: c.notices.length },
+    { id: "log", label: "광고주 기록" },
+  ];
   const remove = useDeleteCollab();
   const { confirm, alert, confirmDialog } = useAdminConfirm();
   const { success } = useSonner();
@@ -170,12 +203,8 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
               {/* 단계 · 상태 칩은 캠페인명 바로 오른쪽(11-26 사용자: "Chip이 캠페인명 우측에 오게"). */}
               <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
                 {c.title}
+                {/* 단계 칩 하나만 — 비공개 · 취소는 단계에도 같은 이름이라 공개 상태 칩을 따로 두면 두 번 뜬다(12-01 사용자 "취소 Chip이 2개가 떠"). */}
                 <PhaseChip phase={c.phase} />
-                {c.status !== "published" && (
-                  <Chip size="sm" variant="soft">
-                    {COLLAB_STATUS_LABEL[c.status]}
-                  </Chip>
-                )}
               </span>
             </span>
           </span>
@@ -198,9 +227,49 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
         </Button>
       </CollabPageHead>
 
-      <InfoSection c={c} />
-      <ParticipantsSection c={c} />
-      <NoticesSection c={c} />
+      <Tabs
+        selectedKey={tab}
+        onSelectionChange={(key) => setTab(String(key) as DetailTab)}
+      >
+        <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px]">
+          <Tabs.List aria-label="콜라보 상세">
+            {tabs.map((t) => (
+              <Tabs.Tab
+                key={t.id}
+                id={t.id}
+                className="gap-[4px] whitespace-nowrap rounded-[13px]"
+              >
+                {t.label}
+                {!!t.n && (
+                  <span className="text-xs font-medium text-disabled">
+                    {t.n}
+                  </span>
+                )}
+                <Tabs.Indicator className="rounded-[13px]" />
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel id="overview" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+          <InfoSection c={c} />
+        </Tabs.Panel>
+        <Tabs.Panel id="stores" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+          <ParticipantsSection c={c} />
+        </Tabs.Panel>
+        <Tabs.Panel
+          id="deal"
+          className="flex flex-col gap-[20px] px-0 pt-[16px] pb-0 md:gap-[24px] md:pt-[20px]"
+        >
+          {/* 계약서(12-01) — 광고주 계약서 확인 · 매장 서명 링크 복사. */}
+          <CollabContractsSection c={c} />
+        </Tabs.Panel>
+        <Tabs.Panel id="notices" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+          <NoticesSection c={c} />
+        </Tabs.Panel>
+        <Tabs.Panel id="log" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+          <AdvertiserLogSection c={c} />
+        </Tabs.Panel>
+      </Tabs>
       {confirmDialog}
     </div>
   );
@@ -396,10 +465,16 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
                 <span className="text-[16px] font-semibold text-tone-4a5565">
                   / 목표 {c.targetStores}곳
                 </span>
+                {/* 최소 매장 수(109, 12-01) — 정했을 때만. */}
+                {c.minStores != null && (
+                  <span className="text-[14px] text-tone-4a5565">
+                    · 최소 {c.minStores}곳
+                  </span>
+                )}
               </span>
               <span
                 aria-hidden
-                className="h-[6px] overflow-hidden rounded-full bg-gray-100"
+                className="relative h-[6px] overflow-hidden rounded-full bg-gray-100"
               >
                 <span
                   className="block h-full rounded-full bg-gray-800"
@@ -407,6 +482,15 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
                     width: `${Math.min(100, ((n.confirmed ?? 0) / Math.max(1, c.targetStores)) * 100)}%`,
                   }}
                 />
+                {/* 최소 자리 눈금 — 목표보다 적을 때만. */}
+                {c.minStores != null && c.minStores < c.targetStores && (
+                  <span
+                    className="absolute inset-y-0 w-[2px] bg-gray-400"
+                    style={{
+                      left: `calc(${(c.minStores / Math.max(1, c.targetStores)) * 100}% - 1px)`,
+                    }}
+                  />
+                )}
               </span>
             </div>
             <dl className="grid grid-cols-4 gap-[8px] border-t border-gray-100 pt-[14px]">
@@ -907,6 +991,9 @@ function logLabel(kind: string, actor: string | null): string {
           : "미참여 처리";
     case "cancelled":
       return "취소";
+    // 콜라보 자체 취소(12-01) — 참여 중이던 매장마다 남는다.
+    case "collab_cancelled":
+      return actor === "admix" ? "admix가 콜라보 취소" : "광고주가 콜라보 취소";
     case "passed":
       return "미참여 답";
     case "withdrawn":
@@ -944,7 +1031,7 @@ function ParticipantLog({ p }: { p: AdminCollabParticipant }) {
           {i < log.length - 1 && (
             <span
               aria-hidden
-              className="absolute top-[14px] bottom-0 left-[4.5px] w-px bg-gray-200"
+              className="absolute top-[16px] -bottom-[6px] left-[4.5px] w-px bg-gray-200"
             />
           )}
           {/* 마지막(지금) 줄만 진한 점. */}
@@ -1440,6 +1527,122 @@ function NoticeReads({
         </ul>
       )}
     </div>
+  );
+}
+
+type AdvLog = NonNullable<AdminCollabDetail["advertiserLog"]>[number];
+
+const ADV_LOG_LABEL: Record<AdvLog["kind"], string> = {
+  submitted: "의뢰서 보냄",
+  round: "기획안 고쳐 보냄",
+  confirmed: "기획안 확정",
+  cancelled: "의뢰 취소",
+  store_requested: "확정 요청 보냄",
+  store_unpicked: "확정 요청 뺌",
+  store_declined: "매장 제외",
+  store_picked: "매장 고름",
+  decision: "이대로 진행 답함",
+  proceeded: "진행 확정",
+  contract_upload: "계약서 올림",
+  contract_direct: "계약서 원본 직접 전달",
+  campaign_cancelled: "캠페인 취소",
+  collab_cancelled: "콜라보 취소",
+  paid: "입금 확인",
+};
+/** 처음엔 최근 몇 줄만 — 나머지는 "전체 보기". */
+const ADV_LOG_PREVIEW = 6;
+
+/**
+ * 광고주 기록(12-01 사용자 "위에 광고주의 로그를 찍어줘. 상태 변경, 확정, 등등") — 서버에 남는 광고주 행동만.
+ * 의뢰서 · 고쳐 보낸 기획안 · 확정 · 취소, 신청 매장에 한 일(확정 요청 · 빼기 · 제외),
+ * 계약 · 입금(110) — 진행 여부 답 · 진행 확정 · 계약서 · 광고주 취소 · 입금 확인. 최근 것이 위.
+ * 한꺼번에 누른 매장 일(같은 일, 1분 안)은 한 줄로 묶어 매장 이름을 늘어놓는다.
+ */
+function AdvertiserLogSection({ c }: { c: AdminCollabDetail }) {
+  const [all, setAll] = useState(false);
+  const rows = useMemo(() => {
+    const out: { at: string | null; label: string; detail?: string }[] = [];
+    let last: { kind: AdvLog["kind"]; t: number; stores: string[] } | null =
+      null;
+    for (const e of c.advertiserLog ?? []) {
+      const store = e.storeName
+        ? e.storeCode
+          ? `${e.storeName}(${e.storeCode})`
+          : e.storeName
+        : null;
+      const t = e.at ? new Date(e.at).getTime() : 0;
+      if (store && last && last.kind === e.kind && t - last.t < 60_000) {
+        last.stores.push(store);
+        const row = out[out.length - 1];
+        row.label = `${ADV_LOG_LABEL[e.kind]} ${last.stores.length}곳`;
+        row.detail = last.stores.join(", ");
+        continue;
+      }
+      last = store ? { kind: e.kind, t, stores: [store] } : null;
+      out.push({
+        at: e.at,
+        label:
+          (e.kind === "confirmed" || e.kind === "proceeded") &&
+          e.actor === "admix"
+            ? `${ADV_LOG_LABEL[e.kind]}(admix 대리)`
+            : (ADV_LOG_LABEL[e.kind] ?? e.kind),
+        detail: store ?? e.detail ?? undefined,
+      });
+    }
+    return out.reverse();
+  }, [c.advertiserLog]);
+  const shown = all ? rows : rows.slice(0, ADV_LOG_PREVIEW);
+
+  return (
+    <CollabSection
+      title={`광고주 기록 ${rows.length}건`}
+      right={
+        rows.length > ADV_LOG_PREVIEW && (
+          <Button size="sm" variant="tertiary" onPress={() => setAll((v) => !v)}>
+            {all ? "최근만 보기" : "전체 보기"}
+          </Button>
+        )
+      }
+    >
+      {rows.length === 0 ? (
+        <p className="text-[14px] text-tone-4a5565">
+          아직 광고주 기록이 없어요.
+        </p>
+      ) : (
+        <ol aria-label="광고주 기록" className="flex flex-col">
+          {shown.map((e, i) => (
+            <li
+              key={`${e.at}-${i}`}
+              className="relative grid grid-cols-[10px_minmax(0,1fr)] gap-x-[10px] pb-[10px] last:pb-0 sm:grid-cols-[10px_124px_minmax(0,1fr)]"
+            >
+              {i < shown.length - 1 && (
+                <span
+                  aria-hidden
+                  className="absolute top-[16px] -bottom-[6px] left-[4.5px] w-px bg-gray-200"
+                />
+              )}
+              {/* 맨 위(가장 최근) 줄만 진한 점. */}
+              <span
+                aria-hidden
+                className={cn(
+                  "mt-[6px] size-[10px] rounded-full",
+                  i === 0 ? "bg-gray-800" : "bg-gray-300",
+                )}
+              />
+              <span className="text-[13px] leading-[22px] text-tone-4a5565 max-sm:col-start-2">
+                {dotDateTime(e.at)}
+              </span>
+              <span className="min-w-0 text-[14px] leading-[22px] break-keep text-black max-sm:col-start-2">
+                <b className="font-semibold">{e.label}</b>
+                {e.detail && (
+                  <span className="ml-[6px] text-tone-4a5565">{e.detail}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </CollabSection>
   );
 }
 

@@ -2,6 +2,8 @@
 
 import {
   Button,
+  Chip,
+  Link,
   ListBox,
   SearchField,
   Select,
@@ -19,7 +21,6 @@ import { ErrorState, LoadingState } from "@/components/common/RouteStates";
 import { useStoreTypes } from "@/hooks/adminCollab";
 import { useAdminPartnersStores } from "@/hooks/adminPartners";
 import { dotDateTime } from "@/lib/adminCollab";
-import { BizStatusBadge, bizStatusLabel } from "@/lib/bizStatus";
 import {
   COLLAB_GRADES,
   wonLabel,
@@ -31,6 +32,9 @@ import { cn } from "@/lib/utils";
 import { CollabPageHead, PageNav } from "../../_components/collabUi";
 import { STORES_HREF, StoresTabs } from "./StoresTabs";
 
+/** 제휴사 회원 상세 — 연결 회원을 누르면 새 탭으로. */
+const MEMBERS_HREF = "/admin/collab/members";
+
 /** 표 한 줄 — 순번(no)만 덧붙인다. */
 type Row = AdminPartnersStore & { no: number };
 
@@ -39,23 +43,24 @@ const STATUS_LABEL: Record<AdminPartnersStore["status"], string> = {
   hidden: "비공개",
 };
 
-/** 공개/비공개 뱃지 — 비공개 매장은 매체 찾기·광고주 매장 찾기에 보이지 않는다(제휴사 회원 상세에서도 쓴다). */
+/**
+ * 공개/비공개 칩 — 비공개 매장은 매체 찾기·광고주 매장 찾기에 보이지 않는다.
+ * 연결 회원 칸 칩(보라 · 회색)과 다르게 공개는 연한 초록, 비공개는 연한 빨강(12-01 사용자).
+ */
 export function PartnersStatusBadge({
   status,
 }: {
   status: AdminPartnersStore["status"];
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center rounded-[6px] px-[10px] py-[4px] text-xs font-medium leading-[16px]",
-        status === "active"
-          ? "bg-primary-50 text-primary-800"
-          : "bg-gray-100 text-[#64748b]",
-      )}
+    <Chip
+      size="sm"
+      variant="soft"
+      color={status === "active" ? "success" : "danger"}
+      className="whitespace-nowrap"
     >
       {STATUS_LABEL[status]}
-    </span>
+    </Chip>
   );
 }
 
@@ -70,8 +75,9 @@ interface StoreTableColumn {
 }
 
 /**
- * 칸 순서 — No · 매장 ID · 등급 · 대표 사진 · 매장명 · 유형 · 주소 · 콜라보 금액 · 연결 회원 · 콜라보 응답 · 생성 · 업데이트 일시(2026-11-12 사용자).
- * 매체 찾기 ID · 상태는 목록에서 뺐다(매장 상세에서 본다). 비공개 매장만 매장명 옆에 흐리게 "비공개".
+ * 칸 순서 — No · 매장 ID · 등급 · 대표 사진 · 매장명 · 유형 · 주소 · 콜라보 금액 · 연결 회원 · 콜라보 응답 · 공개 상태 ·
+ * 생성 · 업데이트 일시(2026-11-12 사용자, 공개 상태는 12-01 "콜라보 응답 다음 컬럼으로 공개, 비공개 여부도 보여줘").
+ * 매체 찾기 ID는 목록에서 뺐다(매장 상세에서 본다). 매장명 옆 흐린 "비공개"는 공개 상태 칸이 생겨 뺐다.
  */
 const COLUMNS: StoreTableColumn[] = [
   {
@@ -120,14 +126,7 @@ const COLUMNS: StoreTableColumn[] = [
     label: "매장명",
     isRowHeader: true,
     render: (s) => (
-      <span className="font-medium text-black">
-        {s.name}
-        {s.status === "hidden" && (
-          <span className="ml-[6px] text-xs font-normal text-disabled">
-            {STATUS_LABEL.hidden}
-          </span>
-        )}
-      </span>
+      <span className="font-medium text-black">{s.name}</span>
     ),
   },
   {
@@ -152,23 +151,27 @@ const COLUMNS: StoreTableColumn[] = [
   {
     id: "owner",
     label: "연결 회원",
-    // 연결 회원이 여럿이면(094) 먼저 연결한 회원과 "외 N명" — 사업자 상태는 첫 회원.
+    // 연결 회원이 여럿이면(094) 먼저 연결한 회원과 "외 N명". 사업자 상태 칩은 뺐고, 회원을 누르면 새 탭에 회원 정보
+    // (12-01 사용자 "미등록, 검토 완료 이런 건 빼고 … 누르면 새탭으로 회원 정보"). 밑줄은 늘(같은 날 "기본으로 밑줄을 그어줘").
+    // HeroUI Link — 눌러도 표 줄 열기(onRowAction)로 번지지 않는다(영업 기록 표 링크와 같다).
     render: (s) =>
       s.members.length ? (
-        <span className="flex flex-col gap-[4px]">
-          <span>
+        <span className="whitespace-nowrap">
+          <Link
+            href={`${MEMBERS_HREF}/${s.members[0].userId}`}
+            target="_blank"
+            rel="noreferrer"
+            // HeroUI .link 는 inline-flex 라 글자 덩어리마다 밑줄이 끊긴다 — inline 으로 한 줄 밑줄.
+            className="inline text-sm text-inherit underline underline-offset-2"
+          >
             <span className="font-semibold">
-              {s.members[0].partnerCode ?? "-"}
-            </span>{" "}
+              {s.members[0].partnerCode ?? "-"}&nbsp;
+            </span>
             {s.members[0].name || s.members[0].loginId}
-            {s.members.length > 1 && (
-              <span className="text-disabled">
-                {" "}
-                외 {s.members.length - 1}명
-              </span>
-            )}
-          </span>
-          <BizStatusBadge status={bizStatusLabel(s.members[0].bizStatus)} />
+          </Link>
+          {s.members.length > 1 && (
+            <span className="text-disabled"> 외 {s.members.length - 1}명</span>
+          )}
         </span>
       ) : (
         muted("연결 전")
@@ -187,6 +190,11 @@ const COLUMNS: StoreTableColumn[] = [
         </span>
       );
     },
+  },
+  {
+    id: "status",
+    label: "공개 상태",
+    render: (s) => <PartnersStatusBadge status={s.status} />,
   },
   // 맨 끝에 생성 · 업데이트 일시(2026-11-12 사용자).
   {

@@ -150,7 +150,7 @@ export function RecruitBoardView() {
         <>
           <AdminPanel
             title="모집 시작 전"
-            desc={ready.length ? `${ready.length}건 · 광고주 확정 순` : undefined}
+            desc={ready.length ? `${ready.length}건` : undefined}
           >
             {ready.length ? (
               <ul className="flex flex-col gap-[12px]">
@@ -215,6 +215,9 @@ export function RecruitBoardView() {
   );
 }
 
+/** ISO 시각 → KST "HH:mm". */
+const kstHm = (iso: string) => new Date(Date.parse(iso) + 9 * 3_600_000).toISOString().slice(11, 16);
+
 /**
  * 모집 시작 전 한 장(11-26 사용자: "좀 더 보기 편하게" → "더 보기 편하게 못 바꾸나?" · "최소 매장도 보여줘").
  * 위: 캠페인 · 브랜드 · 문서 번호(누르면 의뢰서) + 모집 시작.
@@ -247,7 +250,8 @@ function ReadyRow({
   }[] = [
     {
       label: "광고주 확정",
-      value: r.confirmedAt ? mdw(kstDate(r.confirmedAt)) : "-",
+      // 날짜 + 시각(KST)(12-01 사용자 "광고주 확정 일시 뜨게 해줘") — "12.01 (화) 18:34".
+      value: r.confirmedAt ? `${mdw(kstDate(r.confirmedAt))} ${kstHm(r.confirmedAt)}` : "-",
     },
     {
       label: "매장 모집",
@@ -265,7 +269,7 @@ function ReadyRow({
       value: (
         <>
           <span className="font-normal text-tone-4a5565">
-            최소 {r.content.minStores}곳 ·{" "}
+            최소 {r.content.minStores}곳 /{" "}
           </span>
           목표 {r.content.targetStores}곳
         </>
@@ -275,16 +279,19 @@ function ReadyRow({
   return (
     <li className="flex flex-col gap-[20px] rounded-[12px] bg-gray-50 p-[16px] md:p-[20px]">
       <div className="flex items-center justify-between gap-[12px]">
+        {/* 누르면 의뢰서를 새 탭으로 · 캠페인명은 늘 밑줄(12-01 사용자 "새탭으로 열리게 해줘. 그리고 캠페인명에 밑줄"). */}
         <Link
           href={advRequestHref(r.id)}
-          className="group flex min-w-0 items-center gap-[12px]"
+          target="_blank"
+          rel="noreferrer"
+          className="flex min-w-0 items-center gap-[12px]"
         >
           <BrandThumb
             brand={{ name: r.brandName, imageUrl: r.brandImageUrl }}
             size={40}
           />
           <span className="flex min-w-0 flex-col gap-[2px]">
-            <span className="truncate text-base font-semibold text-black group-hover:underline">
+            <span className="truncate text-base font-semibold text-black underline underline-offset-2">
               {r.title}
             </span>
             <span className="truncate text-xs text-disabled">

@@ -15,9 +15,11 @@ import { useRef, useState } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import {
+  cancellerOf,
   HISTORY_LABEL,
   HISTORY_TONE,
   historyStatusOf,
+  kstStamp,
   md,
   type HistoryStatus,
   type PreviewCollab,
@@ -296,6 +298,12 @@ function History({ initial }: { initial?: Filter }) {
                                 <b className="truncate text-[14px] font-semibold text-gray-900 max-sm:line-clamp-2 max-sm:break-keep max-sm:whitespace-normal">
                                   {c.title}
                                 </b>
+                                {/* 콜라보 취소 — 언제 · 누가(12-01 사용자 "… 참여이력 … 에 남게"). */}
+                                {status === "cancelled" && c.collabCancelledAt && (
+                                  <span className="truncate text-[12px] text-gray-500">
+                                    {kstStamp(c.collabCancelledAt)} {cancellerOf(c)}가 콜라보를 취소했어요
+                                  </span>
+                                )}
                               </span>
                             </span>
                           </span>

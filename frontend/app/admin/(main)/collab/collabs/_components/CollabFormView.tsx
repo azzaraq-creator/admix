@@ -94,6 +94,8 @@ type FormState = {
   summary: string;
   status: Status;
   targetStores: number;
+  /** 최소 매장 수(109, 12-01) — 0이면 비움(정하지 않음). */
+  minStores: number;
   recruitStart: string;
   recruitEnd: string;
   confirmDue: string;
@@ -148,6 +150,7 @@ const toForm = (c: AdminCollabDetail): FormState => ({
   summary: c.summary ?? "",
   status: c.status,
   targetStores: c.targetStores,
+  minStores: c.minStores ?? 0,
   recruitStart: c.recruitStart,
   recruitEnd: c.recruitEnd,
   confirmDue: toLocalInput(c.confirmDue),
@@ -316,6 +319,8 @@ function CollabForm({
     if (!form.title.trim()) e.title = "캠페인명을 적어 주세요.";
     if (!form.startDate || !form.endDate) e.period = "진행 기간을 골라 주세요.";
     if (form.targetStores < 1) e.targetStores = "1곳 이상 적어 주세요.";
+    else if (form.minStores > form.targetStores)
+      e.targetStores = "최소 매장 수는 목표보다 많을 수 없어요.";
     if (!form.items.some((r) => r.on))
       e.items = "콜라보 기본안을 하나 이상 골라 주세요.";
     form.items.forEach((r, i) => {
@@ -342,6 +347,7 @@ function CollabForm({
       collab_type: typeOf(form.items),
       status: form.status,
       target_stores: form.targetStores,
+      min_stores: form.minStores || null,
       recruit_start: form.recruitStart,
       recruit_end: form.recruitEnd,
       confirm_due: form.confirmDue || null,
@@ -709,8 +715,20 @@ function CollabForm({
                 />
               </Field>
               <Field label="매장 수" required error={errors.targetStores}>
+                {/* 최소 매장 수(12-01 사용자 "최소 매장 수도 만들어 줘") — 의뢰서와 같은 "최소 □곳 · 목표 □곳". 최소는 비워도 된다. */}
                 <div className="flex flex-wrap items-center gap-[8px] text-[13px] text-gray-500">
-                  목표
+                  최소
+                  <Input
+                    aria-label="최소 매장 수"
+                    aria-invalid={!!errors.targetStores}
+                    inputMode="numeric"
+                    className={cn(INPUT, "w-[60px] px-[8px] text-center")}
+                    value={String(form.minStores || "")}
+                    onChange={(e) =>
+                      set("minStores", num(e.target.value), "targetStores")
+                    }
+                  />
+                  곳 · 목표
                   <Input
                     aria-label="목표 매장 수"
                     aria-invalid={!!errors.targetStores}

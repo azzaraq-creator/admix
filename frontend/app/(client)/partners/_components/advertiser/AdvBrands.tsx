@@ -81,15 +81,15 @@ const MODAL_BUTTON = "h-[48px] rounded-[21px] text-[15px]";
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /**
- * 브랜드 담당자 정보(079, 모두 선택) — 1. 담당자명 2. 직함 3. 직책 또는 부서 4. 전화번호 5. 이메일(11-11 사용자).
- * PC는 두 칸씩(담당자명 | 직함, 직책 또는 부서 | 전화번호, 이메일은 한 줄 전체). 전화번호는 숫자만 저장하고 '-'를 넣어 보인다.
+ * 브랜드 담당자 정보(079, 모두 선택) — 1. 담당자명 2. 직함 3. 직책 또는 소속팀(12-01 사용자 — 예전 "직책 또는 부서") 4. 전화번호 5. 이메일(11-11 사용자).
+ * PC는 두 칸씩(담당자명 | 직함, 직책 또는 소속팀 | 전화번호, 이메일은 한 줄 전체). 전화번호는 숫자만 저장하고 '-'를 넣어 보인다.
  */
 type ContactKey = "name" | "title" | "dept" | "phone" | "email";
 type Contact = Record<ContactKey, string>;
 const CONTACT_FIELDS: { key: ContactKey; label: string; wide?: boolean }[] = [
   { key: "name", label: "담당자명" },
   { key: "title", label: "직함" },
-  { key: "dept", label: "직책 또는 부서" },
+  { key: "dept", label: "직책 또는 소속팀" },
   { key: "phone", label: "전화번호" },
   { key: "email", label: "이메일", wide: true },
 ];

@@ -1,7 +1,8 @@
 "use client";
 
-import { Chip, Modal, Skeleton, Tabs } from "@heroui/react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Button, Chip, Modal, Skeleton, Tabs } from "@heroui/react";
+import Image from "next/image";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ImageLightbox } from "@/components/common/ImageLightbox";
 import { MediaThumbnail } from "@/components/common/MediaThumbnail";
@@ -292,6 +293,79 @@ function PanelTitle({
   );
 }
 
+/** 표지 예시 사진 — 소개 페이지 콜라보 구성 사진(public/images). 매장 대표 사진을 받게 되면 그 사진으로 바꾼다. */
+const COVER_PHOTOS = [1, 2, 3, 4, 5, 6].map((n) => `/images/collabo_${n}.jpg`);
+
+/**
+ * 표지 사진 — 옆으로 넘겨 보는 한 장씩(12-01 사용자 "옆으로 넘겨서 볼 수 있게 해줘! 미리보기는 없어도 돼").
+ * 휴대폰은 손가락으로 넘기고, PC는 양옆 화살표. 오른쪽 아래 몇 번째 장인지. 세로 사진은 4:3 칸에 가운데를 채운다.
+ */
+function CoverPhotos() {
+  const strip = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const shown = useRef(0);
+  const last = COVER_PHOTOS.length - 1;
+  // 칸 너비가 바뀌면(창 크기 · PC 세 칸 ↔ 쌓인 화면) 보던 사진에 다시 맞춘다.
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      el.scrollLeft = shown.current * el.clientWidth;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const go = (i: number) => {
+    const el = strip.current;
+    if (el) el.scrollTo({ left: Math.max(0, Math.min(last, i)) * el.clientWidth, behavior: "smooth" });
+  };
+  const arrow =
+    "absolute top-1/2 size-[32px] min-w-0 -translate-y-1/2 rounded-full bg-black/45 p-0 text-white backdrop-blur-[2px] max-sm:hidden data-[hovered=true]:bg-black/60";
+  return (
+    <div
+      role="group"
+      aria-roledescription="carousel"
+      aria-label="매장 사진"
+      className="relative mt-[18px] aspect-[4/3] w-full overflow-hidden rounded-[8px] bg-gray-50"
+    >
+      <div
+        ref={strip}
+        onScroll={(e) => {
+          const i = Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth));
+          shown.current = i;
+          setIndex(i);
+        }}
+        className="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {COVER_PHOTOS.map((src, i) => (
+          <div
+            key={src}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} / ${COVER_PHOTOS.length}`}
+            className="relative size-full shrink-0 snap-center"
+          >
+            <Image src={src} alt="" fill sizes="(min-width: 1024px) 360px, 90vw" draggable={false} className="object-cover" />
+          </div>
+        ))}
+      </div>
+      {index > 0 && (
+        <Button isIconOnly size="sm" variant="ghost" aria-label="이전 사진" onPress={() => go(index - 1)} className={cn(arrow, "left-[10px]")}>
+          <ChevronRightBoldIcon className="size-[18px] rotate-180" />
+        </Button>
+      )}
+      {index < last && (
+        <Button isIconOnly size="sm" variant="ghost" aria-label="다음 사진" onPress={() => go(index + 1)} className={cn(arrow, "right-[10px]")}>
+          <ChevronRightBoldIcon className="size-[18px]" />
+        </Button>
+      )}
+      <span className="pointer-events-none absolute right-[10px] bottom-[10px] rounded-full bg-black/55 px-[8px] text-[11px] leading-[20px] font-semibold text-white">
+        {index + 1} / {COVER_PHOTOS.length}
+      </span>
+    </div>
+  );
+}
+
 /** 표지 — 유형 · 이름 · 대표 사진 · 소개, 맨 아래 주소 · 가까운 역. */
 function CoverPanel({
   store,
@@ -341,8 +415,8 @@ function CoverPanel({
         )}
       </div>
 
-      {/* 썸네일 사진 자리 — 아직 받는 칸이 없어 비워 둔다(11-24 사용자). */}
-      <div aria-hidden className="mt-[18px] aspect-[4/3] w-full rounded-[8px] bg-gray-50" />
+      {/* 썸네일 사진 자리 — 11-24엔 받는 칸이 없어 비워 뒀다. 12-01 사용자 "collabo_1.jpg ~ collabo_6.jpg로 채워줘. 옆으로 넘겨서" — 예시 사진을 넘겨 본다. */}
+      <CoverPhotos />
 
       {store.intro && (
         <p className="mt-[18px] text-[14px] leading-[1.75] break-keep whitespace-pre-line text-gray-600">
@@ -469,10 +543,10 @@ function PhotoBrowser({ slots }: { slots: PhotoSlot[] }) {
             )}
           </button>
         ) : (
-          <div
-            aria-hidden
-            className="aspect-[4/3] w-full rounded-[8px] bg-gray-50"
-          />
+          // 사진이 없으면 빈 칸 가운데 안내(12-01 사용자 "매장의 사진이 없을 경우엔 '준비 중입니다.' 텍스트를 남겨줘").
+          <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[8px] bg-gray-50 text-[13px] text-gray-400">
+            준비 중입니다.
+          </div>
         )}
       </div>
 

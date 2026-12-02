@@ -119,7 +119,28 @@ def _brand(db: Session, user: User, brand_id) -> AdvertiserBrand:
     return brand
 
 
-def _items(raw) -> list[dict]:
+# admix 제작 가능 확인(12-01 사용자 "의뢰서, 기획안 적을 때 admix 제작이 있으면 제작이 가능한지 체크해서 알려주는 기능",
+# "admix가 확인해 표시") — admix 제작(prep admix) 기본안에만 makeCheck {status: ok | hard, note}. ok = 제작 가능, hard = 어려움(사유 필수).
+# checking 확인 중(12-01 사용자 "확인 중도 넣어줘") · ok 제작 가능 · hard 어려움(사유 필수).
+MAKE_CHECK_STATUSES = ("checking", "ok", "hard")
+
+
+def _make_check(raw) -> dict | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or raw.get("status") not in (*MAKE_CHECK_STATUSES, None):
+        raise _bad("제작 가능 확인 값이 올바르지 않아요.")
+    status = raw.get("status")
+    if status is None:
+        return None
+    note = _text(raw.get("note"), max_len=100, label="제작 확인 사유", required=status == "hard")
+    return {"status": status, "note": note}
+
+
+def _items(raw, *, checks: bool = False, base: list | None = None) -> list[dict]:
+    """기본안 — checks 면 admix가 적은 제작 가능 확인(makeCheck)을 받는다(admix가 쓴 의뢰서 · 차수).
+    아니면(광고주) 받지 않고, 앞 의뢰서 · 차수(base)에 같은 기본안이 준비 상태 · 조건 그대로 있으면 그 확인을 이어 간다 —
+    광고주가 조건을 고치면 admix가 다시 확인해야 하니 지운다."""
     if not isinstance(raw, list) or not raw:
         raise _bad("콜라보 기본안을 하나 이상 골라 주세요.")
     out: list[dict] = []
@@ -135,7 +156,17 @@ def _items(raw) -> list[dict]:
             raise _bad("기본안마다 준비 상태를 골라 주세요.")
         note = _text(x.get("note"), max_len=100, label="기본안 조건", required=True)
         seen.add(key)
-        out.append({"key": key, "prep": prep, "note": note})
+        row = {"key": key, "prep": prep, "note": note}
+        if prep == "admix":
+            if checks:
+                check = _make_check(x.get("makeCheck"))
+            else:
+                was = next((b for b in base or [] if isinstance(b, dict) and b.get("key") == key), None)
+                same = was is not None and was.get("prep") == "admix" and (was.get("note") or "").strip() == note
+                check = was.get("makeCheck") if same else None
+            if check:
+                row["makeCheck"] = check
+        out.append(row)
     # 화면 순서대로.
     return sorted(out, key=lambda x: ITEM_KEYS.index(x["key"]))
 
@@ -242,7 +273,7 @@ def _apply(db: Session, user: User | None, req: AdvertiserCollabRequest, data: d
     contact = _contact(data.get("contact"), required=not admin)
     req.contact_name, req.contact_phone, req.contact_role = contact["name"], contact["phone"], contact["role"]
 
-    req.items = _items(data.get("items"))
+    req.items = _items(data.get("items"), checks=admin, base=None if admin else (req.items or []))
     req.extra_plan = _text(data.get("extra_plan"), max_len=1000, label="추가 기획")
 
     course = data.get("course")
@@ -333,6 +364,13 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
         "estimate": req.estimate,
         **_plan_block(req),
         "entries": _entries(req),
+        # 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109, 12-01 사용자 — 어드민이 콜라보에서 고치면 광고주 화면도 따라가게).
+        # 모집 전(콜라보 없음)이면 null — 화면은 기획안 · 의뢰서 값을 쓴다.
+        "collab": (
+            {"minStores": req.collab.min_stores, "targetStores": req.collab.target_stores}
+            if req.collab is not None
+            else None
+        ),
     }
 
 
@@ -603,20 +641,29 @@ def _admin_row(req: AdvertiserCollabRequest, user: User | None) -> dict:
         "confirmedAt": _iso(req.confirmed_at),
         # 확정 뒤 어드민이 연 매장 모집 콜라보(101) — 없으면 아직 모집 전.
         "collabId": str(req.collab_id) if req.collab_id else None,
+        # 이은 콜라보를 취소했나(12-01 사용자 "데이터 취소됐는데 아직도 상태가 확정") — 광고주 취소(110) · 어드민 공개 상태 취소.
+        # 의뢰 상태(confirmed)는 그대로 두고 어드민 목록 · 상세 칩만 "취소"로.
+        "collabCancelled": req.collab is not None and req.collab.status == "cancelled",
     }
 
 
 def admin_list(
     db: Session, *, keyword: str | None = None, status: str | None = None, page: int = 1, page_size: int = 20
 ) -> tuple[int, list[dict]]:
+    from src.models.collab import Collab
+
     q = db.query(AdvertiserCollabRequest, User).outerjoin(User, User.id == AdvertiserCollabRequest.user_id)
     M = AdvertiserCollabRequest
+    # 이은 콜라보를 취소한 의뢰 — 상태는 확정이어도 "취소" 칸에 센다(12-01).
+    collab_cancelled = M.collab.has(Collab.status == "cancelled")
     if status == "new":
         q = q.filter(M.admin_viewed_at.is_(None), M.status != "cancelled")
     elif status == "viewed":
         q = q.filter(M.admin_viewed_at.isnot(None), M.status != "cancelled")
     elif status == "cancelled":
-        q = q.filter(M.status == "cancelled")
+        q = q.filter(or_(M.status == "cancelled", collab_cancelled))
+    elif status == "confirmed":
+        q = q.filter(M.status == "confirmed", ~collab_cancelled)
     elif status in PLAN_STATUSES:
         q = q.filter(M.status == status)
     kw = (keyword or "").strip()
@@ -771,7 +818,7 @@ def new_count(db: Session) -> int:
 Round = AdvertiserCollabRequestRound
 
 # 항목 키 — 비교 · 수정 이유의 단위. 기본안은 6가지가 각각 한 항목.
-# 중간 보고(midReport, 2026-11-18 사용자) — 진행 기간 안의 하루. 비우면 화면이 기간의 50% 날로 잡는다. 어드민만 고른다.
+# 중간 보고(midReport, 2026-11-18 사용자) — 진행 기간 안의 하루. 비우면 화면이 기간의 50% 날로 잡는다. 처음엔 어드민만 골랐고 12-01부터 광고주도 고친다.
 # 2026-11-27 사용자 "중간 보고를 추가할 수도 있게" — midReports(날 여러 개, 최대 MID_REPORT_MAX). 예전 차수는 midReport 하나.
 # 담당자(contact, 2026-11-27 사용자: "담당자의 정보도 수정할 수 있게") — 이름 · 전화번호 · 직책을 한 항목으로.
 FIELD_KEYS: tuple[str, ...] = (
@@ -884,7 +931,13 @@ def _field_value(content: dict, key: str):
     if key.startswith("item:"):
         k = key.removeprefix("item:")
         row = next((x for x in content.get("items") or [] if x.get("key") == k), None)
-        return (row.get("prep"), (row.get("note") or "").strip()) if row else None
+        if not row:
+            return None
+        # 제작 가능 확인(admix 제작만)도 비교에 — 확인만 바꿔도 '수정'(12-01 사용자 "제작 확인 중, 제작 가능, 제작 어려움도
+        # 2차 수정 내역에 보이게 해줘"). 프런트 fieldValue 와 같다.
+        check = row.get("makeCheck") if row.get("prep") == "admix" else None
+        check_v = (check.get("status"), (check.get("note") or "").strip()) if isinstance(check, dict) else None
+        return (row.get("prep"), (row.get("note") or "").strip(), check_v)
     if key == "preferred":
         return [p.get("id") for p in content.get("preferred") or []]
     if key.startswith("ops:"):
@@ -941,19 +994,26 @@ def _clean_files(req: AdvertiserCollabRequest, raw, base: dict, *, author: str) 
 
 
 def _mid_reports(raw: dict, base: dict, start: date, end: date, *, author: str) -> list[str] | None:
-    """중간 보고 날들 — 어드민만 고른다(2026-11-18 사용자: "중간 보고를 언제 할지도 어드민에서 같이 선택", 11-27 "중간 보고를
+    """중간 보고 날들(2026-11-18 사용자: "중간 보고를 언제 할지도 어드민에서 같이 선택", 11-27 "중간 보고를
     추가할 수도 있게" — 최대 MID_REPORT_MAX 번). 날짜순 · 겹치지 않게 적고, 비우면 None(화면이 50% 날로 잡는다).
-    광고주 차수는 앞 차수 값을 그대로 두고, 진행 기간을 바꿔 기간 밖이 된 날은 뺀다."""
+    광고주 차수도 고친다(12-01 사용자 "중간 점검일도 수정할 수 있게 해줘") — 진행 기간을 바꿔 기간 밖이 된 날은 조용히 빼고,
+    보내지 않으면(예전 화면) 앞 차수 값 그대로. admix 는 기간 밖 날을 막는다."""
     if author != "admix":
-        kept = []
-        for v in _chosen_mid_reports(base):
-            try:
-                d = date.fromisoformat(v)
-            except ValueError:
-                continue
+        sent = "midReports" in raw or "midReport" in raw
+        kept: set[str] = set()
+        for v in _chosen_mid_reports(raw if sent else base):
+            if sent:
+                d = _date(v, "중간 보고 날")
+            else:
+                try:
+                    d = date.fromisoformat(v)
+                except ValueError:
+                    continue
             if start <= d <= end:
-                kept.append(d.isoformat())
-        return sorted(set(kept)) or None
+                kept.add(d.isoformat())
+        if len(kept) > MID_REPORT_MAX:
+            raise _bad(f"중간 보고는 {MID_REPORT_MAX}번까지예요.")
+        return sorted(kept) or None
     days: set[str] = set()
     for v in _chosen_mid_reports(raw):
         d = _date(v, "중간 보고 날")
@@ -996,7 +1056,7 @@ def _clean_content(db: Session, req: AdvertiserCollabRequest, raw, base: dict, *
     if out["targetStores"] < out["minStores"]:
         raise _bad("목표 매장 수는 최소 매장 수보다 적을 수 없어요.")
 
-    out["items"] = _items(raw.get("items"))
+    out["items"] = _items(raw.get("items"), checks=author == "admix", base=base.get("items") or [])
     out["ops"] = _ops(raw.get("ops"))
     out["extraPlan"] = _text(raw.get("extraPlan"), max_len=1000, label="추가 기획")
     out["files"] = _clean_files(req, raw.get("files"), base, author=author)
@@ -1400,6 +1460,8 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
         "collab_type": "made" if any(i["prep"] in ("made", "admix") for i in items) else "ready",
         "items": items,
         "target_stores": c.get("targetStores") or req.target_stores,
+        # 최소 매장 수(109, 12-01) — 기획안 그대로, 없으면 의뢰서.
+        "min_stores": c.get("minStores") or req.min_stores,
         # 매장 운영(2026-11-27) — 기획안에 적은 그대로. 비면 콜라보도 비고 매장 화면은 예전 고정 문구.
         "space": ops.get("space"),
         "staff_script": ops.get("staffScript"),

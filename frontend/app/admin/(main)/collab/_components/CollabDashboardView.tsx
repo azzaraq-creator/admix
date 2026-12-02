@@ -4,7 +4,9 @@ import Link from "next/link";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import { useCollabAdminSummary } from "@/hooks/adminCollab";
+import { useAdminDeals } from "@/hooks/collabContract";
 import { dotDateTime } from "@/lib/adminCollab";
+import type { AdminCollabDeals } from "@/lib/collabContract";
 import type { CollabAdminSummary } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +107,26 @@ const groupsOf = (s: CollabAdminSummary): Group[] => [
 ];
 
 /**
+ * 계약 · 입금(110, 12-01 사용자 흐름 "매장 확정 -> 계약서 -> 입금 날짜 공지 -> admix 제작") — admix가 처리할 일만, 다음 줄에 네 칸.
+ * 숫자를 누르면 "계약 · 입금" 목록으로.
+ */
+const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
+  k
+    ? [
+        {
+          title: "계약 · 입금",
+          className: "md:col-span-2 xl:col-span-4",
+          stats: [
+            { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인", value: k.brandReview, href: "/admin/collab/deals", todo: true },
+            { label: "입금 기한 알리기", unit: "건", hint: "계약서를 확인했는데 입금 기한을 알리지 않은 콜라보", value: k.noticeTodo, href: "/admin/collab/deals", todo: true },
+            { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전", value: k.paymentOverdue, href: "/admin/collab/deals", todo: true },
+            { label: "제작 시작", unit: "건", hint: "입금을 확인했는데 admix 제작을 시작하지 않은 콜라보", value: k.productionTodo, href: "/admin/collab/deals", todo: true },
+          ],
+        },
+      ]
+    : [];
+
+/**
  * 콜라보 어드민 첫 화면 — 묶음별 숫자, 그 밑에 콜라보 일정 달력(2026-11-12 사용자, 예전 회원 · 매장 · 콜라보 현황 숫자를 바꿈).
  * 숫자를 누르면 그 목록으로, 일정 막대를 누르면 콜라보 상세로.
  * 2026-11-16 사용자: 달력이 잘 보이게 숫자 칸은 작게(설명은 마우스를 올리면) · 머리에 최근 업데이트 일시
@@ -112,6 +134,7 @@ const groupsOf = (s: CollabAdminSummary): Group[] => [
  */
 export function CollabDashboardView() {
   const { data: s, isLoading, dataUpdatedAt } = useCollabAdminSummary();
+  const { data: deals } = useAdminDeals();
   if (isLoading || !s) return <LoadingState />;
 
   return (
@@ -126,7 +149,7 @@ export function CollabDashboardView() {
       </CollabPageHead>
 
       <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2 xl:grid-cols-7">
-        {groupsOf(s).map((g) => (
+        {[...groupsOf(s), ...dealGroupOf(deals?.counts)].map((g) => (
           /*
            * 묶음 하나 = 테두리 없는 흰 칸(회색 바탕 위). 11-30 "더 보기 편하게": 묶음 이름을 가장 진하게(예전엔 이름이 13px 회색이라
            * 칸 이름보다 흐렸다) → 칸 이름은 회색 → 숫자 + 단위. 숫자 칸 사이는 옅은 세로선 하나로만 가른다.

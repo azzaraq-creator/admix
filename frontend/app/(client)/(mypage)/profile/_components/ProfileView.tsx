@@ -1066,7 +1066,8 @@ type ContactKey = "contact_name" | "position" | "department";
 const CONTACT_FIELDS: { key: ContactKey; label: string; example: string }[] = [
   { key: "contact_name", label: "이름", example: "예) 홍길동" },
   { key: "position", label: "직함", example: "예) 팀장" },
-  { key: "department", label: "소속팀", example: "예) 브랜드마케팅팀" },
+  // 12-01 사용자 "직책 또는 소속팀으로 바꿔줘" — 브랜드 담당자 · 의뢰서 담당자 칸과 같은 이름.
+  { key: "department", label: "직책 또는 소속팀", example: "예) 브랜드마케팅팀" },
 ];
 
 /** 명함 — 백엔드 BUSINESS_CARD_EXTENSIONS(사업자등록증 + WEBP) · 10MB. */

@@ -71,6 +71,8 @@ import {
 /** 확인할 일 종류 이름 — 줄 오른쪽 작은 칩. */
 export const TODO_LABEL = {
   proceed: "진행 확정",
+  // 진행 확정 뒤 계약서(110, 12-01).
+  contract: "계약서",
   decide: "진행 방법",
   review: "신청 매장 검토",
   pay: "입금",
@@ -79,7 +81,7 @@ export const TODO_LABEL = {
 } as const;
 
 /** 할 일이 급한 순서 — 진행 확정 · 입금 · 보완 요청이 먼저. */
-const TODO_ORDER = ["proceed", "pay", "returned", "decide", "review", "report"] as const;
+const TODO_ORDER = ["proceed", "contract", "pay", "returned", "decide", "review", "report"] as const;
 
 export function todosOf(collabs: AdvCollab[]) {
   return collabs
@@ -126,6 +128,11 @@ function boardNoteOf(
       if (canConfirmProceed(c)) return { text: `확정 ${st.confirmed}곳 · 진행 확정 필요` };
       const pay = paymentOf(c, endOfDay(PREVIEW_TODAY));
       if (pay === "overdue") return { text: "입금 기한 지남 · 위약금", warn: true };
+      // 계약서(110) — 보낼 차례 · admix 확인 중 · 입금 기한 안내 전.
+      if (pay === "contract" && c.billing)
+        return c.billing.contract === "pending"
+          ? { text: "계약서를 보내 주세요", warn: true }
+          : { text: c.billing.contract === "submitted" ? "admix 계약서 확인 중" : "계약 완료 · 입금 안내 전" };
       if (pay === "awaiting" && c.billing) return { text: `${md(kstDate(c.billing.dueAt))}까지 입금 · 넘기면 위약금`, warn: true };
       return { text: "admix 확인 중" };
     }

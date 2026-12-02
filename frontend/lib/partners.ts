@@ -817,6 +817,8 @@ export interface AdminCollab {
   checkPhoto: string | null;
   staffScript: string | null;
   targetStores: number;
+  /** 최소 매장 수(109) — 비면 정하지 않음. */
+  minStores: number | null;
   status: "draft" | "published" | "cancelled";
   phase: CollabPhase;
   adminMemo: string | null;
@@ -888,6 +890,33 @@ export interface AdminCollabDetail extends AdminCollab {
   }[];
   /** 결과 보고서 파일(086) — 콜라보 결과에서 올려 모아 둔다. 올린 순. */
   reportFiles: CollabReportFile[];
+  /** 광고주 기록(12-01) — 의뢰서 · 기획안 차수 · 확정 · 취소와 신청 매장에 한 일(확정 요청 · 빼기 · 제외), 오래된 순. */
+  advertiserLog?: AdminCollabAdvertiserLog[];
+}
+
+export interface AdminCollabAdvertiserLog {
+  at: string | null;
+  kind:
+    | "submitted"
+    | "round"
+    | "confirmed"
+    | "cancelled"
+    | "store_requested"
+    | "store_unpicked"
+    | "store_declined"
+    | "store_picked"
+    // 계약 · 입금(110)
+    | "decision"
+    | "proceeded"
+    | "contract_upload"
+    | "contract_direct"
+    | "campaign_cancelled"
+    | "collab_cancelled"
+    | "paid";
+  actor: "brand" | "admix";
+  detail?: string | null;
+  storeCode?: string | null;
+  storeName?: string | null;
 }
 
 /** 결과 보고서 파일 한 개(086). 받기는 GET /admin/collab/reports/{id}/file. */
@@ -922,6 +951,7 @@ export interface AdminCollabPayload {
   check_photo?: string | null;
   staff_script?: string | null;
   target_stores?: number;
+  min_stores?: number | null;
   status?: "draft" | "published" | "cancelled";
   admin_memo?: string | null;
 }
@@ -992,7 +1022,13 @@ export interface CollabRequestPayload {
   start_date: string;
   end_date: string;
   contact: { name: string; phone: string; role: string };
-  items: { key: string; prep: "ready" | "made" | "admix"; note: string }[];
+  items: {
+    key: string;
+    prep: "ready" | "made" | "admix";
+    note: string;
+    /** admix 제작 가능 확인(12-01) — admix 제작에만, admix가 적는다. */
+    makeCheck?: { status: "checking" | "ok" | "hard"; note: string | null } | null;
+  }[];
   extra_plan: string | null;
   course: string;
   min_stores: number;
@@ -1025,7 +1061,13 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
   startDate: string;
   endDate: string;
   contact: { name: string; phone: string; role: string };
-  items: { key: string; prep: "ready" | "made" | "admix"; note: string }[];
+  items: {
+    key: string;
+    prep: "ready" | "made" | "admix";
+    note: string;
+    /** admix 제작 가능 확인(12-01) — admix 제작에만, admix가 적는다. */
+    makeCheck?: { status: "checking" | "ok" | "hard"; note: string | null } | null;
+  }[];
   extraPlan: string | null;
   planFile: { name: string; size: number } | null;
   course: string;
@@ -1050,6 +1092,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
   } | null;
   /** 이 의뢰로 연 매장 모집에 들어온 신청(104, 11-30) — 신청 순. 모집 전이면 빈 목록. */
   entries?: CollabRequestEntry[];
+  /** 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109) — 어드민이 고친 값. 모집 전이면 null. */
+  collab?: { minStores: number | null; targetStores: number } | null;
 }
 
 /** 매장 모집 신청 한 곳(104) — declined 는 확정 요청 뒤 빠진 매장(광고주 제외 요청 · 어드민 미참여). */

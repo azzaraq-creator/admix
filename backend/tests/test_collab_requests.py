@@ -417,8 +417,8 @@ def test_plan_round_validation(db: Session, advertiser: User):
 
 
 def test_plan_round_mid_report(db: Session, advertiser: User):
-    """중간 보고 날(2026-11-18, 11-27 여러 번) — admix 만 진행 기간 안에서 고른다(최대 3번, 날짜순 · 겹치면 하나).
-    광고주는 못 바꾸고, 기간을 바꿔 밖이 된 날은 빠진다."""
+    """중간 보고 날(2026-11-18, 11-27 여러 번) — 진행 기간 안에서 고른다(최대 3번, 날짜순 · 겹치면 하나).
+    12-01부터 광고주도 고친다 — 안 보내면 앞 차수 그대로, 기간을 바꿔 밖이 된 날은 빠진다."""
     brand = bs.create(db, advertiser, {"name": "중간보고", "image_url": None})
     req = rs.create(db, advertiser, _payload(brand["id"]))
     rid = req["id"]
@@ -446,16 +446,29 @@ def test_plan_round_mid_report(db: Session, advertiser: User):
     assert r1["content"]["midReports"] == [mid] and r1["changed"] == ["midReport"]
     assert r1["content"]["schedule"] == {"midReport": mid}
 
-    # 광고주는 중간 보고 날을 바꿀 수 없다 — 보낸 값은 버리고 앞 차수 값 그대로.
+    # 광고주도 중간 보고 날을 고친다(12-01 사용자 "중간 점검일도 수정할 수 있게 해줘") — 4번은 안 된다.
     mine = rs.list_mine(db, advertiser)[0]
+    with pytest.raises(HTTPException) as e:
+        rs.send_round(db, advertiser, rid, {"content": _round_content(mine, midReports=[day(0), day(1), day(2), day(4)]), "baseRound": 1})
+    assert e.value.status_code == 400
     two = rs.send_round(
         db, advertiser, rid, {"content": _round_content(mine, midReports=[day(0)], title="고친 제목"), "baseRound": 1}
     )
-    assert two["rounds"][-1]["content"]["midReports"] == [mid] and two["rounds"][-1]["changed"] == ["title"]
+    assert two["rounds"][-1]["content"]["midReports"] == [day(0)]
+    assert set(two["rounds"][-1]["changed"]) == {"title", "midReport"}
+
+    # 예전 화면처럼 중간 보고를 안 보내면 앞 차수 그대로(admix 차수 뒤 광고주 차수로 본다).
+    doc = rs.admin_get(db, rid)
+    keep = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(doc, title="admix 제목"), "baseRound": 2})
+    assert keep["rounds"][-1]["content"]["midReports"] == [day(0)]
+    mine = rs.list_mine(db, advertiser)[0]
+    old = {k: v for k, v in _round_content(mine, title="예전 화면").items() if k not in ("midReport", "midReports")}
+    kept = rs.send_round(db, advertiser, rid, {"content": old, "baseRound": 3})
+    assert kept["rounds"][-1]["content"]["midReports"] == [day(0)] and kept["rounds"][-1]["changed"] == ["title"]
 
     # admix 가 비우면 다시 50% 날(None).
     doc = rs.admin_get(db, rid)
-    three = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(doc, midReports=[]), "baseRound": 2})
+    three = rs.admin_send_round(db, _Admin(), rid, {"content": _round_content(doc, midReports=[]), "baseRound": 4})
     assert three["rounds"][-1]["content"]["midReports"] is None and "midReport" in three["rounds"][-1]["changed"]
 
     # 여러 번 — 날짜순 · 겹친 날은 하나로. 예상 일정에도 목록을 남긴다.
@@ -464,7 +477,7 @@ def test_plan_round_mid_report(db: Session, advertiser: User):
         db,
         _Admin(),
         rid,
-        {"content": _round_content(rs.admin_get(db, rid), midReports=many, schedule={"midReports": [day(1), mid, day(4)]}), "baseRound": 3},
+        {"content": _round_content(rs.admin_get(db, rid), midReports=many, schedule={"midReports": [day(1), mid, day(4)]}), "baseRound": 5},
     )
     assert four["rounds"][-1]["content"]["midReports"] == [day(1), mid, day(4)]
     assert four["rounds"][-1]["content"]["schedule"] == {"midReports": [day(1), mid, day(4)]}
@@ -473,7 +486,7 @@ def test_plan_round_mid_report(db: Session, advertiser: User):
     # 광고주가 기간을 바꿔 중간 보고 날이 밖이 되면 그날만 뺀다(다 빠지면 None).
     mine = rs.list_mine(db, advertiser)[0]
     five = rs.send_round(
-        db, advertiser, rid, {"content": _round_content(mine, startDate=day(2), endDate=end.isoformat()), "baseRound": 4}
+        db, advertiser, rid, {"content": _round_content(mine, startDate=day(2), endDate=end.isoformat()), "baseRound": 6}
     )
     assert five["rounds"][-1]["content"]["midReports"] == [mid, day(4)]
     assert set(five["rounds"][-1]["changed"]) == {"period", "midReport"}
@@ -483,7 +496,7 @@ def test_plan_round_mid_report(db: Session, advertiser: User):
         db,
         _Admin(),
         rid,
-        {"content": _round_content(doc, startDate=later.isoformat(), endDate=(later + timedelta(days=5)).isoformat(), midReports=None), "baseRound": 5},
+        {"content": _round_content(doc, startDate=later.isoformat(), endDate=(later + timedelta(days=5)).isoformat(), midReports=None), "baseRound": 7},
     )
     assert six["rounds"][-1]["content"]["midReports"] is None
     assert set(six["rounds"][-1]["changed"]) == {"period", "midReport"}
@@ -495,7 +508,7 @@ def test_plan_round_mid_report(db: Session, advertiser: User):
         db,
         advertiser,
         rid,
-        {"content": _round_content(mine, startDate=s2.isoformat(), endDate=(s2 + timedelta(days=2)).isoformat()), "baseRound": 6},
+        {"content": _round_content(mine, startDate=s2.isoformat(), endDate=(s2 + timedelta(days=2)).isoformat()), "baseRound": 8},
     )
     assert set(seven["rounds"][-1]["changed"]) == {"period", "midReport"}
     assert rs._effective_mid_reports(seven["rounds"][-1]["content"]) == [(s2 + timedelta(days=1)).isoformat()]

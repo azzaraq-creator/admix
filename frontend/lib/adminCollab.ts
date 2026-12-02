@@ -194,6 +194,8 @@ export interface AdminAdvCollabRequest {
   confirmedAt: string | null;
   /** 확정 뒤 어드민이 연 매장 모집 콜라보(101) — 없으면 아직 모집 전. */
   collabId: string | null;
+  /** 이은 콜라보를 취소했나(12-01) — 의뢰는 확정이어도 어드민 칩은 "취소". 예전 서버면 없다. */
+  collabCancelled?: boolean;
   /** 1차 의뢰서를 쓴 쪽(103) — admix가 광고주 대신 써서 올렸으면 "admix". 예전 서버면 없다. */
   writtenBy?: "admix" | "advertiser";
   /** 가입하지 않은 광고주 의뢰(103) — 회원이 없다(광고주 화면 없음, 확정도 어드민이). */
@@ -207,7 +209,13 @@ export interface AdminAdvCollabRequestDetail
   extends AdminAdvCollabRequest, PlanBlock {
   summary: string | null;
   contact: { name: string; phone: string; role: string };
-  items: { key: string; prep: "ready" | "made" | "admix"; note: string }[];
+  items: {
+    key: string;
+    prep: "ready" | "made" | "admix";
+    note: string;
+    /** admix 제작 가능 확인(12-01). */
+    makeCheck?: { status: "checking" | "ok" | "hard"; note: string | null } | null;
+  }[];
   extraPlan: string | null;
   planFile: { name: string; size: number | null } | null;
   /** 지정 희망 매장 — 의뢰 당시 매장 값. fee 가 없으면 금액 협의. */

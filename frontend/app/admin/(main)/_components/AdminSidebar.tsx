@@ -34,6 +34,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { adminCollabKeys, useCollabAdminSummary } from "@/hooks/adminCollab";
+import { useAdminDeals } from "@/hooks/collabContract";
 import {
   adminAuthApi,
   adminAuthKeys,
@@ -41,6 +42,7 @@ import {
   useAdminMe,
 } from "@/hooks/adminAuth";
 import { clearAdminToken, getAdminRefreshToken } from "@/lib/adminToken";
+import { dealsTodoCount } from "@/lib/collabContract";
 import { cn } from "@/lib/utils";
 
 const MASTER_ACCOUNT_TYPE = "마스터 계정";
@@ -100,7 +102,8 @@ type NavBadge =
   | "partnerBizReviewing"
   | "advertiserBizReviewing"
   | "collabRequestsSubmitted"
-  | "recruitReady";
+  | "recruitReady"
+  | "dealsTodo";
 type NavLink = {
   label: string;
   href: string;
@@ -249,6 +252,13 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
         permKey: "collab",
         badge: "recruitReady",
       },
+      // 매장 확정 뒤 진행 확정 · 계약서 · 입금 기한 공지 · 입금 · admix 제작(12-01 사용자 흐름). 숫자 = admix가 지금 할 일.
+      {
+        label: "계약 · 입금",
+        href: "/admin/collab/deals",
+        permKey: "collab",
+        badge: "dealsTodo",
+      },
       // 끝나지 않은 콜라보 — 준비할 것(admix 제작물 포함) · 지금 하는 일. 상세도 여기(collabs).
       {
         label: "콜라보 진행",
@@ -270,6 +280,7 @@ const BADGE_LABEL: Record<NavBadge, (count: number) => string> = {
   requestsPending: (n) => `대기 ${n}건`,
   collabRequestsSubmitted: (n) => `접수된 의뢰 ${n}건`,
   recruitReady: (n) => `모집 시작 전 ${n}건`,
+  dealsTodo: (n) => `할 일 ${n}건`,
   partnerBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
   advertiserBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
 };
@@ -530,6 +541,8 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const collabMode = isCollabPath(pathname);
   // 수정 요청 · 사업자등록증 검토 대기 수 — 30초마다 다시 불러와 새로 온 것도 숫자에 바로 보인다.
   const { data: summary } = useCollabAdminSummary(canCollab, 30 * 1000);
+  // 계약 · 입금 할 일 수(110) — 1분마다.
+  const { data: deals } = useAdminDeals(canCollab, 60 * 1000);
   const pending = summary?.requestsPending;
   const counts: Record<NavBadge, number | undefined> = {
     requestsPending: pending,
@@ -537,6 +550,7 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
     advertiserBizReviewing: summary?.advertisers?.bizReviewing,
     collabRequestsSubmitted: summary?.collabRequestsSubmitted,
     recruitReady: summary?.recruitReady,
+    dealsTodo: dealsTodoCount(deals?.counts),
   };
   // 대기 수가 바뀌면(새로 오거나 처리되면) 그 목록도 다시 불러온다 — 숫자와 목록이 어긋나지 않게.
   useRefetchListOnChange(counts.requestsPending, "requests");

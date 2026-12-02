@@ -498,6 +498,8 @@ class CollabIn(BaseModel):
     check_photo: str | None = Field(default=None, max_length=200)
     staff_script: str | None = None
     target_stores: int | None = None
+    # 최소 매장 수(109) — 비우면(null) 정하지 않음.
+    min_stores: int | None = None
     status: str | None = None
     admin_memo: str | None = None
 

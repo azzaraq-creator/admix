@@ -23,7 +23,7 @@ import {
   TextArea,
 } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
-import { ArrowRight, Paperclip, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Paperclip, Plus, RotateCcw, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
@@ -47,11 +47,13 @@ import {
   AUTHOR_LABEL,
   BASE_ITEMS,
   changedKeys,
+  makeCheckText,
   contactOf,
   derivedOf,
   estimateLine,
   fieldText,
   filesOf,
+  MAKE_CHECK_LABEL,
   MID_REPORT_MAX,
   midReportsOf,
   OPS_DEFAULT,
@@ -66,6 +68,7 @@ import {
   scheduleParts,
   shownFields,
   storeText,
+  type MakeCheck,
   type PlanAuthor,
   type PlanContact,
   type PlanContent,
@@ -499,6 +502,27 @@ function BeforeAfter({ b, a }: { b?: string | null; a: string }) {
 }
 
 /** 예상 일정 칸 — 모집 공지 · 설치 · 철수를 줄마다 나눠 이름 | 날짜(2026-11-17 사용자: "구분해서 보여줘"). */
+/**
+ * 중간 보고 비교 값 — 날짜 옆 "N일차" 칩(12-01 사용자 "진행 N일차는 Chip으로 보여주는 게 좋을 것 같아",
+ * 같은 날 "앞에 진행 문구는 빼줘").
+ * 여러 번이면 날짜순으로 옆에 잇고, 좁으면 다음 줄로.
+ */
+function MidReportValue({ c }: { c: PlanContent }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-[14px] gap-y-[6px]">
+      {midReportsOf(c).map((m) => (
+        <span key={m.date} className="inline-flex items-center gap-[6px] whitespace-nowrap">
+          {mdw(m.date)}
+          {/* 글자 색은 칸을 따른다 — 앞 차수(흐린 칸)에선 칩 글자도 흐리게. */}
+          <Chip size="sm" variant="soft" className="text-inherit">
+            {m.day}일차
+          </Chip>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function ScheduleParts({
   parts,
   prev = [],
@@ -574,26 +598,28 @@ function DerivedRows({ before, after }: { before: PlanContent | null; after: Pla
   );
 }
 
-/** 예상 일정 점 잇기 — lg 이상은 가로(이름 위 · 날짜 아래), 좁으면 세로(점 | 이름 | 날짜). 앞 차수와 다른 날짜만 진하게. */
+/**
+ * 예상 일정 — lg 이상은 가로(이름 위 · 날짜 아래, 사이 회색 > · 양끝 맞춤), 좁으면 세로(점 | 이름 | 날짜). 앞 차수와 다른 날짜만 진하게.
+ * 가로 줄은 보라 점 · 잇는 선을 뺐다(12-01 사용자 "보라색 동그라미일 필요 없고, 사이에 > 넣는 거 어때?").
+ */
 function ScheduleTimeline({ rows, prev }: { rows: { label: string; value: string }[]; prev: { label: string; value: string }[] }) {
   const changedOf = (r: { label: string; value: string }) => prev.find((x) => x.label === r.label)?.value !== r.value;
   const dateCls = (r: { label: string; value: string }) =>
     cn("break-keep text-sm", changedOf(r) ? "font-semibold text-black" : "text-gray-700");
   return (
     <>
-      <ol aria-label="예상 일정" className="hidden lg:flex">
+      <ol aria-label="예상 일정" className="hidden items-start justify-between gap-x-[8px] lg:flex">
         {rows.map((r, i) => {
           const [from, to] = r.value.split(" ~ ");
           return (
-            <li key={r.label} className="relative flex min-w-0 flex-1 flex-col gap-[6px] pr-[10px]">
-              <span aria-hidden className="relative flex h-[9px] items-center">
-                {i < rows.length - 1 && <span className="absolute inset-x-0 h-px bg-gray-200" />}
-                <span className="relative size-[9px] rounded-full bg-primary-400 ring-[3px] ring-surface" />
-              </span>
-              <span className="text-xs text-gray-500">{r.label}</span>
-              <span className={cn(dateCls(r), "flex flex-col")}>
-                <span>{from}</span>
-                {to && <span>~ {to}</span>}
+            <li key={r.label} className="contents">
+              {i > 0 && <ChevronRight aria-hidden className="mt-[11px] size-[14px] shrink-0 text-gray-400" />}
+              <span className="flex min-w-0 flex-col gap-[4px]">
+                <span className="text-xs text-gray-500">{r.label}</span>
+                <span className={cn(dateCls(r), "flex flex-col")}>
+                  <span>{from}</span>
+                  {to && <span>~ {to}</span>}
+                </span>
               </span>
             </li>
           );
@@ -767,10 +793,20 @@ export function PlanCompare({
   const extraOf = (k: PlanFieldKey, c: PlanContent | undefined) =>
     k === "extraPlan" && filesOf(c).length ? <FileList files={filesOf(c)} actions={fileActions} /> : undefined;
   const valueOf = (c: PlanContent, k: PlanFieldKey): ReactNode => {
+    if (k === "midReport" && midReportsOf(c).length) return <MidReportValue c={c} />;
     if (k === "preferred" && c.preferred.length) {
       if (storeHref) return <StoreLinks stores={c.preferred} hrefOf={storeHref} />;
       if (onStore) return <StoreNames stores={c.preferred} onStore={onStore} />;
     }
+    // admix 제작이면 조건 아래에 제작 가능 확인 한 줄(12-01).
+    const item = k.startsWith("item:") ? c.items.find((x) => x.key === k.slice(5)) : undefined;
+    if (item?.prep === "admix")
+      return (
+        <>
+          {fieldText(c, k)}
+          <MakeCheckLine check={item.makeCheck} />
+        </>
+      );
     return fieldText(c, k);
   };
   const changeOf = (k: PlanFieldKey): ChangeProps | null =>
@@ -1255,6 +1291,18 @@ function ContactInput({
   );
 }
 
+/**
+ * 꼭 고르는 칸 표시 — 제작 가능 확인 앞 빨간 *(12-01 사용자 "앞에 빨간색 * 붙여줘"). 글꼴의 *는 위에 붙어 있어
+ * 글자 가운데 높이로 내린다. 기획안 칸 이름 앞 *는 넣었다가 뺐다(같은 날 "흠 그냥 빼줘").
+ */
+function RequiredStar({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("relative top-[0.22em] mr-[3px] inline-block leading-none", className)}>
+      *
+    </span>
+  );
+}
+
 function EditGroup({ title, hint, children }: { title: string; hint?: string; children: ReactNode[] }) {
   return (
     <section aria-label={title} className="flex flex-col gap-[10px] py-[16px]">
@@ -1275,6 +1323,145 @@ function EditGroup({ title, hint, children }: { title: string; hint?: string; ch
 }
 
 /** 칩 모양 고르기 — 동그라미 없이 고른 칩만 진하게(의뢰서 준비 상태와 같은 모양). */
+/**
+ * admix 제작 가능 확인 한 줄(12-01 사용자 "admix 제작이 있으면 제작이 가능한지 체크해서 알려주는 기능") — 기획안 값 아래.
+ * 가능은 square-check, 어려움은 글자 색만, 확인 전 · 확인 중은 회색 점선 빈 칸(공지 확인과 같은 모양,
+ * 같은 날 "확인 중은 점선 빈 체크박스로"). stroke-square-check · info · clock은 "아이콘이 서로 안 맞는다"로 되돌렸다.
+ */
+export function MakeCheckLine({ check }: { check?: MakeCheck | null }) {
+  if (!check)
+    return (
+      <span className="mt-[4px] flex items-center gap-[5px] text-xs font-medium text-disabled">
+        <MaskIcon src="/icons/square-dashed.svg" className="size-[13px] shrink-0 text-gray-400" />
+        제작 가능 여부 확인 전
+      </span>
+    );
+  return (
+    <span
+      className={cn(
+        "mt-[4px] flex items-start gap-[5px] text-xs font-semibold",
+        check.status === "hard" ? "text-warning" : check.status === "ok" ? "text-gray-700" : "text-gray-600",
+      )}
+    >
+      {check.status === "ok" && (
+        <MaskIcon
+          src="/icons/square-check.svg"
+          className="mt-[1.5px] size-[13px] shrink-0 text-emerald-500/70 dark:text-emerald-600/70"
+        />
+      )}
+      {check.status === "checking" && (
+        <MaskIcon src="/icons/square-dashed.svg" className="mt-[1.5px] size-[13px] shrink-0 text-gray-400" />
+      )}
+      <span className="min-w-0 break-keep">
+        {MAKE_CHECK_LABEL[check.status]}
+        {check.note && <span className="font-normal"> · {check.note}</span>}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * 어드민 — admix 제작 기본안의 제작 가능 확인(확인 중 · 제작 가능 · 어려움 + 메모 · 사유). 어려움이면 사유를 꼭 적는다.
+ * 기획안 편집(PlanEditor)과 관리자 의뢰서 작성(AdvRequestForm admin)이 같이 쓴다. 아무것도 안 고른 게 "확인 전".
+ */
+export function MakeCheckInput({
+  label,
+  value,
+  onChange,
+  error,
+  required = false,
+}: {
+  label: string;
+  value?: MakeCheck | null;
+  onChange: (v: MakeCheck | null) => void;
+  error?: string;
+  /** 꼭 고르기(기획안 편집, 12-01 사용자 "앞에 빨간색 * 붙여줘") — 빨간 *. 확인 중 · 가능 · 어려움 중 하나. */
+  required?: boolean;
+}) {
+  const status = value?.status ?? null;
+  // 12-01 사용자 "제작 가능 UI를 다르게 해줘" — 위 준비 상태 칩(회색 알약)과 같은 모양이라 한 줄로 보였다.
+  // 세그먼트(고른 칸만 흰 바탕 · 아이콘 색)로 칩과 가른다. 테두리 상자는 뺐다 — 이름 바로 옆에 세그먼트
+  // (같은 날 "테두리 없이 텍스트 바로 옆에 버튼 두는 게 깔끔할 거 같아"). 휴대폰은 폭이 좁아 다음 줄에 꽉 차게.
+  return (
+    <div className="flex flex-col gap-[10px]">
+      <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[8px]">
+        <span className="text-xs font-semibold text-gray-700">
+          {required && <RequiredStar className="text-danger" />}
+          제작 가능 확인
+        </span>
+        <RadioGroup
+          aria-label={`${label} 제작 가능 확인`}
+          orientation="horizontal"
+          value={status}
+          onChange={(v) => onChange({ status: v as MakeCheck["status"], note: value?.note ?? null })}
+          className="flex w-full flex-nowrap gap-[2px] rounded-[10px] bg-gray-100 p-[3px] sm:inline-flex sm:w-auto"
+        >
+          {MAKE_CHECK_OPTIONS.map((o) => (
+            <Radio key={o.value} value={o.value} className="group mt-0 flex-1 sm:flex-none">
+              <Radio.Content className="flex w-full cursor-pointer items-center justify-center gap-[5px] rounded-[8px] px-[8px] py-[6px] transition-colors group-data-[selected=true]:bg-white group-data-[selected=true]:shadow-sm sm:px-[11px]">
+                <Radio.Control className="hidden">
+                  <Radio.Indicator />
+                </Radio.Control>
+                {/* 휴대폰은 폭이 좁아 고른 칸만 아이콘(세 칸이 두 줄로 꺾이지 않게). 고른 칸만 아이콘에 색. */}
+                <o.Icon
+                  aria-hidden
+                  strokeWidth={2.2}
+                  className={cn(
+                    "size-[13px] shrink-0 text-gray-400 max-sm:hidden max-sm:group-data-[selected=true]:block",
+                    o.on,
+                  )}
+                />
+                <Label className="cursor-pointer whitespace-nowrap text-xs font-semibold text-gray-500 group-data-[selected=true]:text-gray-900">
+                  {o.text}
+                </Label>
+              </Radio.Content>
+            </Radio>
+          ))}
+        </RadioGroup>
+      </div>
+      {status && (
+        <Input
+          variant="secondary"
+          aria-label={`${label} 제작 ${status === "hard" ? "어려운 이유" : "메모"}`}
+          value={value?.note ?? ""}
+          maxLength={100}
+          placeholder={MAKE_CHECK_PLACEHOLDER[status]}
+          onChange={(e) => onChange({ status, note: e.target.value })}
+          aria-invalid={!!error}
+          className="w-full"
+        />
+      )}
+      {error && (
+        <span role="alert" className="text-[12px] font-semibold text-error">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 제작 가능 확인 칸 — 확인 중(12-01 사용자 "확인 중도 넣어줘") · 제작 가능 · 어려움. 고른 칸만 아이콘에 색.
+ * 아이콘은 처음 것(lucide 원 체크 · 원 느낌표)으로 되돌리고(같은 날 "아이콘이 서로 안 맞는다! 다시 이전 아이콘으로"),
+ * 확인 중도 원형 점선(CircleDashed — 같은 날 "확인 중 아이콘도 원형으로 해줘. 원형점선", 잠깐 점선 네모였음).
+ */
+const MAKE_CHECK_OPTIONS = [
+  { value: "checking", text: "확인 중", Icon: CircleDashed, on: "group-data-[selected=true]:text-gray-600" },
+  {
+    value: "ok",
+    text: "제작 가능",
+    Icon: CircleCheck,
+    on: "group-data-[selected=true]:text-emerald-500/80 dark:group-data-[selected=true]:text-emerald-600/80",
+  },
+  { value: "hard", text: "어려움", Icon: CircleAlert, on: "group-data-[selected=true]:text-warning" },
+] as const satisfies readonly { value: MakeCheck["status"]; text: string; Icon: typeof CircleCheck; on: string }[];
+
+const MAKE_CHECK_PLACEHOLDER: Record<MakeCheck["status"], string> = {
+  checking: "메모(선택, 예: 12.05까지 견적 확인)",
+  ok: "메모(선택, 예: 시안 2회까지)",
+  hard: "어려운 이유(예: 납기 3주 필요 · 소재 수급 어려움)",
+};
+
 function ChipRadio<T extends string>({
   label,
   value,
@@ -1479,7 +1666,14 @@ export function PlanEditor({
       head={opt.head}
       extra={extra}
       changed={changed.has(k)}
-      baseText={fieldText(base, k)}
+      // 기본안은 제작 가능 확인도 "지금" 줄에(확인만 바꿔도 '수정', 12-01).
+      baseText={
+        k.startsWith("item:")
+          ? [fieldText(base, k), makeCheckText(base.items.find((x) => x.key === k.slice(5)))]
+              .filter(Boolean)
+              .join("\n")
+          : fieldText(base, k)
+      }
       error={errors[k]}
       note={note(k)}
       onNote={setNote(k)}
@@ -1490,13 +1684,31 @@ export function PlanEditor({
     </EditRow>
   );
 
-  const setItem = (key: BaseItem, patch: Partial<{ on: boolean; prep: PrepKey; note: string }>) => {
+  const setItem = (
+    key: BaseItem,
+    patch: Partial<{ on: boolean; prep: PrepKey; note: string; makeCheck: MakeCheck | null }>,
+  ) => {
     const cur = draft.items.find((x) => x.key === key);
     let items = draft.items;
     if (patch.on === false) items = items.filter((x) => x.key !== key);
     else if (patch.on === true && !cur)
       items = [...items, base.items.find((x) => x.key === key) ?? { key, prep: "ready", note: "" }];
-    else if (cur) items = items.map((x) => (x.key === key ? { ...x, ...patch } : x));
+    else if (cur)
+      items = items.map((x) => {
+        if (x.key !== key) return x;
+        const { on: _on, ...rest } = patch;
+        void _on;
+        const next = { ...x, ...rest };
+        // 제작 가능 확인은 admix 제작에만. 광고주가 준비 상태 · 조건을 고치면 admix가 다시 확인한다(서버와 같은 규칙) —
+        // 앞 차수와 같아지면 그때 확인을 되살린다.
+        if (next.prep !== "admix") return { ...next, makeCheck: null };
+        if (!admin) {
+          const was = base.items.find((b) => b.key === key);
+          const same = was?.prep === "admix" && was.note.trim() === next.note.trim();
+          return { ...next, makeCheck: same ? (was.makeCheck ?? null) : null };
+        }
+        return next;
+      });
     set({ items: BASE_ITEMS.flatMap((b) => items.filter((x) => x.key === b)) });
   };
 
@@ -1573,22 +1785,18 @@ export function PlanEditor({
         </Chip>
       ),
     ),
-    // 중간 보고 날 — 어드민만 고른다(2026-11-18 사용자). 광고주 고치기엔 줄이 없고, 비교 화면에서 보기만 한다.
-    ...(admin
-      ? [
-          row(
-            "midReport",
-            "중간 보고",
-            <MidReportList
-              start={draft.startDate}
-              end={draft.endDate}
-              value={chosenMidReports(draft)}
-              invalid={!!errors.midReport}
-              onChange={(midReports) => set({ midReport: null, midReports })}
-            />,
-          ),
-        ]
-      : []),
+    // 중간 보고 날 — 처음엔 어드민만 골랐는데(2026-11-18 사용자) 광고주 고치기에서도 고친다(12-01 사용자 "중간 점검일도 수정할 수 있게 해줘").
+    row(
+      "midReport",
+      "중간 보고",
+      <MidReportList
+        start={draft.startDate}
+        end={draft.endDate}
+        value={chosenMidReports(draft)}
+        invalid={!!errors.midReport}
+        onChange={(midReports) => set({ midReport: null, midReports })}
+      />,
+    ),
     row(
       "course",
       "모집 코스",
@@ -1652,6 +1860,18 @@ export function PlanEditor({
                 onChange={(e) => setItem(key, { note: e.target.value })}
                 className="w-full"
               />
+              {/* admix 제작 가능 확인(12-01) — 어드민은 고르고, 광고주는 admix가 적은 확인을 본다. */}
+              {cur.prep === "admix" &&
+                (admin ? (
+                  <MakeCheckInput
+                    label={ITEM_LABEL[key]}
+                    value={cur.makeCheck}
+                    onChange={(makeCheck) => setItem(key, { makeCheck })}
+                    required
+                  />
+                ) : (
+                  <MakeCheckLine check={cur.makeCheck} />
+                ))}
             </div>
           ),
           undefined,

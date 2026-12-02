@@ -36,11 +36,17 @@ export const advRequestHref = (id: string) =>
 export function RequestStateChip({
   r,
 }: {
-  r: Pick<AdminAdvCollabRequest, "status" | "isNew">;
+  r: Pick<AdminAdvCollabRequest, "status" | "isNew" | "collabCancelled">;
 }) {
-  if (r.status === "cancelled")
+  // 확정 뒤 이은 콜라보를 취소했어도 "취소"(12-01 사용자 "데이터 취소됐는데 아직도 상태가 확정").
+  if (r.status === "cancelled" || r.collabCancelled)
     return (
-      <Chip size="sm" variant="soft" color="danger">
+      <Chip
+        size="sm"
+        variant="soft"
+        color="danger"
+        className="whitespace-nowrap"
+      >
         취소
       </Chip>
     );
@@ -177,7 +183,7 @@ const searchOptionList: SearchOption[] = [
     label: "상태",
     row: 1,
     optionList: [
-      { value: "new", label: "새로 온 것" },
+      { value: "new", label: "새 의뢰" },
       { value: "submitted", label: "접수" },
       { value: "revised", label: "광고주 수정" },
       { value: "proposed", label: "광고주 확인 중" },
