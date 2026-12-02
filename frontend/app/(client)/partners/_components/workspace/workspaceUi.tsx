@@ -243,6 +243,12 @@ export const RECRUIT_TONE: Record<
     bar: "",
     card: "border-gray-200 bg-gray-50/60 hover:border-gray-200 dark:border-gray-300 dark:hover:border-gray-300",
   },
+  // 참여 신청함 — 참여 이력 "신청" 칩과 같은 하늘색.
+  applied: {
+    badge: "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+    bar: "",
+    card: "",
+  },
 };
 
 export function RecruitBadge({

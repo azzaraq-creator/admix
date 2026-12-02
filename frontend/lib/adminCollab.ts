@@ -273,6 +273,10 @@ export interface CollabCalendarItem {
   phase: CollabPhase;
   recruitStart: string;
   recruitEnd: string;
+  /** 모집을 마감한 날(진행 확정 · 어드민 마감) — 모집 기간보다 이르면 달력의 모집 막대가 이날 끝난다. */
+  recruitClosedOn: string | null;
+  /** 진행을 확정한 날 — 검토 · 확정 막대가 이날 끝나고 다음 날부터 준비. */
+  proceededOn: string | null;
   confirmDue: string;
   installDate: string;
   startDate: string;
@@ -451,18 +455,19 @@ export function toLocalInput(iso: string | null | undefined) {
 }
 
 /**
- * 고유번호 입력 정리 — p1 · 0001 · P0001 → P-0001(서버도 같은 규칙으로 찾는다).
- * 매장 ID(S)는 094부터 무작위 8자 — s7kq2m9xd · 7KQ2-M9XD → S-7KQ2-M9XD.
+ * 고유번호 입력 정리 — 매장 ID(S) · 회원 고유번호(P) 모두 무작위 8자:
+ * s7kq2m9xd · 7KQ2-M9XD → S-7KQ2-M9XD, p7kq2m9xd → P-7KQ2-M9XD.
+ * 숫자만인 예전 순번(p1 · 0001 · P0001)은 P-0001 로(서버 partner_by_code 와 같은 규칙).
  */
 export function normalizeCode(raw: string, prefix: "P" | "S") {
   const t = raw.trim().toUpperCase().replaceAll(" ", "");
   if (!t) return "";
-  if (prefix === "S") {
-    const clean = t.replace(/[^0-9A-Z]/g, "");
-    const body =
-      clean.length === 9 && clean.startsWith("S") ? clean.slice(1) : clean;
-    return body.length === 8 ? `S-${body.slice(0, 4)}-${body.slice(4)}` : t;
-  }
+  const clean = t.replace(/[^0-9A-Z]/g, "");
+  const body =
+    clean.length === 9 && clean.startsWith(prefix) ? clean.slice(1) : clean;
+  if (body.length === 8 && !/^\d+$/.test(body))
+    return `${prefix}-${body.slice(0, 4)}-${body.slice(4)}`;
+  if (prefix === "S") return t;
   const digits = t.replace(new RegExp(`^${prefix}-?`), "");
   return /^\d+$/.test(digits) ? `${prefix}-${digits.padStart(4, "0")}` : t;
 }

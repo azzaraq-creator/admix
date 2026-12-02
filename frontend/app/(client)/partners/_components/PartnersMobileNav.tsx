@@ -21,7 +21,6 @@ import {
   type PartnersMenuItem,
 } from "./partnersNav";
 import { BrandSwitchSubmenu } from "./advertiser/BrandSwitch";
-import { PartnerNotificationHeaderButton } from "./workspace/PartnerNotifications";
 
 /*
  * 콜라보 모바일(sm 미만) 메뉴 — 예전엔 위 띠의 햄버거로 여는 왼쪽 드로어였다(11-08 사용자: "메뉴도 다른 형태의 UI").
@@ -94,20 +93,18 @@ function AccountButton({ member }: { member: boolean }) {
 }
 
 /**
- * 모바일 위 띠 — 왼쪽 프로필 · 가운데 로고 · 오른쪽 알림(admix 모바일 위 띠와 같은 배치).
- * 양옆 칸을 같은 폭(1fr)으로 두어 알림 종이 없어도 로고가 화면 가운데에 온다.
+ * 모바일 위 띠 — 왼쪽 프로필 · 가운데 로고(admix 모바일 위 띠와 같은 배치).
+ * 양옆 칸을 같은 폭(1fr)으로 두어 로고가 화면 가운데에 온다.
  */
 export function PartnersMobileHeader({ member }: { member: boolean }) {
-  const { hasStore, logoHref } = usePartnersNav(member);
+  const { logoHref } = usePartnersNav(member);
   return (
     <header className="sticky top-0 z-30 grid h-[56px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-gray-200 bg-surface px-[4px] sm:hidden">
       <div className="flex h-full items-center justify-self-start">
         <AccountButton member={member} />
       </div>
       <PartnersLogo symbol={false} compact center href={logoHref} />
-      <div className="flex h-full items-center justify-self-end">
-        {hasStore && <PartnerNotificationHeaderButton />}
-      </div>
+      <div aria-hidden className="h-full" />
     </header>
   );
 }
@@ -132,7 +129,7 @@ function TabInner({
       <span className="relative shrink-0">
         <Icon className="size-[20px] shrink-0" />
         {!!badge && (
-          <span className="absolute -top-[5px] -right-[9px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-primary px-[4px] text-[9px] leading-none font-bold text-white">
+          <span className="absolute -top-[5px] -right-[9px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-red-500 px-[4px] text-[9px] leading-none font-bold text-white">
             {badge}
           </span>
         )}

@@ -1,12 +1,11 @@
 "use client";
 
-import { Button, Card, Link, toast } from "@heroui/react";
+import { Button, Card, Link } from "@heroui/react";
 import { type ReactNode } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
-import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   categoryOf,
   diffDays,
@@ -20,6 +19,7 @@ import {
 } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
+import { collabToast } from "./collabToast";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import { useProvisionalGate } from "./ProvisionalGate";
 import {
@@ -37,7 +37,7 @@ import {
 } from "./workspaceUi";
 
 /*
- * /partners/collabs — 콜라보 참여: 지금 모집 중인 콜라보만(2026-11-09 사용자 — 진행 중은 대시보드, 확정 요청은 알림에).
+ * /partners/collabs — 콜라보 참여: 지금 모집 중인 콜라보만(2026-11-09 사용자 — 진행 중 · 확정 요청은 대시보드).
  * 누르면 /partners/collabs/[id] 상세(신청 · 진행 안내함).
  */
 
@@ -343,14 +343,13 @@ export function RecruitCard({
 function AnswerRow({ c }: { c: PreviewCollab }) {
   const commands = useCollabCommands();
   const gate = useProvisionalGate();
-  const say = (text: string) => toast(text, { timeout: TOAST_TIMEOUT });
   const answer = async (kind: "apply" | "pass") => {
     if (gate.block()) return;
     if (kind === "apply") {
       if (await commands.apply(c.id))
-        say("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
+        collabToast.joined("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
     } else if (await commands.pass(c.id))
-      say("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
+      collabToast.passed("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
   };
   return (
     <div className="mt-auto flex flex-col gap-[8px] border-t border-black/5 pt-[12px] dark:border-white/10">
@@ -399,9 +398,7 @@ function UnpassRow({ c }: { c: PreviewCollab }) {
         isDisabled={commands.pending}
         onPress={async () => {
           if (await commands.unpass(c.id))
-            toast("미참여를 취소했어요. 참여 · 미참여를 다시 골라 주세요.", {
-              timeout: TOAST_TIMEOUT,
-            });
+            collabToast.undone("미참여를 취소했어요. 참여 · 미참여를 다시 골라 주세요.");
         }}
         className="h-[32px] shrink-0 rounded-[13px] px-[12px] text-[13px] font-semibold"
       >
@@ -414,13 +411,19 @@ function UnpassRow({ c }: { c: PreviewCollab }) {
 function Board() {
   const { state, today, isLoading } = usePartnerWorkspace();
   if (isLoading) return <LoadingState />;
+  // 참여 신청한 콜라보도 모집이 끝날 때까지 목록에 남는다.
+  const answered = (c: PreviewCollab) =>
+    c.standing === "blocked" || c.standing === "passed" || c.standing === "candidate";
   const recruiting = state.collabs
-    .filter((c) => categoryOf(c, today) === "recruiting")
+    .filter(
+      (c) =>
+        categoryOf(c, today) === "recruiting" ||
+        (c.standing === "candidate" && today <= c.recruitEnd && !c.recruitClosed),
+    )
     .sort(
       (a, b) =>
-        // 답할 것 먼저 — 기간 겹침 · 미참여로 답한 콜라보는 뒤로.
-        Number(a.standing === "blocked" || a.standing === "passed") -
-          Number(b.standing === "blocked" || b.standing === "passed") ||
+        // 답할 것 먼저 — 기간 겹침 · 미참여 · 참여 신청한 콜라보는 뒤로.
+        Number(answered(a)) - Number(answered(b)) ||
         a.recruitEnd.localeCompare(b.recruitEnd),
     );
   // 지금 잡힌 콜라보 — 확정 요청 · 확정했고 아직 철수 전.

@@ -15,6 +15,7 @@ import {
   excludeStore,
   pickStore,
   previewNow,
+  recruitOf,
   requestDelay,
   type AdvCollab,
   type AdvState,
@@ -137,7 +138,7 @@ export const advActions = {
     patch(id, (c) => pickStore(c, storeId, on, previewNow()));
   },
   exclude(id: string, storeId: string) {
-    patch(id, (c) => excludeStore(c, storeId, previewNow()));
+    patch(id, (c) => excludeStore(c, storeId));
   },
   proceed(id: string) {
     patch(id, (c) => confirmProceed(c, previewNow()));
@@ -217,9 +218,16 @@ export const advActions = {
         // 브랜드 사진도 지금 브랜드 사진으로(11-30 사용자: "브랜드 사진 새로 업로드했는데 여기엔 업데이트가 안 되네").
         const next = applicantsOf(r);
         const brandImage = r.brandImageUrl;
-        if (sameEntries(c.entries, next.entries) && (c.brandImage ?? null) === (brandImage ?? null)) return c;
+        // 매장 모집 마감 · 확정 마감 · 닫은 때(111) — 어드민이 기간을 바꾸거나 닫거나 다시 열면 일정이 따라간다.
+        const recruit = recruitOf(r);
+        if (
+          sameEntries(c.entries, next.entries) &&
+          (c.brandImage ?? null) === (brandImage ?? null) &&
+          JSON.stringify(c.recruit ?? null) === JSON.stringify(recruit ?? null)
+        )
+          return c;
         changed = true;
-        return { ...c, ...next, brandImage };
+        return { ...c, ...next, brandImage, recruit };
       });
     const added = list.filter((r) => !known.has(r.id)).map(collabOfRequest);
     if (!synced) {

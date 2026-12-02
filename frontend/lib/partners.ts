@@ -477,8 +477,13 @@ export interface AdminPartnersStore extends PartnersStore {
   gradeScores?: GradeScores;
   /** 상세 조회 때만 — 처리 전 수정 요청 수. */
   requestsPending?: number;
-  /** 목록 조회 때만 — 콜라보 응답 수(11-12). */
-  collabResponses?: StoreCollabCounts;
+  /** 목록 조회 때만 — 콜라보 응답 수. answered · participated 는 매장 상세와 같은 기준. */
+  collabResponses?: StoreCollabCounts & {
+    /** 응답 — 참여 · 미참여로 답한 것 전부(신청했지만 안 됨 · 확정 뒤 콜라보 취소도). */
+    answered: number;
+    /** 참여 — 확정됐고 콜라보가 취소되지 않은 것만. */
+    participated: number;
+  };
 }
 
 /**
@@ -671,6 +676,9 @@ export type BizStatusCode =
  */
 export const BIZ_LICENSE_ANCHOR = "biz-license";
 
+/** 내 정보 마케팅 정보 수신 동의 칸 id — #marketing 으로 열면 그 칸으로 스크롤. */
+export const MARKETING_ANCHOR = "marketing";
+
 /**
  * 광고주 사업자 인증 잠금(2026-11-17 사용자) — 사업자등록증 인증(verified)을 마치기 전 광고주는 대시보드 · 매장 찾기만 본다.
  * 매장 찾기 카드는 눌리지 않고 금액 · 가능 범위가 흐려지며 관심(하트)도 못 누른다. 나머지 메뉴(내 콜라보 · 관심 매장 · 내 브랜드)는 메뉴에서 빠지고,
@@ -773,6 +781,7 @@ export type CollabPhase =
   | "scheduled"
   | "recruiting"
   | "selecting"
+  | "preparing"
   | "running"
   | "done"
   | "cancelled";
@@ -781,6 +790,7 @@ export const COLLAB_PHASE_LABEL: Record<CollabPhase, string> = {
   scheduled: "모집 전",
   recruiting: "모집 중",
   selecting: "선정 · 확정 중",
+  preparing: "준비",
   running: "진행 중",
   done: "완료",
   cancelled: "취소",
@@ -801,6 +811,8 @@ export interface AdminCollab {
   type: "ready" | "made";
   recruitStart: string;
   recruitEnd: string;
+  /** 모집 마감 시각(111) — 진행 확정 · 어드민 마감. 비면 모집 기간대로 열림. */
+  recruitClosedAt?: string | null;
   confirmDue: string | null;
   installDate: string;
   startDate: string;
@@ -859,7 +871,8 @@ export interface AdminCollabParticipant {
   declineReason?: string | null;
   /**
    * 참여 이력(106) — 오래된 것부터, 되돌려도 지우지 않는다. kind = applied · added · picked · unpicked · requested ·
-   * confirmed · declined · cancelled · passed · withdrawn, actor = store · admix · brand(비면 예전 기록).
+   * unrequested(광고주가 확정 요청 취소 → 신청으로) · confirmed · declined · cancelled · passed · withdrawn ·
+   * collab_cancelled, actor = store · admix · brand(비면 예전 기록).
    */
   log?: {
     at: string;
@@ -903,6 +916,7 @@ export interface AdminCollabAdvertiserLog {
     | "cancelled"
     | "store_requested"
     | "store_unpicked"
+    | "store_unrequested"
     | "store_declined"
     | "store_picked"
     // 계약 · 입금(110)
@@ -912,7 +926,10 @@ export interface AdminCollabAdvertiserLog {
     | "contract_direct"
     | "campaign_cancelled"
     | "collab_cancelled"
-    | "paid";
+    | "paid"
+    // 어드민 모집 관리(113) — detail 은 "모집 12.01 ~ 12.08"(진행 확정이 지워졌으면 " · 진행 확정 취소")
+    | "recruit_reopened"
+    | "recruit_closed";
   actor: "brand" | "admix";
   detail?: string | null;
   storeCode?: string | null;
@@ -938,6 +955,8 @@ export interface AdminCollabPayload {
   recruit_start?: string;
   recruit_end?: string;
   confirm_due?: string | null;
+  /** 모집 마감 · 다시 열기(111) — true 면 지금 마감, false 면 다시 연다(모집 마감일이 오늘 이후여야). */
+  recruit_closed?: boolean;
   install_date?: string | null;
   start_date?: string;
   end_date?: string;
@@ -967,6 +986,8 @@ export interface CollabAdminSummary {
     bizProvisional: number;
     /** 오늘(KST) 가입한 제휴사 회원 — 대시보드 "오늘 가입"(누적은 total). */
     newToday?: number;
+    /** 지금 유효한 협약을 한 회원이 연결된 매장 수 — 회원 하나에 여러 곳이라 회원 수와 따로 센다. */
+    agreedStores?: number;
   };
   /** 광고주 회원 — 사업자등록증 검토 대기 수(사이드 메뉴 "광고주 회원" 옆 숫자). */
   advertisers: { bizReviewing: number };
@@ -1092,11 +1113,21 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
   } | null;
   /** 이 의뢰로 연 매장 모집에 들어온 신청(104, 11-30) — 신청 순. 모집 전이면 빈 목록. */
   entries?: CollabRequestEntry[];
-  /** 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109) — 어드민이 고친 값. 모집 전이면 null. */
-  collab?: { minStores: number | null; targetStores: number } | null;
+  /**
+   * 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109) — 어드민이 고친 값. 모집 전이면 null.
+   * 모집 마감일 · 확정 마감 · 모집을 닫은 때(111 — 진행 확정하면 닫히고 어드민이 다시 열거나 기간을 바꾼다). 111 전 서버엔 없다.
+   */
+  collab?: {
+    minStores: number | null;
+    targetStores: number;
+    recruitStart?: string;
+    recruitEnd?: string;
+    confirmDue?: string | null;
+    recruitClosedAt?: string | null;
+  } | null;
 }
 
-/** 매장 모집 신청 한 곳(104) — declined 는 확정 요청 뒤 빠진 매장(광고주 제외 요청 · 어드민 미참여). */
+/** 매장 모집 신청 한 곳(104) — declined 는 확정 요청 뒤 빠진 매장(어드민 미참여). */
 export interface CollabRequestEntry {
   storeId: string;
   status: "applied" | "requested" | "confirmed" | "declined" | "cancelled";

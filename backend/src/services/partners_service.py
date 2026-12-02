@@ -24,7 +24,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import Integer, String, case, cast, func, or_
+from sqlalchemy import String, case, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from src.config import get_settings
@@ -205,23 +205,27 @@ def ensure_partner(user: User) -> User:
     return user
 
 
-def _next_code(db: Session, column, prefix: str) -> str:
-    """머리별 다음 일련번호(P-0001 · S-0001) — 같은 머리의 가장 큰 번호 + 1."""
-    pattern = f"^{prefix}-[0-9]{{4,}}$"
-    last = (
-        db.query(func.max(cast(func.substring(column, len(prefix) + 2), Integer)))
-        .filter(column.op("~")(pattern))
-        .scalar()
-    )
-    return f"{prefix}-{(last or 0) + 1:04d}"
-
-
 # 매장 ID(094) — S-XXXX-XXXX, 숫자 · 대문자 중 헷갈리는 0 · O · 1 · I · L 을 뺀 8자(11-17 사용자: "매장ID를 좀 어렵게").
 # 순번이 아니라 남의 매장 ID를 짐작해 연결을 요청하기 어렵다. 화면 lib/partners formatStoreCodeInput 과 같은 규칙.
 # 첫 글자는 S 가 아니다 — 입력 칸이 맨 앞 S 를 머리(S-)로 보고 떼어 내므로(s7kq2… 를 치는 중에도 헷갈리지 않게).
 STORE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 STORE_CODE_FIRST = STORE_CODE_ALPHABET.replace("S", "")
 STORE_CODE_BODY_LEN = 8
+
+
+# 제휴사 회원 고유번호 — 매장 ID 와 같은 모양 P-XXXX-XXXX(같은 글자들, 첫 글자는 P 가 아니다 — 입력 칸이 맨 앞 P 를 머리로 뗀다).
+PARTNER_CODE_FIRST = STORE_CODE_ALPHABET.replace("P", "")
+
+
+def new_partner_code(db: Session) -> str:
+    """겹치지 않는 새 제휴사 회원 고유번호."""
+    while True:
+        body = secrets.choice(PARTNER_CODE_FIRST) + "".join(
+            secrets.choice(STORE_CODE_ALPHABET) for _ in range(STORE_CODE_BODY_LEN - 1)
+        )
+        code = f"{PARTNER_CODE_PREFIX}-{body[:4]}-{body[4:]}"
+        if db.query(User.id).filter(User.partner_code == code).first() is None:
+            return code
 
 
 def new_store_code(db: Session) -> str:
@@ -290,7 +294,7 @@ def ensure_partner_code(db: Session, user: User) -> str | None:
     if user.member_category != "partner":
         return None
     if not user.partner_code:
-        user.partner_code = _next_code(db, User.partner_code, PARTNER_CODE_PREFIX)
+        user.partner_code = new_partner_code(db)
         db.commit()
         db.refresh(user)
     return user.partner_code
@@ -1615,14 +1619,25 @@ def admin_get(db: Session, store_id: str) -> dict:
     return out
 
 
+def normalize_partner_code(raw: str | None) -> str:
+    """고유번호 입력 다듬기 — 소문자 · 띄어쓰기 · 하이픈은 상관없다(p-7kq2-m9xd · 7KQ2M9XD → P-7KQ2-M9XD).
+    숫자만인 예전 순번(P-0001 · P1 · 0001)은 P-0001 로. 그 밖엔 다듬은 글 그대로 — 찾지 못한다."""
+    t = (raw or "").strip().upper().replace(" ", "")
+    clean = re.sub(r"[^0-9A-Z]", "", t)
+    body = clean[1:] if len(clean) == STORE_CODE_BODY_LEN + 1 and clean.startswith(PARTNER_CODE_PREFIX) else clean
+    if len(body) == STORE_CODE_BODY_LEN and not body.isdigit():
+        return f"{PARTNER_CODE_PREFIX}-{body[:4]}-{body[4:]}"
+    digits = t.removeprefix(f"{PARTNER_CODE_PREFIX}-").removeprefix(PARTNER_CODE_PREFIX)
+    if digits.isdigit():
+        return f"{PARTNER_CODE_PREFIX}-{int(digits):04d}"
+    return t
+
+
 def partner_by_code(db: Session, code: str | None) -> User | None:
-    """제휴사 회원 고유번호(P-0001, 대소문자 · "P0001" · 숫자만도 받는다)로 찾는다."""
-    raw = (code or "").strip().upper().replace(" ", "")
+    """제휴사 회원 고유번호(P-7KQ2-M9XD, 대소문자 · 하이픈 없이도 받는다 · 예전 순번 P-0001 도)로 찾는다."""
+    raw = normalize_partner_code(code)
     if not raw:
         return None
-    digits = raw.removeprefix(f"{PARTNER_CODE_PREFIX}-").removeprefix(PARTNER_CODE_PREFIX)
-    if digits.isdigit():
-        raw = f"{PARTNER_CODE_PREFIX}-{int(digits):04d}"
     user = db.query(User).filter(User.partner_code == raw).first()
     if user is None or user.member_category != "partner":
         raise HTTPException(status_code=400, detail=f"제휴사 회원을 찾지 못했어요: {code}")

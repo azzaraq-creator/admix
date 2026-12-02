@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Accordion,
   Button,
   Card,
   Chip,
@@ -17,7 +18,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
-  CalendarCheck,
   CheckCircle2,
   ChevronRight,
   CircleMinus,
@@ -57,7 +57,9 @@ import {
   type PreviewCollab,
   type Tone,
 } from "@/lib/partnersPreview";
+import { storeContractPath } from "@/lib/collabContract";
 import { mediaSrc } from "@/lib/media";
+import { MARKETING_ANCHOR } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
 import { COLLAB_FROM, collabListHref, type CollabFrom } from "./CollabBoard";
@@ -65,10 +67,11 @@ import {
   ConfirmPlan,
   DaySpan,
   flowStepsOf,
+  kstDate,
   type FlowTask,
 } from "./collabFlow";
 import { ConfirmDocModal } from "./ConfirmDocModal";
-import { StoreContractCard } from "./StoreContractCard";
+import { StoreContractSignedRow } from "./StoreContractCard";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import {
   BIZ_LOCK_COPY,
@@ -77,7 +80,8 @@ import {
   useOpenProvisionalGateOnMount,
   type BizLock,
 } from "./ProvisionalGate";
-import { PanelCard, PartnerOnly, SectionHead } from "./workspaceUi";
+import { collabToast } from "./collabToast";
+import { GLASS_CARD, PanelCard, PartnerOnly, SectionHead } from "./workspaceUi";
 
 /*
  * /partners/collabs/[id] — 콜라보 상세(프로토타입의 기획 보기 · 진행 안내함 흉내).
@@ -354,18 +358,16 @@ function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
         <div
           className={cn(
             COLS,
-            "hidden text-[13px] font-semibold",
+            "hidden",
           )}
         >
-          <span className="border-b border-gray-200 pt-[12px] pb-[10px] pl-[28px] text-gray-500">
+          <span className="flex items-center border-b border-gray-200 pt-[12px] pb-[10px] pl-[28px] text-[13px] font-semibold text-gray-500">
             단계
           </span>
-          <span className="flex items-center gap-[6px] border-b border-gray-200 px-[20px] pt-[12px] pb-[10px] text-gray-700">
-            <span aria-hidden className="size-[5px] rounded-full bg-gray-400" />
+          <span className="flex items-center border-b border-gray-200 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-gray-900">
             매장이 할 일
           </span>
-          <span className="flex items-center gap-[6px] rounded-t-[16px] border-b border-primary-100 bg-primary-50 px-[20px] pt-[12px] pb-[10px] text-primary-600 dark:text-primary-300">
-            <span aria-hidden className="size-[5px] rounded-full bg-primary-300" />
+          <span className="flex items-center rounded-t-[16px] bg-primary-100 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-primary-700 dark:text-primary-300">
             admix가 해 줘요
           </span>
         </div>
@@ -438,20 +440,16 @@ function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
                     )}
                   </span>
                   {st.when && (
-                    // 날짜 칩 — 흰 바탕 + 옅은 테두리 + 달력 아이콘(11-30 사용자 "날짜는 Chip이 나으려나?" → 회색 칩은 "다른 스타일로").
+                    // 날짜 칩 — 흰 바탕 + 옅은 테두리(11-30 사용자 "날짜는 Chip이 나으려나?" → 회색 칩은 "다른 스타일로").
                     // 높이 26 → 곡률 10.
                     <Chip
                       size="sm"
                       variant="soft"
                       className={cn(
-                        "mt-[4px] h-[26px] w-fit max-w-full gap-[5px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold",
+                        "mt-[4px] h-[26px] w-fit max-w-full rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold",
                         past ? "text-gray-400 [&_*]:text-gray-400" : "text-gray-800",
                       )}
                     >
-                      <MaskIcon
-                        src="/icons/calendar.svg"
-                        className="size-[12px] shrink-0 text-gray-400"
-                      />
                       <span className="truncate">{st.when}</span>
                     </Chip>
                   )}
@@ -538,29 +536,22 @@ function SectionGap() {
  * 다른 상태들도 동일하게" — 예전엔 상태마다 옅은 보라 · 하늘 · 노랑 · 초록 · 회색 · 빨강 바탕).
  */
 export const STATUS_TONE: Record<Tone, { icon: string; title: string }> = {
-  purple: {
-    icon: "bg-primary-500 dark:bg-primary-500/60",
-    title: "text-primary-700",
-  },
+  purple: { icon: "bg-primary-50 text-primary-600", title: "text-gray-900" },
   blue: {
-    icon: "bg-sky-600 dark:bg-sky-600/70",
-    title: "text-sky-700",
+    icon: "bg-sky-50 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300",
+    title: "text-gray-900",
   },
   amber: {
-    // 다크 모드는 진한 노랑이 쨍해 아이콘 · 제목을 한 단계 가라앉힌다(11-08 사용자). 다른 색 아이콘 칸도 다크에선 반투명으로.
-    icon: "bg-amber-500 dark:bg-amber-600/70",
-    title: "text-warning dark:text-amber-400/65",
+    icon: "bg-amber-50 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300",
+    title: "text-gray-900",
   },
   green: {
-    icon: "bg-emerald-500 dark:bg-emerald-600/70",
-    title: "text-success",
+    icon: "bg-emerald-50 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300",
+    title: "text-gray-900",
   },
-  gray: {
-    icon: "bg-gray-400",
-    title: "text-gray-700",
-  },
+  gray: { icon: "bg-gray-100 text-gray-500", title: "text-gray-700" },
   red: {
-    icon: "bg-red-500 dark:bg-red-600/70",
+    icon: "bg-red-50 text-red-600 dark:bg-red-400/15 dark:text-red-300",
     title: "text-error",
   },
 };
@@ -581,6 +572,9 @@ function StatusIcon({ c }: { c: PreviewCollab }) {
   // 확정 요청 받음 — 대시보드 "확정 요청" 숫자 칸과 같은 ringing.svg
   if (c.standing === "requested")
     return <MaskIcon src="/icons/ringing.svg" className="size-[22px]" />;
+  // 확정 · 시작 전(설치 예정)
+  if (c.standing === "confirmed")
+    return <MaskIcon src="/icons/paint.svg" className="size-[22px]" />;
   const Icon: LucideIcon =
     c.standing === "candidate"
       ? Hourglass
@@ -588,9 +582,7 @@ function StatusIcon({ c }: { c: PreviewCollab }) {
         ? Ban
         : c.standing === "declined" || c.standing === "passed"
           ? CircleMinus
-          : c.standing === "cancelled"
-            ? CircleX
-            : CalendarCheck; // 확정 · 설치 전
+          : CircleX; // 취소
   return <Icon className="size-[22px]" />;
 }
 
@@ -773,11 +765,13 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
   const life = lifeOf(c);
   const total = periodDays(c.startDate, c.endDate);
   const day = diffDays(todayKst(), c.startDate) + 1;
-  // 진행 중이면 오른쪽에 며칠째인지.
+  // 진행 중이면 며칠째, 모집 중이면 "마감 D-3".
   const meta =
     cat === "ongoing" && day >= 1 && day <= total
       ? `${day}일차 / ${total}일`
-      : null;
+      : dday
+        ? `마감 ${dday === "오늘 마감" ? "오늘" : dday}`
+        : null;
   const sub =
     cat === "done"
       ? "남은 물품은 admix가 회수했고, 결과 보고서를 브랜드에 전달했어요"
@@ -785,23 +779,22 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
   return (
     <section
       aria-label="지금 상황"
-      className="flex flex-col gap-[14px] rounded-[24px] bg-surface p-[16px] ring-1 ring-gray-200 ring-inset sm:gap-[16px] sm:p-[22px]"
+      className={cn(
+        "flex flex-col gap-[14px] rounded-[24px] border p-[16px] sm:gap-[16px] sm:p-[22px]",
+        GLASS_CARD,
+      )}
     >
       <div className="flex items-center gap-[12px] sm:gap-[14px]">
         <span
           aria-hidden
           className={cn(
-            "flex size-[40px] shrink-0 sm:size-[44px] items-center justify-center rounded-full text-white shadow-[0_4px_12px_rgba(16,24,40,0.12)]",
+            "flex size-[40px] shrink-0 sm:size-[44px] items-center justify-center rounded-full",
             tone.icon,
           )}
         >
           <StatusIcon c={c} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          {/*
-           * "모집 중 · D-1"은 D-day 를 제목 옆 칩으로 떼어 낸다(11-30 사용자 "D-1을 Chip으로").
-           * 높이 26px → 곡률 10px, 흰 카드 위라 옅은 회색 바탕 + 제목 색 글자. 오늘 날짜는 넣었다가 사용자가 지우라고 했다(11-30).
-           */}
           <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
             <h2
               className={cn(
@@ -811,30 +804,13 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
             >
               {dday ? "모집 중" : install ? "설치 예정" : chip.label}
             </h2>
-            {dday && (
-              <Chip
-                size="sm"
-                variant="soft"
-                className={cn(
-                  "h-[26px] shrink-0 rounded-[10px] bg-gray-100 px-[10px] text-[13px] font-bold whitespace-nowrap",
-                  tone.title,
-                )}
-              >
-                {dday}
-              </Chip>
-            )}
             {install && (
-              // 설치 날짜는 진행 순서 날짜 칩과 같은 모양(흰 바탕 + 옅은 테두리 + 달력) — 회색 바탕 · 초록 글자 칩은
-              // "약간 안 어울려"(11-30 사용자). 높이 26 → 곡률 10.
+              // 설치 날짜 칩 — 대시보드 "다음 일정" 날짜 칩과 같은 모양(흰 바탕 + 옅은 테두리). 높이 26 → 곡률 10.
               <Chip
                 size="sm"
                 variant="soft"
-                className="h-[26px] shrink-0 gap-[5px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
+                className="h-[26px] shrink-0 rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
               >
-                <MaskIcon
-                  src="/icons/calendar.svg"
-                  className="size-[12px] shrink-0 text-gray-400"
-                />
                 <span>
                   <DaySpan a={install.start} b={install.end} />
                 </span>
@@ -857,37 +833,40 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
       {life && <LifeSteps steps={life.steps} at={life.at} className="bg-gray-50" />}
       {c.confirmNo &&
         (c.standing === "confirmed" || c.standing === "cancelled") && (
-          <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] border-t border-gray-100 pt-[14px]">
-            <p className="flex min-w-0 flex-1 items-start gap-[8px] text-[12px] leading-[1.55] break-keep text-gray-600">
-              <FileText className="mt-[2px] size-[14px] shrink-0 text-gray-500" />
-              <span>
-                {/* 모바일은 "확정서" 글자를 빼고 번호만(옆 버튼이 "확정서 보기") — 번호는 중간에서 꺾이지 않게. */}
-                <b className="font-semibold text-gray-800">
-                  <span className="max-sm:hidden">확정서 </span>
-                  <span className="whitespace-nowrap">{c.confirmNo}</span>
-                </b>
-                {" · "}
-                {/* 모바일은 번호 · 확정일만, 넓으면 확정 일시까지 — 확인자 · 항목 수는 뺐다(11-30 사용자 "확정 일시만"). */}
-                <span className="sm:hidden">
-                  {c.confirmedAt ? kstStamp(c.confirmedAt).slice(0, 5) : ""}{" "}
-                  확정
+          <div className="flex flex-col gap-[8px] border-t border-gray-100 pt-[14px]">
+            <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px]">
+              <p className="flex min-w-0 flex-1 items-start gap-[8px] text-[12px] leading-[1.55] break-keep text-gray-600">
+                <FileText className="mt-[2px] size-[14px] shrink-0 text-gray-500" />
+                <span>
+                  {/* 모바일은 "확정서" 글자를 빼고 번호만(옆 버튼이 "확정서 보기") — 번호는 중간에서 꺾이지 않게. */}
+                  <b className="font-semibold text-gray-800">
+                    <span className="max-sm:hidden">확정서 </span>
+                    <span className="whitespace-nowrap">{c.confirmNo}</span>
+                  </b>
+                  {" · "}
+                  {/* 모바일은 번호 · 확정일만, 넓으면 확정 일시까지 — 확인자 · 항목 수는 뺐다(11-30 사용자 "확정 일시만"). */}
+                  <span className="sm:hidden">
+                    {c.confirmedAt ? kstStamp(c.confirmedAt).slice(0, 5) : ""}{" "}
+                    확정
+                  </span>
+                  <span className="max-sm:hidden">
+                    {c.confirmedAt ? kstStamp(c.confirmedAt) : ""} 확정
+                  </span>
                 </span>
-                <span className="max-sm:hidden">
-                  {c.confirmedAt ? kstStamp(c.confirmedAt) : ""} 확정
-                </span>
-              </span>
-            </p>
-            {/* 눈에 띌 필요 없는 보조 동작 — 작은 글자 버튼(높이 24px → 곡률 9px). 마우스를 올리면 옅은 회색 바탕. */}
-            <Button
-              size="sm"
-              variant="ghost"
-              onPress={() => setDocOpen(true)}
-              className="h-[24px] min-w-0 shrink-0 gap-[2px] rounded-[9px] px-[6px] text-[12px] font-medium text-gray-500 hover:text-gray-900 data-[hovered=true]:bg-gray-100 data-[pressed=true]:bg-gray-200"
-            >
-              확정서 보기
-              <ChevronRight className="size-[12px]" />
-            </Button>
-            <ConfirmDocModal c={c} isOpen={docOpen} onOpenChange={setDocOpen} />
+              </p>
+              {/* 눈에 띌 필요 없는 보조 동작 — 작은 글자 버튼(높이 24px → 곡률 9px). 마우스를 올리면 옅은 회색 바탕. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setDocOpen(true)}
+                className="h-[24px] min-w-0 shrink-0 gap-[2px] rounded-[9px] px-[6px] text-[12px] font-medium text-gray-500 hover:text-gray-900 data-[hovered=true]:bg-gray-100 data-[pressed=true]:bg-gray-200"
+              >
+                확정서 보기
+                <ChevronRight className="size-[12px]" />
+              </Button>
+              <ConfirmDocModal c={c} isOpen={docOpen} onOpenChange={setDocOpen} />
+            </div>
+            <StoreContractSignedRow c={c} />
           </div>
         )}
     </section>
@@ -921,7 +900,6 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
   const restockPending = state.restocks.includes(c.id);
   const inboxTab: InboxTab =
     tab ?? (dueStep ? "checklist" : unread ? "notices" : "checklist");
-  const say = (text: string) => toast(text, { timeout: TOAST_TIMEOUT });
   // 콜라보 목록에서 왔으면 "목록으로"(보던 칸으로), 그 밖(대시보드 · 알림 · 참여 이력 · 문서함)에서 왔으면 "뒤로가기".
   const goBack = () => {
     if (!from) router.push(collabListHref());
@@ -943,7 +921,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
     if (!file || !step) return;
     if (!(await commands.addPhoto(c.id, step, file))) return;
     setTab("checklist");
-    say(`${STEP_LABEL[step]} 사진을 올렸어요. admix가 남은 수량을 확인해요.`);
+    collabToast.photo(`${STEP_LABEL[step]} 사진을 올렸어요. admix가 남은 수량을 확인해요.`);
   };
   const finalConfirm = async () => {
     // 항목을 하나씩 체크하던 화면을 없애 확인 창에서 확정하면 진행 항목을 모두 본 것으로 남긴다(확정서 "확인한 진행 항목").
@@ -1026,14 +1004,14 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
     else if (kind === "declineDialog") setDeclineOpen(true);
     else if (kind === "apply") {
       const view = await commands.apply(c.id);
-      if (view) say("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
+      if (view) collabToast.joined("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
     } else if (kind === "pass") {
       if (await commands.pass(c.id))
-        say("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
+        collabToast.passed("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
     } else if (kind === "photo" && dueStep) openPhoto(dueStep.step);
     else if (kind === "restock") {
       if (await commands.restock(c.id))
-        say("재입고를 요청했어요. admix가 확인 후 방문해요.");
+        collabToast.restock("재입고를 요청했어요. admix가 확인 후 방문해요.");
     }
   };
 
@@ -1052,12 +1030,15 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
       who: checkPhotoOf(c),
     })),
   ];
+  // 매장 계약서(광고주 진행 확정 뒤) — 진행 체크리스트 맨 위 줄.
+  const contract = confirmed ? c.contract : null;
+  const contractToken = contract?.token;
   const tabs: [InboxTab, string][] = [
     ["checklist", "진행 체크리스트"],
     ["notices", `공지${unread ? ` ${unread}` : ""}`],
   ];
   const canWithdraw =
-    c.standing === "candidate" && today <= c.recruitEnd;
+    c.standing === "candidate" && today <= c.recruitEnd && !c.recruitClosed;
 
   return (
     <div className="flex flex-col gap-[16px] pb-[24px]">
@@ -1117,17 +1098,12 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
         )}
       </header>
 
-      {/* 큰 구역(머리 · 지금 상황 · 진행 안내함 · 콜라보 내용) 사이 — 여백만(11-30 구분선 뺌). */}
-      <SectionGap />
-
       {/* 확정 전 "진행 내용을 하나씩 확인" 화면은 없앴다(11-30 사용자 "이런 페이지는 따로 안 필요할 거 같은데. 해봐야 기간, 해야 할 일 정도?")
           — "최종 확정하기"를 누르면 기간 · 해야 할 일만 담은 확인 창이 바로 뜬다. */}
       <>
-          <StatusPanel c={c} showSub={!action} />
-          {/* 매장 계약서(12-01) — 광고주가 진행을 확정하면 지금 상황 바로 아래에 서명 줄. */}
-          <StoreContractCard c={c} />
-
-          <SectionGap />
+          <div className="flex flex-col gap-[16px] py-[2px] sm:py-[6px]">
+            <StatusPanel c={c} showSub={!action} />
+          </div>
 
           {confirmed && (
             <section className="flex flex-col gap-[14px]">
@@ -1168,6 +1144,32 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
 
                   <Tabs.Panel id="checklist" className="pt-[4px]">
                     <ol className="flex flex-col">
+                      {contract && contractToken && contract.requestedAt && (
+                        <CheckRow
+                          date={kstDate(contract.requestedAt)}
+                          title="매장 계약서 서명"
+                          who={
+                            contract.signedAt
+                              ? `전자 서명함 · ${kstStamp(contract.signedAt)}`
+                              : "요청 후 2일 이내 · 전자 서명"
+                          }
+                          state={contract.status === "signed" ? "done" : "todo"}
+                          action={
+                            contract.status !== "signed" && (
+                              // 높이 32px → 곡률 13px.
+                              <Button
+                                size="sm"
+                                onPress={() =>
+                                  router.push(storeContractPath(contractToken))
+                                }
+                                className="h-[32px] rounded-[13px] font-bold"
+                              >
+                                서명하기
+                              </Button>
+                            )
+                          }
+                        />
+                      )}
                       {checklist.map((k) => {
                         const p = photoOf(k.step);
                         const due =
@@ -1246,81 +1248,103 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
 
                   <Tabs.Panel id="notices" className="pt-[12px]">
                     {c.notices.length ? (
-                      <div className="flex flex-col gap-[8px]">
+                      // 확인 안 한 공지는 펼쳐 두고, 확인한 공지는 접어 둔다.
+                      <Accordion
+                        allowsMultipleExpanded
+                        hideSeparator
+                        defaultExpandedKeys={c.notices
+                          .filter((n) => !state.reads.includes(n.id))
+                          .map((n) => n.id)}
+                        className="flex flex-col gap-[8px]"
+                      >
                         {[...c.notices]
                           .sort((a, b) => b.at.localeCompare(a.at))
                           .map((n) => {
                             const read = state.reads.includes(n.id);
                             return (
-                              // 공지 모양(11-30 사용자 "UI가 공지처럼 안 보여!") — 제목 · 보낸 곳 · 시각, 가는 선 아래 본문,
-                              // 오른쪽 아래 확인. 안 읽은 공지는 "새 공지" 칩, 읽으면 제목이 회색으로 가라앉는다.
-                              // 예전엔 연보라 바탕 상자에 제목 · 본문 · 버튼만 있어 안내 카드처럼 보였다. 왼쪽 확성기 아이콘은 같은 날 "빼줘".
-                              <Card
+                              <Accordion.Item
                                 key={n.id}
-                                className={cn(
-                                  // 테두리 없이 옅은 회색 판(11-30 사용자 "테두리 이상해!" — 흰 카드 + 보라 · 회색 테두리였다).
-                                  "gap-[10px] rounded-[18px] bg-gray-50 px-[16px] py-[16px] shadow-none sm:px-[20px] dark:bg-gray-100",
-                                )}
+                                id={n.id}
+                                className="rounded-[18px] bg-gray-50 dark:bg-gray-100"
                               >
-                                <Card.Header className="gap-[2px]">
-                                  <div className="flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
-                                    {!read && (
-                                      // 빨간 "NEW"(11-30 사용자 "빨간 Chip으로 NEW로" — 예전엔 보라 "새 공지"). 높이 20 → 곡률 7.
-                                      <Chip
-                                        size="sm"
-                                        className="h-[20px] rounded-[7px] bg-red-500 px-[6px] text-[11px] font-bold text-white"
-                                      >
-                                        NEW
-                                      </Chip>
-                                    )}
-                                    <Card.Title
-                                      className={cn(
-                                        "text-[15px] leading-[1.45] font-bold break-keep",
-                                        read ? "text-gray-700" : "text-gray-900",
+                                <Accordion.Heading>
+                                  {/* 2줄 2칸 — 제목 | 확인함(접어도 보인다), 보낸 곳 · 시각 | 화살표. */}
+                                  <Accordion.Trigger className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[2px] rounded-[18px] px-[16px] py-[16px] hover:bg-transparent sm:px-[20px]">
+                                    <span className="col-start-1 row-start-1 flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+                                      {!read && (
+                                        // 높이 20 → 곡률 7.
+                                        <Chip
+                                          size="sm"
+                                          className="h-[20px] rounded-[7px] bg-red-500 px-[6px] text-[11px] font-bold text-white"
+                                        >
+                                          NEW
+                                        </Chip>
                                       )}
-                                    >
-                                      {n.title}
-                                    </Card.Title>
-                                  </div>
-                                  <small className="text-[12px] text-gray-500">
-                                    {n.author} · {kstStamp(n.at)}
-                                  </small>
-                                </Card.Header>
-                                <Card.Description className="border-t border-gray-200 pt-[10px] text-[14px] leading-[1.65] break-keep whitespace-pre-line text-gray-700">
-                                  {n.body}
-                                </Card.Description>
-                                <Card.Footer className="justify-end">
-                                  {read ? (
-                                    <span className="flex items-center gap-[4px] text-[12px] font-semibold text-gray-400">
-                                      {/* 흐린 초록 square-check(11-30 사용자 — 예전 회색 동그라미 체크). */}
-                                      <MaskIcon
-                                        src="/icons/square-check.svg"
-                                        className="size-[13px] text-emerald-500/60 dark:text-emerald-600/60"
-                                      />
-                                      확인함
+                                      <span
+                                        className={cn(
+                                          "text-[15px] leading-[1.45] font-bold break-keep",
+                                          read ? "text-gray-700" : "text-gray-900",
+                                        )}
+                                      >
+                                        {n.title}
+                                      </span>
                                     </span>
-                                  ) : (
-                                    // 높이 32 → 곡률 13.
-                                    <Button
-                                      size="sm"
-                                      onPress={() =>
-                                        commands.readNotice(c.id, n.id)
-                                      }
-                                      className="h-[32px] rounded-[13px] px-[14px] text-[13px] font-bold"
-                                    >
-                                      확인했어요
-                                    </Button>
-                                  )}
-                                </Card.Footer>
-                              </Card>
+                                    <Accordion.Indicator className="col-start-2 row-start-2 ms-0 size-[16px] justify-self-end text-gray-400" />
+                                    <small className="col-start-1 row-start-2 text-[12px] font-normal text-gray-500">
+                                      {n.author} · {kstStamp(n.at)}
+                                    </small>
+                                    {read && (
+                                      <span className="col-start-2 row-start-1 flex items-center gap-[4px] justify-self-end text-[12px] font-semibold text-gray-400">
+                                        <MaskIcon
+                                          src="/icons/square-check.svg"
+                                          className="size-[13px] text-emerald-500/60 dark:text-emerald-600/60"
+                                        />
+                                        확인함
+                                      </span>
+                                    )}
+                                  </Accordion.Trigger>
+                                </Accordion.Heading>
+                                <Accordion.Panel>
+                                  <Accordion.Body className="flex flex-col gap-[10px] px-[16px] pt-0 pb-[16px] sm:px-[20px]">
+                                    <p className="border-t border-gray-200 pt-[10px] text-[14px] leading-[1.65] break-keep whitespace-pre-line text-gray-700">
+                                      {n.body}
+                                    </p>
+                                    {!read && (
+                                      <div className="flex justify-end">
+                                        {/* 높이 32 → 곡률 13. */}
+                                        <Button
+                                          size="sm"
+                                          onPress={() => {
+                                            // 안 읽은 공지가 없어지면 기본 탭이 체크리스트로 바뀌어서 — 공지 탭에 머문다.
+                                            setTab("notices");
+                                            commands.readNotice(c.id, n.id);
+                                          }}
+                                          className="h-[32px] rounded-[13px] px-[14px] text-[13px] font-bold"
+                                        >
+                                          확인했어요
+                                        </Button>
+                                      </div>
+                                    )}
+                                  </Accordion.Body>
+                                </Accordion.Panel>
+                              </Accordion.Item>
                             );
                           })}
-                      </div>
+                      </Accordion>
                     ) : (
-                      <p className="py-[12px] text-[13px] text-gray-500">
-                        아직 공지가 없어요. 새 공지가 오면 이메일로도 알려
-                        드려요.
-                      </p>
+                      <div className="flex flex-col items-start gap-[6px] py-[12px] text-[13px]">
+                        <p className="text-gray-500">아직 공지가 없어요.</p>
+                        {me && !me.marketing_consent && (
+                          <Link
+                            href={`/partners/profile#${MARKETING_ANCHOR}`}
+                            className="inline-flex items-center gap-[2px] font-medium text-gray-700 underline decoration-gray-900 decoration-1 underline-offset-2"
+                          >
+                            마케팅 정보 수신에 동의하면 공지를 알림톡이나
+                            이메일로 받을 수 있어요
+                            <ChevronRight className="size-[12px] shrink-0" />
+                          </Link>
+                        )}
+                      </div>
                     )}
                   </Tabs.Panel>
                 </Tabs>
@@ -1364,13 +1388,15 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                 </li>
               </ul>
               {canWithdraw && (
+                // 높이 36 → 곡률 15.
                 <Button
                   size="sm"
                   variant="tertiary"
                   isPending={commands.pending}
+                  className="h-[36px] rounded-[15px] border border-gray-300/60 bg-gray-200 px-[14px] text-[13px] font-semibold text-gray-800 data-[hovered=true]:bg-gray-300 data-[pressed=true]:bg-gray-300"
                   onPress={async () => {
                     if (await commands.withdraw(c.id))
-                      say(
+                      collabToast.undone(
                         "참여를 취소했어요. 미참여로 바뀌었고, 마감 전까지 다시 참여할 수 있어요.",
                       );
                   }}
@@ -1540,7 +1566,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                   if (await commands.decline(c.id, declineReason)) {
                     setDeclineOpen(false);
                     setDeclineReason("");
-                    say("최종 확정 요청을 거절했어요.");
+                    collabToast.declined("최종 확정 요청을 거절했어요.");
                   }
                 }}
                 className="h-[48px] flex-1 rounded-[21px] text-[15px] font-bold"

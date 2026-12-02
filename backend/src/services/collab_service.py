@@ -57,7 +57,7 @@ COLLAB_PHOTO_MAX_PER_STEP = 10
 # 광고주 의뢰서 items.prep 과 같은 값: ready 브랜드가 가진 것 · made 브랜드가 만든다 · admix admix가 만든다.
 ITEM_PREPS = ("ready", "made", "admix")
 # 콜라보 진행(끝나지 않은 콜라보) · 콜라보 결과(끝난 콜라보) 단계.
-PROGRESS_PHASES = ("draft", "scheduled", "recruiting", "selecting", "running")
+PROGRESS_PHASES = ("draft", "scheduled", "recruiting", "selecting", "preparing", "running")
 # 결과 보고서 파일(086) — 콜라보 결과에서 올려 모아 둔다. 사진이 든 PDF 를 생각해 50MB(nginx 100m 안).
 REPORT_FILE_MAX = 50 * 1024 * 1024
 REPORT_FILE_EXTS = {
@@ -159,6 +159,11 @@ def _standing(c: Collab, p: CollabParticipant | None, rank: int | None, blocked:
     return p.status, None
 
 
+def _last_at(p: CollabParticipant) -> datetime | None:
+    times = [p.applied_at, p.requested_at, p.confirmed_at, p.closed_at, p.picked_at, *(lg.created_at for lg in p.logs)]
+    return max((t for t in times if t is not None), default=None)
+
+
 def serialize_for_store(
     c: Collab,
     p: CollabParticipant | None,
@@ -166,6 +171,7 @@ def serialize_for_store(
     rank: int | None = None,
     applied: int = 0,
     blocked: bool = False,
+    closed: bool = False,
 ) -> dict:
     standing, slot = _standing(c, p, rank, blocked)
     # 공지는 확정한 매장에만(2026-11-27 사용자 — 예전엔 확정 요청 단계부터 보였음).
@@ -196,6 +202,8 @@ def serialize_for_store(
         staffScript=c.staff_script or "",
         targetStores=c.target_stores,
         appliedStores=applied,
+        # 진행 확정으로 모집이 끝남 — 모집 기간이 남아도 매장 화면은 모집 마감 · 신청만 한 매장은 미선정으로 본다.
+        recruitClosed=closed,
         standing=standing,
         notices=[
             dict(id=str(n.id), title=n.title, body=n.body, author=n.author, at=_iso(n.created_at))
@@ -210,6 +218,8 @@ def serialize_for_store(
         ],
         restockRequested=bool(p is not None and p.restock_requested_at),
         readNoticeIds=list(p.read_notice_ids or []) if p is not None else [],
+        # 이 매장 기록이 마지막으로 바뀐 때 — 참여 이력이 같은 시작 월 안에서 최신순으로 쓴다.
+        lastAt=_iso(_last_at(p)) if p is not None else None,
     )
     # 매장이 최종 확정 요청을 거절했으면(105) — 지금 상황 문구가 "거절했어요"로 바뀐다.
     if p is not None and p.status == "declined" and p.declined_by == "store":
@@ -263,6 +273,18 @@ def _is_recruiting(c: Collab, today: date) -> bool:
     return c.status == "published" and c.recruit_start <= today <= c.recruit_end
 
 
+# 진행 확정 = 모집 마감. 마감은 콜라보 칸 recruit_closed_at(111) — 진행 확정 때 채우고, 어드민이 마감 · 다시 열기를
+# 바꾼다(다시 열면 진행 확정도 되돌린다). 차 있으면 모집 기간이 남아도
+# 새 매장에 안 보이고 신청 · 미참여 답 · 신청 취소를 막는다. 신청만 하고 뽑히지 않은 매장은 바로 미선정,
+# 답하지 않은 매장은 무응답. 광고주 · 어드민도 매장을 더 고르거나 확정할 수 없다(참여 취소만) — 다시 열면 모두 풀린다.
+RECRUIT_CLOSED_DETAIL = "모집을 마감한 콜라보라 매장을 더 고르거나 확정할 수 없어요. 모집을 다시 열거나 참여 취소만 할 수 있어요."
+
+
+def recruit_closed(c: Collab) -> bool:
+    """모집을 마감했나(진행 확정 · 어드민 마감) — 모집 기간이 남아 있어도."""
+    return c.recruit_closed_at is not None
+
+
 # 다시 신청할 수 있는 참여 줄 — 미참여로 답했거나(11-12) 어드민이 참여를 취소한 매장(11-30 사용자 "재신청 가능하게").
 REOPENABLE = ("passed", "cancelled")
 
@@ -304,6 +326,7 @@ def list_for_store(db: Session, user: User, store_id: str) -> dict:
     )
     collabs = q.all()
     rank, count = _ranks(db, [c.id for c in collabs])
+    closed = {c.id for c in collabs if recruit_closed(c)}
     holding = [
         c for c in collabs if (p := by_collab.get(c.id)) and p.status in HOLDING and c.status != "cancelled"
     ]
@@ -311,12 +334,15 @@ def list_for_store(db: Session, user: User, store_id: str) -> dict:
     for c in collabs:
         p = by_collab.get(c.id)
         # 어드민이 참여를 취소한 매장은 모집 기간 안이면 새 공고처럼 다시 보이고 신청할 수 있다(11-30 사용자).
-        if p is not None and p.status == "cancelled" and _is_recruiting(c, today):
+        if p is not None and p.status == "cancelled" and _is_recruiting(c, today) and c.id not in closed:
             p = None
-        if p is None and c.status == "cancelled":
+        # 진행 확정으로 모집이 끝난 콜라보는 답하지 않은 매장에 안 보인다.
+        if p is None and (c.status == "cancelled" or c.id in closed):
             continue
         blocked = p is None and any(_overlaps(c, h) for h in holding)
-        row = serialize_for_store(c, p, rank=rank.get(p.id) if p else None, applied=count.get(c.id, 0), blocked=blocked)
+        row = serialize_for_store(
+            c, p, rank=rank.get(p.id) if p else None, applied=count.get(c.id, 0), blocked=blocked, closed=c.id in closed
+        )
         # 매장 계약서(110) — 확정 매장 · 광고주 진행 확정 뒤에만(대시보드 할 일 · 상세 서명 줄 · 단계 표시).
         row["contract"] = collab_contract_service.store_brief(db, c, p)
         items.append(row)
@@ -333,6 +359,7 @@ def list_recruiting(db: Session, user: User) -> dict:
         .order_by(Collab.recruit_end)
         .all()
     )
+    collabs = [c for c in collabs if not recruit_closed(c)]  # 마감한 모집(진행 확정 · 어드민 마감)
     _, count = _ranks(db, [c.id for c in collabs])
     return {
         "today": today.isoformat(),
@@ -363,7 +390,7 @@ def apply(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     store = ps.own_store(db, user, store_id)
     collab = _get_collab(db, collab_id)
     today = today_kst()
-    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end):
+    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="지금은 신청할 수 없는 콜라보예요.")
     if store.status != "active":
         raise HTTPException(status_code=400, detail="숨김 상태인 매장은 신청할 수 없어요. 담당자에게 문의해 주세요.")
@@ -402,7 +429,7 @@ def withdraw(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     p = _participant(db, collab, store)
     if p is None or p.status != "applied":
         raise HTTPException(status_code=400, detail="취소할 신청이 없어요.")
-    if today_kst() > collab.recruit_end:
+    if today_kst() > collab.recruit_end or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="모집이 끝나 신청을 취소할 수 없어요. 담당자에게 알려 주세요.")
     p.status = "passed"
     p.closed_at = datetime.now(timezone.utc)
@@ -418,7 +445,7 @@ def pass_collab(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     store = ps.own_store(db, user, store_id)
     collab = _get_collab(db, collab_id)
     today = today_kst()
-    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end):
+    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="지금은 답할 수 없는 콜라보예요.")
     p = _participant(db, collab, store)
     now = datetime.now(timezone.utc)
@@ -448,7 +475,7 @@ def unpass(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     store = ps.own_store(db, user, store_id)
     collab = _get_collab(db, collab_id)
     today = today_kst()
-    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end):
+    if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="모집이 끝나 미참여를 취소할 수 없어요.")
     p = _participant(db, collab, store)
     if p is None or p.status != "passed":
@@ -614,19 +641,21 @@ def read_notice(db: Session, user: User, collab_id: str, store_id: str, notice_i
 
 
 def phase_of(c: Collab, today: date | None = None) -> str:
-    """어드민 목록 단계 — draft 비공개 · scheduled 모집 전 · recruiting 모집 중 · selecting 마감~설치 전
-    · running 설치~철수 · done 완료 · cancelled 취소."""
+    """어드민 목록 단계 — draft 비공개 · scheduled 모집 전 · recruiting 모집 중 · selecting 마감~진행 확정
+    · preparing 진행 확정~설치 전 · running 설치~철수 · done 완료 · cancelled 취소."""
     today = today or today_kst()
     if c.status == "draft":
         return "draft"
     if c.status == "cancelled":
         return "cancelled"
-    if today < c.recruit_start:
+    # 모집을 마감했으면(진행 확정 · 어드민) 기간이 남아도 모집 전 · 모집 중이 아니다.
+    closed = recruit_closed(c)
+    if today < c.recruit_start and not closed:
         return "scheduled"
-    if today <= c.recruit_end:
+    if today <= c.recruit_end and not closed:
         return "recruiting"
     if today < c.install_date:
-        return "selecting"
+        return "preparing" if c.brand_contract is not None else "selecting"
     if today <= c.removal_date:
         return "running"
     return "done"
@@ -656,6 +685,8 @@ def admin_serialize(c: Collab, counts: dict | None = None) -> dict:
         type=c.collab_type,
         recruitStart=_d(c.recruit_start),
         recruitEnd=_d(c.recruit_end),
+        # 모집 마감 시각(111) — 진행 확정 · 어드민 마감. 비면 모집 기간대로.
+        recruitClosedAt=_iso(c.recruit_closed_at),
         confirmDue=_iso(c.confirm_due),
         installDate=_d(c.install_date),
         startDate=_d(c.start_date),
@@ -719,9 +750,10 @@ CALENDAR_MAX_DAYS = 100
 
 
 def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
-    """콜라보 일정 달력(어드민 대시보드, 2026-11-12 사용자) — 모집 시작 ~ 철수일이 [start, end] 와 겹치는 콜라보.
+    """콜라보 일정 달력(어드민 대시보드) — 모집 시작 ~ 철수일이 [start, end] 와 겹치는 콜라보.
     취소는 뺀다. 확정 마감(confirm_due, 시각)은 한국 날짜로 바꿔 준다 — 비었으면 다른 화면과 같은 기본값(_default_confirm_due).
-    모집 시작 순."""
+    실제로 일어난 날도 함께 — 모집 마감한 날(recruitClosedOn) · 진행 확정한 날(proceededOn, 광고주 계약서 줄을 만든 때).
+    달력은 이 날로 모집 · 검토 막대를 앞당긴다. 모집 시작 순."""
     if end < start:
         raise HTTPException(status_code=400, detail="기간을 확인해 주세요.")
     if (end - start).days > CALENDAR_MAX_DAYS:
@@ -732,7 +764,22 @@ def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
         .order_by(Collab.recruit_start, Collab.created_at)
         .all()
     )
+    from src.models.collab_contract import CollabContract
+
     today = today_kst()
+    proceeded = (
+        dict(
+            db.query(CollabContract.collab_id, CollabContract.created_at)
+            .filter(CollabContract.collab_id.in_([c.id for c in rows]), CollabContract.party == "brand")
+            .all()
+        )
+        if rows
+        else {}
+    )
+
+    def kst_day(t: datetime | None) -> str | None:
+        return _d(t.astimezone(KST).date()) if t else None
+
     return [
         dict(
             id=str(c.id),
@@ -742,6 +789,8 @@ def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
             phase=phase_of(c, today),
             recruitStart=_d(c.recruit_start),
             recruitEnd=_d(c.recruit_end),
+            recruitClosedOn=kst_day(c.recruit_closed_at),
+            proceededOn=kst_day(proceeded.get(c.id)),
             confirmDue=_d((c.confirm_due or _default_confirm_due(c)).astimezone(KST).date()),
             installDate=_d(c.install_date),
             startDate=_d(c.start_date),
@@ -756,15 +805,15 @@ _CHECK_NO = {"check1": 1, "check2": 2, "check3": 3}
 
 
 def _milestones(c: Collab) -> list[tuple[date, str]]:
-    """콜라보 일정 — (날짜, 이름) 날짜순. 확정 기한이 비었으면 다른 화면과 같은 기본값."""
+    """콜라보 일정 — (날짜, 이름) 날짜순. 확정 기한이 비었으면 다른 화면과 같은 기본값.
+    이미 지난 일은 뺀다 — 모집을 마감했으면 모집 시작 · 마감, 진행을 확정했으면 최종 확정 기한까지."""
     due = (c.confirm_due or _default_confirm_due(c)).astimezone(KST).date()
-    out = [
-        (c.recruit_start, "모집 시작"),
-        (c.recruit_end, "모집 마감"),
-        (due, "최종 확정 기한"),
-        (c.install_date, "설치"),
-        (c.start_date, "콜라보 시작"),
-    ]
+    out = []
+    if not recruit_closed(c):
+        out += [(c.recruit_start, "모집 시작"), (c.recruit_end, "모집 마감")]
+    if c.brand_contract is None:
+        out.append((due, "최종 확정 기한"))
+    out += [(c.install_date, "설치"), (c.start_date, "콜라보 시작")]
     for k in c.checks or make_checks(c.start_date, c.end_date):
         out.append((date.fromisoformat(k["date"]), f"{_CHECK_NO.get(k['step'], '')}차 점검 사진"))
     out += [(c.end_date, "콜라보 끝"), (c.removal_date, "철수")]
@@ -875,7 +924,8 @@ def _store_responses(db: Session, stores: list[PartnersStore]) -> dict:
                 continue
             if any(h.id != c.id and _overlaps(c, h) for h in holding.get(s.id, [])):
                 continue
-            out[s.id].append((c, "waiting" if today <= c.recruit_end else "silent", None))
+            # 모집을 마감했으면(진행 확정 · 어드민) 기다리지 않고 무응답.
+            out[s.id].append((c, "waiting" if today <= c.recruit_end and not recruit_closed(c) else "silent", None))
     return out
 
 
@@ -886,8 +936,20 @@ def _response_counts(rows: list) -> dict:
     return counts
 
 
+def _list_counts(rows: list) -> dict:
+    """어드민 매장 목록 "콜라보 응답" — 매장 상세와 같은 기준으로 응답 · 참여 수를 더한다.
+    answered 응답 = 참여 · 미참여로 답한 것 전부(신청했지만 안 됨 · 확정 뒤 콜라보 취소도 남는다)
+    · participated 참여 = 확정됐고 콜라보가 취소되지 않은 것만."""
+    counts = _response_counts(rows)
+    counts["answered"] = counts["joined"] + counts["passed"]
+    counts["participated"] = sum(
+        1 for c, kind, p in rows if kind == "joined" and p is not None and p.status == "confirmed" and c.status != "cancelled"
+    )
+    return counts
+
+
 def attach_store_responses(db: Session, items: list[dict]) -> None:
-    """어드민 매장 목록 줄마다 collabResponses{joined, passed, silent, waiting}를 붙인다."""
+    """어드민 매장 목록 줄마다 collabResponses{joined, passed, silent, waiting, answered, participated}를 붙인다."""
     ids = []
     for it in items:
         try:
@@ -905,7 +967,7 @@ def attach_store_responses(db: Session, items: list[dict]) -> None:
             sid = uuid.UUID(str(it["id"]))
         except (KeyError, ValueError):
             continue
-        it["collabResponses"] = _response_counts(responses.get(sid, []))
+        it["collabResponses"] = _list_counts(responses.get(sid, []))
 
 
 def admin_store_collabs(db: Session, store_id: str) -> dict:
@@ -1065,6 +1127,28 @@ def _apply_collab(c: Collab, data: dict) -> None:
             except ValueError:
                 raise HTTPException(status_code=400, detail="최종 확정 기한을 확인해 주세요.") from None
             c.confirm_due = dt if dt.tzinfo else dt.replace(tzinfo=KST)
+    # 모집 마감 · 다시 열기 — 다시 열면 오늘이 모집 기간 안이어야 매장이 답할 수 있다.
+    if "recruit_closed" in data and data["recruit_closed"] is not None:
+        from sqlalchemy.orm import object_session
+
+        from src.services import collab_contract_service as ccs
+
+        db = object_session(c)
+        period = f"모집 {c.recruit_start:%m.%d} ~ {c.recruit_end:%m.%d}"
+        if data["recruit_closed"]:
+            if c.recruit_closed_at is None:
+                ccs.add_event(db, c, "recruit_closed", "admix", period)
+            c.recruit_closed_at = c.recruit_closed_at or datetime.now(timezone.utc)
+        else:
+            if c.recruit_closed_at is not None and today_kst() > c.recruit_end:
+                raise HTTPException(status_code=400, detail="모집을 다시 열려면 모집 마감일을 오늘 이후로 늘려 주세요.")
+            if c.recruit_closed_at is not None:
+                # 다시 열면 진행 확정도 되돌린다 — 다시 진행 확정할 때까지 계약 · 입금은 진행 전.
+                reset = ccs.reset_proceed(db, c)
+                ccs.add_event(db, c, "recruit_reopened", "admix", f"{period} · 진행 확정 취소" if reset else period)
+            c.recruit_closed_at = None
+    if c.confirm_due is not None and c.confirm_due.astimezone(KST).date() < c.recruit_end:
+        raise HTTPException(status_code=400, detail="매장 확정 기한은 모집 마감일보다 빠를 수 없어요.")
     # 점검일 — 기획안에서 고른 중간 보고 날(check_dates, 모집 시작 때 넘어온다)이 있으면 그날들, 없으면 지금 점검일 중
     # 기간 안에 남는 날, 그것도 없으면 50% 날.
     chosen = data["check_dates"] if "check_dates" in data else was_checks
@@ -1107,9 +1191,10 @@ def _detail(db: Session, c: Collab) -> dict:
 
 # 광고주 기록(12-01 사용자 "광고주의 로그를 찍어줘. 상태 변경, 확정, 등등") — 서버에 남는 광고주 행동만 시간순.
 # 이어진 의뢰: 의뢰서 보냄(광고주가 쓴 것만) · 광고주가 고쳐 보낸 기획안 차수 · 기획안 확정(admix 대리 확정도 표시) · 광고주 취소.
-# 매장: 참여 이력(106) 중 actor brand — 확정 요청 보내기(requested) · 빼기(unpicked) · 제외(declined) · 예전 고름(picked).
+# 매장: 참여 이력(106) 중 actor brand — 확정 요청 보내기(requested) · 빼기(unpicked) · 예전 제외(declined) · 예전 고름(picked)
+# · 확정 요청 취소(unrequested, 매장은 신청으로 돌아감).
 # 계약 · 입금(110, admix-9f): 진행 여부 답 · 진행 확정 · 광고주 계약서 올림/원본 직접 전달 · 광고주 취소 · 입금 확인(admix).
-_BRAND_STORE_KINDS = ("requested", "unpicked", "declined", "picked")
+_BRAND_STORE_KINDS = ("requested", "unpicked", "declined", "picked", "unrequested")
 
 
 def _advertiser_log(db: Session, c: Collab, parts: list[CollabParticipant]) -> list[dict]:
@@ -1132,6 +1217,7 @@ def _advertiser_log(db: Session, c: Collab, parts: list[CollabParticipant]) -> l
         if req.cancelled_at is not None and (req.cancelled_by or "advertiser") == "advertiser":
             out.append(dict(at=_iso(req.cancelled_at), kind="cancelled", actor="brand"))
     out.extend(_deal_log(db, c, req))
+    out.extend(_event_log(db, c))
     for p in parts:
         s = p.store
         for g in p.logs:
@@ -1147,6 +1233,14 @@ def _advertiser_log(db: Session, c: Collab, parts: list[CollabParticipant]) -> l
                 )
     out.sort(key=lambda e: e["at"] or "")
     return out
+
+
+def _event_log(db: Session, c: Collab) -> list[dict]:
+    """콜라보 기록(113) — 모집 마감 · 다시 열기와, 다시 열 때 옮겨 둔 지난 진행 확정 기록."""
+    from src.models.collab_contract import CollabEvent
+
+    rows = db.query(CollabEvent).filter(CollabEvent.collab_id == c.id).all()
+    return [dict(at=_iso(e.created_at), kind=e.kind, actor=e.actor, detail=e.detail) for e in rows]
 
 
 def _deal_log(db: Session, c: Collab, req) -> list[dict]:
@@ -1282,6 +1376,8 @@ def _get_participant(db: Session, participant_id: str) -> CollabParticipant:
 def admin_add_participant(db: Session, collab_id: str, store_code: str) -> dict:
     """전화 등으로 받은 신청을 어드민이 대신 넣는다 — 매장 ID(S-XXXX-XXXX, 소문자 · 하이픈 없이도)."""
     c = _get_collab(db, collab_id)
+    if recruit_closed(c):
+        raise HTTPException(status_code=409, detail=RECRUIT_CLOSED_DETAIL)
     raw = ps.normalize_store_code(store_code)
     store = db.query(PartnersStore).filter(PartnersStore.store_code == raw).first()
     if store is None:
@@ -1352,10 +1448,17 @@ def admin_confirm_doc(db: Session, participant_id: str) -> dict:
     return out
 
 
+def _ensure_can_select(db: Session, p: CollabParticipant, status: str) -> None:
+    """모집 마감 뒤엔 신청 · 확정 요청 · 확정으로 바꾸지 못한다 — 미참여 · 참여 취소만."""
+    if status != p.status and status in ("applied", "requested", "confirmed") and recruit_closed(p.collab):
+        raise HTTPException(status_code=409, detail=RECRUIT_CLOSED_DETAIL)
+
+
 def admin_update_participant(db: Session, participant_id: str, data: dict) -> dict:
     """확정 요청 보내기 · 대리 확정 · 미참여 · 취소 · 되돌리기, 재입고 처리 완료, 메모."""
     p = _get_participant(db, participant_id)
     if "status" in data and data["status"]:
+        _ensure_can_select(db, p, data["status"])
         _set_status(db, p, data["status"], data.get("confirmer"))
     if data.get("restock_done"):
         p.restock_requested_at = None
@@ -1371,6 +1474,7 @@ def admin_bulk_status(db: Session, collab_id: str, participant_ids: list[str], s
     for pid in participant_ids:
         p = _get_participant(db, pid)
         if p.collab_id == c.id:
+            _ensure_can_select(db, p, status)
             _set_status(db, p, status)
     db.commit()
     return _detail(db, c)
@@ -1515,6 +1619,20 @@ def admin_summary(db: Session) -> dict:
         .scalar()
     )
     has_store = db.query(PartnersStoreMember.id).filter(PartnersStoreMember.user_id == User.id).exists()
+    # 협약 매장 — 지금 유효한 협약(새 판 동의 · 해지로 끝나지 않음)을 한 제휴사 회원이 연결된 매장 수.
+    # 회원 하나에 매장 여러 곳이라 회원 수와 따로 센다. 같은 매장에 회원이 여럿이어도 한 곳.
+    agreed_stores = (
+        db.query(func.count(func.distinct(PartnersStoreMember.store_id)))
+        .join(User, User.id == PartnersStoreMember.user_id)
+        .filter(
+            User.member_category == "partner",
+            User.status != "withdrawn",
+            User.partner_agreed_at.isnot(None),
+            User.partner_agreement_version == PARTNER_AGREEMENT_VERSION,
+            or_(User.partner_termination_effective_on.is_(None), User.partner_termination_effective_on > today),
+        )
+        .scalar()
+    )
     collabs = db.query(Collab).all()
     phases: dict[str, int] = {}
     for c in collabs:
@@ -1553,6 +1671,7 @@ def admin_summary(db: Session) -> dict:
             bizProvisional=biz_counts.get("provisional", 0),
             # 오늘(KST 0시부터) 가입한 제휴사 회원 — 대시보드 "오늘 가입"(11-30 사용자, 누적은 total).
             newToday=partners.filter(User.created_at >= datetime.combine(today, time(0, 0), tzinfo=KST)).count(),
+            agreedStores=agreed_stores,
         ),
         advertisers=dict(bizReviewing=advertiser_biz_reviewing),
         stores=dict(

@@ -38,6 +38,7 @@ import {
   useUploadParticipantPhoto,
 } from "@/hooks/adminCollab";
 import { useAdminPartnersStores } from "@/hooks/adminPartners";
+import { useAdminContracts } from "@/hooks/collabContract";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import {
@@ -72,7 +73,10 @@ import {
   ParticipantChip,
   PhaseChip,
 } from "../../_components/collabUi";
+import { dealTodoCount } from "../../_components/dealTurns";
 import { CollabContractsSection } from "./CollabContractsSection";
+import { ProceedControl } from "./ProceedControl";
+import { RecruitControl, recruitStateOf } from "./RecruitControl";
 
 /**
  * 상세 탭(12-01 사용자 "이것저것 다 모아둔 거 같아. 탭으로 분리를 하던 정리해 줘") — 주소 ?tab= 로 남겨
@@ -116,14 +120,16 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     const qs = sp.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
-  const tabs: { id: DetailTab; label: string; n?: number }[] = [
+  // 계약 · 입금 탭 숫자 = admix가 처리할 일(메뉴 "콜라보 진행" 숫자와 같은 기준).
+  const { data: contracts } = useAdminContracts(c.id);
+  const tabs: { id: DetailTab; label: string; n?: number; todo?: number }[] = [
     { id: "overview", label: "개요" },
     {
       id: "stores",
       label: "참여 매장",
       n: c.participants.filter((p) => p.status !== "passed").length,
     },
-    { id: "deal", label: "계약 · 입금" },
+    { id: "deal", label: "계약 · 입금", todo: dealTodoCount(contracts) },
     { id: "notices", label: "공지", n: c.notices.length },
     { id: "log", label: "광고주 기록" },
   ];
@@ -210,13 +216,19 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           </span>
         }
       >
+        {/* 모집 기간 · 열림/마감 — 끝난 콜라보엔 없다. */}
+        {!ended && <RecruitControl c={c} />}
+        {/* 수정은 흰 바탕 · 테두리 없이 — 바로 옆 모집 관리(회색 칸)와 구분. */}
         <Button
           size="sm"
-          variant="secondary"
+          variant="outline"
           onPress={() => router.push(`/admin/collab/collabs/${c.id}/edit`)}
+          className="border-0 [--button-bg:var(--color-surface)]"
         >
           수정
         </Button>
+        {/* 진행 확정(광고주 대신 · 모집을 다시 연 뒤 다시) — 어느 탭에서든. */}
+        {!ended && <ProceedControl c={c} />}
         <Button
           size="sm"
           variant="danger-soft"
@@ -244,6 +256,15 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
                   <span className="text-xs font-medium text-disabled">
                     {t.n}
                   </span>
+                )}
+                {!!t.todo && (
+                  <Chip
+                    size="sm"
+                    aria-label={`admix 할 일 ${t.todo}건`}
+                    className="h-[18px] min-w-[18px] justify-center rounded-full bg-primary-400 px-[5px] text-[11px] leading-none font-bold text-white"
+                  >
+                    {t.todo}
+                  </Chip>
                 )}
                 <Tabs.Indicator className="rounded-[13px]" />
               </Tabs.Tab>
@@ -334,7 +355,17 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
       label: "매장 모집",
       at: c.recruitStart,
       end: c.recruitEnd,
-      value: <DateRange a={c.recruitStart} b={c.recruitEnd} />,
+      // 기간이 남아도 마감했으면(진행 확정 · 어드민) 마감 시각을 옆에.
+      value: (
+        <>
+          <DateRange a={c.recruitStart} b={c.recruitEnd} />
+          {c.recruitClosedAt && (
+            <span className="ml-[6px] font-medium text-tone-4a5565">
+              {recruitStateOf(c)}
+            </span>
+          )}
+        </>
+      ),
     },
     {
       label: "최종 확정 기한",
@@ -979,6 +1010,9 @@ function logLabel(kind: string, actor: string | null): string {
       return "광고주 고름";
     case "unpicked":
       return "광고주가 고름 취소";
+    // 광고주가 확정 요청을 취소 → 매장은 신청으로 돌아감(12-02).
+    case "unrequested":
+      return "광고주가 확정 요청 취소";
     case "requested":
       return actor === "brand" ? "광고주가 확정 요청" : "확정 요청";
     case "confirmed":
@@ -1539,6 +1573,7 @@ const ADV_LOG_LABEL: Record<AdvLog["kind"], string> = {
   cancelled: "의뢰 취소",
   store_requested: "확정 요청 보냄",
   store_unpicked: "확정 요청 뺌",
+  store_unrequested: "확정 요청 취소",
   store_declined: "매장 제외",
   store_picked: "매장 고름",
   decision: "이대로 진행 답함",
@@ -1548,6 +1583,8 @@ const ADV_LOG_LABEL: Record<AdvLog["kind"], string> = {
   campaign_cancelled: "캠페인 취소",
   collab_cancelled: "콜라보 취소",
   paid: "입금 확인",
+  recruit_reopened: "모집 다시 열기",
+  recruit_closed: "모집 마감",
 };
 /** 처음엔 최근 몇 줄만 — 나머지는 "전체 보기". */
 const ADV_LOG_PREVIEW = 6;

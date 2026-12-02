@@ -5,6 +5,7 @@ import { Camera, Printer } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 
 import {
+  accountText,
   PREVIEW_TODAY,
   REPORT_LABEL,
   installDateFor,
@@ -12,6 +13,7 @@ import {
   kstDate,
   mdw,
   scheduleOf,
+  storeFeeOf,
   storeOf,
   wonText,
   type AdvCollab,
@@ -218,6 +220,9 @@ export function InvoiceModal({
   const stores = c.entries
     .filter((e) => e.status === "confirmed" || (e.status === "cancelled" && e.closedReason === "광고주 취소"))
     .map((e) => storeOf(c, e.storeId));
+  const fees = c.entries
+    .filter((e) => e.status === "confirmed" || (e.status === "cancelled" && e.closedReason === "광고주 취소"))
+    .map((e) => storeFeeOf(c, e.storeId));
   return (
     <DocModal
       isOpen={isOpen}
@@ -240,11 +245,11 @@ export function InvoiceModal({
         // 제작비 줄이 있으면 머리를 "항목 · 금액"으로(매장 · 1건 기준이 아닌 줄이 섞인다).
         head={b.productionCosts?.length ? ["항목", "등급", "금액"] : ["매장", "등급", "금액(1건)"]}
         rows={[
-          ...stores.map((s) => [
+          ...stores.map((s, i) => [
             <StoreCell key="n" name={s?.name} area={s?.area} />,
             s?.grade ? COLLAB_GRADE_LABEL[s.grade] : "-",
             <span key="f" className="right font-semibold text-gray-900">
-              {s?.fee ? wonText(s.fee) : "금액 협의"}
+              {fees[i] ? wonText(fees[i]) : "금액 협의"}
             </span>,
           ]),
           // admix 제작비 — 제작 항목마다 한 줄(12-01 사용자 "제작 항목마다 금액").
@@ -267,7 +272,7 @@ export function InvoiceModal({
           ? `${kstStamp(b.paidAt)} 입금을 확인했어요.`
           : b.cancelledAt
             ? `${kstStamp(b.cancelledAt)} 취소 · ${b.refund !== undefined ? `50% 공제 후 ${wonText(b.refund)} 환불` : "환불은 admix와 협의"}`
-            : `${kstStamp(b.dueAt)}까지 입금해 주세요. 기한을 넘기면 위약금이 생겨요. 입금이 확인되면 준비를 시작해요.`}
+            : `${kstStamp(b.dueAt)}까지 ${b.account ? `${accountText(b.account)} 계좌로 ` : ""}입금해 주세요. 기한을 넘기면 위약금이 생겨요. 입금이 확인되면 준비를 시작해요.`}
       </p>
       <p className="foot text-[12px] text-gray-400">
         매장별 금액은 매장 등급에 따른 1건 기준이에요. 공간 임대료는 따로 없어요.

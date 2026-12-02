@@ -64,14 +64,22 @@ const shiftMonth = (m: string, n: number) => {
   return t.toISOString().slice(0, 7);
 };
 
-/** 그날 콜라보가 어느 단계인지 — 모집 마감 다음 날 ~ 확정 마감은 검토 · 확정, 그 뒤 ~ 설치 전날은 준비. */
+/**
+ * 그날 콜라보가 어느 단계인지 — 모집 마감 다음 날 ~ 확정 마감은 검토 · 확정, 그 뒤 ~ 설치 전날은 준비.
+ * 실제로 일어난 날이 먼저: 모집을 일찍 마감했으면 그날 모집이 끝나고, 진행을 확정했으면 그날 검토 · 확정이 끝난다.
+ */
 function segOn(c: CollabCalendarItem, day: string): Seg | null {
+  const recruitEnd =
+    c.recruitClosedOn && c.recruitClosedOn < c.recruitEnd
+      ? c.recruitClosedOn
+      : c.recruitEnd;
+  const reviewEnd = c.proceededOn ?? c.confirmDue;
   if (day === c.removalDate) return "removal";
   if (day >= c.startDate && day <= c.endDate) return "run";
   if (day >= c.installDate && day < c.startDate) return "install";
-  if (day >= c.recruitStart && day <= c.recruitEnd) return "recruit";
-  if (day > c.recruitEnd && day < c.installDate) {
-    return day > c.confirmDue ? "prep" : "review";
+  if (day >= c.recruitStart && day <= recruitEnd) return "recruit";
+  if (day > recruitEnd && day < c.installDate) {
+    return day > reviewEnd ? "prep" : "review";
   }
   return null;
 }

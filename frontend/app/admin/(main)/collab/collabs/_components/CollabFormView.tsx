@@ -53,7 +53,9 @@ import { addDays, diffDays, periodDays } from "@/lib/partnersPreview";
 import { shrinkImage } from "@/lib/shrinkImage";
 import { cn } from "@/lib/utils";
 
+import { CollabDateInput, CollabTimeInput } from "../../_components/CollabDateInput";
 import { DateRange, DayText } from "../../_components/collabUi";
+import { defaultDueDate } from "./RecruitControl";
 
 /*
  * 어드민 콜라보 수정 — 의뢰서 작성(추가) 화면과 같은 모양 · 같은 칸 이름(2026-11-30 사용자: "수정 화면이 추가 화면과 다르니까
@@ -185,7 +187,9 @@ function scheduleOf(
     return null;
   const install = f.installDate || addDays(f.startDate, -1);
   const removal = f.removalDate || addDays(f.endDate, 1);
-  const due = f.confirmDue ? f.confirmDue.slice(0, 10) : addDays(f.recruitEnd, 1);
+  const due = f.confirmDue
+    ? f.confirmDue.slice(0, 10)
+    : defaultDueDate(f.recruitEnd, install);
   return {
     noticeDate: f.recruitStart,
     midShareDate: f.recruitEnd,
@@ -705,14 +709,33 @@ function CollabForm({
           <Section step={4} title="콜라보 기간 및 모집 일정">
             <div className="grid gap-[14px] sm:grid-cols-2">
               {/* 모집 시작 · 마감 칸은 뺐다(11-30 사용자 "위에 진행 기간에서 선택하니까") — 값은 그대로 보내고 달력 · 오른쪽 일정에만 보인다. */}
-              <Field label="최종 확정 기한" hint="비우면 모집 마감 다음 날 18시">
-                <Input
-                  type="datetime-local"
-                  aria-label="최종 확정 기한"
-                  className={INPUT}
-                  value={form.confirmDue}
-                  onChange={(e) => set("confirmDue", e.target.value)}
-                />
+              <Field label="최종 확정 기한" hint="비우면 모집 마감 4일 뒤 18시">
+                <div className="flex gap-[8px]">
+                  <DateInput
+                    label="최종 확정 기한 날짜"
+                    value={form.confirmDue.slice(0, 10)}
+                    min={form.recruitEnd || undefined}
+                    onChange={(d) =>
+                      set(
+                        "confirmDue",
+                        d ? `${d}T${form.confirmDue.slice(11, 16) || "18:00"}` : "",
+                      )
+                    }
+                    className="min-w-0 flex-1"
+                  />
+                  {/* 날짜를 고른 뒤에만 — 비우면 서버 기본값(날짜 · 시각 모두). */}
+                  <CollabTimeInput
+                    label="최종 확정 기한 시각"
+                    value={form.confirmDue.slice(11, 16)}
+                    onChange={(t) =>
+                      set("confirmDue", `${form.confirmDue.slice(0, 10)}T${t || "18:00"}`)
+                    }
+                    isDisabled={!form.confirmDue}
+                    variant="primary"
+                    groupClassName={INPUT}
+                    className="w-[112px] shrink-0"
+                  />
+                </div>
               </Field>
               <Field label="매장 수" required error={errors.targetStores}>
                 {/* 최소 매장 수(12-01 사용자 "최소 매장 수도 만들어 줘") — 의뢰서와 같은 "최소 □곳 · 목표 □곳". 최소는 비워도 된다. */}
@@ -930,25 +953,29 @@ function ScheduleTimeline({
   );
 }
 
+/** 날짜 칸 — HeroUI DatePicker, 다른 칸(INPUT)과 같은 높이 · 둥글기. */
 function DateInput({
   label,
   value,
-  invalid,
+  min,
+  className,
   onChange,
 }: {
   label: string;
   value: string;
-  invalid?: boolean;
+  min?: string;
+  className?: string;
   onChange: (v: string) => void;
 }) {
   return (
-    <Input
-      type="date"
-      aria-label={label}
-      aria-invalid={invalid}
-      className={INPUT}
+    <CollabDateInput
+      label={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      min={min}
+      onChange={onChange}
+      variant="primary"
+      groupClassName={INPUT}
+      className={className}
     />
   );
 }

@@ -107,26 +107,40 @@ def test_applicants_reach_advertiser_and_picks_are_saved(db: Session, made, stor
         rs.applicant_action(db, advertiser, rid, str(s1.id), "drop")
     assert e.value.status_code == 400
 
-    # 확정 요청을 보낸 매장은 빼기 대신 제외 요청 — 요청을 거두고 미참여로.
+    # 확정 요청을 보낸 매장은 취소 — 요청을 거두고 신청으로 되돌린다. 신청 순서 · 매장 화면의 신청 줄은 그대로.
     with pytest.raises(HTTPException) as e:
         rs.applicant_action(db, advertiser, rid, str(s2.id), "unpick")
     assert e.value.status_code == 409
     with pytest.raises(HTTPException) as e:
         rs.applicant_action(db, advertiser, rid, str(s1.id), "exclude")  # 신청 매장은 제외 요청 대상이 아니다
     assert e.value.status_code == 409
+    applied_at = by[str(s2.id)]["appliedAt"]
     out = rs.applicant_action(db, advertiser, rid, str(s2.id), "exclude")
     by = {e["storeId"]: e for e in out["entries"]}
-    assert by[str(s2.id)]["status"] == "declined" and not by[str(s2.id)]["picked"] and by[str(s2.id)]["closedAt"]
-    # 광고주 제외는 매장 거절이 아니다 — 사유도 없다.
+    assert by[str(s2.id)]["status"] == "applied" and not by[str(s2.id)]["picked"]
+    assert by[str(s2.id)]["requestedAt"] is None and by[str(s2.id)]["closedAt"] is None
+    assert by[str(s2.id)]["appliedAt"] == applied_at
+    # 광고주 취소는 매장 거절이 아니다 — 사유도 없다.
     assert by[str(s2.id)]["declinedByStore"] is False and by[str(s2.id)]["declineReason"] is None
+    # 매장 화면에서도 신청한 콜라보로 남는다(사라지지 않는다).
+    db.expire_all()
+    p2 = db.query(CollabParticipant).filter(CollabParticipant.collab_id == cid, CollabParticipant.store_id == s2.id).one()
+    assert cs.serialize_for_store(db.get(Collab, cid), p2)["standing"] == "candidate"
+    assert [g.kind for g in p2.logs][-2:] == ["requested", "unrequested"] and p2.logs[-1].actor == "brand"
     with pytest.raises(HTTPException) as e:
-        rs.applicant_action(db, advertiser, rid, str(s2.id), "exclude")  # 이미 빠졌다
+        rs.applicant_action(db, advertiser, rid, str(s2.id), "exclude")  # 이미 신청으로 돌아갔다
     assert e.value.status_code == 409
+    rs.applicant_action(db, advertiser, rid, str(s2.id), "pick")  # 다시 확정 요청을 보낼 수 있다
     rs.applicant_action(db, advertiser, rid, str(s1.id), "pick")
 
     # 매장이 확정 요청을 거절하면(105) 광고주에게 거절 · 사유가 간다(11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
     db.query(CollabParticipant).filter(CollabParticipant.collab_id == cid, CollabParticipant.store_id == s2.id).update(
-        {CollabParticipant.declined_by: "store", CollabParticipant.decline_reason: "공사 중이에요"}, synchronize_session=False
+        {
+            CollabParticipant.status: "declined",
+            CollabParticipant.declined_by: "store",
+            CollabParticipant.decline_reason: "공사 중이에요",
+        },
+        synchronize_session=False,
     )
     db.commit()
     by = {e["storeId"]: e for e in _entries(db, advertiser, rid)}

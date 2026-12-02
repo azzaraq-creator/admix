@@ -34,7 +34,6 @@ import {
   PartnersMobileTabBar,
 } from "./PartnersMobileNav";
 import { BrandSwitchButton } from "./advertiser/BrandSwitch";
-import { PartnerNotificationCard } from "./workspace/PartnerNotifications";
 
 // admix 사이드바(Sidebar.tsx)와 같은 줄 모양 — 38px(곡률 16px), 아이콘 18px.
 // 아이콘 가운데는 x=39px 열(접힌 폭 78px의 가운데) — 접고 펼쳐도 아이콘이 제자리에 남는다.
@@ -44,7 +43,7 @@ const NAV_ROW =
 /**
  * /partners 왼쪽 사이드바 — admix 사이드바와 같은 틀(로고 · 메뉴 · 아래 화면 모드 · 프로필/로그인).
  * PC는 admix와 같은 180px ↔ 78px 접기(접힘 상태도 admix와 같이 쓴다).
- * 모바일은 사이드바 대신 위 띠(로고 · 알림 · 프로필) + 아래 탭 바(PartnersMobileNav, 11-08 — 예전 드로어를 바꿨다).
+ * 모바일은 사이드바 대신 위 띠(로고 · 프로필) + 아래 탭 바(PartnersMobileNav, 11-08 — 예전 드로어를 바꿨다).
  * member — 로그인 쿠키 유무(서버가 넘긴다). 있으면 회원 정보를 받는 동안 로그인 버튼 대신 스피너.
  */
 export function PartnersSidebar({ member = false }: { member?: boolean }) {
@@ -52,7 +51,6 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
   const {
     me,
     meLoading,
-    hasStore,
     menuLoading,
     menu,
     activeKey,
@@ -85,7 +83,7 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
             <Icon className="size-[18px] shrink-0" />
             {/* 접혔을 때는 아이콘 오른쪽 위 점으로 숫자가 있다는 것만. */}
             {collapsed && !!item.badge && (
-              <span className="absolute -top-[3px] -right-[4px] size-[8px] rounded-full bg-primary ring-2 ring-surface max-sm:hidden" />
+              <span className="absolute -top-[3px] -right-[4px] size-[8px] rounded-full bg-red-500 ring-2 ring-surface max-sm:hidden" />
             )}
           </span>
           <span
@@ -95,12 +93,9 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
           </span>
           {!!item.badge && (
             <span
-              aria-label={`신청할 수 있는 콜라보 ${item.badge}개`}
+              aria-label={item.badgeLabel}
               className={cn(
-                "ml-auto flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-[5px] text-[11px] leading-none font-bold",
-                active
-                  ? "bg-primary text-white"
-                  : "bg-primary-100 text-primary",
+                "ml-auto flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-red-500 px-[5px] text-[11px] leading-none font-bold text-white",
                 fadeLabel(collapsed),
               )}
             >
@@ -191,13 +186,6 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
           </div>
 
           <div className="pb-[10px]">
-            {/* 알림 — 화면 모드 위, 사이에 구분선. 모바일은 위 띠의 종 아이콘. */}
-            {hasStore && (
-              <div>
-                <PartnerNotificationCard collapsed={collapsed} />
-                <hr className="mx-[6px] my-[14px] border-t border-gray-200" />
-              </div>
-            )}
             {/* 광고주 브랜드 전환 — 브랜드가 둘 이상일 때만, 화면 모드 위에 구분선을 두고(11-12 사용자). */}
             <BrandSwitchButton collapsed={collapsed} />
             {/* 화면 모드 — admix 사이드바와 같은 보조 줄(32px → 곡률 13px). */}

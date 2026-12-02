@@ -1398,7 +1398,7 @@ export function MakeCheckInput({
         >
           {MAKE_CHECK_OPTIONS.map((o) => (
             <Radio key={o.value} value={o.value} className="group mt-0 flex-1 sm:flex-none">
-              <Radio.Content className="flex w-full cursor-pointer items-center justify-center gap-[5px] rounded-[8px] px-[8px] py-[6px] transition-colors group-data-[selected=true]:bg-white group-data-[selected=true]:shadow-sm sm:px-[11px]">
+              <Radio.Content className="flex w-full cursor-pointer items-center justify-center gap-[5px] rounded-[8px] px-[8px] py-[6px] transition-colors group-data-[selected=true]:bg-surface group-data-[selected=true]:shadow-sm sm:px-[11px]">
                 <Radio.Control className="hidden">
                   <Radio.Indicator />
                 </Radio.Control>

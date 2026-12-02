@@ -484,6 +484,8 @@ class CollabIn(BaseModel):
     recruit_start: str | None = None
     recruit_end: str | None = None
     confirm_due: str | None = None
+    # 모집 마감 · 다시 열기(111) — true 면 지금 마감, false 면 다시 연다(모집 마감일이 오늘 이후여야).
+    recruit_closed: bool | None = None
     install_date: str | None = None
     start_date: str | None = None
     end_date: str | None = None

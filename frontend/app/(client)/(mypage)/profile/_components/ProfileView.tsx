@@ -50,7 +50,7 @@ import { avatarColorClass } from "@/lib/avatarColor";
 import { extractApiError } from "@/lib/apiError";
 import { formatDate, formatDateTime } from "@/lib/date";
 import { MEMBER_CATEGORIES, type MemberCategory } from "@/lib/memberCategory";
-import { BIZ_LICENSE_ANCHOR } from "@/lib/partners";
+import { BIZ_LICENSE_ANCHOR, MARKETING_ANCHOR } from "@/lib/partners";
 import {
   formatPhone,
   formatPhoneInput,
@@ -270,7 +270,7 @@ function Field({
   alignTop,
   required,
 }: {
-  /** 주소 끝 #id 로 열면 이 칸으로 스크롤(사업자등록증 — 콜라보 임시 승인 안내 창 "내 정보로 이동"). */
+  /** 주소 끝 #id 로 열면 이 칸으로 스크롤. */
   id?: string;
   label: string;
   children: ReactNode;
@@ -370,14 +370,15 @@ export function ProfileView() {
     ? `${API_BASE_URL}${bizReg.license_file_url}`
     : null;
 
-  // 주소 끝이 #biz-license 면(콜라보 임시 승인 안내 창 "내 정보로 이동") 회원 정보를 받은 뒤 사업자등록증 칸으로 스크롤한다.
-  // 칸 가운데로 — PC · 모바일 모두 위 띠 · 아래 탭 바에 가리지 않게(11-16 사용자).
+  // 주소 끝이 #biz-license · #marketing 이면 회원 정보를 받은 뒤 그 칸 가운데로 스크롤한다(위 띠 · 아래 탭 바에 가리지 않게).
   const loaded = Boolean(me);
   useEffect(() => {
-    if (!loaded || window.location.hash !== `#${BIZ_LICENSE_ANCHOR}`) return;
+    const anchor = window.location.hash.slice(1);
+    if (!loaded || (anchor !== BIZ_LICENSE_ANCHOR && anchor !== MARKETING_ANCHOR))
+      return;
     const frame = requestAnimationFrame(() =>
       document
-        .getElementById(BIZ_LICENSE_ANCHOR)
+        .getElementById(anchor)
         ?.scrollIntoView({ behavior: "smooth", block: "center" }),
     );
     return () => cancelAnimationFrame(frame);
@@ -918,7 +919,7 @@ export function ProfileView() {
             </Field>
           )}
 
-          <Field label="마케팅 정보 수신 동의">
+          <Field id={MARKETING_ANCHOR} label="마케팅 정보 수신 동의">
             {/* 켜짐 손잡이 색(accent-foreground)이 globals.css에서 shadcn 진보라로 덮여 있어
                 흰색으로 되돌린다(간략히보기 토글과 같은 처리). */}
             {/* 모바일은 스위치 옆엔 제목만 두고, 설명은 그 아래 한 줄로 폭 전체를 쓴다. */}

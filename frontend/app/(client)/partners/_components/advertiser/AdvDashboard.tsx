@@ -18,6 +18,7 @@ import {
   BOARD_STEPS,
   boardStepOf,
   canConfirmProceed,
+  contractStepOf,
   isUnderwayStep,
   endOfDay,
   kstDate,
@@ -128,11 +129,13 @@ function boardNoteOf(
       if (canConfirmProceed(c)) return { text: `확정 ${st.confirmed}곳 · 진행 확정 필요` };
       const pay = paymentOf(c, endOfDay(PREVIEW_TODAY));
       if (pay === "overdue") return { text: "입금 기한 지남 · 위약금", warn: true };
-      // 계약서(110) — 보낼 차례 · admix 확인 중 · 입금 기한 안내 전.
-      if (pay === "contract" && c.billing)
-        return c.billing.contract === "pending"
+      // 계약서(110) — admix 준비 중 · 보낼 차례 · admix 확인 중.
+      if (pay === "contract" && c.billing) {
+        const step = contractStepOf(c.billing);
+        return step === "sign"
           ? { text: "계약서를 보내 주세요", warn: true }
-          : { text: c.billing.contract === "submitted" ? "admix 계약서 확인 중" : "계약 완료 · 입금 안내 전" };
+          : { text: step === "review" ? "admix 계약서 확인 중" : "admix 계약서 준비 중" };
+      }
       if (pay === "awaiting" && c.billing) return { text: `${md(kstDate(c.billing.dueAt))}까지 입금 · 넘기면 위약금`, warn: true };
       return { text: "admix 확인 중" };
     }

@@ -1,12 +1,6 @@
-import { AdminCard } from "@/components/admin/AdminCard";
+import { redirect } from "next/navigation";
 
-import { DealsBoardView } from "./_components/DealsBoardView";
-
-/** 계약 · 입금 — 매장 확정 뒤 진행 확정 · 계약서 · 입금 기한 공지 · 입금 · admix 제작(2026-12-01 사용자 흐름). */
+/** 계약 · 입금은 콜라보 진행 · 상세 "계약 · 입금" 탭에서 — 이 주소로 와도 콜라보 진행으로 보낸다. */
 export default function AdminCollabDealsPage() {
-  return (
-    <AdminCard>
-      <DealsBoardView />
-    </AdminCard>
-  );
+  redirect("/admin/collab/collabs");
 }

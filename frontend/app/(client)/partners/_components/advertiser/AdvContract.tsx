@@ -9,7 +9,7 @@ import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { LoadingState } from "@/components/common/RouteStates";
 import { useMe } from "@/hooks/auth";
 import { useMyContract, useMyContractActions, contractApi } from "@/hooks/collabContract";
-import { costOf, mdw, statsOf, wonText, type AdvCollab } from "@/lib/advertiserPreview";
+import { accountText, mdw, statsOf, wonText, type AdvCollab } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
 import {
   CONTRACT_DRAFT_NOTE,
@@ -30,33 +30,40 @@ import { advCollabHref, say } from "./advUi";
 /*
  * /partners/collabs/[id]/contract (광고주) — 광고주 계약서(2026-12-01 사용자: "확정을 하면 계약서 작성으로 넘어가게 해줘!
  * … 광고주 계약서는 스캔으로 받던 직접 받아야 할 거 같고").
- * 진행 확정 → 이 화면: 계약서 내려받기(PDF) → 서명 · 날인 → 스캔본 올리기 또는 원본 직접 전달 → admix 확인.
- * 계약서 본문은 아직 정하지 않았다 — 당사자 · 캠페인 · 기간 · 금액만 채운 자리(CONTRACT_DRAFT_NOTE)를 그린다.
+ * 진행 확정 → admix가 금액 · 입금 기한을 정해 계약서를 보냄 → 이 화면:
+ * 계약서 내려받기(PDF) → 서명 · 날인 → 스캔본 올리기 또는 원본 직접 전달 → admix 확인 → 입금. 보내기 전엔 준비 중 안내만.
+ * 계약서 본문은 아직 정하지 않았다 — 당사자 · 캠페인 · 기간 · 금액 · 입금 기한만 채운 자리(CONTRACT_DRAFT_NOTE)를 그린다.
  * 매장 계약서는 admix가 매장마다 서명 링크를 보낸다 — 여기선 서명 진행만 보인다.
  */
 
 const dot = (d: string) => d.replaceAll("-", ".");
 
-/** 지금 상황 한 줄 — 광고주 계약서 상태로. */
+/** 입금 한 줄 — "12.09 (수)까지 1,200,000원 입금". 계약서를 보낸 뒤에만. */
+const payLine = (p: AdvertiserContract["payment"]) =>
+  p.dueDate ? `${mdw(p.dueDate)}까지 ${wonText(p.amount ?? 0)} 입금` : wonText(p.amount ?? 0);
+
+/** 지금 상황 한 줄 — admix가 계약서를 보냈는지 · 광고주 계약서 상태로. */
 function statusOf(k: AdvertiserContract): { title: string; sub: string; done: boolean } {
   const b = k.brand!;
-  // 계약을 마치면 admix가 일주일 안의 입금 기한을 알린다(12-01 사용자 흐름) — 알린 뒤엔 그 기한 · 금액을 바로 보여 준다.
   const p = k.payment;
   if (b.status === "confirmed")
     return {
       title: p.paidAt ? "입금까지 확인했어요" : p.noticedAt ? "계약을 마쳤어요. 입금해 주세요" : "admix가 계약서를 확인했어요",
       sub: p.paidAt
         ? `${kstStamp(p.paidAt)} 입금 확인 · 준비를 시작해요`
-        : p.noticedAt && p.dueDate
-          ? `${mdw(p.dueDate)}까지 ${wonText(p.amount ?? 0)} · 기한을 넘기면 위약금이 생겨요`
-          : `${kstStamp(b.confirmedAt!)} 확인 · admix가 곧 입금 기한과 계산서를 보내 드려요`,
+        : p.noticedAt
+          ? `${payLine(p)} · ${accountText(p.account)}`
+          : `${kstStamp(b.confirmedAt!)} 확인`,
       done: true,
     };
+  // 보내기 전 — 금액 · 입금 기한을 admix가 정하는 중이라 서명 · 올리기는 아직.
+  if (!p.noticedAt)
+    return { title: "admix가 계약서를 준비하고 있어요", sub: "금액과 입금 기한을 적어 보내 드려요", done: false };
   if (b.status === "submitted")
     return b.receivedVia === "direct"
-      ? { title: "원본이 도착하면 admix가 확인해요", sub: "원본 직접 전달로 골랐어요", done: false }
-      : { title: "admix가 스캔본을 확인하고 있어요", sub: `${kstStamp(b.submittedAt!)}에 올렸어요`, done: false };
-  return { title: "서명한 계약서를 보내 주세요", sub: "내려받아 서명 · 날인한 뒤 스캔본을 올리거나 원본을 전해 주세요", done: false };
+      ? { title: "원본이 도착하면 admix가 확인해요", sub: `원본 직접 전달로 골랐어요 · 확인되면 ${payLine(p)}`, done: false }
+      : { title: "admix가 스캔본을 확인하고 있어요", sub: `${kstStamp(b.submittedAt!)}에 올렸어요 · 확인되면 ${payLine(p)}`, done: false };
+  return { title: "서명한 계약서를 보내 주세요", sub: `${payLine(p)} · 내려받아 서명 · 날인한 뒤 스캔본을 올리거나 원본을 전해 주세요`, done: false };
 }
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -69,9 +76,21 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 }
 
 /** 계약서 종이 — 화면 그대로 PDF로 내려받는다(흰 종이 · 짙은 글자, 다크 모드에서도). */
-function ContractPaper({ c, company, paperRef }: { c: AdvCollab; company: string; paperRef: React.RefObject<HTMLElement | null> }) {
-  const cost = costOf(c);
+function ContractPaper({
+  c,
+  contract,
+  company,
+  paperRef,
+}: {
+  c: AdvCollab;
+  contract: AdvertiserContract;
+  company: string;
+  paperRef: React.RefObject<HTMLElement | null>;
+}) {
   const st = statsOf(c);
+  const p = contract.payment;
+  // 계약 금액 = admix가 정해 보낸 합계(확정 매장 + 제작비).
+  const make = p.productionCosts.reduce((a, x) => a + x.amount, 0);
   return (
     <article
       ref={paperRef}
@@ -91,7 +110,16 @@ function ContractPaper({ c, company, paperRef }: { c: AdvCollab; company: string
           {dot(c.startDate)} ~ {dot(c.endDate)}
         </Row>
         <Row k="확정 매장">{st.confirmed}곳</Row>
-        <Row k="계약 금액">{wonText(cost.confirmed)} (부가세 별도)</Row>
+        <Row k="계약 금액">
+          {p.amount != null ? `${wonText(p.amount)} (부가세 별도)` : "admix와 협의"}
+          {make > 0 && (
+            <span className="block text-[13px] text-gray-500">
+              매장 {wonText(p.storesAmount ?? 0)} + admix 제작 {wonText(make)}
+            </span>
+          )}
+        </Row>
+        {p.dueDate && <Row k="입금 기한">{dot(p.dueDate)}까지</Row>}
+        {p.noticedAt && p.account && <Row k="입금 계좌">{accountText(p.account)}</Row>}
       </dl>
       <p className="rounded-[12px] border border-dashed border-gray-300 px-[16px] py-[28px] text-center text-[13px] break-keep text-gray-500">
         {CONTRACT_DRAFT_NOTE}
@@ -125,6 +153,9 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
   const b = contract.brand!;
   const status = statusOf(contract);
   const locked = b.status === "confirmed";
+  // admix가 계약서를 보내기 전엔 계약서 종이 · 보내기 칸을 숨긴다(금액 · 입금 기한이 아직 없고 올리면 서버가 막는다).
+  // 보내기 전에 이미 확인까지 끝난 계약서만 그대로 보인다.
+  const sent = !!contract.payment.noticedAt || b.status === "confirmed";
   const busy = actions.upload.isPending || actions.direct.isPending;
 
   const downloadPdf = async () => {
@@ -216,89 +247,93 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
         </div>
       </PanelCard>
 
-      <section className="flex flex-col gap-[14px]">
-        <SectionHead
-          icon="/icons/file-text.svg"
-          title="계약서"
-          more={
-            <Button size="sm" variant="tertiary" onPress={() => void downloadPdf()} isDisabled={pdfBusy} className="font-semibold">
-              <Download className="size-[14px]" />
-              PDF 내려받기
-            </Button>
-          }
-        />
-        <ContractPaper c={c} company={me?.company_name ?? ""} paperRef={paperRef} />
-      </section>
-
-      <section className="flex flex-col gap-[14px]">
-        <SectionHead
-          icon="/icons/square-pen.svg"
-          title="서명한 계약서 보내기"
-          description="내려받은 계약서에 서명 · 날인한 뒤 둘 중 하나로 보내 주세요."
-        />
-        <div className="grid gap-[12px] sm:grid-cols-2">
-          <PanelCard
-            className={cn(
-              "gap-[10px] p-[16px] sm:p-[20px]",
-              b.receivedVia === "upload" && "ring-2 ring-primary-200",
-            )}
-          >
-            <h3 className="flex items-center gap-[6px] text-[15px] font-bold text-gray-900">
-              <FileUp className="size-[16px] text-gray-500" />
-              스캔본 올리기
-            </h3>
-            <p className="text-[13px] leading-[1.6] break-keep text-gray-500">PDF나 사진으로 올려 주세요. 20MB까지 돼요.</p>
-            {b.hasFile && (
-              <button
-                type="button"
-                onClick={() => void openFile()}
-                className="flex w-fit max-w-full items-center gap-[6px] text-left text-[13px] font-semibold text-gray-800 underline-offset-[3px] hover:underline"
-              >
-                <Paperclip className="size-[14px] shrink-0 text-gray-500" />
-                <span className="truncate">{b.fileName}</span>
-              </button>
-            )}
-            {!locked && (
-              <Button
-                variant={b.hasFile ? "secondary" : "primary"}
-                onPress={() => fileInput.current?.click()}
-                isDisabled={busy}
-                className="mt-auto h-[44px] self-start rounded-[19px] px-[18px] font-bold"
-              >
-                {b.hasFile ? "다시 올리기" : "스캔본 올리기"}
+      {sent && (
+        <>
+        <section className="flex flex-col gap-[14px]">
+          <SectionHead
+            icon="/icons/file-text.svg"
+            title="계약서"
+            more={
+              <Button size="sm" variant="tertiary" onPress={() => void downloadPdf()} isDisabled={pdfBusy} className="font-semibold">
+                <Download className="size-[14px]" />
+                PDF 내려받기
               </Button>
-            )}
-          </PanelCard>
-          <PanelCard
-            className={cn(
-              "gap-[10px] p-[16px] sm:p-[20px]",
-              b.receivedVia === "direct" && "ring-2 ring-primary-200",
-            )}
-          >
-            <h3 className="flex items-center gap-[6px] text-[15px] font-bold text-gray-900">
-              <Handshake className="size-[16px] text-gray-500" />
-              원본 직접 전달
-            </h3>
-            <p className="text-[13px] leading-[1.6] break-keep text-gray-500">
-              admix 담당자에게 원본을 전해 주세요. 원본이 도착하면 확인 완료로 바뀌어요.
-            </p>
-            {!locked &&
-              (b.receivedVia === "direct" ? (
-                <p className="mt-auto text-[13px] font-semibold text-gray-800">원본 직접 전달로 골랐어요</p>
-              ) : (
+            }
+          />
+          <ContractPaper c={c} contract={contract} company={me?.company_name ?? ""} paperRef={paperRef} />
+        </section>
+
+        <section className="flex flex-col gap-[14px]">
+          <SectionHead
+            icon="/icons/square-pen.svg"
+            title="서명한 계약서 보내기"
+            description="내려받은 계약서에 서명 · 날인한 뒤 둘 중 하나로 보내 주세요."
+          />
+          <div className="grid gap-[12px] sm:grid-cols-2">
+            <PanelCard
+              className={cn(
+                "gap-[10px] p-[16px] sm:p-[20px]",
+                b.receivedVia === "upload" && "ring-2 ring-primary-200",
+              )}
+            >
+              <h3 className="flex items-center gap-[6px] text-[15px] font-bold text-gray-900">
+                <FileUp className="size-[16px] text-gray-500" />
+                스캔본 올리기
+              </h3>
+              <p className="text-[13px] leading-[1.6] break-keep text-gray-500">PDF나 사진으로 올려 주세요. 20MB까지 돼요.</p>
+              {b.hasFile && (
+                <button
+                  type="button"
+                  onClick={() => void openFile()}
+                  className="flex w-fit max-w-full items-center gap-[6px] text-left text-[13px] font-semibold text-gray-800 underline-offset-[3px] hover:underline"
+                >
+                  <Paperclip className="size-[14px] shrink-0 text-gray-500" />
+                  <span className="truncate">{b.fileName}</span>
+                </button>
+              )}
+              {!locked && (
                 <Button
-                  variant="secondary"
-                  onPress={() => void sendDirect()}
+                  variant={b.hasFile ? "secondary" : "primary"}
+                  onPress={() => fileInput.current?.click()}
                   isDisabled={busy}
                   className="mt-auto h-[44px] self-start rounded-[19px] px-[18px] font-bold"
                 >
-                  원본을 직접 전달할게요
+                  {b.hasFile ? "다시 올리기" : "스캔본 올리기"}
                 </Button>
-              ))}
-          </PanelCard>
-        </div>
-        {locked && <p className="text-[13px] text-gray-500">admix가 확인한 계약서는 바꿀 수 없어요. 고칠 게 있으면 담당자에게 알려 주세요.</p>}
-      </section>
+              )}
+            </PanelCard>
+            <PanelCard
+              className={cn(
+                "gap-[10px] p-[16px] sm:p-[20px]",
+                b.receivedVia === "direct" && "ring-2 ring-primary-200",
+              )}
+            >
+              <h3 className="flex items-center gap-[6px] text-[15px] font-bold text-gray-900">
+                <Handshake className="size-[16px] text-gray-500" />
+                원본 직접 전달
+              </h3>
+              <p className="text-[13px] leading-[1.6] break-keep text-gray-500">
+                admix 담당자에게 원본을 전해 주세요. 원본이 도착하면 확인 완료로 바뀌어요.
+              </p>
+              {!locked &&
+                (b.receivedVia === "direct" ? (
+                  <p className="mt-auto text-[13px] font-semibold text-gray-800">원본 직접 전달로 골랐어요</p>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onPress={() => void sendDirect()}
+                    isDisabled={busy}
+                    className="mt-auto h-[44px] self-start rounded-[19px] px-[18px] font-bold"
+                  >
+                    원본을 직접 전달할게요
+                  </Button>
+                ))}
+            </PanelCard>
+          </div>
+          {locked && <p className="text-[13px] text-gray-500">admix가 확인한 계약서는 바꿀 수 없어요. 고칠 게 있으면 담당자에게 알려 주세요.</p>}
+        </section>
+        </>
+      )}
 
       <section className="flex flex-col gap-[14px]">
         <SectionHead icon="/icons/open-folder.svg" title="매장 계약서" />

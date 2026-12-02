@@ -366,8 +366,16 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
         "entries": _entries(req),
         # 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109, 12-01 사용자 — 어드민이 콜라보에서 고치면 광고주 화면도 따라가게).
         # 모집 전(콜라보 없음)이면 null — 화면은 기획안 · 의뢰서 값을 쓴다.
+        # 모집 기간 · 매장 확정 기한 · 모집 마감 시각(111) — 어드민이 기간을 늘리거나 마감 · 다시 열면 광고주 화면도 따라간다.
         "collab": (
-            {"minStores": req.collab.min_stores, "targetStores": req.collab.target_stores}
+            {
+                "minStores": req.collab.min_stores,
+                "targetStores": req.collab.target_stores,
+                "recruitStart": req.collab.recruit_start.isoformat(),
+                "recruitEnd": req.collab.recruit_end.isoformat(),
+                "confirmDue": _iso(req.collab.confirm_due),
+                "recruitClosedAt": _iso(req.collab.recruit_closed_at),
+            }
             if req.collab is not None
             else None
         ),
@@ -1314,7 +1322,8 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
     pick 은 그 매장에 바로 확정 요청을 보낸다(같은 날 사용자: "확정 요청 보내기로 바꿔줘" — 예전엔 고르기만 하고 어드민이 보냈다).
     pick · unpick 은 신청(applied) 매장만, 모집 시작부터 매장 확정 기한까지(모집 중에도 · 목표보다 많이도, 11-26).
     unpick 은 예전에 고르기만 해 둔 매장(신청 + picked_at)을 후보로 되돌린다.
-    exclude 는 확정 요청을 보낸 매장의 요청을 거둔다(미참여 처리 — 어드민 "미참여"와 같다). 빈자리는 후보 중에서 다시 고른다.
+    exclude(화면 "취소")는 확정 요청을 보낸 매장의 요청을 거둔다. 매장은 신청(applied)으로 돌아간다 — 신청 순서는 그대로.
+    빈자리는 후보 중에서 다시 고른다. 이력은 unrequested(광고주가 확정 요청 취소).
     """
     from src.services import collab_service
 
@@ -1326,6 +1335,9 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
     collab = req.collab
     if req.status != "confirmed" or collab is None or collab.status != "published":
         raise HTTPException(status_code=409, detail="매장 모집 중인 콜라보에서만 고를 수 있어요.")
+    # 진행 확정 = 모집 마감 — 그 뒤엔 매장을 더 고르거나 확정 요청을 보낼 수 없다.
+    if collab_service.recruit_closed(collab):
+        raise HTTPException(status_code=409, detail="진행을 확정한 뒤엔 매장을 고르거나 확정 요청을 보낼 수 없어요.")
     try:
         sid = uuid.UUID(str(store_id))
     except ValueError:
@@ -1340,9 +1352,11 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
     now = datetime.now(timezone.utc)
     if action == "exclude":
         if p.status != "requested":
-            raise HTTPException(status_code=409, detail="확정 요청을 보낸 매장만 제외할 수 있어요.")
-        collab_service._set_status(db, p, "declined", actor="brand")
-        p.picked_at = None
+            raise HTTPException(status_code=409, detail="확정 요청을 보낸 매장만 취소할 수 있어요. 새로고침해 주세요.")
+        p.status = "applied"
+        p.picked_at = p.requested_at = p.closed_at = None
+        p.decline_reason = p.declined_by = None
+        collab_service._log(p, "unrequested", "brand")
     else:
         if p.status != "applied":
             raise HTTPException(status_code=409, detail="신청 상태인 매장만 고르거나 뺄 수 있어요. 새로고침해 주세요.")
@@ -1496,6 +1510,7 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
 # ── 매장 모집(어드민 "콜라보 관리 → 매장 모집", 2026-11-26 사용자) ─────────────────────────────
 
 # 모집 현황에 오는 콜라보 단계 — 모집 전 · 모집 중 · 선정 · 확정 중. 앞선 것부터(지금 손이 가는 순).
+# 진행을 확정하면(preparing 준비) 모집이 끝난 것이라 여기서 빠지고 콜라보 진행에만 남는다.
 RECRUIT_PHASE_ORDER = {"recruiting": 0, "selecting": 1, "scheduled": 2}
 
 

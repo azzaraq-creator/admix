@@ -50,9 +50,13 @@ CONTRACT_FILE_MAX = 20 * 1024 * 1024
 SIGNATURE_MAX = 600 * 1024
 SIGNATURE_PREFIX = "data:image/png;base64,"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-# 입금 기한 기본값 — 광고주 계약서 확인일 + 7일(사용자 "계약서 작성 일자 기준으로 일주일 내로").
+# 입금 기한 기본값 — 계약서를 보내는 날 + 7일. 금액 · 기한은 계약서와 함께 보낸다(admix "계약서 보내기").
 PAYMENT_NOTICE_DAYS = 7
-STAGES = ("matching", "contract", "notice", "payment", "production", "ready", "cancelled")
+# 받을 계좌 — 아직 정하지 않아 자리 값. 정해지면 여기만 바꾼다.
+PAYMENT_ACCOUNT = {"bank": "OO은행", "number": "000-0000-0000-00", "holder": "admix"}
+# notice = 진행 확정 뒤 admix가 금액 · 입금 기한을 정해 계약서를 보내기 전. 보내면 광고주가 서명해 보낸다(contract).
+STAGES = ("matching", "notice", "contract", "payment", "production", "ready", "cancelled")
+NOT_SENT_DETAIL = "admix가 금액 · 입금 기한을 정해 계약서를 보낸 뒤에 할 수 있어요."
 
 
 def _iso(value) -> str | None:
@@ -206,6 +210,25 @@ def _costs(deal: CollabDeal | None) -> list[dict]:
     ]
 
 
+def _store_costs(deal: CollabDeal | None) -> list[dict]:
+    """저장된 금액 협의 매장 금액 — 매장 · 금액이 맞는 것만."""
+    rows = (deal.store_costs if deal else None) or []
+    return [
+        {"storeId": str(r["storeId"]), "name": str(r.get("name") or ""), "amount": int(r["amount"])}
+        for r in rows
+        if isinstance(r, dict) and r.get("storeId") and isinstance(r.get("amount"), int)
+    ]
+
+
+def _negotiable_stores(collab: Collab) -> list[dict]:
+    """금액 협의(매장 금액 없음) 확정 매장 — 계약서 보낼 때 매장마다 금액을 적는다."""
+    return [
+        {"storeId": str(p.store.id), "name": p.store.name}
+        for p in collab.participants
+        if p.status == "confirmed" and p.store and p.store.collab_fee is None
+    ]
+
+
 def _fee_total(collab: Collab) -> tuple[int, int]:
     """확정 매장 금액 합계 · 금액 협의(금액 없음) 매장 수 — 입금 금액 기본값."""
     fees = [p.store.collab_fee if p.store else None for p in collab.participants if p.status == "confirmed"]
@@ -221,10 +244,10 @@ def _stage(collab: Collab, brand: CollabContract | None, deal: CollabDeal | None
         return "cancelled"
     if brand is None:
         return "matching"
-    if brand.status != "confirmed":
-        return "contract"
     if not (deal and deal.payment_noticed_at):
         return "notice"
+    if brand.status != "confirmed":
+        return "contract"
     if not deal.paid_at:
         return "payment"
     if _needs_production(collab) and not deal.production_done_at:
@@ -246,6 +269,9 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
             stats[p.status] += 1
     due = deal.payment_due if deal else None
     costs = _costs(deal)
+    store_costs = _store_costs(deal)
+    fixed = deal.payment_amount if deal else None
+    stores_amount = fixed + sum(c["amount"] for c in store_costs) if fixed is not None else None
     return {
         "collabId": str(collab.id),
         "requestId": str(req.id) if req else None,
@@ -265,19 +291,21 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
         "storeCount": {"total": len(active), "signed": sum(1 for s in active if s["status"] == "signed")},
         "payment": {
             "dueDate": due.isoformat() if due else None,
-            # 계산서 합계 = 확정 매장 금액 + 제작비(12-01 사용자 "합계는 … 자동으로"). storesAmount 는 매장 금액만.
-            "amount": deal.payment_amount + sum(c["amount"] for c in costs) if deal and deal.payment_amount is not None else None,
-            "storesAmount": deal.payment_amount if deal else None,
+            # 계산서 합계 = 매장 금액 + 제작비. storesAmount = 금액 정한 매장(fixedAmount) + 금액 협의 매장(storeCosts).
+            "amount": stores_amount + sum(c["amount"] for c in costs) if stores_amount is not None else None,
+            "storesAmount": stores_amount,
+            "fixedAmount": fixed,
+            "storeCosts": store_costs,
             "productionCosts": costs,
+            "account": PAYMENT_ACCOUNT,
             "noticedAt": _iso(deal.payment_noticed_at) if deal else None,
             "paidAt": _iso(deal.paid_at) if deal else None,
             "overdue": bool(due and not deal.paid_at and cs.today_kst() > due),
-            # 공지 전 기본값 — 계약서 확인일 + 7일 · 확정 매장 금액 합계(금액 협의 매장은 0으로 셈).
-            "suggestedDue": (_kst_date(contract_done) + timedelta(days=PAYMENT_NOTICE_DAYS)).isoformat()
-            if contract_done
-            else None,
+            # 보내기 전 기본값 — 오늘(보내는 날) + 7일 · 확정 매장 금액 합계(금액 협의 매장은 0으로 셈).
+            "suggestedDue": (cs.today_kst() + timedelta(days=PAYMENT_NOTICE_DAYS)).isoformat() if brand else None,
             "suggestedAmount": total,
             "negotiable": negotiable,
+            "negotiableStores": _negotiable_stores(collab),
         },
         "production": {
             "needed": _needs_production(collab),
@@ -376,18 +404,83 @@ def proceed(db: Session, user: User, request_id: str) -> dict:
 
 def _open_contracts(db: Session, collab: Collab, *, by: str) -> None:
     """진행 확정 — 광고주 계약서 줄 + 확정 매장마다 매장 계약서 줄. 이미 열었으면 빠진 매장만 채운다.
-    by(advertiser · admix)는 처음 확정할 때만 남긴다."""
+    by(advertiser · admix)는 처음 확정할 때만 남긴다.
+    진행 확정 = 모집 마감(111). 어드민이 모집을 다시 열었으면 다시 누를 수 있고, 그때 모집을 다시 마감한다."""
     _expire_overdue(db, collab)
-    if _brand_row(db, collab) is None:
+    first = _brand_row(db, collab) is None
+    if first or not cs.recruit_closed(collab):
         if _confirmed_count(collab) == 0:
             raise HTTPException(status_code=409, detail="확정한 매장이 있어야 진행을 확정할 수 있어요.")
         if any(p.status == "requested" for p in collab.participants):
             raise HTTPException(status_code=409, detail="확정 요청에 아직 답하지 않은 매장이 있어요.")
+    if first:
         db.add(CollabContract(collab_id=collab.id, party="brand"))
         _deal(db, collab, create=True).proceeded_by = by
-        db.flush()
+    collab.recruit_closed_at = collab.recruit_closed_at or _now()
+    db.flush()
     _ensure_store_rows(db, collab)
     db.commit()
+
+
+def _ensure_sent(db: Session, collab: Collab) -> CollabDeal:
+    """계약서를 보냈는지(금액 · 입금 기한을 정했는지) — 광고주 계약서 올리기 · 확인 · 입금 확인은 그 뒤에."""
+    deal = _deal(db, collab)
+    if deal is None or not deal.payment_noticed_at:
+        raise HTTPException(status_code=409, detail=NOT_SENT_DETAIL)
+    return deal
+
+
+def add_event(db: Session, collab: Collab, kind: str, actor: str, detail: str | None = None, at=None) -> None:
+    """콜라보 기록(113) 한 줄 — 커밋은 부르는 쪽에서."""
+    from src.models.collab_contract import CollabEvent
+
+    db.add(CollabEvent(collab_id=collab.id, kind=kind, actor=actor, detail=detail, created_at=at or _now()))
+
+
+def reset_proceed(db: Session, collab: Collab) -> bool:
+    """모집을 다시 열면 진행 확정을 되돌린다 — 다시 진행 확정할 때까지 계약 · 입금은 진행 전.
+    광고주 계약서(파일 포함) · 서명 전 매장 계약서 · 진행 답 · 보낸 금액 · 입금 기한 · 제작 기록을 지운다.
+    서명한 매장 계약서는 남긴다(그 매장 참여는 그대로라 다시 진행 확정하면 그대로 쓴다).
+    광고주 계약서를 확인했거나 입금을 확인했으면 되돌리지 않는다(409). 지우는 진행 확정 · 계약서 올림 · 진행 답은
+    광고주 기록에서 사라지지 않게 콜라보 기록(113)으로 옮긴다. 되돌렸으면 True. 커밋은 부르는 쪽에서."""
+    brand = _brand_row(db, collab)
+    deal = _deal(db, collab)
+    if brand is None:
+        return False
+    if deal and deal.paid_at:
+        raise HTTPException(status_code=409, detail="입금을 확인한 콜라보는 모집을 다시 열 수 없어요.")
+    if brand.status == "confirmed":
+        raise HTTPException(
+            status_code=409,
+            detail="광고주 계약서를 확인한 콜라보는 모집을 다시 열 수 없어요. 계약서 확인을 되돌린 뒤 열어 주세요.",
+        )
+    req = _request_of(db, collab)
+    by = deal.proceeded_by if deal else None
+    if by is None:
+        by = "admix" if req is None or req.user_id is None else "advertiser"
+    if deal and deal.decided_at:
+        add_event(db, collab, "decision", "brand", at=deal.decided_at)
+    add_event(db, collab, "proceeded", "admix" if by == "admix" else "brand", at=brand.created_at)
+    if brand.submitted_at is not None and brand.received_via in ("upload", "direct"):
+        add_event(db, collab, f"contract_{brand.received_via}", "brand", at=brand.submitted_at)
+    old = _file_path(brand)
+    if old is not None:
+        old.unlink(missing_ok=True)
+    db.delete(brand)
+    for row in (
+        db.query(CollabContract)
+        .filter(CollabContract.collab_id == collab.id, CollabContract.party == "store", CollabContract.status != "signed")
+        .all()
+    ):
+        db.delete(row)
+    if deal is not None:
+        deal.proceeded_by = None
+        deal.decision = deal.decided_at = None
+        deal.payment_due = deal.payment_amount = deal.production_costs = deal.store_costs = None
+        deal.payment_noticed_at = None
+        deal.production_started_at = deal.production_done_at = None
+    db.flush()
+    return True
 
 
 def _brand_or_409(db: Session, collab: Collab) -> CollabContract:
@@ -430,9 +523,10 @@ def _save_file(row: CollabContract, file: UploadFile) -> None:
 
 
 def advertiser_upload(db: Session, user: User, request_id: str, file: UploadFile) -> dict:
-    """서명 · 날인한 계약서 스캔본 올리기 — admix 확인 전까지 다시 올릴 수 있다."""
+    """서명 · 날인한 계약서 스캔본 올리기 — admix가 계약서를 보낸 뒤, 확인 전까지 다시 올릴 수 있다."""
     _, collab = _my_collab(db, user, request_id)
     row = _brand_or_409(db, collab)
+    _ensure_sent(db, collab)
     if row.status == "confirmed":
         raise HTTPException(status_code=409, detail="admix가 이미 확인한 계약서예요.")
     _save_file(row, file)
@@ -445,6 +539,7 @@ def advertiser_direct(db: Session, user: User, request_id: str) -> dict:
     """원본을 직접 전달하겠다고 알리기 — 올려 둔 스캔본이 있으면 지운다. admix가 원본을 받으면 확인한다."""
     _, collab = _my_collab(db, user, request_id)
     row = _brand_or_409(db, collab)
+    _ensure_sent(db, collab)
     if row.status == "confirmed":
         raise HTTPException(status_code=409, detail="admix가 이미 확인한 계약서예요.")
     old = _file_path(row)
@@ -478,7 +573,7 @@ def store_brief(db: Session, collab: Collab, p: CollabParticipant | None) -> dic
     row = db.query(CollabContract).filter(CollabContract.participant_id == p.id).first()
     if row is None:
         return None
-    return {"status": row.status, "token": row.token, "signedAt": _iso(row.signed_at)}
+    return {"status": row.status, "token": row.token, "signedAt": _iso(row.signed_at), "requestedAt": _iso(row.created_at)}
 
 
 def store_get(db: Session, user: User, collab_id: str, store_id: str) -> dict:
@@ -597,39 +692,72 @@ def admin_proceed(db: Session, collab_id: str) -> dict:
 
 
 def admin_notice_payment(
-    db: Session, collab_id: str, due: date, amount: int, production_costs: list[dict] | None = None
+    db: Session,
+    collab_id: str,
+    due: date,
+    amount: int,
+    production_costs: list[dict] | None = None,
+    store_costs: list[dict] | None = None,
 ) -> dict:
-    """입금 기한 공지 — 광고주 계약서를 확인한 뒤. 다시 보내면 기한 · 금액 · 제작비를 바꾼다(광고주 화면에 바로 보인다).
-    amount 는 확정 매장 금액, production_costs 는 admix 제작 항목마다 금액 — 계산서 합계는 둘을 더한 값."""
+    """계약서 보내기 — 진행 확정 뒤 금액 · 입금 기한을 정해 광고주 계약서와 함께 보낸다(광고주 화면에 바로 보인다).
+    amount 는 금액 정한 확정 매장 합계, store_costs 는 금액 협의 매장마다 금액, production_costs 는 admix 제작 항목마다
+    금액 — 계산서 합계는 셋을 더한 값.
+    광고주 계약서를 확인하기 전까지 다시 보낼 수 있다. 광고주가 이미 서명해 보냈으면 다시 서명받는다(계약서 받기 전으로)."""
     collab = cs._get_collab(db, collab_id)
     brand = _brand_or_409(db, collab)
-    if brand.status != "confirmed":
-        raise HTTPException(status_code=409, detail="광고주 계약서를 확인한 뒤에 입금 기한을 알릴 수 있어요.")
+    if brand.status == "confirmed":
+        raise HTTPException(
+            status_code=409, detail="광고주 계약서를 확인한 뒤엔 바꿀 수 없어요. 확인을 되돌린 뒤 바꿔 주세요."
+        )
     costs = [
         {"label": str(c.get("label") or "").strip()[:60], "amount": int(c.get("amount") or 0)}
         for c in (production_costs or [])
     ]
-    if amount < 0 or any(c["amount"] < 0 for c in costs):
+    # 금액 협의 매장만 — 매장 이름은 서버 것으로.
+    names = {s["storeId"]: s["name"] for s in _negotiable_stores(collab)}
+    shops = [
+        {"storeId": str(c.get("store_id") or ""), "amount": int(c.get("amount") or 0)} for c in (store_costs or [])
+    ]
+    if any(s["storeId"] not in names for s in shops):
+        raise HTTPException(status_code=400, detail="금액 협의 매장이 아니에요. 새로 불러와 다시 적어 주세요.")
+    shops = [{**s, "name": names[s["storeId"]]} for s in shops]
+    if amount < 0 or any(c["amount"] < 0 for c in costs) or any(s["amount"] < 0 for s in shops):
         raise HTTPException(status_code=400, detail="금액을 다시 확인해 주세요.")
     if any(not c["label"] for c in costs):
         raise HTTPException(status_code=400, detail="제작 항목 이름을 적어 주세요.")
-    if due < _kst_date(brand.confirmed_at):
-        raise HTTPException(status_code=400, detail="입금 기한은 계약서 확인일 뒤로 정해 주세요.")
+    if due < cs.today_kst():
+        raise HTTPException(status_code=400, detail="입금 기한은 오늘 뒤로 정해 주세요.")
     deal = _deal(db, collab, create=True)
     if deal.paid_at:
         raise HTTPException(status_code=409, detail="입금을 확인한 뒤엔 바꿀 수 없어요. 확인을 되돌린 뒤 바꿔 주세요.")
+    changed = (deal.payment_due, deal.payment_amount, deal.production_costs or None, deal.store_costs or None) != (
+        due,
+        int(amount),
+        costs or None,
+        shops or None,
+    )
+    if deal.payment_noticed_at and changed and brand.status == "submitted":
+        # 보낸 계약서에 광고주가 서명해 보냈는데 금액 · 기한을 바꿨다 — 바뀐 계약서로 다시 받는다.
+        # 처음 보낼 때 이미 받아 둔 계약서(보내기 전에 받은 원본 등)는 그대로 둔다.
+        old = _file_path(brand)
+        if old is not None:
+            old.unlink(missing_ok=True)
+        brand.file_url = brand.file_name = brand.file_size = None
+        brand.status, brand.received_via, brand.submitted_at = "pending", None, None
     deal.payment_due, deal.payment_amount, deal.payment_noticed_at = due, int(amount), _now()
     deal.production_costs = costs or None
+    deal.store_costs = shops or None
     db.commit()
     return admin_get(db, collab_id)
 
 
 def admin_mark_paid(db: Session, collab_id: str, paid: bool) -> dict:
-    """입금 확인 · 되돌리기. 되돌리면 시작한 제작 기록은 둔다(잘못 누른 경우)."""
+    """입금 확인 · 되돌리기 — 광고주 계약서를 확인한 뒤. 되돌리면 시작한 제작 기록은 둔다(잘못 누른 경우)."""
     collab = cs._get_collab(db, collab_id)
-    deal = _deal(db, collab)
-    if deal is None or not deal.payment_noticed_at:
-        raise HTTPException(status_code=409, detail="입금 기한을 먼저 알려 주세요.")
+    deal = _ensure_sent(db, collab)
+    brand = _brand_row(db, collab)
+    if paid and (brand is None or brand.status != "confirmed"):
+        raise HTTPException(status_code=409, detail="광고주 계약서를 확인한 뒤에 입금을 확인해요.")
     deal.paid_at = _now() if paid else None
     db.commit()
     return admin_get(db, collab_id)
@@ -700,8 +828,9 @@ def _admin_brand(db: Session, collab_id: str) -> tuple[Collab, CollabContract]:
 
 
 def admin_upload_brand(db: Session, collab_id: str, file: UploadFile) -> dict:
-    """admix가 받은 광고주 계약서 스캔본을 대신 올린다 — admix가 올렸으니 바로 확인 완료."""
+    """admix가 받은 광고주 계약서 스캔본을 대신 올린다 — admix가 올렸으니 바로 확인 완료. 계약서를 보낸 뒤에."""
     collab, row = _admin_brand(db, collab_id)
+    _ensure_sent(db, collab)
     _save_file(row, file)
     now = _now()
     row.status, row.received_via = "confirmed", "admin"
@@ -711,8 +840,10 @@ def admin_upload_brand(db: Session, collab_id: str, file: UploadFile) -> dict:
 
 
 def admin_confirm_brand(db: Session, collab_id: str) -> dict:
-    """광고주 계약서 확인 완료 — 스캔본을 보고 · 원본을 받고. 광고주가 아무것도 안 보냈어도 원본을 받았으면 확인한다."""
+    """광고주 계약서 확인 완료 — 스캔본을 보고 · 원본을 받고. 광고주가 아무것도 안 보냈어도 원본을 받았으면 확인한다.
+    계약서(금액 · 입금 기한)를 보낸 뒤에."""
     collab, row = _admin_brand(db, collab_id)
+    _ensure_sent(db, collab)
     now = _now()
     if row.status != "submitted":
         # 광고주가 알리기 전에 원본을 받은 경우.
@@ -724,11 +855,12 @@ def admin_confirm_brand(db: Session, collab_id: str) -> dict:
 
 
 def admin_reopen_brand(db: Session, collab_id: str) -> dict:
-    """확인 되돌리기 — 잘못 눌렀을 때. 받은 것이 있으면 확인 대기로, 없으면 받기 전으로."""
+    """확인 되돌리기 — 잘못 눌렀을 때 · 금액 · 기한을 바꿔 다시 보낼 때. 받은 것이 있으면 확인 대기로, 없으면 받기 전으로.
+    입금을 확인한 뒤엔 못 한다."""
     collab, row = _admin_brand(db, collab_id)
     deal = _deal(db, collab)
-    if deal and deal.payment_noticed_at:
-        raise HTTPException(status_code=409, detail="입금 기한을 알린 뒤엔 되돌릴 수 없어요.")
+    if deal and deal.paid_at:
+        raise HTTPException(status_code=409, detail="입금을 확인한 뒤엔 되돌릴 수 없어요. 입금 확인을 먼저 되돌려 주세요.")
     row.confirmed_at = None
     row.status = "submitted" if (row.file_url or row.received_via == "direct") else "pending"
     if row.status == "pending":

@@ -129,12 +129,12 @@ export function flowStepsOf(c: PreviewCollab): FlowStep[] {
       ? [
           {
             label: "점검",
-            note: `${checks.map((k) => k.day).join(" · ")}일차`,
+            note: `${checks.map((k) => k.day).join(", ")}일차`,
             start: checks[0].date,
             end: checks[checks.length - 1].date,
             when: checks.map((k, i) => (
               <span key={k.date}>
-                {i > 0 && <span className="text-gray-400"> · </span>}
+                {i > 0 && <span className="text-gray-400">, </span>}
                 <DayText d={k.date} />
               </span>
             )),

@@ -109,7 +109,8 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
         db.commit()
 
     got = cc.proceed(db, advertiser, rid)
-    assert got["proceededAt"] and got["brand"]["status"] == "pending" and got["stage"] == "contract"
+    # 진행 확정 뒤엔 admix가 금액 · 입금 기한을 정해 계약서를 보낼 차례(notice).
+    assert got["proceededAt"] and got["brand"]["status"] == "pending" and got["stage"] == "notice"
     assert got["proceededBy"] == "advertiser"
     assert got["storeCount"] == {"total": 1, "signed": 0}
     # 두 번 눌러도(어드민 대신 진행 확정도) 줄이 늘지 않는다.
@@ -137,6 +138,38 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     db.expire_all()
     assert len(cc.admin_get(db, cid)["stores"]) == 2
 
+    # 계약서 보내기 전 — 광고주 올리기 · 원본 전달, 어드민 확인 · 대신 올리기 · 입금 확인 · 제작 모두 막는다.
+    today = cs.today_kst()
+    adm = cc.admin_get(db, cid)
+    assert adm["stage"] == "notice" and adm["payment"]["noticedAt"] is None
+    assert adm["payment"]["suggestedDue"] == (today + timedelta(days=7)).isoformat()
+    for call in (
+        lambda: cc.advertiser_upload(db, advertiser, rid, _file("계약서.pdf")),
+        lambda: cc.advertiser_direct(db, advertiser, rid),
+        lambda: cc.admin_confirm_brand(db, cid),
+        lambda: cc.admin_upload_brand(db, cid, _file("admix.pdf")),
+        lambda: cc.admin_mark_paid(db, cid, True),
+        lambda: cc.admin_production(db, cid, "start"),
+    ):
+        with pytest.raises(HTTPException) as e:
+            call()
+        assert e.value.status_code == 409
+    assert cc.admin_list(db)["counts"]["noticeTodo"] >= 1
+
+    # 계약서 보내기 — 금액(확정 매장 + 제작비) · 입금 기한을 계약서와 함께. 기한은 오늘 뒤로.
+    with pytest.raises(HTTPException) as e:
+        cc.admin_notice_payment(db, cid, today - timedelta(days=1), 100)
+    assert e.value.status_code == 400
+    due = today + timedelta(days=5)
+    adm = cc.admin_notice_payment(db, cid, due, 1_200_000)
+    assert adm["stage"] == "contract" and adm["payment"]["dueDate"] == due.isoformat()
+    assert adm["payment"]["amount"] == 1_200_000 and adm["payment"]["noticedAt"] and not adm["payment"]["overdue"]
+    assert cc.advertiser_get(db, advertiser, rid)["payment"]["amount"] == 1_200_000
+    # 계약서 확인 전엔 입금 확인을 못 한다.
+    with pytest.raises(HTTPException) as e:
+        cc.admin_mark_paid(db, cid, True)
+    assert e.value.status_code == 409
+
     # 광고주 계약서 — 스캔본 올리기(확장자 · 빈 파일 검사) → 원본 직접 전달로 바꾸기 → 다시 스캔본.
     with pytest.raises(HTTPException) as e:
         cc.advertiser_upload(db, advertiser, rid, _file("계약서.exe"))
@@ -150,11 +183,29 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     assert not path.exists()
     cc.advertiser_upload(db, advertiser, rid, _file("scan.jpg", b"\xff\xd8jpeg"))
 
-    # 어드민 확인 → 광고주는 더 못 바꾼다 → 확인 되돌리기 → 대신 올리기(바로 확인).
+    # 광고주가 서명해 보낸 뒤 금액을 바꿔 다시 보내면 — 계약서를 다시 받는다(받기 전으로). 같은 값이면 그대로.
+    assert cc.admin_notice_payment(db, cid, due, 1_200_000)["brand"]["status"] == "submitted"
+    assert adm["production"]["items"] and adm["payment"]["productionCosts"] == []
+    costs = [{"label": "A3 포스터", "amount": 300_000}, {"label": "컵홀더", "amount": 200_000}]
+    adm = cc.admin_notice_payment(db, cid, due, 1_200_000, costs)
+    assert adm["payment"]["storesAmount"] == 1_200_000 and adm["payment"]["amount"] == 1_700_000
+    assert adm["payment"]["productionCosts"] == costs
+    assert adm["brand"]["status"] == "pending" and not adm["brand"]["hasFile"]
+    assert cc.advertiser_get(db, advertiser, rid)["payment"]["amount"] == 1_700_000
+    with pytest.raises(HTTPException) as e:
+        cc.admin_notice_payment(db, cid, due, 1_200_000, [{"label": " ", "amount": 1}])
+    assert e.value.status_code == 400
+    assert cc.admin_get(db, cid)["payment"]["amount"] == 1_700_000
+    cc.advertiser_upload(db, advertiser, rid, _file("scan.jpg", b"\xff\xd8jpeg"))
+
+    # 어드민 확인 → 입금 대기, 광고주는 더 못 바꾸고 금액 · 기한도 못 바꾼다 → 확인 되돌리기 → 대신 올리기(바로 확인).
     adm = cc.admin_confirm_brand(db, cid)
-    assert adm["brand"]["status"] == "confirmed" and adm["brand"]["confirmedAt"]
+    assert adm["brand"]["status"] == "confirmed" and adm["brand"]["confirmedAt"] and adm["stage"] == "payment"
     with pytest.raises(HTTPException) as e:
         cc.advertiser_direct(db, advertiser, rid)
+    assert e.value.status_code == 409
+    with pytest.raises(HTTPException) as e:
+        cc.admin_notice_payment(db, cid, due, 1)
     assert e.value.status_code == 409
     adm = cc.admin_reopen_brand(db, cid)
     assert adm["brand"]["status"] == "submitted" and adm["brand"]["confirmedAt"] is None
@@ -162,41 +213,6 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     assert adm["brand"]["status"] == "confirmed" and adm["brand"]["receivedVia"] == "admin"
     path, name = cc.admin_brand_file(db, cid)
     assert name == "admix.pdf"
-
-    # 입금 기한 공지 — 기준일은 광고주 계약서 확인일, 기본값 +7일 · 확정 매장 금액 합계.
-    adm = cc.admin_get(db, cid)
-    assert adm["stage"] == "notice" and adm["contractDoneAt"]
-    base = datetime.fromisoformat(adm["contractDoneAt"]).astimezone(timezone(timedelta(hours=9))).date()
-    assert adm["payment"]["suggestedDue"] == (base + timedelta(days=7)).isoformat()
-    with pytest.raises(HTTPException) as e:
-        cc.admin_production(db, cid, "start")
-    assert e.value.status_code == 409
-    with pytest.raises(HTTPException) as e:
-        cc.admin_mark_paid(db, cid, True)
-    assert e.value.status_code == 409
-    with pytest.raises(HTTPException) as e:
-        cc.admin_notice_payment(db, cid, base - timedelta(days=1), 100)
-    assert e.value.status_code == 400
-    due = base + timedelta(days=5)
-    adm = cc.admin_notice_payment(db, cid, due, 1_200_000)
-    assert adm["stage"] == "payment" and adm["payment"]["dueDate"] == due.isoformat()
-    assert adm["payment"]["amount"] == 1_200_000 and adm["payment"]["noticedAt"] and not adm["payment"]["overdue"]
-    assert cc.advertiser_get(db, advertiser, rid)["payment"]["amount"] == 1_200_000
-    # 제작비 — admix 제작 항목마다 금액(12-01). 합계 = 확정 매장 금액 + 제작비, 이름 없는 줄은 막는다.
-    assert adm["production"]["items"] and adm["payment"]["productionCosts"] == []
-    costs = [{"label": "A3 포스터", "amount": 300_000}, {"label": "컵홀더", "amount": 200_000}]
-    adm = cc.admin_notice_payment(db, cid, due, 1_200_000, costs)
-    assert adm["payment"]["storesAmount"] == 1_200_000 and adm["payment"]["amount"] == 1_700_000
-    assert adm["payment"]["productionCosts"] == costs
-    assert cc.advertiser_get(db, advertiser, rid)["payment"]["amount"] == 1_700_000
-    with pytest.raises(HTTPException) as e:
-        cc.admin_notice_payment(db, cid, due, 1_200_000, [{"label": " ", "amount": 1}])
-    assert e.value.status_code == 400
-    assert cc.admin_get(db, cid)["payment"]["amount"] == 1_700_000
-    # 공지한 뒤엔 계약서 확인을 되돌릴 수 없다.
-    with pytest.raises(HTTPException) as e:
-        cc.admin_reopen_brand(db, cid)
-    assert e.value.status_code == 409
     listed = cc.admin_list(db)
     mine = next(v for v in listed["items"] if v["collabId"] == str(cid))
     assert mine["stage"] == "payment" and listed["counts"]["paymentWait"] >= 1
@@ -204,8 +220,9 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     # 입금 확인 → admix 제작(입금 뒤에만) 시작 · 완료 → 준비 끝. 입금 확인 뒤엔 기한을 못 바꾼다.
     adm = cc.admin_mark_paid(db, cid, True)
     assert adm["stage"] == "production" and adm["payment"]["paidAt"]
+    # 입금 확인 뒤엔 계약서 확인도 되돌릴 수 없다.
     with pytest.raises(HTTPException) as e:
-        cc.admin_notice_payment(db, cid, due, 1)
+        cc.admin_reopen_brand(db, cid)
     assert e.value.status_code == 409
     adm = cc.admin_production(db, cid, "start")
     assert adm["production"]["startedAt"] and adm["stage"] == "production"

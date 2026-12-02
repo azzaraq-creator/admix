@@ -4,9 +4,9 @@
  * - 매장 계약서: admix가 보낸 링크(/partners/contract/<token>)에서 전자 서명. 로그인한 그 매장 연결 회원만 연다.
  * 계약서 본문은 아직 정하지 않아 화면은 자리만 그린다(CONTRACT_DRAFT_NOTE).
  *
- * 같은 날 사용자 흐름 "매장 확정 -> 광고주와 각 확정 매장 계약서 작성 -> 계약서 작성 일자 기준으로 일주일 내로 입금 날짜 공지
- * -> admix 제작 있으면 제작 시작 … 광고주, 제휴사, 어드민에서 수월하게" — 거래(CollabDeal)로 세 화면이 같은 단계를 본다.
- * 기준일은 광고주 계약서를 admix가 확인한 날, 입금 기한은 admix가 정해 알린다(기본값 그날 + 7일).
+ * 거래(CollabDeal)로 광고주 · 제휴사 · 어드민 세 화면이 같은 단계를 본다.
+ * admix가 금액(확정 매장 + 제작비) · 입금 기한(기본 보내는 날 + 7일)을 정해 계약서를 보낸다(notice)
+ * → 광고주가 그 계약서에 서명해 보냄 → admix 확인 → 입금 → 제작.
  */
 
 export type BrandContractStatus = "pending" | "submitted" | "confirmed";
@@ -23,7 +23,7 @@ export interface BrandContract {
   confirmedAt: string | null;
 }
 
-/** 거래 단계 — 진행 확정 전 → 광고주 계약서 → 입금 기한 공지 전 → 입금 대기 → admix 제작 → 준비 끝 · 취소. */
+/** 거래 단계 — 진행 확정 전 → admix 계약서 보내기 전(notice) → 광고주 계약서 → 입금 대기 → admix 제작 → 준비 끝 · 취소. */
 export type DealStage = "matching" | "contract" | "notice" | "payment" | "production" | "ready" | "cancelled";
 
 /** 콜라보 거래 한 장(110) — 광고주 · 어드민이 같이 본다. 진행 확정 전이면 proceededAt · brand 가 null. */
@@ -43,27 +43,43 @@ export interface CollabDeal {
   /** 진행 확정한 쪽 — 광고주 · admix(대신 진행 확정). 진행 확정 전이면 null. */
   proceededBy: "advertiser" | "admix" | null;
   brand: BrandContract | null;
-  /** 광고주 계약서를 admix가 확인한 때 — 입금 기한의 기준일. */
+  /** 광고주 계약서를 admix가 확인한 때(계약일) — 이 뒤로 입금을 확인할 수 있다. */
   contractDoneAt: string | null;
   /** 매장 계약서 서명 진행(참여가 닫힌 매장은 뺀다). */
   storeCount: { total: number; signed: number };
   payment: {
     dueDate: string | null;
-    /** 계산서 합계 = 확정 매장 금액(storesAmount) + 제작비(productionCosts). 알리기 전이면 null. */
+    /** 계산서 합계 = 매장 금액(storesAmount) + 제작비(productionCosts). 계약서를 보내기 전이면 null. */
     amount: number | null;
+    /** 매장 금액 = 금액 정한 매장 합계(fixedAmount) + 금액 협의 매장 금액(storeCosts). */
     storesAmount: number | null;
+    fixedAmount: number | null;
+    /** 금액 협의 매장마다 계약서 보낼 때 적은 금액. */
+    storeCosts: StoreCost[];
     /** admix 제작비 — 제작 항목마다 금액(12-01 사용자 "제작 항목마다 금액"). */
     productionCosts: ProductionCost[];
+    /** admix가 금액 · 입금 기한을 정해 계약서를 보낸 때 — 계산서도 이때 발행된다. */
     noticedAt: string | null;
     paidAt: string | null;
     overdue: boolean;
-    /** 공지 전 기본값 — 계약서 확인일 + 7일 · 확정 매장 금액 합계(금액 협의 매장은 0). */
+    /** 계약서 보내기 전 기본값 — 오늘 + 7일 · 확정 매장 금액 합계(금액 협의 매장은 0). */
     suggestedDue: string | null;
     suggestedAmount: number;
     negotiable: number;
+    /** 금액 협의(매장 금액 없음) 확정 매장 — 계약서 보낼 때 금액을 적는다. */
+    negotiableStores: { storeId: string; name: string }[];
+    /** 받을 계좌(아직 정하지 않아 서버 자리 값). */
+    account: { bank: string; number: string; holder: string };
   };
   /** items — admix 제작 항목 이름(조건이 있으면 조건, 예 "A3 포스터") · 제작비 칸의 기본 줄. */
   production: { needed: boolean; items: string[]; startedAt: string | null; doneAt: string | null };
+}
+
+/** 금액 협의 매장 금액 한 줄. */
+export interface StoreCost {
+  storeId: string;
+  name: string;
+  amount: number;
 }
 
 /** admix 제작비 한 줄. */
@@ -94,7 +110,7 @@ export interface AdminCollabContracts extends CollabDeal {
   stores: StoreContractRow[];
 }
 
-/** 어드민 "계약 · 입금" 목록 — 할 일 수와 함께. */
+/** 어드민 거래 목록(콜라보 진행 · 메뉴 숫자) — 할 일 수와 함께. */
 export interface AdminCollabDeals {
   items: CollabDeal[];
   counts: {
@@ -102,6 +118,7 @@ export interface AdminCollabDeals {
     proceedWait: number;
     brandReview: number;
     storeUnsigned: number;
+    /** 진행 확정했는데 admix가 아직 계약서(금액 · 입금 기한)를 보내지 않은 콜라보. */
     noticeTodo: number;
     paymentWait: number;
     paymentOverdue: number;
@@ -109,7 +126,7 @@ export interface AdminCollabDeals {
   };
 }
 
-/** admix가 지금 할 일 수 — 계약서 확인 · 입금 기한 알리기 · 입금 지연 연락 · 제작 시작(메뉴 숫자 · 대시보드). */
+/** admix가 지금 할 일 수 — 계약서 보내기 · 계약서 확인 · 입금 지연 연락 · 제작 시작(메뉴 숫자 · 대시보드). */
 export const dealsTodoCount = (k: AdminCollabDeals["counts"] | undefined) =>
   k ? k.brandReview + k.noticeTodo + k.paymentOverdue + k.productionTodo : undefined;
 
@@ -118,20 +135,22 @@ export interface StoreContractBrief {
   status: StoreContractStatus;
   token: string | null;
   signedAt: string | null;
+  /** 계약서를 요청한 때(광고주 진행 확정) — 진행 체크리스트 날짜. */
+  requestedAt?: string | null;
 }
 
 /** 단계 이름 — 어드민 목록 칩 · 광고주 지금 상황. */
 export const DEAL_STAGE_LABEL: Record<DealStage, string> = {
   matching: "진행 확정 대기",
   contract: "계약서",
-  notice: "입금 기한 공지",
+  notice: "계약서 준비",
   payment: "입금 대기",
   production: "admix 제작",
   ready: "준비 끝",
   cancelled: "취소",
 };
 
-/** 입금 기한 기본값 — 광고주 계약서 확인일 + 7일(서버 PAYMENT_NOTICE_DAYS 와 같다). */
+/** 입금 기한 기본값 — admix가 계약서를 보내는 날 + 7일(서버 PAYMENT_NOTICE_DAYS 와 같다). */
 export const PAYMENT_NOTICE_DAYS = 7;
 
 /** 서명 링크 화면 · 어드민 매장 계약서 보기. */

@@ -57,15 +57,32 @@ class CollabDeal(Base):
     proceeded_by = Column(String(10), nullable=True)
     # 광고주가 캠페인(진행 확정 전) · 콜라보(진행 확정 뒤)를 취소한 때 — collab.status 도 cancelled 로 바꾼다.
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
-    # 입금 기한 공지 — 광고주 계약서를 admix가 확인한 날 기준 일주일 안(기본값 +7일, admix가 정한다).
+    # 입금 기한 — 계약서를 보낼 때 admix가 정한다(기본값 보내는 날 +7일).
     payment_due = Column(Date, nullable=True)
-    # 확정 매장 금액 — 계산서 합계는 이 금액 + 제작비(production_costs).
+    # 금액 정한 확정 매장 합계 — 계산서 합계는 이 금액 + 금액 협의 매장 금액(store_costs) + 제작비(production_costs).
     payment_amount = Column(Integer, nullable=True)
-    # admix 제작비 — 제작 항목마다 금액 [{"label", "amount"}](12-01 사용자 "제작 항목마다 금액").
+    # admix 제작비 — 제작 항목마다 금액 [{"label", "amount"}].
     production_costs = Column(JSONB, nullable=True)
+    # 금액 협의 매장 금액 — 매장마다 [{"storeId", "name", "amount"}](112).
+    store_costs = Column(JSONB, nullable=True)
     payment_noticed_at = Column(DateTime(timezone=True), nullable=True)
     paid_at = Column(DateTime(timezone=True), nullable=True)
     # admix 제작(진행 항목 중 준비 주체가 admix) — 입금 확인 뒤에만 시작한다.
     production_started_at = Column(DateTime(timezone=True), nullable=True)
     production_done_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class CollabEvent(Base):
+    """콜라보 기록 한 줄(113) — 어드민 모집 마감 · 다시 열기와, 다시 열 때 지워지는 진행 확정 · 계약서 올림 · 진행 답.
+    kind 는 광고주 기록과 같은 이름(proceeded · contract_upload · contract_direct · decision · recruit_reopened · recruit_closed)."""
+
+    __tablename__ = "collab_event"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    collab_id = Column(UUID(as_uuid=True), ForeignKey("collab.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(30), nullable=False)
+    # brand · admix
+    actor = Column(String(10), nullable=False)
+    detail = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)

@@ -1,10 +1,11 @@
 "use client";
 
-import { Button, Chip, Input, Modal } from "@heroui/react";
+import { Button, Chip, Input, Modal, Tabs } from "@heroui/react";
 import { Check, Copy, Download, Paperclip, X } from "lucide-react";
 import { Fragment, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { StoreContractPaper } from "@/app/(client)/partners/_components/workspace/StoreContractSign";
+import { MaskIcon } from "@/components/common/MaskIcon";
 import { LoadingState } from "@/components/common/RouteStates";
 import {
   contractApi,
@@ -29,9 +30,11 @@ import {
   type StoreContractRow,
 } from "@/lib/collabContract";
 import type { AdminCollabDetail } from "@/lib/partners";
+import { diffDays, todayKst } from "@/lib/partnersPreview";
 import { saveBlob } from "@/lib/saveBlob";
 import { cn } from "@/lib/utils";
 
+import { CollabDateInput } from "../../_components/CollabDateInput";
 import { CollabSection } from "../../_components/collabUi";
 
 /*
@@ -91,66 +94,48 @@ function useRun() {
   };
 }
 
-/** 진행 확정 전 — 매장 확정이 끝났으면(확정 1곳 이상 · 확정 요청 0) 광고주 대신 진행 확정. */
-function ProceedRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
-  const actions = useAdminContractActions(collabId);
-  const { confirm, confirmDialog } = useAdminConfirm();
-  const run = useRun();
-  const ready = k.participants.confirmed > 0 && k.participants.requested === 0;
-  const proceed = async () => {
-    const ok = await confirm({
-      title: "광고주 대신 진행을 확정할까요?",
-      description: `확정 매장 ${k.participants.confirmed}곳으로 광고주 계약서와 매장 계약서가 생겨요. 광고주에게 확정을 받은 경우에만 눌러 주세요.`,
-      confirmText: "진행 확정",
-      cancelText: "닫기",
-    });
-    if (ok) void run(actions.proceed.mutateAsync(), "진행을 확정했어요. 계약서가 생겼어요.");
-  };
+const num = (v: string) => Number(v.replace(/[^0-9]/g, ""));
+
+const accountText = (a: AdminCollabContracts["payment"]["account"]) => `${a.bank} ${a.number} · 예금주 ${a.holder}`;
+
+/** 이름 · 값 줄 — 계약서 보내기 · 입금 · 제작 칸이 같이 쓴다. */
+function InfoRows({ rows }: { rows: ({ label: string; value: ReactNode; strong?: boolean } | false)[] }) {
   return (
-    <StepBox
-      title="진행 확정"
-      chip={
-        <Chip size="sm" variant="soft" color={ready ? "warning" : "default"}>
-          {ready ? "광고주 확정 대기" : "매장 확정 중"}
-        </Chip>
-      }
-      // 두 줄로(12-01 사용자 "내용은 많은 편이 아닌데 너무 공간 차지가 많은 것 같아") — 머리 오른쪽 확정 마감, 아래 한 줄에 매장 수 + 버튼.
-      right={
-        <span className="text-[13px] text-tone-4a5565">
-          확정 마감 <b className="font-semibold text-black">{dotDateTime(k.confirmDue)}</b>
-        </span>
-      }
-      lines={
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-[8px]">
-            <span>
-              확정 <b className="font-semibold text-black">{k.participants.confirmed}</b>곳 · 확정 요청{" "}
-              <b className="font-semibold text-black">{k.participants.requested}</b>곳
-            </span>
-            {ready && (
-              <Button size="sm" variant="secondary" onPress={() => void proceed()} isDisabled={actions.proceed.isPending}>
-                대신 진행 확정
-              </Button>
-            )}
-          </div>
-          {k.decision && <span>광고주가 목표 미달이지만 이대로 진행하기로 했어요 · {dotDateTime(k.decision.at)}</span>}
-          {/* 확정 뒤 안내("광고주가 진행을 확정하면 … 계약서가 생겨요")는 12-01 사용자가 뺐다. */}
-          {!ready && (
-            <span>
-              확정 요청에 매장이 모두 답하면 광고주가 진행을 확정할 수 있어요. 확정 마감이 지나면 답하지 않은 매장은 미참여로 닫혀요.
-            </span>
-          )}
-          {confirmDialog}
-        </>
-      }
-    />
+    <dl className="grid w-full grid-cols-[64px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px] text-[13px]">
+      {rows.map(
+        (r) =>
+          r && (
+            <Fragment key={r.label}>
+              <dt className="text-tone-4a5565">{r.label}</dt>
+              <dd className={r.strong ? "font-semibold text-black" : "text-black"}>{r.value}</dd>
+            </Fragment>
+          ),
+      )}
+    </dl>
   );
 }
 
-const num = (v: string) => Number(v.replace(/[^0-9]/g, ""));
+/** 입금 기한까지 남은 날 — 오늘까지 · n일 남음 · n일 지남. */
+function dueLeft(due: string) {
+  const d = diffDays(due, todayKst());
+  return d === 0 ? "오늘까지" : d > 0 ? `${d}일 남음` : `${-d}일 지남`;
+}
+
+const GROUP_HEAD = "col-span-2 mt-[6px] text-[13px] font-semibold text-black";
+const GROUP_ROW = "line-clamp-2 break-keep pl-[10px] sm:block sm:max-w-[200px] sm:truncate";
 
 /** 원 단위 금액 칸 — 세 자리마다 쉼표. */
-function MoneyInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function MoneyInput({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (v: string) => void;
+}) {
   const n = num(value);
   return (
     <span className="flex items-center gap-[6px]">
@@ -158,29 +143,42 @@ function MoneyInput({ label, value, onChange }: { label: string; value: string; 
         variant="secondary"
         aria-label={label}
         inputMode="numeric"
+        placeholder={placeholder}
         value={n ? n.toLocaleString("ko-KR") : value.replace(/[^0-9]/g, "")}
         onChange={(e) => onChange(e.target.value)}
-        className="w-[150px]"
+        className="w-[120px] sm:w-[150px]"
       />
       <span>원</span>
     </span>
   );
 }
 
-/** 입금 — 광고주 계약서 확인 뒤 기한 · 금액 알리기 → 입금 확인(되돌리기). */
-function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
+/**
+ * 계약서 보내기 — 진행 확정 뒤 금액(확정 매장 + 제작비) · 입금 기한을 정해 광고주 계약서와 함께 보낸다.
+ * 광고주 계약서를 확인하기 전까지 바꿀 수 있고, 광고주가 이미 서명해 보냈으면 바뀐 계약서로 다시 받는다.
+ */
+function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
   const actions = useAdminContractActions(collabId);
   const { confirm, confirmDialog } = useAdminConfirm();
   const { success, error } = useSonner();
-  const run = useRun();
   const p = k.payment;
-  const contractDone = k.brand?.status === "confirmed";
+  const sent = Boolean(p.noticedAt);
+  const locked = k.brand?.status === "confirmed" || Boolean(p.paidAt);
   const [editing, setEditing] = useState(false);
   const [due, setDue] = useState(p.dueDate ?? p.suggestedDue ?? "");
-  // 확정 매장 금액 — 계산서 합계는 이 금액 + 제작비(12-01).
-  const [amount, setAmount] = useState(String(p.storesAmount ?? p.suggestedAmount));
+  // 매장 금액 = 금액 정한 매장 합계(한 칸) + 금액 협의 매장마다 한 칸.
+  const fixedCount = Math.max(0, k.participants.confirmed - p.negotiableStores.length);
+  const [amount, setAmount] = useState(String(p.fixedAmount ?? p.suggestedAmount));
   const amountNum = num(amount);
-  // admix 제작비 — 제작 항목마다 금액(12-01 사용자 "제작비를 적을 수 있는 기능 … 제작 항목마다 금액"). 처음엔 admix 제작 항목을 줄로.
+  const [shops, setShops] = useState(() =>
+    p.negotiableStores.map((s) => {
+      const saved = p.storeCosts.find((c) => c.storeId === s.storeId);
+      return { ...s, amount: saved ? String(saved.amount) : "" };
+    }),
+  );
+  const shopSum = shops.reduce((a, s) => a + num(s.amount), 0);
+  const shopMissing = shops.some((s) => !s.amount.trim());
+  // admix 제작비 — 제작 항목마다 금액. 처음엔 admix 제작 항목을 줄로.
   const [costs, setCosts] = useState(() =>
     (p.productionCosts.length ? p.productionCosts : k.production.items.map((label) => ({ label, amount: 0 }))).map((c) => ({
       label: c.label,
@@ -188,16 +186,19 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
     })),
   );
   const costSum = costs.reduce((a, c) => a + num(c.amount), 0);
-  const total = amountNum + costSum;
-  const showForm = contractDone && !p.paidAt && (!p.noticedAt || editing);
-  const busy = actions.notice.isPending || actions.paid.isPending;
+  const total = amountNum + shopSum + costSum;
+  const showForm = !locked && (!sent || editing);
+  const busy = actions.notice.isPending;
+  const resign = k.brand?.status === "submitted";
 
-  const notice = async () => {
-    if (!due) return;
+  const send = async () => {
+    if (!due || shopMissing) return;
     const ok = await confirm({
-      title: p.noticedAt ? "입금 기한을 바꿀까요?" : "입금 기한을 알릴까요?",
-      description: `${dotDate(due)}까지 ${won(total)}${costSum ? `(제작비 ${won(costSum)} 포함)` : ""} — 광고주 화면에 바로 보여요.`,
-      confirmText: p.noticedAt ? "바꾸기" : "알리기",
+      title: sent ? "금액 · 입금 기한을 바꿔 다시 보낼까요?" : "계약서를 보낼까요?",
+      description: `${dotDate(due)}까지 ${won(total)}${costSum ? `(제작비 ${won(costSum)} 포함)` : ""}이 계약서에 들어가요.${
+        sent && resign ? " 광고주가 보낸 계약서는 돌려보내고 바뀐 계약서로 다시 받아요." : ""
+      }`,
+      confirmText: sent ? "다시 보내기" : "보내기",
       cancelText: "닫기",
     });
     if (!ok) return;
@@ -205,14 +206,162 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
       await actions.notice.mutateAsync({
         due_date: due,
         amount: amountNum,
+        store_costs: shops.map((s) => ({ store_id: s.storeId, amount: num(s.amount) })),
         production_costs: costs.filter((c) => c.label.trim() && c.amount.trim()).map((c) => ({ label: c.label.trim(), amount: num(c.amount) })),
       });
       setEditing(false);
-      success(p.noticedAt ? "입금 기한을 바꿨어요." : "입금 기한을 알렸어요.");
+      success(sent ? "금액 · 입금 기한을 바꿔 다시 보냈어요." : "계약서를 보냈어요.");
     } catch (err) {
       error("처리하지 못했어요", extractApiError(err));
     }
   };
+
+  return (
+    <StepBox
+      title="계약서 보내기"
+      chip={
+        <Chip size="sm" variant="soft" color={sent ? "success" : "warning"}>
+          {sent ? "보냄" : "보내기 전"}
+        </Chip>
+      }
+      right={
+        sent && (
+          <span className="text-[13px] text-tone-4a5565">
+            보낸 때 <b className="font-semibold text-black">{dotDateTime(p.noticedAt)}</b>
+          </span>
+        )
+      }
+    >
+      {sent && !showForm && <SentSummary k={k} fixedCount={fixedCount} />}
+      {showForm && (
+        // 기한 · 확정 매장 금액 · 제작 항목마다 금액 → 합계(자동으로 더함) → 보내기.
+        <div className="flex w-full flex-col gap-[12px]">
+          {/* 휴대폰은 이름 칸이 줄어들고(두 줄까지) 금액 칸이 오른쪽에 — 칸이 화면 밖으로 나가지 않게. */}
+          <div className="grid w-full max-w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[8px] text-[13px] text-tone-4a5565 sm:w-fit sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-[14px]">
+            <span>입금 기한</span>
+            <CollabDateInput label="입금 기한" value={due} min={todayKst()} onChange={setDue} className="w-[150px] sm:w-[180px]" />
+            <span>받을 계좌</span>
+            <span className="max-w-[150px] text-black sm:max-w-none">{accountText(p.account)}</span>
+
+            {/* 매장 금액 · 제작비는 묶음 이름 아래 한 칸 들여 적는다. */}
+            <span className={GROUP_HEAD}>매장 금액</span>
+            {fixedCount > 0 && (
+              <>
+                <span className={GROUP_ROW}>금액 정한 매장 {fixedCount}곳</span>
+                <MoneyInput label="금액 정한 매장 합계(원)" value={amount} onChange={setAmount} />
+              </>
+            )}
+            {shops.map((s) => (
+              <Fragment key={s.storeId}>
+                <span className={GROUP_ROW} title={s.name}>
+                  {s.name}
+                </span>
+                <MoneyInput
+                  label={`${s.name} 금액(원)`}
+                  value={s.amount}
+                  placeholder="금액 협의"
+                  onChange={(v) =>
+                    setShops((list) => list.map((x) => (x.storeId === s.storeId ? { ...x, amount: v } : x)))
+                  }
+                />
+              </Fragment>
+            ))}
+            {costs.length > 0 && <span className={GROUP_HEAD}>제작비</span>}
+            {costs.map((c, i) => (
+              <Fragment key={i}>
+                <span className={GROUP_ROW} title={c.label}>
+                  {c.label}
+                </span>
+                <MoneyInput
+                  label={`${c.label} 제작비(원)`}
+                  value={c.amount}
+                  onChange={(v) => setCosts((list) => list.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
+                />
+              </Fragment>
+            ))}
+            <span className="mt-[4px] font-semibold text-black">합계</span>
+            <b className="mt-[4px] text-[15px] font-bold text-black">{won(total)}</b>
+          </div>
+          {shopMissing && <span className="text-[13px] text-tone-4a5565">금액 협의 매장 금액을 모두 적어 주세요.</span>}
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <Button size="sm" onPress={() => void send()} isDisabled={!due || shopMissing || busy}>
+              {sent ? "다시 보내기" : "계약서 보내기"}
+            </Button>
+            {editing && (
+              <Button size="sm" variant="tertiary" onPress={() => setEditing(false)}>
+                취소
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {sent && !locked && !editing && (
+        <Button size="sm" variant="tertiary" onPress={() => setEditing(true)} isDisabled={busy}>
+          금액 · 기한 바꾸기
+        </Button>
+      )}
+      {confirmDialog}
+    </StepBox>
+  );
+}
+
+/** 보낸 계약서 내용 — 기한 · 계좌, 아래에 매장 금액 · 제작비 묶음과 합계(금액은 오른쪽 끝을 맞춘다). */
+function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: number }) {
+  const p = k.payment;
+  const costSum = p.productionCosts.reduce((a, c) => a + c.amount, 0);
+  const fixed = p.fixedAmount ?? 0;
+  const item = "line-clamp-2 break-keep pl-[10px] text-tone-4a5565";
+  return (
+    <div className="flex w-full flex-col gap-[12px] text-[13px]">
+      <InfoRows
+        rows={[
+          { label: "입금 기한", value: dotDate(p.dueDate), strong: true },
+          { label: "받을 계좌", value: accountText(p.account) },
+        ]}
+      />
+      <dl className="grid w-full max-w-[440px] grid-cols-[minmax(0,1fr)_auto] gap-x-[16px] gap-y-[6px]">
+        <dt className="font-semibold text-black">매장 금액</dt>
+        <dd className="text-right font-semibold text-black">{won(p.storesAmount ?? 0)}</dd>
+        {(fixed > 0 || fixedCount > 0) && (
+          <>
+            <dt className={item}>금액 정한 매장 {fixedCount}곳</dt>
+            <dd className="text-right text-tone-4a5565">{won(fixed)}</dd>
+          </>
+        )}
+        {p.storeCosts.map((c) => (
+          <Fragment key={c.storeId}>
+            <dt className={item}>{c.name}</dt>
+            <dd className="text-right text-tone-4a5565">{won(c.amount)}</dd>
+          </Fragment>
+        ))}
+        {p.productionCosts.length > 0 && (
+          <>
+            <dt className="mt-[6px] font-semibold text-black">제작비</dt>
+            <dd className="mt-[6px] text-right font-semibold text-black">{won(costSum)}</dd>
+            {p.productionCosts.map((c, i) => (
+              <Fragment key={i}>
+                <dt className={item}>{c.label}</dt>
+                <dd className="text-right text-tone-4a5565">{won(c.amount)}</dd>
+              </Fragment>
+            ))}
+          </>
+        )}
+        <div aria-hidden className="col-span-2 mt-[6px] border-t border-gray-200" />
+        <dt className="pt-[4px] text-[14px] font-semibold text-black">합계</dt>
+        <dd className="pt-[4px] text-right text-[15px] font-bold text-black">{won(p.amount ?? 0)}</dd>
+      </dl>
+    </div>
+  );
+}
+
+/** 입금 — 광고주 계약서를 확인하면 입금 대기 → 입금 확인(되돌리기). 금액 · 기한은 계약서 보내기에서 정한다. */
+function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
+  const actions = useAdminContractActions(collabId);
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const run = useRun();
+  const p = k.payment;
+  const contractDone = k.brand?.status === "confirmed";
+  const busy = actions.paid.isPending;
   const markPaid = async (paid: boolean) => {
     const ok = await confirm({
       title: paid ? "입금을 확인했나요?" : "입금 확인을 되돌릴까요?",
@@ -229,17 +378,17 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
     <Chip size="sm" variant="soft" color="success">
       입금 확인
     </Chip>
-  ) : p.overdue ? (
+  ) : p.overdue && contractDone ? (
     <Chip size="sm" variant="soft" color="danger">
       입금 지연
     </Chip>
-  ) : p.noticedAt ? (
+  ) : contractDone ? (
     <Chip size="sm" variant="soft" color="warning">
       입금 대기
     </Chip>
   ) : (
-    <Chip size="sm" variant="soft" color={contractDone ? "warning" : "default"}>
-      {contractDone ? "기한 알리기 전" : "계약서 확인 뒤"}
+    <Chip size="sm" variant="soft" color="default">
+      계약서 확인 뒤
     </Chip>
   );
 
@@ -248,81 +397,35 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
       title="입금"
       chip={chip}
       lines={
-        <>
-          {!contractDone && <span>광고주 계약서를 확인하면 입금 기한을 알릴 수 있어요. 기한은 확인한 날부터 일주일 안이에요.</span>}
-          {contractDone && !p.noticedAt && (
-            <span>
-              계약서 확인 {dotDateTime(k.contractDoneAt)} · 기본 기한 {dotDate(p.suggestedDue)} · 확정 매장 금액 합계 {won(p.suggestedAmount)}
-              {p.negotiable ? ` (금액 협의 매장 ${p.negotiable}곳은 빠져 있어요)` : ""}
-            </span>
-          )}
-          {p.noticedAt && (
-            <span>
-              {dotDate(p.dueDate)}까지 {won(p.amount ?? 0)} · 알린 때 {dotDateTime(p.noticedAt)}
-            </span>
-          )}
-          {p.noticedAt && p.productionCosts.length > 0 && (
-            <span>
-              확정 매장 {won(p.storesAmount ?? 0)} + 제작비 {p.productionCosts.map((c) => `${c.label} ${won(c.amount)}`).join(" · ")}
-            </span>
-          )}
-          {p.paidAt && <span>입금 확인 {dotDateTime(p.paidAt)}</span>}
-        </>
+        p.noticedAt && (
+          <InfoRows
+            rows={[
+              { label: "입금 금액", value: won(p.amount ?? 0), strong: true },
+              {
+                label: "입금 기한",
+                value: (
+                  <>
+                    {dotDate(p.dueDate)}
+                    {!p.paidAt && p.dueDate && (
+                      <span className={cn("ml-[6px]", p.overdue ? "text-error" : "text-tone-4a5565")}>
+                        {dueLeft(p.dueDate)}
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              { label: "받을 계좌", value: accountText(p.account) },
+              !!p.paidAt && { label: "입금 확인", value: dotDateTime(p.paidAt) },
+            ]}
+          />
+        )
       }
     >
-      {showForm && (
-        // 기한 · 확정 매장 금액 · 제작 항목마다 금액 → 합계(자동으로 더함) → 알리기.
-        <div className="flex w-full flex-col gap-[12px]">
-          <div className="grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[14px] gap-y-[8px] text-[13px] text-tone-4a5565">
-            <span>입금 기한</span>
-            <Input
-              type="date"
-              variant="secondary"
-              aria-label="입금 기한"
-              value={due}
-              min={k.contractDoneAt ? k.contractDoneAt.slice(0, 10) : undefined}
-              onChange={(e) => setDue(e.target.value)}
-              className="w-[160px]"
-            />
-            <span>확정 매장 금액</span>
-            <MoneyInput label="확정 매장 금액(원)" value={amount} onChange={setAmount} />
-            {costs.map((c, i) => (
-              <Fragment key={i}>
-                <span className="max-w-[180px] truncate" title={c.label}>
-                  제작비 · {c.label}
-                </span>
-                <MoneyInput
-                  label={`${c.label} 제작비(원)`}
-                  value={c.amount}
-                  onChange={(v) => setCosts((list) => list.map((x, j) => (j === i ? { ...x, amount: v } : x)))}
-                />
-              </Fragment>
-            ))}
-            <span className="font-semibold text-black">합계</span>
-            <b className="text-[15px] font-bold text-black">{won(total)}</b>
-          </div>
-          <div className="flex flex-wrap items-center gap-[8px]">
-            <Button size="sm" onPress={() => void notice()} isDisabled={!due || busy}>
-              {p.noticedAt ? "바꾸기" : "입금 기한 알리기"}
-            </Button>
-            {editing && (
-              <Button size="sm" variant="tertiary" onPress={() => setEditing(false)}>
-                취소
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-      {p.noticedAt && !p.paidAt && !editing && (
-        <>
-          <Button size="sm" onPress={() => void markPaid(true)} isDisabled={busy}>
-            <Check className="size-[14px]" />
-            입금 확인
-          </Button>
-          <Button size="sm" variant="tertiary" onPress={() => setEditing(true)} isDisabled={busy}>
-            기한 · 금액 바꾸기
-          </Button>
-        </>
+      {contractDone && !p.paidAt && (
+        <Button size="sm" onPress={() => void markPaid(true)} isDisabled={busy}>
+          <Check className="size-[14px]" />
+          입금 확인
+        </Button>
       )}
       {p.paidAt && (
         <Button size="sm" variant="tertiary" onPress={() => void markPaid(false)} isDisabled={busy}>
@@ -350,12 +453,32 @@ function ProductionRow({ collabId, k }: { collabId: string; k: AdminCollabContra
         </Chip>
       }
       lines={
-        <>
-          {!paid && <span>입금을 확인하면 제작을 시작해요. 설치 {dotDate(k.installDate)}</span>}
-          {m.startedAt && <span>시작 {dotDateTime(m.startedAt)}</span>}
-          {m.doneAt && <span>완료 {dotDateTime(m.doneAt)}</span>}
-          {paid && !m.doneAt && <span>설치 {dotDate(k.installDate)}까지 끝내야 해요.</span>}
-        </>
+        <InfoRows
+          rows={[
+            m.items.length > 0 && {
+              label: "제작 항목",
+              value: (
+                <ul className="flex flex-col gap-[2px]">
+                  {m.items.map((it, i) => (
+                    <li key={i}>{it}</li>
+                  ))}
+                </ul>
+              ),
+            },
+            {
+              label: "완료 기한",
+              value: (
+                <>
+                  {dotDate(k.installDate)}
+                  <span className="ml-[6px] text-tone-4a5565">설치일</span>
+                </>
+              ),
+              strong: paid && !m.doneAt,
+            },
+            !!m.startedAt && { label: "시작", value: dotDateTime(m.startedAt) },
+            !!m.doneAt && { label: "완료", value: dotDateTime(m.doneAt) },
+          ]}
+        />
       }
     >
       {paid && !m.startedAt && (
@@ -384,7 +507,7 @@ const BRAND_COLOR: Record<BrandContract["status"], "default" | "warning" | "succ
   confirmed: "success",
 };
 
-function BrandRow({ collabId, b }: { collabId: string; b: BrandContract }) {
+function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; sent: boolean }) {
   const actions = useAdminContractActions(collabId);
   const { confirm, confirmDialog } = useAdminConfirm();
   const { success, error } = useSonner();
@@ -439,49 +562,57 @@ function BrandRow({ collabId, b }: { collabId: string; b: BrandContract }) {
           : null;
 
   return (
-    <div className="flex flex-col gap-[10px] rounded-[16px] bg-gray-50 p-[14px] sm:p-[16px]">
+    <div className="flex flex-col gap-[10px]">
       <input ref={fileInput} type="file" accept={CONTRACT_FILE_ACCEPT} hidden onChange={onFile} />
-      <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
-        <b className="text-[15px] font-semibold text-black">광고주 계약서</b>
-        <Chip size="sm" variant="soft" color={BRAND_COLOR[b.status]}>
-          {brandContractLabel(b)}
-        </Chip>
-        {via && <span className="text-[13px] text-tone-4a5565">{via}</span>}
-      </div>
-      <div className="flex flex-col gap-[2px] text-[13px] text-tone-4a5565">
-        {b.submittedAt && <span>받은 때 {dotDateTime(b.submittedAt)}</span>}
-        {b.confirmedAt && <span>확인한 때 {dotDateTime(b.confirmedAt)}</span>}
-        {b.status === "pending" && <span>광고주가 스캔본을 올리거나 원본 직접 전달을 고르면 여기 보여요.</span>}
-      </div>
-      <div className="flex flex-wrap items-center gap-[8px]">
-        {b.hasFile && (
-          <Button size="sm" variant="tertiary" onPress={() => void download()} className="max-w-full">
-            <Paperclip className="size-[14px] shrink-0" />
-            <span className="truncate">{b.fileName ?? "스캔본"}</span>
+      <InfoRows
+        rows={[
+          {
+            label: "상태",
+            value: (
+              <Chip size="sm" variant="soft" color={BRAND_COLOR[b.status]}>
+                {brandContractLabel(b)}
+              </Chip>
+            ),
+          },
+          !!via && { label: "받은 방법", value: via },
+          !!b.submittedAt && { label: "받은 때", value: dotDateTime(b.submittedAt) },
+          !!b.confirmedAt && { label: "확인한 때", value: dotDateTime(b.confirmedAt) },
+        ]}
+      />
+      {!sent && <p className="text-[13px] text-tone-4a5565">계약서를 보내면 광고주가 서명해 보내요.</p>}
+      {sent && b.status === "pending" && (
+        <p className="text-[13px] text-tone-4a5565">광고주가 스캔본을 올리거나 원본 직접 전달을 고르면 여기 보여요.</p>
+      )}
+      {sent && (
+        <div className="flex flex-wrap items-center gap-[8px]">
+          {b.hasFile && (
+            <Button size="sm" variant="tertiary" onPress={() => void download()} className="max-w-full">
+              <Paperclip className="size-[14px] shrink-0" />
+              <span className="truncate">{b.fileName ?? "스캔본"}</span>
+            </Button>
+          )}
+          {b.status !== "confirmed" ? (
+            <Button size="sm" onPress={() => void confirmBrand()} isDisabled={busy}>
+              <Check className="size-[14px]" />
+              {b.receivedVia === "direct" || !b.hasFile ? "원본 받음" : "확인 완료"}
+            </Button>
+          ) : (
+            <Button size="sm" variant="tertiary" onPress={() => void run(actions.reopen.mutateAsync(), "확인을 되돌렸어요.")} isDisabled={busy}>
+              확인 되돌리기
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onPress={() => fileInput.current?.click()} isDisabled={busy}>
+            스캔본 대신 올리기
           </Button>
-        )}
-        {b.status !== "confirmed" ? (
-          <Button size="sm" onPress={() => void confirmBrand()} isDisabled={busy}>
-            <Check className="size-[14px]" />
-            {b.receivedVia === "direct" || !b.hasFile ? "원본 받음" : "확인 완료"}
-          </Button>
-        ) : (
-          <Button size="sm" variant="tertiary" onPress={() => void run(actions.reopen.mutateAsync(), "확인을 되돌렸어요.")} isDisabled={busy}>
-            확인 되돌리기
-          </Button>
-        )}
-        <Button size="sm" variant="secondary" onPress={() => fileInput.current?.click()} isDisabled={busy}>
-          스캔본 대신 올리기
-        </Button>
-      </div>
+        </div>
+      )}
       {confirmDialog}
     </div>
   );
 }
 
 /**
- * 서명한 매장 계약서 보기(12-01 사용자 "서명 후엔 서명한 파일 볼 수 있게 해줘") — 서명 · 서명자 · 시각이 들어간 계약서 종이,
- * 위 버튼으로 그 종이를 PDF 파일로 내려받는다.
+ * 서명한 매장 계약서 보기 — 서명 · 서명자 · 시각이 들어간 계약서 종이, 아래 버튼으로 그 종이를 PDF 파일로 내려받는다.
  */
 function StoreContractModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const q = useAdminStoreContract(id);
@@ -514,14 +645,18 @@ function StoreContractModal({ id, onClose }: { id: string | null; onClose: () =>
           </Modal.CloseTrigger>
           {q.data ? (
             <div className="flex flex-col gap-[12px]">
-              <div className="flex items-center gap-[8px] pr-[40px]">
-                <b className="text-[16px] font-semibold text-black">{q.data.storeName}</b>
-                <Button size="sm" variant="secondary" onPress={() => void downloadPdf()} isDisabled={pdfBusy} className="ml-auto">
+              <b className="pr-[40px] text-[16px] font-semibold text-black">{q.data.storeName}</b>
+              <StoreContractPaper k={q.data} paperRef={paperRef} />
+              {/* 종이가 길어도 버튼이 보이게 창 아래에 붙인다. */}
+              <div className="sticky -bottom-[16px] -mb-[16px] flex justify-end gap-[8px] bg-surface pt-[12px] pb-[16px] sm:-bottom-[24px] sm:-mb-[24px] sm:pb-[24px]">
+                <Button size="sm" variant="tertiary" onPress={onClose}>
+                  닫기
+                </Button>
+                <Button size="sm" variant="secondary" onPress={() => void downloadPdf()} isDisabled={pdfBusy}>
                   <Download className="size-[14px]" />
                   PDF 내려받기
                 </Button>
               </div>
-              <StoreContractPaper k={q.data} paperRef={paperRef} />
             </div>
           ) : (
             <LoadingState />
@@ -592,22 +727,71 @@ function StoreRows({ rows }: { rows: StoreContractRow[] }) {
   );
 }
 
+/**
+ * 계약서 — 광고주 · 매장 계약서를 탭 하나씩. 탭 이름에 상태(광고주 확인 상태 · 매장 서명 수 n/n)를 붙여
+ * 다른 탭을 열지 않아도 할 일이 보이게. 처음엔 광고주 탭, 광고주 확인이 끝났고 서명 안 한 매장이 있으면 매장 탭.
+ */
+function ContractsBox({ collabId, k, brand }: { collabId: string; k: AdminCollabContracts; brand: BrandContract }) {
+  const active = k.stores.filter((s) => s.active);
+  const signed = active.filter((s) => s.status === "signed").length;
+  const [tab, setTab] = useState<"brand" | "store">(
+    brand.status === "confirmed" && signed < active.length ? "store" : "brand",
+  );
+  return (
+    <div className="flex flex-col gap-[12px] rounded-[16px] bg-gray-50 p-[14px] sm:p-[16px]">
+      <b className="text-[15px] font-semibold text-black">계약서</b>
+      <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(key as "brand" | "store")}>
+        <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto">
+          <Tabs.List aria-label="계약서">
+            <Tabs.Tab id="brand" className="gap-[6px] px-[12px] whitespace-nowrap">
+              광고주
+              {brand.status === "confirmed" ? (
+                // 확인 완료는 글자 대신 초록 체크 — 공지 확인 표시와 같은 아이콘 · 색.
+                <>
+                  <MaskIcon
+                    src="/icons/square-check.svg"
+                    className="size-[14px] text-emerald-500/60 dark:text-emerald-600/60"
+                  />
+                  <span className="sr-only">확인 완료</span>
+                </>
+              ) : (
+                <span className={brand.status === "submitted" ? "font-semibold text-black" : "text-disabled"}>
+                  {brandContractLabel(brand)}
+                </span>
+              )}
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="store" className="gap-[6px] px-[12px] whitespace-nowrap">
+              매장
+              <span className="text-disabled">
+                {signed}/{active.length}
+              </span>
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel id="brand" className="px-0 pt-[14px] pb-0">
+          <BrandRow collabId={collabId} b={brand} sent={Boolean(k.payment.noticedAt)} />
+        </Tabs.Panel>
+        <Tabs.Panel id="store" className="px-0 pt-[6px] pb-0">
+          {k.stores.length ? (
+            <StoreRows rows={k.stores} />
+          ) : (
+            <p className="py-[8px] text-[14px] text-tone-4a5565">확정한 매장이 없어요.</p>
+          )}
+        </Tabs.Panel>
+      </Tabs>
+    </div>
+  );
+}
+
 export function CollabContractsSection({ c }: { c: AdminCollabDetail }) {
   const q = useAdminContracts(c.id);
   const k = q.data;
-  const active = k?.stores.filter((s) => s.active) ?? [];
-  const signed = active.filter((s) => s.status === "signed").length;
   // 취소한 콜라보는 진행 확정 칸을 그리지 않는다.
   const cancelled = k?.stage === "cancelled";
   return (
-    <CollabSection
-      title="계약 · 입금"
-      desc={
-        k?.brand
-          ? `광고주 ${brandContractLabel(k.brand)} · 매장 전자 서명 ${signed}/${active.length}곳 · 진행 확정 ${dotDateTime(k.proceededAt)}`
-          : undefined
-      }
-    >
+    <CollabSection title="계약 · 입금">
       {!k ? (
         q.isError ? (
           <p className="text-[14px] text-tone-4a5565">계약서를 불러오지 못했어요.</p>
@@ -620,7 +804,7 @@ export function CollabContractsSection({ c }: { c: AdminCollabDetail }) {
             취소한 콜라보예요{k.cancelledAt ? ` · 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했어요` : ""}.
           </p>
         ) : (
-          <ProceedRow collabId={c.id} k={k} />
+          <p className="text-[14px] text-tone-4a5565">아직 진행 확정을 기다리고 있어요.</p>
         )
       ) : (
         <div className="flex flex-col gap-[16px]">
@@ -629,18 +813,10 @@ export function CollabContractsSection({ c }: { c: AdminCollabDetail }) {
               취소한 콜라보예요{k.cancelledAt ? ` · 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했어요` : ""}. 환불은 기준에 따라 따로 처리해 주세요.
             </p>
           )}
-          <BrandRow collabId={c.id} b={k.brand} />
-          {!cancelled && <PaymentRow key={`${k.payment.noticedAt}-${k.contractDoneAt}`} collabId={c.id} k={k} />}
+          {!cancelled && <SendRow key={`${k.payment.noticedAt}-${k.brand.status}`} collabId={c.id} k={k} />}
+          <ContractsBox collabId={c.id} k={k} brand={k.brand} />
+          {!cancelled && <PaymentRow collabId={c.id} k={k} />}
           {!cancelled && k.production.needed && <ProductionRow collabId={c.id} k={k} />}
-          <div className="flex flex-col gap-[4px]">
-            {/* 안내 문구("링크를 복사해 매장에 보내 주세요 …")는 12-01 사용자가 뺐다. */}
-            <b className="text-[15px] font-semibold text-black">매장 계약서</b>
-            {k.stores.length ? (
-              <StoreRows rows={k.stores} />
-            ) : (
-              <p className="py-[8px] text-[14px] text-tone-4a5565">확정한 매장이 없어요.</p>
-            )}
-          </div>
         </div>
       )}
     </CollabSection>

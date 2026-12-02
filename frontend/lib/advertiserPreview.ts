@@ -302,9 +302,9 @@ export interface Billing {
   /** 취소 때 환불액 — 7일 안이면 50%, 넘으면 admix와 협의(undefined). */
   refund?: number;
   /**
-   * 서버 의뢰(110, 12-01) — 진행 확정 → 계약서 → admix가 입금 기한 공지 → 입금 → admix 제작.
-   * pendingNotice: 아직 입금 기한을 알리기 전(계약서 작성 · 확인 중) — dueAt · amount 는 예상 값이라 보이지 않는다.
-   * issuedAt: 계산서를 낸 때(입금 기한을 알린 때). contract: 광고주 계약서 상태. production: admix 제작 시작 · 완료.
+   * 서버 의뢰(110) — 진행 확정 → admix가 금액 · 입금 기한을 적은 계약서를 보냄 → 광고주 서명 → admix 확인 → 입금 → admix 제작.
+   * pendingNotice: admix가 아직 계약서를 보내기 전 — dueAt · amount 는 예상 값이라 보이지 않는다.
+   * issuedAt: 계약서(계산서)를 보낸 때. contract: 광고주 계약서 상태. production: admix 제작 시작 · 완료.
    */
   pendingNotice?: boolean;
   issuedAt?: string;
@@ -313,7 +313,10 @@ export interface Billing {
   /** 알린 계산서의 확정 매장 금액 · admix 제작비(제작 항목마다 금액, 12-01) — amount 는 둘을 더한 합계. */
   storesAmount?: number;
   productionCosts?: { label: string; amount: number }[];
-  /** 광고주 계약서를 admix가 확인한 때(계약일, 입금 기한 기준) · 그 +7일(알리기 전 기본 기한) — 계산서 영수증에 보인다(12-01). */
+  /** 계약서에 적은 금액 협의 매장 금액 · 받을 계좌 — 계약서를 보낸 뒤에만. */
+  storeCosts?: { storeId: string; amount: number }[];
+  account?: { bank: string; number: string; holder: string };
+  /** 광고주 계약서를 admix가 확인한 때(계약일) · 계약서 보내기 전 기본 기한(오늘 + 7일). */
   contractDoneAt?: string;
   suggestedDue?: string;
 }
@@ -413,6 +416,11 @@ export interface AdvCollab {
   /** 목표 미달 때 답한 진행 여부 — 12-01부터 "proceed"(신청한 매장으로 진행)만 남는다. 안 하면 콜라보를 취소한다. */
   decision?: { option: string; at: string };
   billing?: Billing;
+  /**
+   * 서버 매장 모집(111) — 모집 마감일 · 확정 마감 · 모집을 닫은 때(비면 열림). 어드민이 기간을 바꾸거나 다시 열면 따라간다.
+   * 예시 콜라보 · 111 전 서버엔 없다 — 그땐 의뢰 일정대로 세고, 진행 확정한 날을 모집 마감으로 본다.
+   */
+  recruit?: { end?: string; confirmDue?: string; closedAt: string | null };
   delay?: DelayRequest;
   entries: Entry[];
   /** 신청 매장 정보(104) — 서버 의뢰의 매장 모집에 들어온 실제 매장. 예시 콜라보엔 없다(예시 매장에서 찾는다). */
@@ -430,6 +438,15 @@ export interface AdvState {
 }
 
 /** 신청 매장 · 확정 매장 정보 — 예시 매장, 없으면 신청 매장(서버, 104) · 지정 희망 매장에서. */
+/** 매장 1건 금액 — 등급 금액, 없으면 admix가 계약서에 적은 금액(금액 협의 매장). 둘 다 없으면 null(금액 협의). */
+export function storeFeeOf(c: AdvCollab, id: string): number | null {
+  return storeOf(c, id)?.fee || c.billing?.storeCosts?.find((x) => x.storeId === id)?.amount || null;
+}
+
+/** 받을 계좌 한 줄 — "OO은행 000-0000-0000-00 · 예금주 admix". */
+export const accountText = (a: { bank: string; number: string; holder: string }) =>
+  `${a.bank} ${a.number} · 예금주 ${a.holder}`;
+
 export const storeOf = (c: Pick<AdvCollab, "preferred" | "applicantStores">, id: string) =>
   exampleOf(id) ?? c.applicantStores?.find((s) => s.id === id) ?? c.preferred.find((s) => s.id === id);
 
@@ -489,13 +506,20 @@ export interface Schedule {
   endDate: string;
   removalDate: string;
   checks: { day: number; date: string; pct: number }[];
+  /** 진행 확정한 날(YYYY-MM-DD) — 그날 모집이 끝나고 준비로 넘어간다. 진행 확정 전엔 없다. */
+  closedOn?: string;
 }
 
 type SchedulePlan = Pick<
   AdvCollab,
   "type" | "course" | "startDate" | "endDate" | "prepDays" | "targetStores" | "items" | "itemPrep"
 > &
-  Partial<Pick<AdvCollab, "status" | "requestedAt" | "originalAt" | "approvedAt" | "midReport" | "recruitStart">>;
+  Partial<
+    Pick<
+      AdvCollab,
+      "status" | "requestedAt" | "originalAt" | "approvedAt" | "midReport" | "recruitStart" | "billing" | "recruit"
+    >
+  >;
 
 /**
  * 중간 보고일(진행 n일차, 반올림) — 기본은 50% 날(12일 → 6일차). chosen(어드민이 고른 날)이 진행 기간 안이면 그날 하나.
@@ -546,6 +570,9 @@ export function approvalDateOf(
   return isOffDay(today) ? addBusinessDays(today, 1) : today;
 }
 
+/** d 를 from ~ to 사이로(to 가 from 보다 앞이면 from). */
+const clampDate = (d: string, from: string, to: string) => (d > to ? (to < from ? from : to) : d < from ? from : d);
+
 /**
  * 일정 — 의뢰에서 앞으로 센다(11-12 사용자: 시작일에서 거꾸로 세니 모집이 지난 날짜로 나오고 의뢰서 예상 일정과 달랐다).
  * 의뢰 → admix 검토 · 승인(영업일) → 승인 다음 날 모집 공지 → 모집(코스 일수, 주말 포함) → 신청 매장 검토 · 매장 확정(영업일)
@@ -558,18 +585,34 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
   const inst = installDays(plan.targetStores);
   // 어드민이 모집을 열었으면 그날(11-26 사용자: "시작 누른 순간 바로 모집 시작 … 일정도 바뀌어야"), 아니면 승인 다음 날.
   const noticeDate = plan.recruitStart ?? addDays(approvalDateOf(plan, today), 1);
-  const recruitEnd = addDays(noticeDate, c.recruit - 1);
-  const reviewEnd = addBusinessDays(recruitEnd, c.review);
+  // 서버 모집(111)이 있으면 어드민이 정한 모집 마감 · 확정 마감 그대로(기간을 바꾸면 따라간다), 없으면 코스 일수로 센다.
+  const server = plan.recruit;
+  const recruitEnd = server?.end ?? addDays(noticeDate, c.recruit - 1);
+  const counted = addBusinessDays(recruitEnd, c.review);
   // 확정은 하루(영업일) — 검토가 끝난 다음 영업일.
-  const confirmDue = addBusinessDays(reviewEnd, 1);
+  const installStart = addDays(plan.startDate, -inst);
+  // 서버 확정 마감이 비어 있으면 서버 기본값(collab_service._default_confirm_due) — 모집 마감 4일 뒤, 설치 전날을 넘지 않게.
+  const confirmDue = server
+    ? server.confirmDue
+      ? kstDate(server.confirmDue)
+      : clampDate(addDays(recruitEnd, 4), recruitEnd, addDays(installStart, -1))
+    : addBusinessDays(counted, 1);
+  const reviewEnd = server ? clampDate(counted, recruitEnd, addDays(confirmDue, -1)) : counted;
+  // 진행 확정 = 모집 마감 —
+  // 예정보다 일찍 닫혔으면 모집 마감 · 검토 · 확정을 그날로 당긴다. 늦게 닫혔으면 예정 날짜 그대로.
+  // 서버 모집이 있으면 닫은 때(어드민이 다시 열면 비어 다시 모집 중), 없으면 진행 확정한 날.
+  const closedAt = server ? server.closedAt : plan.billing?.confirmedAt;
+  const closedOn = closedAt ? kstDate(closedAt) : undefined;
+  const upTo = (d: string) => (closedOn && closedOn < d ? closedOn : d);
   return {
     noticeDate,
-    midShareDate: addDays(noticeDate, Math.ceil(c.recruit / 2) - 1),
-    recruitEnd,
-    reviewEnd,
-    confirmStart: confirmDue,
-    confirmDue,
-    installStart: addDays(plan.startDate, -inst),
+    midShareDate: upTo(addDays(noticeDate, Math.ceil(c.recruit / 2) - 1)),
+    recruitEnd: upTo(recruitEnd),
+    reviewEnd: upTo(reviewEnd),
+    confirmStart: upTo(confirmDue),
+    confirmDue: upTo(confirmDue),
+    closedOn,
+    installStart,
     installDays: inst,
     startDate: plan.startDate,
     endDate: plan.endDate,
@@ -661,9 +704,12 @@ export type Phase =
 
 export function phaseOf(s: Schedule, today = PREVIEW_TODAY): Phase {
   if (today < s.noticeDate) return "upcoming";
-  if (today <= s.recruitEnd) return "recruiting";
-  if (today <= s.reviewEnd) return "review";
-  if (today <= s.confirmDue) return "confirming";
+  // 진행 확정한 날부터는 준비 — 모집 · 검토 · 확정 기간이 남아 있어도.
+  if (!s.closedOn || today < s.closedOn) {
+    if (today <= s.recruitEnd) return "recruiting";
+    if (today <= s.reviewEnd) return "review";
+    if (today <= s.confirmDue) return "confirming";
+  }
   if (today < s.installStart) return "preparing";
   if (today < s.startDate) return "installing";
   if (today <= s.endDate) return "running";
@@ -770,7 +816,7 @@ export const estimateText = (won: number, negotiable: number) =>
 
 // ── 진행 확정 · 계산서 · 입금 ─────────────────────────────────────────
 
-/** contract — 진행 확정 뒤 계약서 작성 · 확인 중이라 아직 입금 기한을 알리기 전(서버 의뢰, 12-01). */
+/** contract — 진행 확정 뒤 계약서 단계(admix 준비 → 광고주 서명 → admix 확인, contractStepOf). 입금은 계약서 확인 뒤(서버 의뢰). */
 export type PaymentState = "none" | "contract" | "awaiting" | "overdue" | "paid" | "cancelled";
 
 /** 매장 확정이 끝났으면(확정 요청이 모두 처리되고 확정 매장이 1곳 이상) 광고주가 진행을 확정할 수 있다. */
@@ -786,8 +832,16 @@ export function paymentOf(c: AdvCollab, now = endOfDay(PREVIEW_TODAY)): PaymentS
   if (c.status === "cancelled") return "cancelled";
   if (!b) return "none";
   if (b.paidAt) return "paid";
-  if (b.pendingNotice) return "contract";
+  // 계약서를 보내기 전 · 광고주 계약서를 admix가 확인하기 전은 계약서 단계 — 입금은 그 뒤. 예시 콜라보는 계약서가 없다.
+  if (b.pendingNotice || (b.contract && b.contract !== "confirmed")) return "contract";
   return now > b.dueAt ? "overdue" : "awaiting";
+}
+
+/** 계약서 단계 안 — admix가 계약서를 준비 중 · 광고주가 서명해 보낼 차례 · admix가 확인 중. */
+export type ContractStep = "preparing" | "sign" | "review";
+export function contractStepOf(b: Billing): ContractStep {
+  if (b.pendingNotice) return "preparing";
+  return b.contract === "submitted" ? "review" : "sign";
 }
 
 const codeOf = (id: string) => id.replace(/^(offer|req)-/, "").toUpperCase();
@@ -825,8 +879,8 @@ export function applyDeal(c: AdvCollab, d: CollabDeal): AdvCollab {
   const p = d.payment;
   const billing: Billing = {
     ...base,
-    // 계산서 번호 — 콜라보 id 앞 8자리 + 입금 기한을 알린 날(예시 번호처럼 의뢰 id 전체를 쓰면 너무 길다).
-    // 알리기 전엔 서버 기본값(확정 매장 금액 합계 · 계약일 +7일)으로 — 탭에 남은 예전 값(다른 진행 확정 · 지운 공지)을 쓰지 않는다.
+    // 계산서 번호 — 콜라보 id 앞 8자리 + 계약서를 보낸 날(예시 번호처럼 의뢰 id 전체를 쓰면 너무 길다).
+    // 보내기 전엔 서버 기본값(확정 매장 금액 합계 · 오늘 +7일)으로 — 탭에 남은 예전 값(다른 진행 확정 · 지운 공지)을 쓰지 않는다.
     invoiceNo: p.noticedAt
       ? `INV-${d.collabId.slice(0, 8).toUpperCase()}-${kstDate(p.noticedAt).replaceAll("-", "")}`
       : invoiceNoFor(next.id, d.proceededAt),
@@ -842,6 +896,8 @@ export function applyDeal(c: AdvCollab, d: CollabDeal): AdvCollab {
     contract: d.brand?.status,
     storesAmount: p.noticedAt ? (p.storesAmount ?? undefined) : undefined,
     productionCosts: p.noticedAt && p.productionCosts.length ? p.productionCosts : undefined,
+    storeCosts: p.noticedAt && p.storeCosts?.length ? p.storeCosts.map((x) => ({ storeId: x.storeId, amount: x.amount })) : undefined,
+    account: p.noticedAt && p.account ? p.account : undefined,
     production: {
       needed: d.production.needed,
       items: d.production.items,
@@ -926,6 +982,8 @@ export const canDelay = (c: AdvCollab, today = PREVIEW_TODAY) =>
  */
 export const canPick = (c: AdvCollab, today = PREVIEW_TODAY) => {
   const p = phaseOf(scheduleOf(c), today);
+  // 진행 확정 = 모집 마감 — 닫힌 날부터 phaseOf 가 준비라 더 고르거나 확정 요청을 보낼 수 없다.
+  // 어드민이 모집을 다시 열면(111) 다시 고를 수 있다.
   return isLive(c) && (p === "recruiting" || p === "review" || p === "confirming");
 };
 
@@ -949,15 +1007,18 @@ export function pickStore(c: AdvCollab, storeId: string, on: boolean, now: strin
   };
 }
 
-/** 확정 요청을 보낸 매장 빼기(제외 요청) — 요청을 거둔다. 비는 자리는 광고주가 후보 중에서 다시 고른다. */
-export function excludeStore(c: AdvCollab, storeId: string, now: string): AdvCollab {
+/**
+ * 확정 요청 취소 — 요청을 거두고 매장은 신청(applied)으로 돌아간다. 신청 순서는 그대로.
+ * 비는 자리는 광고주가 후보 중에서 다시 고른다.
+ */
+export function excludeStore(c: AdvCollab, storeId: string): AdvCollab {
   const target = c.entries.find((e) => e.storeId === storeId);
   if (!target || target.status !== "requested") return c;
   return {
     ...c,
     entries: c.entries.map((e) =>
       e.storeId === storeId
-        ? { ...e, status: "excluded", closedAt: now, closedReason: "광고주 제외 요청" }
+        ? { ...e, status: "applied", picked: false, requestedAt: undefined, closedAt: undefined, closedReason: undefined }
         : e,
     ),
   };
@@ -1000,20 +1061,36 @@ export function tabOf(c: AdvCollab, today = PREVIEW_TODAY): ListTab {
   return "running";
 }
 
+/**
+ * 지금 상황에 쓸 계약 · 입금 상태 — 모집 · 검토 · 확정 중이면 "none". 진행 확정 뒤 어드민이 모집을 다시 열면(111)
+ * 계약 · 입금 대신 모집 단계를 보인다.
+ */
+export function stagePaymentOf(c: AdvCollab, today = PREVIEW_TODAY): PaymentState {
+  return isMatchingPhase(c, today) ? "none" : paymentOf(c, endOfDay(today));
+}
+
+/** 모집 전 · 모집 · 검토 · 확정 단계 — 진행 확정 전이거나, 진행 확정 뒤 어드민이 모집을 다시 연 동안(111). */
+export function isMatchingPhase(c: AdvCollab, today = PREVIEW_TODAY) {
+  const p = phaseOf(scheduleOf(c), today);
+  return p === "upcoming" || p === "recruiting" || p === "review" || p === "confirming";
+}
+
 export function stageOf(c: AdvCollab, today = PREVIEW_TODAY): { label: string; tone: Tone } {
   if (c.status === "cancelled") return { label: "취소", tone: "gray" };
   if (c.status === "requested") return { label: "의뢰 검토 중", tone: "amber" };
   if (c.status === "returned") return c.plan ? { label: "기획안 확인", tone: "amber" } : { label: "보완 요청", tone: "red" };
   const p = phaseOf(scheduleOf(c), today);
   if (canConfirmProceed(c, today)) return { label: "진행 확정 대기", tone: "amber" };
-  const pay = paymentOf(c, endOfDay(today));
-  // 계약서(110) — 작성 → admix 확인 → 계약 완료(입금 기한 공지 전).
-  if (pay === "contract")
-    return c.billing?.contract === "confirmed"
-      ? { label: "계약 완료", tone: "blue" }
-      : c.billing?.contract === "submitted"
+  const pay = stagePaymentOf(c, today);
+  // 계약서(110) — admix 준비 → 광고주 서명 → admix 확인. 확인 뒤는 입금 대기.
+  if (pay === "contract" && c.billing) {
+    const step = contractStepOf(c.billing);
+    return step === "preparing"
+      ? { label: "계약서 준비 중", tone: "blue" }
+      : step === "review"
         ? { label: "계약서 확인 중", tone: "amber" }
         : { label: "계약서 작성", tone: "amber" };
+  }
   if (pay === "awaiting") return { label: "입금 대기", tone: "amber" };
   if (pay === "overdue") return { label: "입금 지연", tone: "red" };
   switch (p) {
@@ -1061,7 +1138,7 @@ export function boardStepOf(c: AdvCollab, today = PREVIEW_TODAY): BoardStep | nu
   if (c.status === "cancelled") return null;
   if (c.status !== "approved") return "request";
   if (canConfirmProceed(c, today)) return "proceed";
-  const pay = paymentOf(c, endOfDay(today));
+  const pay = stagePaymentOf(c, today);
   if (pay === "contract" || pay === "awaiting" || pay === "overdue") return "proceed";
   switch (phaseOf(scheduleOf(c), today)) {
     case "upcoming":
@@ -1147,14 +1224,16 @@ export function todoOf(
       text: `매장 ${st.confirmed}곳이 확정했어요 — 진행을 확정해 주세요`,
       kind: "proceed",
     };
-  const pay = paymentOf(c, endOfDay(today));
-  // 계약서(110) — 광고주가 보낼 차례면 누를 일, 그 뒤는 admix 차례라 알림만.
-  if (pay === "contract" && c.billing)
-    return c.billing.contract === "pending"
+  const pay = stagePaymentOf(c, today);
+  // 계약서(110) — 광고주가 보낼 차례면 누를 일, admix 차례(준비 · 확인)는 알림만.
+  if (pay === "contract" && c.billing) {
+    const step = contractStepOf(c.billing);
+    return step === "sign"
       ? { text: "계약서를 보내 주세요 · 서명한 스캔본을 올리거나 원본을 전해 주세요", kind: "contract" }
-      : c.billing.contract === "submitted"
+      : step === "review"
         ? { text: "admix가 계약서를 확인하고 있어요" }
-        : { text: "계약을 마쳤어요 · admix가 곧 입금 기한을 알려 드려요" };
+        : { text: "admix가 계약서를 준비하고 있어요 · 금액과 입금 기한을 적어 보내 드려요" };
+  }
   if (pay === "awaiting" && c.billing)
     return {
       text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금해 주세요 · 기한을 넘기면 위약금이 생겨요`,
@@ -1677,7 +1756,7 @@ const isBaseItem = (k: string): k is BaseItem => Object.hasOwn(ITEM_LABEL, k);
 /**
  * 서버 신청 매장(104) → 신청 매장 표 — 11-30까지는 늘 빈 목록이라 제휴사가 신청해도 광고주에게 보이지 않았다
  * (11-30 사용자: "제휴사 하나 콜라보 신청했는데 왜 광고주한테 신청이 안 들어와?").
- * declined(확정 요청 뒤 빠짐 — 광고주 제외 요청 · 어드민 미참여)는 화면의 excluded.
+ * declined(확정 요청 뒤 빠짐 — 어드민 미참여)는 화면의 excluded.
  */
 export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCollab, "entries" | "applicantStores"> {
   const list = r.entries ?? [];
@@ -1704,6 +1783,13 @@ export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCol
       image: e.store.image,
     })),
   };
+}
+
+/** 서버 매장 모집(111) — 모집을 닫은 때(recruitClosedAt) 칸이 오는 서버에서만. 없으면 undefined(의뢰 일정 · 진행 확정으로 센다). */
+export function recruitOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["recruit"] {
+  const k = r.collab;
+  if (!k || k.recruitClosedAt === undefined) return undefined;
+  return { end: k.recruitEnd, confirmDue: k.confirmDue ?? undefined, closedAt: k.recruitClosedAt };
 }
 
 /**
@@ -1741,6 +1827,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     // 모집을 시작했으면 콜라보 값(109, 12-01 사용자 — 어드민이 콜라보에서 고치면 따라가게), 아니면 기획안 · 의뢰서.
     minStores: r.collab?.minStores ?? c?.minStores ?? r.minStores,
     targetStores: r.collab?.targetStores ?? c?.targetStores ?? r.targetStores,
+    recruit: recruitOf(r),
     // 의뢰서와 같은 규칙 — 제작하는 기본안이 있으면 제작 기간(20영업일), 아니면 최소 준비(3일).
     prepDays: makeItems({ items, itemPrep }).length ? MAKE_DAYS : 3,
     items,

@@ -10,7 +10,7 @@ import {
   Select,
   Tabs,
 } from "@heroui/react";
-import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
@@ -22,7 +22,6 @@ import {
   kstStamp,
   md,
   type HistoryStatus,
-  type PreviewCollab,
 } from "@/lib/partnersPreview";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -30,7 +29,6 @@ import { useIsDesktop } from "@/hooks/useIsDesktop";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
-import { ConfirmDocModal } from "./ConfirmDocModal";
 import { usePartnerWorkspace } from "./partnerState";
 import {
   EmptyBox,
@@ -42,23 +40,26 @@ import {
 
 /*
  * /partners/history — 참여 이력(프로토타입의 "참여 이력" 흉내).
- * 확정한 콜라보(진행 중 · 예정 · 완료)와 미참여 · 취소를 검색 · 시작 월 · 상태로 찾는다.
+ * 확정한 콜라보(진행 중 · 예정 · 완료), 신청(확정 요청 받음 포함), 미참여 · 미선정 · 취소를 검색 · 시작 월 · 상태로 찾는다.
  * 한 번에 한 해(처음엔 올해)만 보이고, 목록 끝 버튼으로 이전 · 다음 해로 넘어간다.
  * 목록은 대시보드 "최근 활동"과 같은 세로 타임라인을 시작 월별로 끊어 보여 준다(HeroUI Accordion · ListBox).
  * 모바일(sm 미만)도 같은 타임라인 — 오른쪽 끝 기간만 사진 · 이름 묶음 아래 줄(작은 기간 알약)로 옮겨 제목 자리를 넓힌다
  * (11-08 사용자: 보기 안 좋다 → 카드 목록으로 바꿔 봤더니 "PC UI와 많이 벗어나지 않게").
  * 모바일 칩 칸은 56px(칩 20px · 11px 글자)로 좁히고 제목은 두 줄까지("왼쪽을 작게, 내용이 더 잘 보이게").
- * 문서함은 없앴다(2026-11-09 사용자) — 콜라보마다 그 콜라보 문서(확정서)를 줄 오른쪽에 붙인다. 기본협약서는 "기본 협약" 메뉴에서.
+ * 확정서는 콜라보 상세 "지금 상황"에서 본다. 기본협약서는 "협약서" 메뉴에서.
  */
 
-type Filter = "all" | "active" | "scheduled" | "completed" | "inactive";
+type Filter = "all" | "waiting" | "active" | "scheduled" | "completed" | "inactive";
 const FILTERS: { id: Filter; name: string }[] = [
   { id: "all", name: "전체" },
+  { id: "waiting", name: "신청" },
   { id: "active", name: "진행 중" },
   { id: "scheduled", name: "예정" },
   { id: "completed", name: "완료" },
-  { id: "inactive", name: "미참여·취소" },
+  { id: "inactive", name: "미참여·미선정·취소" },
 ];
+/** 흐리게 보이는 끝난 기록 — 미참여 · 미선정 · 취소("미참여·미선정·취소" 탭과 같은 묶음). */
+const INACTIVE: HistoryStatus[] = ["declined", "unselected", "cancelled"];
 
 function History({ initial }: { initial?: Filter }) {
   const { state, today, isLoading } = usePartnerWorkspace();
@@ -66,10 +67,8 @@ function History({ initial }: { initial?: Filter }) {
   const [search, setSearch] = useState("");
   const [month, setMonth] = useState("all");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // 한 번에 한 해만 — 처음엔 올해. 목록 끝 버튼으로 이전 · 다음 해로 넘어간다.
-  const [year, setYear] = useState(today.slice(0, 4));
-  // 확정서 창 — 연 콜라보(null 이면 닫힘).
-  const [doc, setDoc] = useState<PreviewCollab | null>(null);
+  // 한 번에 한 해만 — 목록 끝 버튼으로 이전 · 다음 해로 넘어간다(고른 해, 안 골랐으면 null → 아래 기본 해).
+  const [pickedYear, setPickedYear] = useState<string | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const isDesktop = useIsDesktop();
 
@@ -81,6 +80,8 @@ function History({ initial }: { initial?: Filter }) {
       (x): x is { c: typeof x.c; status: HistoryStatus } => x.status !== null,
     );
   const years = [...new Set(records.map((x) => x.c.startDate.slice(0, 4)))];
+  // 처음 보는 해 = 기록이 있는 가장 늦은 해(없으면 올해) — 시작이 다음 해인 신청 · 예정도 바로 보이게.
+  const year = pickedYear ?? [...years].sort().at(-1) ?? today.slice(0, 4);
   const prevYear = years
     .filter((y) => y < year)
     .sort()
@@ -88,7 +89,7 @@ function History({ initial }: { initial?: Filter }) {
   const nextYear = years.filter((y) => y > year).sort()[0];
   const yearRecords = records.filter((x) => x.c.startDate.startsWith(year));
   const goYear = (y: string) => {
-    setYear(y);
+    setPickedYear(y);
     setMonth("all");
     topRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
@@ -101,13 +102,18 @@ function History({ initial }: { initial?: Filter }) {
       ({ c, status }) =>
         (filter === "all" ||
           (filter === "inactive"
-            ? status === "declined" || status === "cancelled"
+            ? INACTIVE.includes(status)
             : status === filter)) &&
         (month === "all" || c.startDate.startsWith(month)) &&
         `${c.title} ${c.brand}`.toLowerCase().includes(q),
     )
-    .sort((a, b) => b.c.startDate.localeCompare(a.c.startDate));
-  // 시작 월별 묶음(이미 시작일 늦은 순이라 순서대로 모으면 된다).
+    .sort(
+      (a, b) =>
+        b.c.startDate.slice(0, 7).localeCompare(a.c.startDate.slice(0, 7)) ||
+        (b.c.lastAt ?? "").localeCompare(a.c.lastAt ?? "") ||
+        b.c.startDate.localeCompare(a.c.startDate),
+    );
+  // 시작 월별 묶음(늦은 달부터, 달 안에서는 최근 기록부터).
   const groups: { month: string; items: typeof filtered }[] = [];
   for (const x of filtered) {
     const m = x.c.startDate.slice(0, 7);
@@ -236,7 +242,6 @@ function History({ initial }: { initial?: Filter }) {
                */}
               <Accordion.Panel className="-mx-[20px] data-[expanded=true]:-mb-[20px]">
                 <Accordion.Body className="px-[20px] pt-[4px] pb-[20px]">
-                  {/* 줄 안에 문서 버튼을 두려고 ListBox 대신 목록 + HeroUI Link(줄) · Button(문서). */}
                   <ol
                     aria-label={`${g.month} 참여 이력`}
                     className="flex flex-col"
@@ -253,9 +258,14 @@ function History({ initial }: { initial?: Filter }) {
                          */}
                         <span className="absolute top-1/2 left-[36px] z-10 -translate-x-1/2 -translate-y-1/2 max-sm:left-[28px]">
                           {/* 모바일 칩 높이 20px → 곡률 7px. */}
+                          {/* 신청만 하늘색 — StatusChip 의 blue 는 회색 칩이라 여기서 덮는다. */}
                           <StatusChip
                             tone={HISTORY_TONE[status]}
-                            className="max-sm:h-[20px] max-sm:rounded-[7px] max-sm:px-[3px] max-sm:text-[11px]"
+                            className={cn(
+                              "max-sm:h-[20px] max-sm:rounded-[7px] max-sm:px-[3px] max-sm:text-[11px]",
+                              status === "waiting" &&
+                                "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+                            )}
                           >
                             {HISTORY_LABEL[status]}
                           </StatusChip>
@@ -272,9 +282,7 @@ function History({ initial }: { initial?: Filter }) {
                           <span
                             className={cn(
                               "flex min-w-0 flex-1 flex-col",
-                              (status === "declined" ||
-                                status === "cancelled") &&
-                                "opacity-60",
+                              INACTIVE.includes(status) && "opacity-60",
                             )}
                           >
                             {/* 모바일 기간 — 사진 · 이름 묶음 위 왼쪽(11-08 사용자: "날짜를 상단 좌측에"). */}
@@ -312,24 +320,6 @@ function History({ initial }: { initial?: Filter }) {
                             {md(c.startDate)} ~ {md(c.endDate)}
                           </span>
                         </Link>
-                        {/* 이 콜라보 문서 — 확정서(확정 번호가 있을 때). 모바일은 아이콘만. */}
-                        {c.confirmNo ? (
-                          <Button
-                            size="sm"
-                            variant="tertiary"
-                            aria-label={`${c.title} 확정서 ${c.confirmNo}`}
-                            onPress={() => setDoc(c)}
-                            className="h-[30px] shrink-0 gap-[4px] rounded-[12px] px-[10px] text-[12px] font-semibold max-sm:w-[30px] max-sm:min-w-0 max-sm:px-0"
-                          >
-                            <FileText className="size-[13px]" />
-                            <span className="max-sm:hidden">확정서</span>
-                          </Button>
-                        ) : (
-                          <span
-                            aria-hidden
-                            className="w-[76px] shrink-0 max-sm:w-[30px]"
-                          />
-                        )}
                       </li>
                     ))}
                   </ol>
@@ -350,13 +340,6 @@ function History({ initial }: { initial?: Filter }) {
         >
           <b className="text-gray-700">아직 활동이 없어요.</b>
         </EmptyBox>
-      )}
-      {doc && (
-        <ConfirmDocModal
-          c={doc}
-          isOpen
-          onOpenChange={(open) => !open && setDoc(null)}
-        />
       )}
       {/* 목록 끝 — 이전 · 다음 해로(그 해에 이력이 있을 때만). */}
       {(prevYear || nextYear) && (

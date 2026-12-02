@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, Input, Label, TextField, toast } from "@heroui/react";
-import { CheckCircle2 } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
 import { openLoginModal } from "@/app/(client)/(main)/_components/useLoginModal";
+import { MaskIcon } from "@/components/common/MaskIcon";
 import { LoadingState } from "@/components/common/RouteStates";
 import { SignaturePad } from "@/components/common/SignaturePad";
 import { useHasUserToken, useMe } from "@/hooks/auth";
@@ -152,14 +152,13 @@ export function StoreContractSign({ token }: { token: string }) {
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-[16px] pb-[24px]">
       {signed ? (
-        <div className="flex items-center gap-[12px] rounded-[20px] bg-surface p-[16px] ring-1 ring-gray-200 sm:p-[20px]">
-          <span aria-hidden className="flex size-[40px] shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-500">
-            <CheckCircle2 className="size-[20px]" />
-          </span>
-          <div className="flex flex-col gap-[2px]">
-            <h1 className="text-[17px] font-bold text-gray-900">서명을 마쳤어요</h1>
-            <p className="text-[13px] text-gray-500">admix가 계약서를 받았어요.</p>
-          </div>
+        <div className="flex flex-col gap-[2px] rounded-[20px] bg-surface p-[16px] ring-1 ring-gray-200 sm:p-[20px]">
+          <h1 className="flex items-center gap-[6px] text-[17px] font-bold text-gray-900">
+            <MaskIcon src="/icons/square-check.svg" className="size-[20px] shrink-0 text-emerald-500" />
+            서명을 마쳤어요
+          </h1>
+          {/* 아이콘(20) + 사이(6)만큼 들여 제목 글자와 맞춘다. */}
+          <p className="pl-[26px] text-[13px] text-gray-500">admix가 계약서를 받았어요.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-[2px]">

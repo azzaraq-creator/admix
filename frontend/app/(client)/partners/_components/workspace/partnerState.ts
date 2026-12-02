@@ -12,6 +12,8 @@ import { useSonner } from "@/hooks/useSonner";
 import { extractApiError } from "@/lib/apiError";
 import {
   categoryOf,
+  contractToSignOf,
+  dueStepOf,
   todayKst,
   type PhotoStep,
   type PreviewState,
@@ -63,6 +65,26 @@ export function useRecruitingCount() {
   return data.items.filter(
     (c) => categoryOf(c, data.today) === "recruiting" && c.standing === "none",
   ).length;
+}
+
+/** 메뉴 "대시보드" 옆 숫자 — 대시보드가 보여 주는 할 일(최종 확정 요청 + 매장 계약서 서명 + 오늘까지 올릴 점검 사진 + 확인 안 한 공지)만 센다. */
+export function useDashboardTodoCount() {
+  const { store } = useSelectedPartnerStore();
+  const { data } = useStoreCollabs(store?.id);
+  if (!data) return undefined;
+  const todos = data.items.filter(
+    (c) =>
+      c.standing === "requested" ||
+      contractToSignOf(c) ||
+      (categoryOf(c, data.today) === "ongoing" && dueStepOf(c, data.today)),
+  ).length;
+  const unreadNotices = data.items.reduce(
+    (n, c) =>
+      n +
+      c.notices.filter((x) => !(c.readNoticeIds ?? []).includes(x.id)).length,
+    0,
+  );
+  return todos + unreadNotices;
 }
 
 /** 콜라보 사진은 긴 변 1600px(서버 COLLAB_PHOTO_MAX_SIDE)로 줄여 올린다. */

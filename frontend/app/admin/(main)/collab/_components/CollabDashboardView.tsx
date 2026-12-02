@@ -29,12 +29,12 @@ type Group = { title: string; stats: Stat[]; className: string };
 /**
  * 대시보드 숫자 묶음 — 제휴사 가입 · 회원 · 매장 · 콜라보(11-30 사용자 "분류해서 보여줘" · "제휴사 신규(오늘) 가입자와 누적 가입자").
  * 임시 승인은 11-18에 없앴으니 칸도 뺐다(11-30 사용자 "이거 없어졌으니까 대시보드에서도 빼줘").
- * xl 은 7칸 격자에 2 · 2 · 3칸 — 묶음이 달라도 숫자 칸 폭이 같다.
+ * xl 은 8칸 격자에 3 · 2 · 3칸 — 묶음이 달라도 숫자 칸 폭이 같다.
  */
 const groupsOf = (s: CollabAdminSummary): Group[] => [
   {
     title: "제휴사 가입",
-    className: "xl:col-span-2",
+    className: "xl:col-span-3",
     stats: [
       {
         label: "오늘 가입",
@@ -49,6 +49,13 @@ const groupsOf = (s: CollabAdminSummary): Group[] => [
         hint: "탈퇴한 회원을 뺀 제휴사 회원 전체",
         value: s.members.total,
         href: "/admin/collab/members",
+      },
+      {
+        label: "협약 매장",
+        unit: "곳",
+        hint: "협약한 제휴사 회원과 연결된 매장(회원 하나에 여러 곳일 수 있어요)",
+        value: s.members.agreedStores ?? 0,
+        href: "/admin/collab/stores",
       },
     ],
   },
@@ -107,8 +114,8 @@ const groupsOf = (s: CollabAdminSummary): Group[] => [
 ];
 
 /**
- * 계약 · 입금(110, 12-01 사용자 흐름 "매장 확정 -> 계약서 -> 입금 날짜 공지 -> admix 제작") — admix가 처리할 일만, 다음 줄에 네 칸.
- * 숫자를 누르면 "계약 · 입금" 목록으로.
+ * 계약 · 입금(110) — 진행 확정 → 계약서 보내기(금액 · 입금 기한 함께) → 계약서 확인 → 입금 → admix 제작. admix가 처리할 일만, 네 칸.
+ * 숫자를 누르면 콜라보 진행으로 — 콜라보마다 할 일 칩이 붙어 있다(처리는 상세 "계약 · 입금" 탭).
  */
 const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
   k
@@ -117,10 +124,10 @@ const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
           title: "계약 · 입금",
           className: "md:col-span-2 xl:col-span-4",
           stats: [
-            { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인", value: k.brandReview, href: "/admin/collab/deals", todo: true },
-            { label: "입금 기한 알리기", unit: "건", hint: "계약서를 확인했는데 입금 기한을 알리지 않은 콜라보", value: k.noticeTodo, href: "/admin/collab/deals", todo: true },
-            { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전", value: k.paymentOverdue, href: "/admin/collab/deals", todo: true },
-            { label: "제작 시작", unit: "건", hint: "입금을 확인했는데 admix 제작을 시작하지 않은 콜라보", value: k.productionTodo, href: "/admin/collab/deals", todo: true },
+            { label: "계약서 보내기", unit: "건", hint: "진행을 확정했는데 금액 · 입금 기한을 정해 계약서를 보내지 않은 콜라보", value: k.noticeTodo, href: "/admin/collab/collabs", todo: true },
+            { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인", value: k.brandReview, href: "/admin/collab/collabs", todo: true },
+            { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전", value: k.paymentOverdue, href: "/admin/collab/collabs", todo: true },
+            { label: "제작 시작", unit: "건", hint: "입금을 확인했는데 admix 제작을 시작하지 않은 콜라보", value: k.productionTodo, href: "/admin/collab/collabs", todo: true },
           ],
         },
       ]
@@ -148,7 +155,7 @@ export function CollabDashboardView() {
         </span>
       </CollabPageHead>
 
-      <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2 xl:grid-cols-7">
+      <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2 xl:grid-cols-8">
         {[...groupsOf(s), ...dealGroupOf(deals?.counts)].map((g) => (
           /*
            * 묶음 하나 = 테두리 없는 흰 칸(회색 바탕 위). 11-30 "더 보기 편하게": 묶음 이름을 가장 진하게(예전엔 이름이 13px 회색이라

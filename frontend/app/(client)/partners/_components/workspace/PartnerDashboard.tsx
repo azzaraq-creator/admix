@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Chip, Link, ProgressBar, toast } from "@heroui/react";
+import { Button, Card, Chip, Link, ProgressBar } from "@heroui/react";
 import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useRef, type ChangeEvent, type ReactNode } from "react";
@@ -9,10 +9,10 @@ import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { SquareCheck } from "@/components/common/SquareCheck";
-import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   activityOf,
   categoryOf,
+  contractToSignOf,
   diffDays,
   dueStepOf,
   kstStamp,
@@ -21,13 +21,16 @@ import {
   nextActionOf,
   periodDays,
   STEP_LABEL,
+  type ActivityKind,
   type PhotoStep,
   type PreviewCollab,
 } from "@/lib/partnersPreview";
+import { storeContractPath } from "@/lib/collabContract";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
 import { DaySpan } from "./collabFlow";
+import { collabToast } from "./collabToast";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import { useProvisionalGate } from "./ProvisionalGate";
 import { StartGate } from "./StartGate";
@@ -47,9 +50,8 @@ import {
  * /partners/dashboard — 제휴사(콜라보) 매장 대시보드(서버, 069).
  * 매장이 여러 곳이면 위에서 고른다(StorePicker). 숫자 4칸 — 진행 중인 콜라보 · 신청한 콜라보 · 확정할 콜라보 · 완료.
  * 확정한 콜라보는 시작 전이어도 진행 중인 콜라보로 센다(11-30 사용자).
- * 아래는 진행 중인 콜라보 · 최근 활동만. 모집 중인 콜라보는 "콜라보 참여" 메뉴로, 확정할 콜라보(확정 요청)는 알림으로,
+ * 아래는 진행 중인 콜라보 · 최근 활동만. 모집 중인 콜라보는 "콜라보 참여" 메뉴로,
  * 신청한 콜라보 구역은 뺐다(2026-11-09 사용자). 협약 전 · 매장 연결 전이면 StartGate.
- * 지금 확인할 일은 사이드바 알림(PartnerNotifications) — 확정 요청이 맨 위.
  */
 
 function MoreLink({ href, children }: { href: string; children: ReactNode }) {
@@ -94,6 +96,9 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
     })),
   ];
   const due = dueStepOf(c, today);
+  // 서명할 매장 계약서 — 오늘 낼 사진이 없으면 "다음 일정" 칸에 서명하기로.
+  const contractToken = contractToSignOf(c);
+  const sign = !due && contractToken ? contractToken : null;
   const isDone = (s: PhotoStep) => c.photos.some((p) => p.step === s);
   // 오늘 낼 사진이 없으면 바로 다음 칸을 "다음 예정"으로 — 선은 초록→회색, 표시는 점선 대신 이어진 테두리(11-08 사용자).
   const nextStep = due ? undefined : steps.find((s) => !isDone(s.step))?.step;
@@ -105,9 +110,8 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
     if (!file || !due) return;
     const saved = await commands.addPhoto(c.id, due.step, file);
     if (saved)
-      toast(
+      collabToast.photo(
         `${STEP_LABEL[due.step]} 사진을 올렸어요. admix가 남은 수량을 확인해요.`,
-        { timeout: TOAST_TIMEOUT },
       );
   };
 
@@ -261,12 +265,21 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
             <p
               className={cn(
                 "text-[11px] font-medium sm:text-[12px]",
-                due ? "text-primary-600" : "text-gray-500",
+                due || sign ? "text-primary-600" : "text-gray-500",
               )}
             >
               {due ? "오늘 할 일" : "다음 일정"}
             </p>
-            {before ? (
+            {sign ? (
+              <div className="mt-[2px] flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
+                <b className="text-[14px] leading-[1.4] font-bold text-gray-900 sm:text-[15px]">
+                  매장 계약서 서명
+                </b>
+                <span className="text-[12px] text-gray-500 sm:text-[13px]">
+                  요청 후 2일 이내
+                </span>
+              </div>
+            ) : before ? (
               // 시작 전 — "설치" + 날짜 칩(콜라보 상세 날짜 칩과 같은 모양)만.
               // (11-30 사용자 "그냥 텍스트 나열해 놓은 것 같아" — 예전 "설치 01.23 ~ 01.24 · admix가 방문 세팅해요" 한 줄 →
               // 아래 "admix가 방문해서 세팅해요." 줄은 같은 날 "너무 내용이 길게 … 단순하게"로 뺐다.)
@@ -279,12 +292,8 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
                   <Chip
                     size="sm"
                     variant="soft"
-                    className="h-[26px] gap-[5px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
+                    className="h-[26px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
                   >
-                    <MaskIcon
-                      src="/icons/calendar.svg"
-                      className="size-[12px] shrink-0 text-gray-400"
-                    />
                     <span>
                       <DaySpan a={installSpanOf(c).start} b={installSpanOf(c).end} />
                     </span>
@@ -300,13 +309,15 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
         </div>
         <Button
           size="sm"
-          variant={due ? "primary" : "secondary"}
+          variant={due || sign ? "primary" : "secondary"}
           aria-label={due ? "사진 올리기" : undefined}
           isPending={due ? commands.photoPending : undefined}
           onPress={() =>
             due
               ? fileRef.current?.click()
-              : gate.block() || router.push(collabHref(c.id, "dashboard"))
+              : sign
+                ? router.push(storeContractPath(sign))
+                : gate.block() || router.push(collabHref(c.id, "dashboard"))
           }
           className={cn(
             // 모바일 36px → 곡률 15px(높이/2 − 3px). 사진 올리기는 모바일에서 카메라 아이콘만(36px 네모, 11-08 사용자).
@@ -323,6 +334,8 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
               />
               <span className="max-sm:hidden">사진 올리기</span>
             </>
+          ) : sign ? (
+            "서명하기"
           ) : (
             <>
               진행 안내함
@@ -542,6 +555,29 @@ function StatTile({
   );
 }
 
+/** 최근 활동 종류 이름(회색 글자). */
+const ACTIVITY_KIND: Record<ActivityKind, string> = {
+  notice: "공지",
+  confirm: "확정",
+  cancel: "취소",
+  task: "할일",
+};
+
+/** 할 일 표시 — 빨간 동그라미 N(메뉴 숫자와 같은 빨강). */
+function NewMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-[16px] shrink-0 items-center justify-center rounded-full bg-red-500 text-[10px] leading-none font-bold text-white",
+        className,
+      )}
+    >
+      N
+    </span>
+  );
+}
+
 function Overview() {
   const { state, today } = usePartnerWorkspace();
   const cats = state.collabs.map((c) => ({ c, cat: categoryOf(c, today) }));
@@ -559,7 +595,7 @@ function Overview() {
         a.c.startDate.localeCompare(b.c.startDate),
     )
     .map((x) => x.c);
-  // 확정할 콜라보 — 확정 요청을 받아 매장이 최종 확정해야 하는 콜라보(예전 "확정 요청"). 목록은 알림에.
+  // 확정할 콜라보 — 확정 요청을 받아 매장이 최종 확정해야 하는 콜라보(예전 "확정 요청").
   const toConfirm = state.collabs
     .filter((c) => c.standing === "requested")
     .sort((a, b) => a.confirmDue.localeCompare(b.confirmDue));
@@ -569,11 +605,12 @@ function Overview() {
     .map((x) => x.c)
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
   const completed = cats.filter((x) => x.cat === "done").map((x) => x.c);
-  const events = activityOf(state).slice(0, 5);
+  // 최근 5개 — 확인 안 한 공지는 더 오래됐어도 남긴다(N 표시).
+  const events = activityOf(state).filter((e, i) => i < 5 || e.unread);
 
   /*
    * 숫자 4칸 — 떨어진 흰 칸 넷(그림자), 큰 숫자 + 오른쪽 위 작은 색 아이콘.
-   * 누르면 그 콜라보 상세 · 참여 이력으로. "확정할 · 신청한 콜라보" 구역은 대시보드에서 뺐다(2026-11-09 사용자 — 확정 요청은 알림에).
+   * 누르면 그 콜라보 상세 · 참여 이력으로. "확정할 · 신청한 콜라보" 구역은 대시보드에서 뺐다(2026-11-09 사용자).
    * 갈 곳이 없으면(확정할 콜라보 0건) 누르지 않는 칸.
    */
   const stats: {
@@ -581,12 +618,19 @@ function Overview() {
     tone: keyof typeof STAT_TONE;
     value: number;
     href?: string;
+    /** 할 일이 있으면 이름 옆 빨간 N — 메뉴 "대시보드" 숫자와 같은 기준(useDashboardTodoCount). */
+    hasNew?: boolean;
   }[] = [
     {
       label: "진행 중인 콜라보",
       tone: "ongoing",
       value: active.length,
       href: active[0] ? collabHref(active[0].id, "dashboard") : "#ongoing",
+      hasNew: active.some(
+        (c) =>
+          contractToSignOf(c) ||
+          (categoryOf(c, today) === "ongoing" && dueStepOf(c, today)),
+      ),
     },
     {
       label: "신청한 콜라보",
@@ -602,6 +646,7 @@ function Overview() {
       tone: "requested",
       value: toConfirm.length,
       href: toConfirm[0] && collabHref(toConfirm[0].id, "dashboard"),
+      hasNew: toConfirm.length > 0,
     },
     {
       label: "완료",
@@ -629,7 +674,7 @@ function Overview() {
           <StatTile
             key={s.label}
             href={s.href}
-            label={`${s.label} ${s.value}건`}
+            label={`${s.label} ${s.value}건${s.hasNew ? ", 확인할 일 있음" : ""}`}
             className={cn(
               // w-full — HeroUI Link 의 w-fit 을 덮어 칸을 꽉 채운다.
               "flex w-full min-w-0 items-center justify-between gap-[8px] rounded-none px-[14px] py-[14px] no-underline hover:no-underline",
@@ -639,7 +684,13 @@ function Overview() {
             )}
           >
             <span className="flex min-w-0 items-center gap-[6px]">
-              <StatIcon tone={s.tone} className="mt-0 size-[15px] shrink-0" />
+              {/* 칸이 좁아 N 은 이름 뒤 대신 아이콘 오른쪽 위에(아래 탭 바 숫자처럼) — 이름이 잘리지 않게. */}
+              <span className="relative flex shrink-0">
+                <StatIcon tone={s.tone} className="mt-0 size-[15px] shrink-0" />
+                {s.hasNew && (
+                  <NewMark className="absolute -top-[6px] -right-[3px] size-[13px] text-[8px]" />
+                )}
+              </span>
               <span className="truncate text-[12px] font-semibold text-gray-600">
                 {s.label}
               </span>
@@ -658,7 +709,7 @@ function Overview() {
           <StatTile
             key={s.label}
             href={s.href}
-            label={`${s.label} ${s.value}건`}
+            label={`${s.label} ${s.value}건${s.hasNew ? ", 확인할 일 있음" : ""}`}
             className={cn(
               "flex w-full items-start justify-between gap-[10px] rounded-[20px] border bg-surface px-[20px] py-[18px] no-underline hover:no-underline",
               SHADOW_FLOAT,
@@ -667,8 +718,9 @@ function Overview() {
             )}
           >
             <span className="flex flex-col gap-[12px]">
-              <span className="text-[14px] font-semibold text-gray-600">
+              <span className="flex items-center gap-[6px] text-[14px] font-semibold text-gray-600">
                 {s.label}
+                {s.hasNew && <NewMark />}
               </span>
               <strong className="text-[32px] leading-none font-extrabold text-gray-900">
                 {s.value}
@@ -743,7 +795,21 @@ function Overview() {
                   </time>
                   {/* 모바일은 제목 아래 줄에 콜라보 이름 — 좁으면 줄마다 한 줄 · 두 줄이 섞여 들쭉날쭉했다. */}
                   <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[8px] max-sm:flex-col max-sm:gap-y-[3px]">
-                    <b className="font-semibold text-gray-900">{e.title}</b>
+                    <span className="flex min-w-0 items-center gap-[6px]">
+                      <span className="shrink-0 text-[12px] font-semibold text-gray-500">
+                        {ACTIVITY_KIND[e.kind]}
+                      </span>
+                      <span aria-hidden className="text-gray-300">
+                        ·
+                      </span>
+                      {e.unread && (
+                        <>
+                          <NewMark />
+                          <span className="sr-only">확인 안 한 공지</span>
+                        </>
+                      )}
+                      <b className="font-semibold text-gray-900">{e.title}</b>
+                    </span>
                     {/* 브랜드 - 콜라보 이름(알림 목록과 같은 틀) — 브랜드는 옅게, 콜라보 이름은 한 단계 진하게, 사이 "-"
                         (11-30 사용자 "브랜드명이랑 캠페인명을 구분해서", 예전엔 "참인터랙티브 이것은 …"처럼 붙어 있었다). */}
                     <span className="truncate text-[12px] text-gray-400 max-sm:w-full">

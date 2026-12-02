@@ -99,6 +99,8 @@ export interface PreviewCollab {
   staffScript: string;
   targetStores: number;
   appliedStores: number;
+  /** 진행 확정으로 모집이 끝남 — 모집 기간이 남아도 모집 마감 · 신청만 한 매장은 미선정. */
+  recruitClosed?: boolean;
   standing: Standing;
   /** 신청 순서(광고주에게 보이는 순서) — 매장 화면엔 따로 보이지 않는다. */
   slotNo?: number;
@@ -123,10 +125,16 @@ export interface PreviewCollab {
    */
   collabCancelledAt?: string;
   collabCancelledBy?: "brand" | "admix" | null;
+  /** 이 매장 기록이 마지막으로 바뀐 때(ISO) — 신청 안 했으면 없다. */
+  lastAt?: string | null;
 }
 
-/** 콜라보 취소 알림을 확인한 표시 — 공지 확인 기록(readNoticeIds)에 콜라보마다 이 값을 남긴다(서버는 아무 id나 받는다). */
-export const COLLAB_CANCEL_SEEN = "collab-cancelled";
+/** 서명할 매장 계약서의 서명 링크 token — 확정 매장 · 광고주 진행 확정 뒤 · 서명 전에만. */
+export const contractToSignOf = (c: PreviewCollab) =>
+  c.standing === "confirmed" && c.contract?.status === "pending"
+    ? c.contract.token
+    : null;
+
 /** 콜라보를 취소한 쪽 이름 — 광고주 · admix. */
 export const cancellerOf = (c: Pick<PreviewCollab, "collabCancelledBy">) =>
   c.collabCancelledBy === "admix" ? "admix" : "광고주";
@@ -224,24 +232,27 @@ export function categoryOf(
     if (today >= c.installDate) return "ongoing";
     return "upcoming";
   }
+  // 진행 확정으로 모집이 끝나면 신청만 한 매장은 미선정 — 목록에서 빠지고 참여 이력에만.
+  if (c.standing === "candidate" && c.recruitClosed) return null;
   if (["candidate", "requested"].includes(c.standing))
     return "upcoming";
-  return today <= c.recruitEnd ? "recruiting" : null;
+  return today <= c.recruitEnd && !c.recruitClosed ? "recruiting" : null;
 }
 
 /**
  * 모집 중 콜라보에서 "이 매장이 지금 무엇을 할 수 있나" — 대시보드 · 콜라보 목록 카드가 같은 기준을 쓴다.
- *   open 신청 가능 · closing 3일 안 마감 · blocked 기간이 겹쳐 신청 불가 · passed 미참여로 답함
+ *   open 신청 가능 · closing 3일 안 마감 · blocked 기간이 겹쳐 신청 불가 · passed 미참여로 답함 · applied 참여 신청함
  * 목표 매장이 차도 신청을 받는다(광고주가 고름, 11-26) — 예전 waitlist(대기 신청)는 뺐다.
  */
 export type RecruitKind =
-  "open" | "closing" | "blocked" | "passed";
+  "open" | "closing" | "blocked" | "passed" | "applied";
 export function recruitKindOf(
   c: PreviewCollab,
   today = todayKst(),
 ): RecruitKind {
   if (c.standing === "blocked") return "blocked";
   if (c.standing === "passed") return "passed";
+  if (c.standing === "candidate") return "applied";
   return diffDays(c.recruitEnd, today) <= 3 ? "closing" : "open";
 }
 
@@ -251,6 +262,7 @@ export function recruitBadgeOf(c: PreviewCollab, today = todayKst()) {
   return {
     blocked: "신청 불가",
     passed: "미참여",
+    applied: "참여 신청함",
     closing: left === 0 ? "오늘 마감" : `마감 임박 D-${left}`,
     open: `모집 중 · D-${left}`,
   }[recruitKindOf(c, today)];
@@ -275,7 +287,9 @@ export function chipOf(
     case "blocked":
       return { label: "기간이 겹쳐요", tone: "gray" };
     case "candidate":
-      return { label: "신청함", tone: "blue" };
+      return c.recruitClosed
+        ? { label: "미선정", tone: "gray" }
+        : { label: "신청함", tone: "blue" };
     case "requested":
       return { label: "확정 요청 도착", tone: "amber" };
     case "confirmed":
@@ -286,7 +300,7 @@ export function chipOf(
       const left = diffDays(c.recruitEnd, today);
       return {
         label: `모집 중 · ${left === 0 ? "오늘 마감" : `D-${left}`}`,
-        tone: "purple",
+        tone: "blue",
       };
     }
   }
@@ -309,7 +323,9 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
     case "blocked":
       return "진행 중인 콜라보와 기간(설치~철수)이 겹쳐 신청할 수 없어요";
     case "candidate":
-      return "광고주가 신청 매장을 보고 고르면 확정 요청을 드려요";
+      return c.recruitClosed
+        ? "모집이 끝나 이번 콜라보에는 선정되지 않았어요"
+        : "광고주가 신청 매장을 보고 고르면 확정 요청을 드려요";
     case "requested":
       return `${kstStamp(c.confirmDue)}까지 진행 항목을 확인하고 최종 확정해 주세요`;
     case "declined":
@@ -369,31 +385,52 @@ export function confirmItemsOf(c: PreviewCollab) {
   ];
 }
 
-/** 참여 이력의 상태 — 확정된 콜라보 + 미참여 · 취소. */
+/** 참여 이력 상태 — waiting 신청(확정 요청 받음 포함) · unselected 미선정(확정 기한까지 광고주가 고르지 않은 신청). */
 export type HistoryStatus =
-  "active" | "scheduled" | "completed" | "declined" | "cancelled";
+  | "waiting"
+  | "active"
+  | "scheduled"
+  | "completed"
+  | "declined"
+  | "unselected"
+  | "cancelled";
 export const HISTORY_LABEL: Record<HistoryStatus, string> = {
+  waiting: "신청",
   active: "진행 중",
   scheduled: "진행 예정",
   completed: "완료",
   declined: "미참여",
+  unselected: "미선정",
   cancelled: "취소",
 };
 export const HISTORY_TONE: Record<HistoryStatus, Tone> = {
+  waiting: "blue",
   active: "purple",
   scheduled: "blue",
   completed: "green",
   declined: "gray",
+  unselected: "gray",
   cancelled: "red",
 };
+/** ISO → KST 날짜 "YYYY-MM-DD". */
+const kstDay = (iso: string) =>
+  new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 export function historyStatusOf(
   c: PreviewCollab,
   today = todayKst(),
 ): HistoryStatus | null {
   if (c.standing === "declined") return "declined";
   // 미참여로 답한 콜라보 — 모집이 끝난 뒤에 참여 이력에 "미참여"로 남는다(모집 중엔 아직 바꿀 수 있어 목록에).
-  if (c.standing === "passed") return today > c.recruitEnd ? "declined" : null;
+  if (c.standing === "passed")
+    return c.recruitClosed || today > c.recruitEnd ? "declined" : null;
   if (c.standing === "cancelled") return "cancelled";
+  // 확정 요청 받음 — 기한이 지나면 서버가 미참여로 닫는다(collab_contract_service._expire_overdue).
+  if (c.standing === "requested") return "waiting";
+  // 신청함 — 확정 기한 날까지는 광고주가 고를 수 있어 확정 대기, 그 뒤로도 고르지 않았으면 미선정.
+  if (c.standing === "candidate")
+    return c.recruitClosed || today > kstDay(c.confirmDue)
+      ? "unselected"
+      : "waiting";
   if (c.standing !== "confirmed") return null;
   const cat = categoryOf(c, today);
   return cat === "done"
@@ -403,17 +440,24 @@ export function historyStatusOf(
       : "scheduled";
 }
 
+/** 최근 활동 종류 — confirm 최종 확정 · task 설치 · 점검 사진 · notice 공지 · cancel 콜라보 취소. */
+export type ActivityKind = "confirm" | "task" | "notice" | "cancel";
+
 /** 최근 활동 — 확정 · 설치 · 사진 · 공지를 시간 순으로. */
 export function activityOf(state: PreviewState) {
   const out: {
     id: string;
     collabId: string;
+    /** 종류 — 최근 활동 줄 앞 칩(확정 · 할 일 · 공지 · 취소). */
+    kind: ActivityKind;
     title: string;
     collab: string;
     /** 브랜드 · 콜라보 이름 따로 — 최근 활동이 둘을 나눠 보여 준다(11-30 사용자 "브랜드명이랑 캠페인명을 구분해서"). */
     brand: string;
     collabTitle: string;
     at: string;
+    /** 아직 "확인했어요"를 누르지 않은 공지. */
+    unread?: boolean;
   }[] = [];
   for (const c of state.collabs) {
     const name = `${c.brand} ${c.title}`;
@@ -422,6 +466,7 @@ export function activityOf(state: PreviewState) {
       out.push({
         id: `${c.id}-cf`,
         collabId: c.id,
+        kind: "confirm",
         title: "최종 확정",
         collab: name,
         ...names,
@@ -434,6 +479,7 @@ export function activityOf(state: PreviewState) {
       out.push({
         id: `${c.id}-${p.step}`,
         collabId: c.id,
+        kind: "task",
         title:
           p.step === "install"
             ? "설치 완료"
@@ -446,17 +492,20 @@ export function activityOf(state: PreviewState) {
       out.push({
         id: n.id,
         collabId: c.id,
-        title: `공지 · ${n.title}`,
+        kind: "notice",
+        title: n.title,
         collab: name,
         ...names,
         at: n.at,
+        unread: !state.reads.includes(n.id),
       });
     // 콜라보 취소(12-01 사용자 "제휴사 대시보드의 최근 활동 … 에 남게").
     if (c.standing === "cancelled" && c.collabCancelledAt)
       out.push({
         id: `${c.id}-cancel`,
         collabId: c.id,
-        title: `콜라보 취소 · ${cancellerOf(c)}`,
+        kind: "cancel",
+        title: `${cancellerOf(c)}가 취소했어요`,
         collab: name,
         ...names,
         at: c.collabCancelledAt,
@@ -465,95 +514,3 @@ export function activityOf(state: PreviewState) {
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** 지금 확인할 일 — 점검 사진 · 확정 요청 · 안 읽은 공지. */
-export function todosOf(state: PreviewState, today = todayKst()) {
-  const todos: {
-    id: string;
-    collabId: string;
-    kind: "photo" | "confirm" | "cancelled" | "contract" | "answer" | "notice";
-    title: string;
-    /** 브랜드 · 콜라보 이름 — 알림 목록이 콜라보 이름만 한 단계 진하게 보여 준다(11-27 사용자 "조금 임팩트"). */
-    brand: string;
-    collabTitle: string;
-    /** 이름 뒤에 " · "로 붙는 설명(없으면 이름만). */
-    detail: string;
-    /** 마감 날짜(11.06) — 알림 목록이 detail 뒤에 Chip + "마감"으로 붙인다(11-27 사용자). */
-    due?: string;
-  }[] = [];
-  for (const c of state.collabs) {
-    const due = dueStepOf(c, today);
-    if (due && categoryOf(c, today) === "ongoing")
-      todos.push({
-        id: `photo-${c.id}`,
-        collabId: c.id,
-        kind: "photo",
-        title: `${STEP_LABEL[due.step]} 사진을 올려 주세요`,
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: `${due.day}일차 남은 수량`,
-      });
-    // 새로 열린 콜라보 — 참여 / 미참여를 묻는다(11-12 사용자). 마감까지 답이 없으면 무응답.
-    if (c.standing === "none" && categoryOf(c, today) === "recruiting")
-      todos.push({
-        id: `answer-${c.id}`,
-        collabId: c.id,
-        kind: "answer",
-        title: "새 콜라보에 참여할까요?",
-        // 예전 "· 11.06까지 답해 주세요" → 날짜 Chip + "마감"(11-27 사용자).
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: "",
-        due: md(c.recruitEnd),
-      });
-    // 콜라보 취소 — 알림을 누르면(확인) 빠진다(12-01 사용자 "… 알림에 남게").
-    if (
-      c.standing === "cancelled" &&
-      c.collabCancelledAt &&
-      !c.readNoticeIds?.includes(COLLAB_CANCEL_SEEN)
-    )
-      todos.push({
-        id: `cancelled-${c.id}`,
-        collabId: c.id,
-        kind: "cancelled",
-        title: `${cancellerOf(c)}가 콜라보를 취소했어요`,
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: kstStamp(c.collabCancelledAt),
-      });
-    if (c.standing === "requested")
-      todos.push({
-        id: `confirm-${c.id}`,
-        collabId: c.id,
-        kind: "confirm",
-        title: "최종 확정 요청이 도착했어요",
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: `${kstStamp(c.confirmDue)}까지`,
-      });
-    // 매장 계약서(110) — 브랜드가 진행을 확정하면 확정 매장에 서명 요청(12-01 사용자 흐름 "각 확정 매장 계약서 작성").
-    if (c.contract?.status === "pending" && c.standing === "confirmed")
-      todos.push({
-        id: `contract-${c.id}`,
-        collabId: c.id,
-        kind: "contract",
-        title: "매장 계약서에 서명해 주세요",
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: "",
-      });
-    const unread = c.notices.filter((n) => !state.reads.includes(n.id)).length;
-    if (unread && c.standing === "confirmed")
-      todos.push({
-        id: `notice-${c.id}`,
-        collabId: c.id,
-        kind: "notice",
-        title: `새 공지 ${unread}건`,
-        brand: c.brand,
-        collabTitle: c.title,
-        detail: "진행 안내함에서 확인",
-      });
-  }
-  // 확정 요청은 기한이 있으니 맨 위 — 대시보드 "확정할 콜라보" 구역을 알림으로 옮겼다(2026-11-09 사용자).
-  return todos.sort((a, b) => TODO_ORDER[a.kind] - TODO_ORDER[b.kind]);
-}
-const TODO_ORDER = { confirm: 0, cancelled: 1, contract: 2, photo: 3, answer: 4, notice: 5 } as const;

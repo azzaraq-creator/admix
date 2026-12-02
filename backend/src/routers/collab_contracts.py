@@ -127,12 +127,19 @@ class ProductionCostIn(BaseModel):
     amount: int = Field(..., ge=0, le=10_000_000_000)
 
 
+class StoreCostIn(BaseModel):
+    store_id: str = Field(..., min_length=1, max_length=40)
+    amount: int = Field(..., ge=0, le=10_000_000_000)
+
+
 class PaymentNoticeIn(BaseModel):
     due_date: date
-    # 확정 매장 금액 — 계산서 합계는 이 금액 + 제작비.
+    # 금액 정한 확정 매장 합계 — 계산서 합계는 이 금액 + 금액 협의 매장 금액 + 제작비.
     amount: int = Field(..., ge=0, le=10_000_000_000)
-    # admix 제작비 — 제작 항목마다 금액(12-01).
+    # admix 제작비 — 제작 항목마다 금액.
     production_costs: list[ProductionCostIn] = Field(default_factory=list, max_length=20)
+    # 금액 협의 매장 금액 — 매장마다.
+    store_costs: list[StoreCostIn] = Field(default_factory=list, max_length=200)
 
 
 class PaidIn(BaseModel):
@@ -161,7 +168,12 @@ def admin_notice_payment(
 ) -> dict:
     """입금 기한 · 금액 알리기(다시 보내면 바꾼다)."""
     return cc.admin_notice_payment(
-        db, collab_id, body.due_date, body.amount, [c.model_dump() for c in body.production_costs]
+        db,
+        collab_id,
+        body.due_date,
+        body.amount,
+        [c.model_dump() for c in body.production_costs],
+        [c.model_dump() for c in body.store_costs],
     )
 
 

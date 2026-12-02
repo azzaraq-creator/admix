@@ -33,6 +33,8 @@ class Collab(Base):
     recruit_end = Column(Date, nullable=False)
     # 최종 확정 기한(시각까지) — 확정 요청을 받은 매장은 이때까지 확정한다.
     confirm_due = Column(DateTime(timezone=True), nullable=True)
+    # 모집 마감 시각(111) — 비면 모집 기간대로, 차 있으면 기간이 남아도 마감. 진행 확정 때 채우고 어드민이 열고 닫는다.
+    recruit_closed_at = Column(DateTime(timezone=True), nullable=True)
     install_date = Column(Date, nullable=False)
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
@@ -73,6 +75,15 @@ class Collab(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="CollabReportFile.created_at",
+    )
+    # 광고주 계약서 줄(110) — 진행을 확정하면 생기고, 모집을 다시 열어 진행 확정을 되돌리면 지운다.
+    # 단계(collab_service.phase_of)가 진행 확정 뒤를 "준비"로 가르는 데 쓴다. 읽기만.
+    brand_contract = relationship(
+        "CollabContract",
+        primaryjoin="and_(Collab.id == foreign(CollabContract.collab_id), CollabContract.party == 'brand')",
+        uselist=False,
+        viewonly=True,
+        lazy="selectin",
     )
 
 

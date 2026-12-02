@@ -13,7 +13,7 @@ import { PARTNERS_DASHBOARD_HREF, advBizLockOf } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
 import { markPartnersPending, usePartnersPending } from "./partnersPending";
-import { useRecruitingCount } from "./workspace/partnerState";
+import { useDashboardTodoCount, useRecruitingCount } from "./workspace/partnerState";
 
 /*
  * 콜라보 메뉴 공용 — PC 사이드바(PartnersSidebar)와 모바일 위 띠 · 아래 탭 바(PartnersMobileNav)가 같이 쓴다.
@@ -26,8 +26,10 @@ export type PartnersMenuItem = {
   href: string;
   /** 이 경로로 시작하면 활성. */
   activePrefix?: string;
-  /** 이름 옆 숫자(제휴사 "콜라보 참여" — 지금 신청할 수 있는 모집 중 콜라보). 0 · 없음이면 안 보인다. */
+  /** 이름 옆 빨간 숫자(제휴사 "콜라보 참여" — 지금 신청할 수 있는 모집 중 콜라보, "대시보드" — 확정 요청 · 올릴 사진). 0 · 없음이면 안 보인다. */
   badge?: number;
+  /** 숫자를 읽어 줄 말(화면 읽기) — "신청할 수 있는 콜라보 n개". */
+  badgeLabel?: string;
 };
 
 /**
@@ -182,10 +184,11 @@ export function usePartnersNav(member: boolean) {
   const partner = me?.member_category === "partner";
   const advertiser = me?.member_category === "advertiser";
   const stores = useMyPartnersStores();
-  // 협약을 마치고 담당자가 매장을 연결해야 나머지 메뉴 · 알림이 열린다.
+  // 협약을 마치고 담당자가 매장을 연결해야 나머지 메뉴가 열린다.
   const hasStore =
     partner && Boolean(me?.partner_agreed_at) && (stores.data?.length ?? 0) > 0;
   const recruiting = useRecruitingCount();
+  const todo = useDashboardTodoCount();
   // 회원 정보 · (제휴사면) 매장 여부를 받는 동안은 메뉴를 비워 둔다 — 회원 유형을 모르는 사이 비회원용 "소개" 메뉴가
   // 잠깐 켜졌다가 제휴사 메뉴로 바뀌거나(새 탭으로 열 때, 11-08 사용자), 대시보드 하나였다가 늘어나지 않게. 다 받으면 한 번에 그린다.
   const menuLoading = meLoading || (partner && stores.isPending);
@@ -194,7 +197,11 @@ export function usePartnersNav(member: boolean) {
     : partner
       ? hasStore
         ? PARTNER_MENU.map((m) =>
-            m.key === "collabs" ? { ...m, badge: recruiting } : m,
+            m.key === "collabs"
+              ? { ...m, badge: recruiting, badgeLabel: `신청할 수 있는 콜라보 ${recruiting}개` }
+              : m.key === "dashboard"
+                ? { ...m, badge: todo, badgeLabel: `할 일 ${todo}개` }
+                : m,
           )
         : PARTNER_MENU_START
       : advertiser

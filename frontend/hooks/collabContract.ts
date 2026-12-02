@@ -80,7 +80,15 @@ export const contractApi = {
     api
       .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/proceed`)
       .then((r) => r.data),
-  adminNotice: (collabId: string, body: { due_date: string; amount: number; production_costs?: ProductionCost[] }) =>
+  adminNotice: (
+    collabId: string,
+    body: {
+      due_date: string;
+      amount: number;
+      production_costs?: ProductionCost[];
+      store_costs?: { store_id: string; amount: number }[];
+    },
+  ) =>
     api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment`, body).then((r) => r.data),
   adminPaid: (collabId: string, paid: boolean) =>
     api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/paid`, { paid }).then((r) => r.data),
@@ -193,7 +201,12 @@ export function useAdminContractActions(collabId: string) {
     reopen: useMutation({ mutationFn: () => contractApi.adminReopen(collabId), onSuccess: put }),
     proceed: useMutation({ mutationFn: () => contractApi.adminProceed(collabId), onSuccess: put }),
     notice: useMutation({
-      mutationFn: (body: { due_date: string; amount: number; production_costs?: ProductionCost[] }) => contractApi.adminNotice(collabId, body),
+      mutationFn: (body: {
+        due_date: string;
+        amount: number;
+        production_costs?: ProductionCost[];
+        store_costs?: { store_id: string; amount: number }[];
+      }) => contractApi.adminNotice(collabId, body),
       onSuccess: put,
     }),
     paid: useMutation({ mutationFn: (paid: boolean) => contractApi.adminPaid(collabId, paid), onSuccess: put }),

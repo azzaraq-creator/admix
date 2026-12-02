@@ -93,8 +93,12 @@ def _collab(db: Session, *, offset: int = 0, target: int = 1) -> dict:
 
 def test_partner_code_and_store_link(db: Session, partner: User):
     code = ps.ensure_partner_code(db, partner)
-    assert code and code.startswith("P-")
+    # 회원 고유번호도 매장 ID 처럼 P-XXXX-XXXX 무작위, 첫 글자는 P 가 아니다.
+    assert re.fullmatch(r"P-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}", code)
+    assert code[2] != "P"
     assert ps.partner_by_code(db, code.lower().replace("-", "")).id == partner.id
+    assert ps.partner_by_code(db, code[2:]).id == partner.id
+    assert ps.normalize_partner_code("p1") == "P-0001"
     store = _store(db, partner)
     # 매장 ID(094) — S-XXXX-XXXX, 0 · O · 1 · I · L 없는 무작위 8자, 첫 글자는 S 가 아니다.
     assert re.fullmatch(r"S-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}", store.store_code)
@@ -106,6 +110,22 @@ def test_partner_code_and_store_link(db: Session, partner: User):
     # 한 회원이 매장 여러 곳
     _store(db, partner)
     assert len(ps.list_mine(db, partner)) == 2
+
+
+def test_summary_agreed_stores(db: Session, partner: User):
+    """대시보드 "협약 매장" — 지금 유효한 협약을 한 회원이 연결된 매장 수(회원 하나에 여러 곳, 해지 · 예전 판은 빼고)."""
+    ps.ensure_partner_code(db, partner)
+    base = cs.admin_summary(db)["members"]["agreedStores"]
+    _store(db, partner)
+    _store(db, partner)
+    assert cs.admin_summary(db)["members"]["agreedStores"] == base  # 협약 전
+    partner.partner_agreed_at = datetime.now(timezone.utc)
+    partner.partner_agreement_version = PARTNER_AGREEMENT_VERSION
+    db.commit()
+    assert cs.admin_summary(db)["members"]["agreedStores"] == base + 2
+    partner.partner_termination_effective_on = cs.today_kst()  # 해지해 오늘부터 끝남
+    db.commit()
+    assert cs.admin_summary(db)["members"]["agreedStores"] == base
 
 
 def test_menu_photos_admin_only(db: Session, partner: User):
@@ -673,6 +693,8 @@ def test_store_responses(db: Session, partner: User):
     items = [{"id": sid}]
     cs.attach_store_responses(db, items)
     assert items[0]["collabResponses"]["joined"] == 1
+    # 응답 = 참여 · 미참여로 답한 것 전부, 참여 = 확정된 것만 — 아직 신청만 했으니 참여 0
+    assert items[0]["collabResponses"]["answered"] == 2 and items[0]["collabResponses"]["participated"] == 0
     row = next(x for x in cs.admin_progress(db) if x["id"] == a["id"])
     assert row["progress"]["responses"]["joined"] >= 1
 

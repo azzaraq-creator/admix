@@ -48,7 +48,9 @@ def test_advertiser_sees_collab_store_counts(db: Session, made):  # noqa: F811
     cs.admin_update(db, cid, {"min_stores": 4, "target_stores": 12})
     db.expire_all()
     mine = next(r for r in rs.list_mine(db, advertiser) if r["id"] == rid)
-    assert mine["collab"] == {"minStores": 4, "targetStores": 12}
+    assert {k: mine["collab"][k] for k in ("minStores", "targetStores")} == {"minStores": 4, "targetStores": 12}
+    # 모집 기간 · 확정 기한 · 모집 마감(111)도 같이 간다(어드민이 바꾸면 광고주 일정이 따라가게).
+    assert mine["collab"]["recruitEnd"] and mine["collab"]["recruitClosedAt"] is None
     # 기획안 · 의뢰서 값은 그대로.
     assert (mine["minStores"], mine["targetStores"]) == (6, 10)
 
@@ -74,7 +76,7 @@ def test_advertiser_log_on_admin_detail(db: Session, made, stores):  # noqa: F81
 
     rs.applicant_action(db, advertiser, rid, str(s2.id), "pick")
     rs.applicant_action(db, advertiser, rid, str(s1.id), "pick")
-    # 제외는 확정 요청을 보낸 매장에만.
+    # 취소는 확정 요청을 보낸 매장에만 — 매장은 신청으로 돌아간다.
     rs.applicant_action(db, advertiser, rid, str(s1.id), "exclude")
     db.expire_all()
     log = cs.admin_get(db, cid)["advertiserLog"]
@@ -83,7 +85,7 @@ def test_advertiser_log_on_admin_detail(db: Session, made, stores):  # noqa: F81
         "confirmed",
         "store_requested",
         "store_requested",
-        "store_declined",
+        "store_unrequested",
     ]
     assert log[0]["detail"].startswith("CR-")
     assert log[2]["storeName"] == s2.name and log[2]["storeCode"] == s2.store_code

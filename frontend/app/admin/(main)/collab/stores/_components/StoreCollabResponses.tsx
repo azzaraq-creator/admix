@@ -7,24 +7,38 @@ import { useState } from "react";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { useAdminStoreCollabs } from "@/hooks/adminPartners";
 import { dotDateTime, shortDate } from "@/lib/adminCollab";
-import type { AdminStoreCollabs, StoreCollabResponse } from "@/lib/partners";
+import type { AdminStoreCollabs } from "@/lib/partners";
 
 type Item = AdminStoreCollabs["items"][number];
 
-const RESPONSE_LABEL: Record<StoreCollabResponse, string> = {
-  joined: "참여",
-  passed: "미참여",
-  silent: "무응답",
-  waiting: "답 기다림",
-};
-const TABS: StoreCollabResponse[] = ["joined", "passed", "silent", "waiting"];
+/**
+ * 응답 · 참여 · 미참여 · 무응답 — 모집 중이라 아직 답 안 한 콜라보는 보이지 않는다.
+ * 응답 = 참여 · 미참여로 답한 콜라보 전부. 신청했지만 안 됐거나 확정 뒤 콜라보가 취소돼도 응답에 남는다.
+ * 참여 = 확정까지 됐고 콜라보가 취소되지 않은 것만.
+ */
+type View = "answered" | "joined" | "passed" | "silent";
 
-const EMPTY: Record<StoreCollabResponse, string> = {
-  joined: "참여한 콜라보가 없어요.",
-  passed: "미참여로 답한 콜라보가 없어요.",
-  silent: "무응답으로 끝난 콜라보가 없어요.",
-  waiting: "답을 기다리는 콜라보가 없어요.",
-};
+const VIEWS: { key: View; label: string; empty: string }[] = [
+  { key: "answered", label: "응답", empty: "응답한 콜라보가 없어요." },
+  { key: "joined", label: "참여", empty: "확정까지 된 콜라보가 없어요." },
+  { key: "passed", label: "미참여", empty: "미참여로 답한 콜라보가 없어요." },
+  { key: "silent", label: "무응답", empty: "무응답으로 끝난 콜라보가 없어요." },
+];
+
+function inView(it: Item, view: View): boolean {
+  switch (view) {
+    case "answered":
+      return it.response === "joined" || it.response === "passed";
+    case "joined":
+      return (
+        it.response === "joined" &&
+        it.status === "confirmed" &&
+        it.phase !== "cancelled"
+      );
+    default:
+      return it.response === view;
+  }
+}
 
 /** 참여한 콜라보가 어떻게 됐는지 — 참여 줄 상태 · 콜라보 단계로. */
 function outcomeOf(it: Item): {
@@ -55,58 +69,45 @@ function outcomeOf(it: Item): {
  */
 export function StoreCollabResponses({ storeId }: { storeId: string }) {
   const { data, isLoading } = useAdminStoreCollabs(storeId);
-  const [tab, setTab] = useState<StoreCollabResponse>("joined");
-  const counts = data?.counts;
-  const tabs = TABS.filter(
-    (t) => t !== "waiting" || (counts?.waiting ?? 0) > 0,
-  );
-  const items = (data?.items ?? []).filter((it) => it.response === tab);
+  const [tab, setTab] = useState<View>("answered");
+  const all = data?.items ?? [];
+  const count = (v: View) => all.filter((it) => inView(it, v)).length;
+  const items = all.filter((it) => inView(it, tab));
 
   return (
-    <AdminPanel
-      title="콜라보 참여"
-      desc="새 콜라보마다 참여 · 미참여를 물어요. 모집이 끝날 때까지 답이 없으면 무응답이에요."
-    >
+    <AdminPanel title="콜라보 참여">
       {isLoading || !data ? (
         <p className="text-sm text-disabled">불러오는 중…</p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-[8px] md:max-w-[480px]">
-            {(["joined", "passed", "silent"] as const).map((k) => (
+          <div className="grid grid-cols-4 gap-[8px] md:max-w-[640px]">
+            {VIEWS.map((v) => (
               <div
-                key={k}
+                key={v.key}
                 className="flex flex-col gap-[2px] rounded-[12px] bg-gray-50 px-[14px] py-[10px]"
               >
-                <span className="text-xs text-disabled">
-                  {RESPONSE_LABEL[k]}
-                </span>
+                <span className="text-xs text-disabled">{v.label}</span>
                 <span className="text-xl font-bold text-black">
-                  {data.counts[k]}
+                  {count(v.key)}
                 </span>
               </div>
             ))}
           </div>
-          {/* 언제부터 답할 수 있었는지 · 세지 않는 모집 안내는 뺐다(2026-11-12 사용자). 답 기다리는 수는 탭에 보인다. */}
-          {!data.since && (
-            <p className="text-xs text-disabled">
-              연결 회원이 협약서를 작성하면 새 콜라보마다 참여 여부를 물어요.
-            </p>
-          )}
 
           <Tabs
             selectedKey={tab}
-            onSelectionChange={(key) => setTab(key as StoreCollabResponse)}
+            onSelectionChange={(key) => setTab(key as View)}
           >
             <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto">
               <Tabs.List aria-label="응답">
-                {tabs.map((t) => (
+                {VIEWS.map((v) => (
                   <Tabs.Tab
-                    key={t}
-                    id={t}
+                    key={v.key}
+                    id={v.key}
                     className="gap-[4px] px-[12px] whitespace-nowrap"
                   >
-                    {RESPONSE_LABEL[t]}
-                    <span className="text-disabled">{data.counts[t]}</span>
+                    {v.label}
+                    <span className="text-disabled">{count(v.key)}</span>
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 ))}
@@ -121,12 +122,14 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
                   key={it.collabId}
                   className={i ? "border-t border-gray-100" : undefined}
                 >
-                  <Row it={it} />
+                  <Row it={it} passChip={tab === "answered"} />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="py-[12px] text-sm text-disabled">{EMPTY[tab]}</p>
+            <p className="py-[12px] text-sm text-disabled">
+              {VIEWS.find((v) => v.key === tab)?.empty}
+            </p>
           )}
         </>
       )}
@@ -134,9 +137,15 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
   );
 }
 
-function Row({ it }: { it: Item }) {
+/** passChip — 응답 탭에선 미참여 줄에도 칩을 붙여 참여 줄과 나눠 본다. */
+function Row({ it, passChip }: { it: Item; passChip: boolean }) {
   const ended = it.phase === "done" || it.phase === "cancelled";
-  const outcome = it.response === "joined" ? outcomeOf(it) : null;
+  const outcome =
+    it.response === "joined"
+      ? outcomeOf(it)
+      : it.response === "passed" && passChip
+        ? { label: "미참여", color: "default" as const }
+        : null;
   return (
     <Link
       href={
@@ -174,9 +183,6 @@ function Row({ it }: { it: Item }) {
         )}
         {it.response === "silent" && (
           <span>{shortDate(it.recruitEnd)} 모집 마감까지 답 없음</span>
-        )}
-        {it.response === "waiting" && (
-          <span>{shortDate(it.recruitEnd)}까지 답을 기다려요</span>
         )}
       </span>
     </Link>

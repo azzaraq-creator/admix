@@ -116,6 +116,7 @@ const PHASE_COLOR: Record<
   scheduled: "default",
   recruiting: "accent",
   selecting: "warning",
+  preparing: "default",
   running: "success",
   done: "default",
   cancelled: "danger",
