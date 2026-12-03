@@ -9,6 +9,7 @@ import { MixieChatPanel } from "./MixieChatPanel";
 import { MobileTabBar } from "./MobileTabBar";
 import { MobileTopNav } from "./MobileTopNav";
 import { ShellContent } from "./ShellContent";
+import { CallFab } from "@/components/common/CallFab";
 import { PageTourHost } from "@/components/common/PageTour";
 import { USER_TOKEN_COOKIE } from "@/lib/userToken";
 
@@ -40,6 +41,11 @@ export async function ClientShell({ children }: { children: ReactNode }) {
             <MobileTopNav member={member} />
             <ShellContent>{children}</ShellContent>
             <MobileTabBar />
+            {/* 문의 페이지엔 전화 카드가 있어 띄우지 않는다. */}
+            <CallFab
+              hideOn={["/contact"]}
+              className="absolute right-[16px] bottom-[max(calc(16px+var(--tabbar-space)),calc(var(--call-fab-above)+12px))] sm:right-[24px] sm:bottom-[max(24px,calc(var(--call-fab-above)+12px))]"
+            />
           </div>
           <LoginModal />
           <PartnerResumeModal />

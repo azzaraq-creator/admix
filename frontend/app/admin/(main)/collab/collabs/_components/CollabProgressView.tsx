@@ -43,8 +43,12 @@ const PHASES: CollabPhase[] = [
 type Tab = "all" | CollabPhase;
 
 
-type DetailTabId = "stores" | "deal";
-const TAB_LABEL: Record<DetailTabId, string> = { stores: "참여 매장", deal: "계약 · 입금" };
+type DetailTabId = "stores" | "deal" | "production";
+const TAB_LABEL: Record<DetailTabId, string> = {
+  stores: "참여 매장",
+  deal: "계약 · 입금",
+  production: "admix 제작",
+};
 
 /** admix가 처리할 일 — 계약 · 입금 차례 + 설치 · 점검 사진 · 재입고. 줄마다 처리할 상세 탭. */
 function todosOf(
@@ -56,7 +60,11 @@ function todosOf(
   const confirmed = c.counts.confirmed;
   const out: { text: string; tab: DetailTabId }[] = [];
   if (deal)
-    for (const t of dealTurnsOf(deal)) if (t.todo) out.push({ text: t.text, tab: "deal" });
+    for (const t of dealTurnsOf(deal))
+      if (t.todo)
+        out.push({ text: t.text, tab: deal.stage === "production" ? "production" : "deal" });
+  if (deal?.storeChangeTodo)
+    out.push({ text: `대체 매장 다시 제안 ${deal.storeChangeTodo}곳`, tab: "stores" });
   if (today >= c.installDate && confirmed > p.installed)
     out.push({ text: `설치 사진 없음 ${confirmed - p.installed}곳`, tab: "stores" });
   if (p.photoDue > 0) out.push({ text: `점검 사진 늦음 ${p.photoDue}곳`, tab: "stores" });

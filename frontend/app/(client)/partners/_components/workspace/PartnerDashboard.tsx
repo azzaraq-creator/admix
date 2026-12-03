@@ -821,6 +821,12 @@ function Overview() {
                         {e.collabTitle}
                       </span>
                     </span>
+                    {e.note && (
+                      // 참여 취소 사유 — 다음 줄에 한 줄로.
+                      <span className="w-full truncate text-[12px] text-gray-500 sm:mt-[2px]">
+                        사유: {e.note}
+                      </span>
+                    )}
                   </span>
                 </Link>
               </li>

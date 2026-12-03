@@ -330,7 +330,8 @@ def test_calendar_follows_close_and_proceed(db: Session, partner: User):  # noqa
     ccs.admin_proceed(db, cid)
     got = item()
     assert got["recruitClosedOn"] == today.isoformat() and got["proceededOn"] == today.isoformat()
-    assert got["phase"] == "preparing" and cs.admin_get(db, cid)["phase"] == "preparing"
+    detail = cs.admin_get(db, cid)
+    assert got["phase"] == "preparing" and detail["phase"] == "preparing" and detail["proceededAt"]
     # 콜라보 진행의 다음 일정 — 모집 마감 · 최종 확정 기한은 지났으니 설치부터.
     row = next(x for x in cs.admin_progress(db) if x["id"] == cid)
     assert row["progress"]["nextLabel"] == "설치"
@@ -339,6 +340,6 @@ def test_calendar_follows_close_and_proceed(db: Session, partner: User):  # noqa
     # 모집 기간(recruitEnd)은 그대로 — 달력이 마감한 날로 앞당겨 그린다.
     assert got["recruitEnd"] > today.isoformat()
     out = cs.admin_update(db, cid, {"recruit_closed": False})
-    assert out["phase"] == "recruiting"
+    assert out["phase"] == "recruiting" and out["proceededAt"] is None
     got = item()
     assert got["recruitClosedOn"] is None and got["proceededOn"] is None and got["phase"] == "recruiting"

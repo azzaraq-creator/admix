@@ -127,7 +127,7 @@ const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
             { label: "계약서 보내기", unit: "건", hint: "진행을 확정했는데 금액 · 입금 기한을 정해 계약서를 보내지 않은 콜라보", value: k.noticeTodo, href: "/admin/collab/collabs", todo: true },
             { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인", value: k.brandReview, href: "/admin/collab/collabs", todo: true },
             { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전", value: k.paymentOverdue, href: "/admin/collab/collabs", todo: true },
-            { label: "제작 시작", unit: "건", hint: "입금을 확인했는데 admix 제작을 시작하지 않은 콜라보", value: k.productionTodo, href: "/admin/collab/collabs", todo: true },
+            { label: "제작 시작", unit: "개", hint: "입금을 확인했는데 아직 시작하지 않은 admix 제작 항목", value: k.productionTodo, href: "/admin/collab/collabs", todo: true },
           ],
         },
       ]

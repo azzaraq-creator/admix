@@ -17,7 +17,7 @@ import {
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-export const PHONE = "02-582-4560";
+export const PHONE = "010-7488-4754";
 export const EMAIL = "admix.support@gmail.com";
 
 const KAKAO_CHAT_URL = "http://pf.kakao.com/_PaSXX/chat";

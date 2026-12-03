@@ -380,6 +380,26 @@ export const adminCollabApi = {
         { store_code: storeCode },
       )
       .then((r) => r.data),
+  /** 매장 변동(117) — 확정 매장이 진행하지 못함. 대체 매장 ID가 있으면 광고주에게 제안. */
+  dropParticipant: (
+    participantId: string,
+    reason: string,
+    proposedStoreCode: string | null,
+  ) =>
+    api
+      .post<AdminCollabDetail>(
+        `/admin/collab/participants/${enc(participantId)}/drop`,
+        { reason, proposed_store_code: proposedStoreCode },
+      )
+      .then((r) => r.data),
+  /** 매장 변동에 대체 매장을 나중에 · 다시 제안한다. */
+  proposeReplacement: (changeId: string, storeCode: string) =>
+    api
+      .post<AdminCollabDetail>(
+        `/admin/collab/store-changes/${enc(changeId)}/proposal`,
+        { store_code: storeCode },
+      )
+      .then((r) => r.data),
   bulkStatus: (
     collabId: string,
     participantIds: string[],

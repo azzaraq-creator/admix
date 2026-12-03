@@ -86,4 +86,4 @@ npm run dev                          # http://localhost:3000
 
 ## 배포
 
-AWS Amplify(`main` push 자동 빌드/배포) — 운영 `https://www.admixai.co.kr`.
+AWS Amplify(`main` push 자동 빌드/배포) — 운영 `https://www.admix.co.kr`.

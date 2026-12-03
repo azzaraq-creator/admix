@@ -102,7 +102,7 @@ const ROLES: {
   },
   {
     chip: "매장",
-    image: "/images/partners_3.jpg",
+    image: "/images/partners_3.png",
     title: ["우리 매장에 맞는", "협업에 참여"],
     note: [
       "등록비와 이용료 없이 제휴를 신청합니다.",

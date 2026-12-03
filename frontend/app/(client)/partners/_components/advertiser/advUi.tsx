@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MediaImage } from "@/components/common/MediaImage";
 import { useMyBrands } from "@/hooks/partners";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
@@ -173,6 +174,7 @@ export function ActionBar({
 }) {
   return (
     <Card
+      {...CALL_FAB_AVOID}
       className={cn(
         "sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200",
         stack && "max-sm:flex-wrap max-sm:pr-[16px]",

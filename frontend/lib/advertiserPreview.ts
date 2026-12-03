@@ -22,8 +22,10 @@ import {
   COLLAB_GRADE_FEE,
   wonLabel,
   type CollabGrade,
+  type CollabRequestEntry,
   type CollabRequestMine,
   type CollabScope,
+  type StoreChangeState,
   type PartnersStore,
 } from "@/lib/partners";
 import {
@@ -341,6 +343,13 @@ export interface StoreChange {
   timing: string;
   reason: string;
   replacement?: string;
+  /** 서버 매장 변동(117) — 빠진 매장 · 대체(제안) 매장. 신청 매장 목록에 없는 매장도 있어 같이 받는다. */
+  store?: StoreRef;
+  replacementStore?: StoreRef;
+  /** 서버 매장 변동 진행 — 예시 콜라보엔 없다(replacement 로 대체 · 찾는 중). */
+  state?: StoreChangeState;
+  /** 수락해 보낸 확정 요청의 매장 확정 기한. */
+  replacementDue?: string;
 }
 
 /** 보고서 재료(예시) — 매장별 남은 수량(1 · 2 · 3차 점검)과 재입고 · 회수 수량. */
@@ -1194,7 +1203,7 @@ export function reportsOf(c: AdvCollab, today = PREVIEW_TODAY): ReportLink[] {
 export function todoOf(
   c: AdvCollab,
   today = PREVIEW_TODAY,
-): { text: string; kind?: "proceed" | "decide" | "contract" | "review" | "pay" | "report" | "returned" } | null {
+): { text: string; kind?: "proceed" | "decide" | "contract" | "review" | "pay" | "report" | "returned" | "change" } | null {
   if (c.status === "cancelled")
     return {
       text: c.billing?.cancelledAt
@@ -1236,10 +1245,12 @@ export function todoOf(
   }
   if (pay === "awaiting" && c.billing)
     return {
-      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금해 주세요 · 기한을 넘기면 위약금이 생겨요`,
+      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금해 주세요`,
       kind: "pay",
     };
   if (pay === "overdue") return { text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄어요 — admix에 연락해 주세요", kind: "pay" };
+  // 매장 변동(117) — admix가 제안한 대체 매장에 답할 차례.
+  if (c.changes.some((x) => x.state === "proposed")) return { text: "admix가 대체 매장을 제안했어요", kind: "change" };
   if (c.delay?.status === "pending")
     return { text: `일정 조정 확인 중 · 확정 매장 ${c.delay.confirmed.length}/${st.confirmed}곳 확인` };
   if (p === "review" || p === "confirming") {
@@ -1785,6 +1796,39 @@ export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCol
   };
 }
 
+/** 매장 변동이 언제였나 — 시작 전 · 진행 중 · 끝난 뒤. */
+export function changeTiming(at: string, startDate: string, endDate: string): string {
+  const d = kstDate(at);
+  if (d < startDate) return `시작 ${diffDays(startDate, d)}일 전`;
+  if (d <= endDate) return `진행 ${diffDays(d, startDate) + 1}일째`;
+  return "진행이 끝난 뒤";
+}
+
+const storeRefOf = (s: CollabRequestEntry["store"]): StoreRef => ({
+  id: s.id,
+  name: s.name,
+  area: s.area,
+  grade: (s.grade as CollabGrade | null) ?? null,
+  fee: s.fee,
+  image: s.image,
+});
+
+/** 서버 매장 변동(117) → 매장 변동 탭 — 진행 확정 뒤 빠진 확정 매장 · 사유 · admix가 제안한 대체 매장과 진행. */
+export function changesOf(r: Pick<CollabRequestMine, "changes">, startDate: string, endDate: string): StoreChange[] {
+  return (r.changes ?? []).map((x) => ({
+    id: x.id,
+    storeId: x.store.id,
+    at: x.at ?? "",
+    timing: x.at ? changeTiming(x.at, startDate, endDate) : "",
+    reason: x.reason,
+    replacement: x.proposed?.id,
+    store: storeRefOf(x.store),
+    replacementStore: x.proposed ? storeRefOf(x.proposed) : undefined,
+    state: x.state,
+    replacementDue: x.replacementDue ?? undefined,
+  }));
+}
+
 /** 서버 매장 모집(111) — 모집을 닫은 때(recruitClosedAt) 칸이 오는 서버에서만. 없으면 undefined(의뢰 일정 · 진행 확정으로 센다). */
 export function recruitOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["recruit"] {
   const k = r.collab;
@@ -1879,6 +1923,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     })),
     ...(avg ? { estimateAvg: avg } : {}),
     ...applicantsOf(r),
+    changes: changesOf(r, startDate, endDate),
   });
 }
 

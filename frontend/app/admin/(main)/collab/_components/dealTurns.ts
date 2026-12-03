@@ -14,6 +14,8 @@ export interface DealTurn {
   text: string;
   /** admix가 처리할 일 — 메뉴 숫자(dealsTodoCount)에 들어가는 것. 제작 중처럼 기다리는 일은 false. */
   todo: boolean;
+  /** 할 일 수 — 제작 시작은 항목마다 하나. 없으면 1. */
+  n?: number;
 }
 
 /** 지금 누가 무엇을 할 차례인지 — 한 콜라보에 둘 이상일 수 있다(광고주 계약서 확인 + 매장 서명 등). */
@@ -55,12 +57,20 @@ export function dealTurnsOf(d: CollabDeal): DealTurn[] {
       break;
     case "production":
       out.push(
-        d.production.startedAt
-          ? { who: "admix", text: "제작 중", todo: false }
-          : { who: "admix", text: "제작 시작", todo: true },
+        d.production.todo > 0
+          ? {
+              who: "admix",
+              text: `제작 시작 ${d.production.todo}개`,
+              todo: true,
+              n: d.production.todo,
+            }
+          : { who: "admix", text: "제작 중", todo: false },
       );
       break;
   }
+  // 보낸 뒤 매장이 바뀜 — 입금 확인 전이면 금액을 고쳐 다시 보낸다(서버 contractResend 와 같은 기준).
+  if (d.stage !== "cancelled" && d.payment.storesChanged && !d.payment.paidAt)
+    out.push({ who: "admix", text: "매장 바뀜 · 계약서 다시 보내기", todo: true });
   const left = d.storeCount.total - d.storeCount.signed;
   if (d.brand && d.stage !== "cancelled" && left > 0)
     out.push({ who: "store", text: `매장 계약서 서명 ${left}곳`, todo: false });
@@ -69,4 +79,6 @@ export function dealTurnsOf(d: CollabDeal): DealTurn[] {
 
 /** admix가 처리할 일 수 — 콜라보 하나 기준(메뉴 숫자 dealsTodoCount 와 같은 기준). */
 export const dealTodoCount = (d: CollabDeal | undefined) =>
-  d ? dealTurnsOf(d).filter((t) => t.todo).length : 0;
+  d
+    ? dealTurnsOf(d).reduce((a, t) => a + (t.todo ? (t.n ?? 1) : 0), 0)
+    : 0;

@@ -70,3 +70,17 @@ def test_rest_invalid(days):
     with pytest.raises(HTTPException) as e:
         ps._clean_hours({"slots": [_slot(d) for d in days]})
     assert e.value.status_code == 400
+
+
+def test_admin_form_accepts_what_service_allows():
+    """어드민 매장 저장 입력 검사가 서비스가 받는 운영 시간(요일마다 한 줄 · 나머지 평일)을 막지 않는다."""
+    from src.routers.partners import AdminPartnersStoreIn
+
+    week = [{"days": d, "open": "09:00", "close": "18:00"} for d in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")]
+    assert len(AdminPartnersStoreIn(hours={"slots": week, "closed": []}).hours.slots) == 7
+    rest = [
+        {"days": "mon", "open": "09:00", "close": "18:00"},
+        {"days": "rest_weekday", "open": "10:00", "close": "20:00"},
+        {"days": "weekend", "open": "11:00", "close": "17:00"},
+    ]
+    assert AdminPartnersStoreIn(hours={"slots": rest, "closed": []}).hours.slots[1].days == "rest_weekday"

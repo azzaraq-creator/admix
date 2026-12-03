@@ -477,11 +477,9 @@ export interface AdminPartnersStore extends PartnersStore {
   gradeScores?: GradeScores;
   /** 상세 조회 때만 — 처리 전 수정 요청 수. */
   requestsPending?: number;
-  /** 목록 조회 때만 — 콜라보 응답 수. answered · participated 는 매장 상세와 같은 기준. */
+  /** 목록 조회 때만 — 콜라보 응답 수. participated 는 매장 상세와 같은 기준. */
   collabResponses?: StoreCollabCounts & {
-    /** 응답 — 참여 · 미참여로 답한 것 전부(신청했지만 안 됨 · 확정 뒤 콜라보 취소도). */
-    answered: number;
-    /** 참여 — 확정됐고 콜라보가 취소되지 않은 것만. */
+    /** 참여 — 확정까지 된 것(확정 뒤 콜라보가 취소돼도 센다). */
     participated: number;
   };
 }
@@ -813,6 +811,8 @@ export interface AdminCollab {
   recruitEnd: string;
   /** 모집 마감 시각(111) — 진행 확정 · 어드민 마감. 비면 모집 기간대로 열림. */
   recruitClosedAt?: string | null;
+  /** 진행 확정한 때 — 진행 확정 전이거나 모집을 다시 열어 되돌렸으면 null. */
+  proceededAt?: string | null;
   confirmDue: string | null;
   installDate: string;
   startDate: string;
@@ -905,6 +905,43 @@ export interface AdminCollabDetail extends AdminCollab {
   reportFiles: CollabReportFile[];
   /** 광고주 기록(12-01) — 의뢰서 · 기획안 차수 · 확정 · 취소와 신청 매장에 한 일(확정 요청 · 빼기 · 제외), 오래된 순. */
   advertiserLog?: AdminCollabAdvertiserLog[];
+  /** 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장(대리 확정), 남긴 순. */
+  storeChanges?: AdminStoreChange[];
+}
+
+/** 매장 변동 진행 — 찾는 중 · 광고주 답 기다림 · 광고주 거절 · 매장 확정 기다림 · 확정 안 됨(매장 거절 · 기한 지남) · 대체 완료. */
+export type StoreChangeState = "none" | "proposed" | "rejected" | "requested" | "failed" | "replaced";
+
+export interface AdminStoreChange {
+  id: string;
+  at: string | null;
+  reason: string;
+  createdBy: string | null;
+  state: StoreChangeState;
+  store: AdminStoreChangeRef | null;
+  /** admix가 광고주에게 제안한 대체 매장 — 다시 제안하면 덮인다. */
+  proposal: {
+    store: AdminStoreChangeRef | null;
+    at: string | null;
+    by: string | null;
+    answer: "accepted" | "rejected" | null;
+    answeredAt: string | null;
+  } | null;
+  /** 광고주가 수락해 확정 요청을 보낸 매장 — 매장별 확정 기한. */
+  replacement:
+    | (AdminStoreChangeRef & {
+        participantId: string;
+        status: ParticipantStatus;
+        confirmDue: string | null;
+        confirmedAt: string | null;
+      })
+    | null;
+}
+
+export interface AdminStoreChangeRef {
+  storeId: string;
+  storeCode: string | null;
+  storeName: string;
 }
 
 export interface AdminCollabAdvertiserLog {
@@ -1113,6 +1150,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
   } | null;
   /** 이 의뢰로 연 매장 모집에 들어온 신청(104, 11-30) — 신청 순. 모집 전이면 빈 목록. */
   entries?: CollabRequestEntry[];
+  /** 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장(없으면 찾는 중). 남긴 순. */
+  changes?: CollabRequestChange[];
   /**
    * 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109) — 어드민이 고친 값. 모집 전이면 null.
    * 모집 마감일 · 확정 마감 · 모집을 닫은 때(111 — 진행 확정하면 닫히고 어드민이 다시 열거나 기간을 바꾼다). 111 전 서버엔 없다.
@@ -1125,6 +1164,20 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     confirmDue?: string | null;
     recruitClosedAt?: string | null;
   } | null;
+}
+
+/** 매장 변동 한 건(117) — 빠진 매장 · 사유 · admix가 제안한 대체 매장과 진행. */
+export interface CollabRequestChange {
+  id: string;
+  at: string | null;
+  reason: string;
+  state: StoreChangeState;
+  store: CollabRequestEntry["store"];
+  proposed: CollabRequestEntry["store"] | null;
+  proposedAt: string | null;
+  answeredAt: string | null;
+  /** 수락해 보낸 확정 요청의 매장 확정 기한. */
+  replacementDue: string | null;
 }
 
 /** 매장 모집 신청 한 곳(104) — declined 는 확정 요청 뒤 빠진 매장(어드민 미참여). */

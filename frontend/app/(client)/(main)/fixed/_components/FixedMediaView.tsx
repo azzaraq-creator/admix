@@ -400,8 +400,9 @@ export function FixedMediaView({ only }: { only?: MediaFindOnly } = {}) {
   const trafficOn = useTrafficSetting();
   const popGrid = usePopGridState();
   // 인구 분포 창의 "차량" — 인구 분포 격자와 따로 켠다. 켰을 때만 받는다.
+  // 광고주 매장 찾기(only)는 인구 분포 · 차량을 쓰지 않는다 — 매체 찾기에서 켜 둔 기억이 있어도 묻지 않는다.
   const { data: trafficVolumeData } = useMediaTrafficVolume(
-    popGrid.vehicle.query,
+    only ? null : popGrid.vehicle.query,
   );
   // 지도 영역은 실시간 인구·교통을 켰을 때만 상태로 둔다 — 꺼 둔 채로 지도를 옮기거나 확대·축소할 때마다
   // 이 화면 전체(목록 카드 포함)가 다시 그려져 태블릿에서 지도가 버벅였다.
@@ -723,7 +724,7 @@ export function FixedMediaView({ only }: { only?: MediaFindOnly } = {}) {
         getViewport={() => lastViewportRef.current}
         onHoverArea={setHoverArea}
         onHoverMedia={setHoverMarker}
-        popGrid={shownPop}
+        popGrid={only ? undefined : shownPop}
         only={only}
         mapSlot={
           <MapArea
@@ -801,7 +802,7 @@ export function FixedMediaView({ only }: { only?: MediaFindOnly } = {}) {
                       }
             }
             // 가이드 중에는 예시 상태(useGuidePopGrid) — 실시간 인구 단계에선 끈 스위치만 보여 묶음 모양이 늘 같게.
-            popGrid={shownPop}
+            popGrid={only ? undefined : shownPop}
             // 가이드가 지도 스위치 묶음을 밝히는 동안 모바일에서도 펼쳐 둔다.
             forceLayersOpen={mapGuide}
             onLiveViewport={(b) => {
@@ -829,7 +830,7 @@ export function FixedMediaView({ only }: { only?: MediaFindOnly } = {}) {
             }
             trafficVolume={
               // 가이드 중엔 그리지 않는다(가이드 예시 인구 분포와 섞이지 않게).
-              !mapGuide && popGrid.vehicle.query
+              !mapGuide && !only && popGrid.vehicle.query
                 ? (trafficVolumeData?.spots ?? null)
                 : null
             }

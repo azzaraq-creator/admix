@@ -125,6 +125,14 @@ export interface PreviewCollab {
    */
   collabCancelledAt?: string;
   collabCancelledBy?: "brand" | "admix" | null;
+  /**
+   * 콜라보는 그대로인데 이 매장만 빠짐(117) — 콜라보 취소와 다르게 보인다.
+   * request: 광고주가 대체 매장 확정 요청을 거둠 · store: admix가 참여를 취소(매장 변동 등).
+   */
+  cancelKind?: "request" | "store";
+  /** 위 경우에 취소한 때(ISO) · admix가 적은 사유(store 이고 적었을 때만). */
+  cancelledAt?: string;
+  cancelReason?: string;
   /** 이 매장 기록이 마지막으로 바뀐 때(ISO) — 신청 안 했으면 없다. */
   lastAt?: string | null;
 }
@@ -283,6 +291,8 @@ export function chipOf(
         tone: "gray",
       };
     case "cancelled":
+      if (c.cancelKind === "request") return { label: "요청 취소", tone: "gray" };
+      if (c.cancelKind === "store") return { label: "참여 취소", tone: "gray" };
       return { label: c.collabCancelledBy === "admix" ? "admix 취소" : "광고주 취소", tone: "red" };
     case "blocked":
       return { label: "기간이 겹쳐요", tone: "gray" };
@@ -337,6 +347,8 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
         ? `미참여로 답했어요. 모집 마감(${md(c.recruitEnd)}) 전까지 참여로 바꿀 수 있어요`
         : "이번 콜라보에는 참여하지 않았어요";
     case "cancelled":
+      if (c.cancelKind === "request") return "광고주가 확정 요청을 취소했어요. 이번 콜라보엔 참여하지 않아요";
+      if (c.cancelKind === "store") return "admix가 참여를 취소했어요. 궁금한 점은 담당자에게 문의해 주세요";
       return "광고주 사정으로 취소됐어요. 매장 책임은 없어요";
     case "confirmed":
       if (cat === "done") return "결과 보고서를 브랜드에 전달했어요";
@@ -385,7 +397,10 @@ export function confirmItemsOf(c: PreviewCollab) {
   ];
 }
 
-/** 참여 이력 상태 — waiting 신청(확정 요청 받음 포함) · unselected 미선정(확정 기한까지 광고주가 고르지 않은 신청). */
+/**
+ * 참여 이력 상태 — waiting 신청(확정 요청 받음 포함) · unselected 미선정(확정 기한까지 광고주가 고르지 않은 신청) ·
+ * cancelled 콜라보 취소 · withdrawn 광고주가 확정 요청을 취소 · removed admix가 참여를 취소(매장 변동).
+ */
 export type HistoryStatus =
   | "waiting"
   | "active"
@@ -393,7 +408,9 @@ export type HistoryStatus =
   | "completed"
   | "declined"
   | "unselected"
-  | "cancelled";
+  | "cancelled"
+  | "withdrawn"
+  | "removed";
 export const HISTORY_LABEL: Record<HistoryStatus, string> = {
   waiting: "신청",
   active: "진행 중",
@@ -402,6 +419,8 @@ export const HISTORY_LABEL: Record<HistoryStatus, string> = {
   declined: "미참여",
   unselected: "미선정",
   cancelled: "취소",
+  withdrawn: "요청 취소",
+  removed: "참여 취소",
 };
 export const HISTORY_TONE: Record<HistoryStatus, Tone> = {
   waiting: "blue",
@@ -411,6 +430,8 @@ export const HISTORY_TONE: Record<HistoryStatus, Tone> = {
   declined: "gray",
   unselected: "gray",
   cancelled: "red",
+  withdrawn: "gray",
+  removed: "gray",
 };
 /** ISO → KST 날짜 "YYYY-MM-DD". */
 const kstDay = (iso: string) =>
@@ -423,7 +444,8 @@ export function historyStatusOf(
   // 미참여로 답한 콜라보 — 모집이 끝난 뒤에 참여 이력에 "미참여"로 남는다(모집 중엔 아직 바꿀 수 있어 목록에).
   if (c.standing === "passed")
     return c.recruitClosed || today > c.recruitEnd ? "declined" : null;
-  if (c.standing === "cancelled") return "cancelled";
+  if (c.standing === "cancelled")
+    return c.cancelKind === "request" ? "withdrawn" : c.cancelKind === "store" ? "removed" : "cancelled";
   // 확정 요청 받음 — 기한이 지나면 서버가 미참여로 닫는다(collab_contract_service._expire_overdue).
   if (c.standing === "requested") return "waiting";
   // 신청함 — 확정 기한 날까지는 광고주가 고를 수 있어 확정 대기, 그 뒤로도 고르지 않았으면 미선정.
@@ -458,6 +480,8 @@ export function activityOf(state: PreviewState) {
     at: string;
     /** 아직 "확인했어요"를 누르지 않은 공지. */
     unread?: boolean;
+    /** 제목 아래 한 줄 — 참여 취소 사유. */
+    note?: string;
   }[] = [];
   for (const c of state.collabs) {
     const name = `${c.brand} ${c.title}`;
@@ -505,11 +529,26 @@ export function activityOf(state: PreviewState) {
         id: `${c.id}-cancel`,
         collabId: c.id,
         kind: "cancel",
-        title: `${cancellerOf(c)}가 취소했어요`,
+        title: `콜라보 취소 (${cancellerOf(c)})`,
         collab: name,
         ...names,
         at: c.collabCancelledAt,
       });
+    // 이 매장만 빠짐(cancelKind).
+    else if (c.standing === "cancelled" && c.cancelKind) {
+      const at = c.cancelledAt ?? c.lastAt;
+      if (at)
+        out.push({
+          id: `${c.id}-cancel`,
+          collabId: c.id,
+          kind: "cancel",
+          title: c.cancelKind === "request" ? "확정 요청 취소 (광고주)" : "참여 취소 (admix)",
+          collab: name,
+          ...names,
+          at,
+          note: c.cancelReason,
+        });
+    }
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }

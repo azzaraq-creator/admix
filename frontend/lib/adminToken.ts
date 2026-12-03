@@ -47,3 +47,23 @@ export function getAdminRefreshToken(): string | null {
 export function getAdminPersist(): boolean {
   return readCookie(ADMIN_PERSIST_COOKIE) === "1";
 }
+
+// 로그인 화면 "자동 로그인"의 지난 선택 — 로그아웃 · 세션이 끝나 쿠키를 지워도 남긴다(이 브라우저에만).
+// 없으면 튕긴 뒤 다시 로그인할 때 꺼진 채로 들어가 자동 로그인이 풀린다.
+const ADMIN_PERSIST_CHOICE_KEY = "admix.admin.autoLogin";
+
+export function getAdminPersistChoice(): boolean {
+  try {
+    return localStorage.getItem(ADMIN_PERSIST_CHOICE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAdminPersistChoice(persist: boolean) {
+  try {
+    localStorage.setItem(ADMIN_PERSIST_CHOICE_KEY, persist ? "1" : "0");
+  } catch {
+    // 저장소를 못 쓰는 브라우저는 매번 고른다.
+  }
+}

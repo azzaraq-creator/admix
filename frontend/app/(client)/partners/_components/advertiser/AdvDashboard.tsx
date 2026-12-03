@@ -79,10 +79,11 @@ export const TODO_LABEL = {
   pay: "입금",
   report: "보고서",
   returned: "기획안 확인",
+  change: "대체 매장",
 } as const;
 
 /** 할 일이 급한 순서 — 진행 확정 · 입금 · 보완 요청이 먼저. */
-const TODO_ORDER = ["proceed", "contract", "pay", "returned", "decide", "review", "report"] as const;
+const TODO_ORDER = ["proceed", "contract", "pay", "change", "returned", "decide", "review", "report"] as const;
 
 export function todosOf(collabs: AdvCollab[]) {
   return collabs
@@ -136,7 +137,7 @@ function boardNoteOf(
           ? { text: "계약서를 보내 주세요", warn: true }
           : { text: step === "review" ? "admix 계약서 확인 중" : "admix 계약서 준비 중" };
       }
-      if (pay === "awaiting" && c.billing) return { text: `${md(kstDate(c.billing.dueAt))}까지 입금 · 넘기면 위약금`, warn: true };
+      if (pay === "awaiting" && c.billing) return { text: `${md(kstDate(c.billing.dueAt))}까지 입금`, warn: true };
       return { text: "admix 확인 중" };
     }
     default:
@@ -410,10 +411,9 @@ function Overview() {
             </ul>
           </PanelCard>
         ) : (
-          // 아이콘 = 종(stroke-notification)에 face-sleep 의 zZ 를 얹은 것(11-11 사용자).
+          // 아이콘 = 종(stroke-notification)에 face-sleep 의 zZ 를 얹은 것.
           <EmptyBox icon={<MaskIcon src="/icons/stroke-notification-sleep.svg" className="size-[26px]" />}>
             <b className="text-gray-700">지금 확인할 일이 없어요.</b>
-            진행 확정 · 입금 · 보고서가 생기면 여기에 모여요.
           </EmptyBox>
         )}
       </section>

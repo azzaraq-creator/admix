@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from src.database import get_db
 from src.models.admin import Admin
 from src.models.user import User
 from src.services import collab_contract_service as cc
+from src.services import collab_production_service as cp
 from src.utils.deps import get_current_user, require_permission
 
 router = APIRouter(prefix="/partners", tags=["collab-contracts"])
@@ -43,6 +44,12 @@ def decide(request_id: str, user: User = Depends(get_current_user), db: Session 
 def cancel_collab(request_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     """모집을 시작한 콜라보 취소(캠페인 취소 · 진행 확정 뒤 취소)."""
     return cc.advertiser_cancel(db, user, request_id)
+
+
+@router.get("/me/collab-requests/{request_id}/production")
+def my_production(request_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """내 콜라보 admix 제작 — 항목마다 시작 · 완료와 시안 · 과정 · 완료 사진(시작 메모 · 올린 사람은 빼고)."""
+    return cp.advertiser_get(db, user, request_id)
 
 
 @router.get("/me/collab-requests/{request_id}/contract")
@@ -146,8 +153,11 @@ class PaidIn(BaseModel):
     paid: bool = True
 
 
-class ProductionIn(BaseModel):
-    action: str = Field(..., pattern="^(start|done|reset)$")
+class ProductionItemIn(BaseModel):
+    label: str = Field(..., min_length=1, max_length=60)
+    action: str = Field(..., pattern="^(start|note|done|undone|reset)$")
+    # 어떻게 시작했는지 — start · note 때.
+    note: str | None = Field(default=None, max_length=1000)
 
 
 @admin_router.get("/deals")
@@ -182,10 +192,36 @@ def admin_mark_paid(collab_id: str, body: PaidIn, _: Admin = Perm, db: Session =
     return cc.admin_mark_paid(db, collab_id, body.paid)
 
 
-@admin_router.post("/collabs/{collab_id}/production")
-def admin_production(collab_id: str, body: ProductionIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    """admix 제작 시작 · 완료 · 되돌리기 — 입금 확인 뒤에만."""
-    return cc.admin_production(db, collab_id, body.action)
+@admin_router.get("/collabs/{collab_id}/production")
+def admin_production(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """admix 제작 — 항목마다 어떻게 시작했는지 · 시작 · 완료와 시안 · 과정 · 완료 사진."""
+    return cp.admin_get(db, collab_id)
+
+
+@admin_router.post("/collabs/{collab_id}/production/item")
+def admin_production_item(
+    collab_id: str, body: ProductionItemIn, _: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """제작 항목 하나 시작 · 시작 메모 고치기 · 완료 · 되돌리기 — 입금 확인 뒤에만."""
+    return cp.admin_act(db, collab_id, body.label, body.action, body.note)
+
+
+@admin_router.post("/collabs/{collab_id}/production/photos")
+def admin_production_photo(
+    collab_id: str,
+    label: str = Form(..., min_length=1, max_length=60),
+    step: str = Form(...),
+    file: UploadFile = File(...),
+    admin: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """제작 사진 올리기 — step: draft 시안 · process 과정 · done 완료."""
+    return cp.admin_upload(db, collab_id, label, step, file, admin.name or admin.email)
+
+
+@admin_router.delete("/production-photos/{photo_id}")
+def admin_delete_production_photo(photo_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return cp.admin_delete_photo(db, photo_id)
 
 
 @admin_router.get("/collabs/{collab_id}/contracts")

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { contractKeys } from "@/hooks/collabContract";
 import type {
   AdminAdvCollabRequestDetail,
   AdvertiserBizAction,
@@ -205,6 +206,51 @@ export const useAddParticipant = () => {
       collabId: string;
       storeCode: string;
     }) => adminCollabApi.addParticipant(collabId, storeCode),
+    onSuccess: onSaved,
+  });
+};
+
+/**
+ * 매장 변동(117) — 빠진 매장은 계약서 줄이 서명 안 해도 되는 줄로 바뀌니 계약서도 다시 불러온다.
+ * 다시 제안할 대체 매장 수가 콜라보 진행 메뉴 숫자에 들어 있어 거래 목록도.
+ */
+function useChangeSaved() {
+  const onSaved = useCollabSaved();
+  const queryClient = useQueryClient();
+  return (detail: AdminCollabDetail) => {
+    onSaved(detail);
+    void queryClient.invalidateQueries({ queryKey: contractKeys.admin(detail.id) });
+    void queryClient.invalidateQueries({ queryKey: contractKeys.adminDeals() });
+  };
+}
+
+export const useDropParticipant = () => {
+  const onSaved = useChangeSaved();
+  return useMutation({
+    mutationFn: ({
+      participantId,
+      reason,
+      proposedStoreCode,
+    }: {
+      participantId: string;
+      reason: string;
+      proposedStoreCode: string | null;
+    }) =>
+      adminCollabApi.dropParticipant(participantId, reason, proposedStoreCode),
+    onSuccess: onSaved,
+  });
+};
+
+export const useProposeReplacement = () => {
+  const onSaved = useChangeSaved();
+  return useMutation({
+    mutationFn: ({
+      changeId,
+      storeCode,
+    }: {
+      changeId: string;
+      storeCode: string;
+    }) => adminCollabApi.proposeReplacement(changeId, storeCode),
     onSuccess: onSaved,
   });
 };

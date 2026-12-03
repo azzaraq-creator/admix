@@ -11,10 +11,14 @@ import {
 import Image from "next/image";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { adminAuthKeys, adminHomeOf, useAdminLogin } from "@/hooks/adminAuth";
-import { setAdminTokens } from "@/lib/adminToken";
+import {
+  getAdminPersistChoice,
+  setAdminPersistChoice,
+  setAdminTokens,
+} from "@/lib/adminToken";
 import { extractApiError } from "@/lib/apiError";
 import { LogoFullColor } from "@/components/icons/LogoFull";
 
@@ -25,6 +29,8 @@ import { LogoFullColor } from "@/components/icons/LogoFull";
 const CHECKBOX_ACCENT =
   "[--app-accent:var(--accent)] [--app-accent-foreground:var(--accent-foreground)]";
 
+const noSubscribe = () => () => {};
+
 export default function AdminLoginPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -32,7 +38,14 @@ export default function AdminLoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [persist, setPersist] = useState(false);
+  // 고르기 전엔 지난번 자동 로그인 선택 — 서버가 그린 첫 화면(꺼짐)과 어긋나지 않게 그린 뒤에 읽는다.
+  const [picked, setPersist] = useState<boolean | null>(null);
+  const lastChoice = useSyncExternalStore(
+    noSubscribe,
+    getAdminPersistChoice,
+    () => false,
+  );
+  const persist = picked ?? lastChoice;
   const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,6 +58,7 @@ export default function AdminLoginPage() {
         remember: persist,
       });
       setAdminTokens(res.access_token, res.refresh_token, persist);
+      setAdminPersistChoice(persist);
       // 이전 계정(또는 만료로 실패한) 내 정보가 남아 있으면 메뉴 권한이 틀리게 보인다.
       queryClient.removeQueries({ queryKey: adminAuthKeys.all });
       // 콜라보 권한만 있는 관리자는 콜라보 어드민으로 바로(11-10 사용자).

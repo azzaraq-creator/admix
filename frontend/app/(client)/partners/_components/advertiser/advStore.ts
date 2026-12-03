@@ -5,9 +5,11 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { useMyDeals } from "@/hooks/collabContract";
 import { partnersApi, partnersKeys, useMyCollabRequests } from "@/hooks/partners";
+import { api } from "@/lib/api";
 import {
   SEED_STATE,
   applicantsOf,
+  changesOf,
   applyDeal,
   cancelCollab,
   collabOfRequest,
@@ -220,14 +222,17 @@ export const advActions = {
         const brandImage = r.brandImageUrl;
         // 매장 모집 마감 · 확정 마감 · 닫은 때(111) — 어드민이 기간을 바꾸거나 닫거나 다시 열면 일정이 따라간다.
         const recruit = recruitOf(r);
+        // 매장 변동(117) — 어드민이 빼거나 대체 매장을 넣으면 따라간다.
+        const changes = changesOf(r, c.startDate, c.endDate);
         if (
           sameEntries(c.entries, next.entries) &&
           (c.brandImage ?? null) === (brandImage ?? null) &&
-          JSON.stringify(c.recruit ?? null) === JSON.stringify(recruit ?? null)
+          JSON.stringify(c.recruit ?? null) === JSON.stringify(recruit ?? null) &&
+          JSON.stringify(c.changes) === JSON.stringify(changes)
         )
           return c;
         changed = true;
-        return { ...c, ...next, brandImage, recruit };
+        return { ...c, ...next, brandImage, recruit, changes };
       });
     const added = list.filter((r) => !known.has(r.id)).map(collabOfRequest);
     if (!synced) {
@@ -296,6 +301,25 @@ export function useRememberSentRequest() {
       });
     },
     [queryClient],
+  );
+}
+
+/**
+ * 매장 변동 대체 매장 제안에 답하기(117) — 수락하면 그 매장에 확정 요청이 간다. undo 는 거절 · 수락(매장 확정 전)을 되돌려 다시 답 기다림으로.
+ * 받은 의뢰로 다시 그린다.
+ */
+export function useAnswerStoreChange() {
+  const rememberSent = useRememberSentRequest();
+  return useCallback(
+    async (requestId: string, changeId: string, action: "accept" | "reject" | "undo") => {
+      const base = `/partners/me/collab-requests/${encodeURIComponent(requestId)}/changes/${encodeURIComponent(changeId)}`;
+      const { data } =
+        action === "undo"
+          ? await api.post<CollabRequestMine>(`${base}/undo`)
+          : await api.post<CollabRequestMine>(`${base}/answer`, { accept: action === "accept" });
+      rememberSent(data);
+    },
+    [rememberSent],
   );
 }
 

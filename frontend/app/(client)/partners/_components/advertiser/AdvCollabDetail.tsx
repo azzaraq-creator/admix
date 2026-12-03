@@ -8,6 +8,7 @@ import {
   Link,
   Popover,
   Tabs,
+  toast,
   Tooltip,
 } from "@heroui/react";
 import {
@@ -34,6 +35,7 @@ import { LoadingState } from "@/components/common/RouteStates";
 import { contractKeys, useMyContract, useMyContractActions } from "@/hooks/collabContract";
 import { partnersApi, partnersKeys } from "@/hooks/partners";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
+import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   CANCEL_HALF_REFUND_DAYS,
   COURSE,
@@ -84,6 +86,7 @@ import {
   type PrepKey,
   type ReportKind,
   type Schedule,
+  type StoreChange,
   type StoreRef,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
@@ -96,6 +99,7 @@ import {
   kstStamp,
   md,
   periodDays,
+  type Tone,
 } from "@/lib/partnersPreview";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
@@ -105,12 +109,20 @@ import {
   openedHere,
 } from "../workspace/CollabDetail";
 import { PanelCard, SectionHead, StatusChip } from "../workspace/workspaceUi";
-import { advActions, useAdvServerSync, useAdvState, useApplicantAction, useRememberSentRequest } from "./advStore";
+import {
+  advActions,
+  useAdvServerSync,
+  useAdvState,
+  useAnswerStoreChange,
+  useApplicantAction,
+  useRememberSentRequest,
+} from "./advStore";
 import { advListHref } from "./AdvCollabList";
 import { AdvPlanReview, type PlanReviewHandle } from "./AdvPlanReview";
 import { PlanFilePreview } from "./PlanFilePreview";
 import { PlanStoreDetail } from "./PlanStoreModal";
 import { InvoiceModal, ReportModal } from "./advDocs";
+import { ProductionItems, advProductionKey, productionHint, useAdvProduction } from "./advProduction";
 import { ScheduleCalendar, scheduleMonthCount } from "./ScheduleCalendar";
 import {
   ADV_FROM,
@@ -136,7 +148,24 @@ import {
  * 진행 중 소진 현황은 보여 주지 않고 보고 시점의 보고서로만 알린다(프로토타입 원칙). 누른 결과는 이 탭에만 남는다.
  */
 
-type Tab = "overview" | "plan" | "schedule" | "stores" | "cost" | "documents" | "changes";
+type Tab = "overview" | "plan" | "schedule" | "stores" | "cost" | "make" | "documents" | "changes";
+/** 탭 묶음 — 위 줄은 묶음, 아래 작은 탭 줄은 그 묶음의 탭(하나뿐이면 작은 탭 줄은 숨긴다). */
+type TabGroup = "before" | "running" | "result";
+const TAB_GROUPS: [TabGroup, string][] = [
+  ["before", "시작 전"],
+  ["running", "진행 중"],
+  ["result", "문서/결과"],
+];
+const GROUP_OF: Record<Tab, TabGroup> = {
+  overview: "before",
+  plan: "before",
+  schedule: "before",
+  stores: "running",
+  cost: "running",
+  make: "running",
+  changes: "running",
+  documents: "result",
+};
 
 function StatusIcon({ c }: { c: AdvCollab }) {
   const cls = "size-[22px]";
@@ -171,11 +200,22 @@ function RefreshButton({ requestId }: { requestId?: string }) {
       await Promise.all([
         qc.refetchQueries({ queryKey: partnersKeys.collabRequests() }, { throwOnError: true }),
         qc.refetchQueries({ queryKey: contractKeys.deals() }, { throwOnError: true }),
-        ...(requestId ? [qc.refetchQueries({ queryKey: contractKeys.mine(requestId) }, { throwOnError: true })] : []),
+        ...(requestId
+          ? [
+              qc.refetchQueries({ queryKey: contractKeys.mine(requestId) }, { throwOnError: true }),
+              qc.refetchQueries({ queryKey: advProductionKey(requestId) }, { throwOnError: true }),
+            ]
+          : []),
       ]);
-      say("새로 불러왔어요.");
+      toast("새로 불러왔어요.", {
+        timeout: TOAST_TIMEOUT,
+        indicator: <RefreshCw data-slot="toast-default-icon" />,
+      });
     } catch {
-      say("불러오지 못했어요. 잠시 뒤 다시 해 주세요.");
+      toast("불러오지 못했어요. 잠시 뒤 다시 해 주세요.", {
+        timeout: TOAST_TIMEOUT,
+        indicator: <RefreshCw data-slot="toast-default-icon" className="text-red-400" />,
+      });
     } finally {
       setBusy(false);
     }
@@ -941,7 +981,8 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
         {/* 합계는 칸 맨 아래(12-01 사용자 "합계는 맨 밑에 배치해 줘! 위에 신청 매장도 동일하게"). */}
         {pending.length > 0 && <FeeSum rows={pending} />}
         {!pending.length && !declined.length && p !== "upcoming" && (
-          <EmptyBox>
+          // 매장을 모두 확정했을 때는 아래 확정 매장이 본문이라 낮게.
+          <EmptyBox compact={!cancelled && confirmedRows.length > 0}>
             {cancelled ? "취소한 콜라보예요." : confirmedRows.length ? "확정을 기다리는 매장이 없어요." : "아직 신청한 매장이 없어요."}
           </EmptyBox>
         )}
@@ -1118,10 +1159,15 @@ function ReceiptLine({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
-/** 빈 칸 — 신청 매장 · 확정 매장이 비었거나 모집 전일 때 큰 회색 칸(11-26 사용자: "시작 전에 칸이 너무 작은데 크게" · "UI는 신청 매장과 동일하게"). */
-function EmptyBox({ children }: { children: ReactNode }) {
+/** 빈 칸 — 신청 매장 · 확정 매장이 비었거나 모집 전일 때 큰 회색 칸. compact 는 다른 칸이 본문일 때 낮게. */
+function EmptyBox({ children, compact }: { children: ReactNode; compact?: boolean }) {
   return (
-    <p className="flex min-h-[120px] items-center justify-center rounded-[16px] bg-gray-50 px-[16px] py-[28px] text-center text-[15px] break-keep text-gray-600 sm:min-h-[160px]">
+    <p
+      className={cn(
+        "flex items-center justify-center rounded-[16px] bg-gray-50 px-[16px] text-center text-[15px] break-keep text-gray-600",
+        compact ? "py-[18px]" : "min-h-[120px] py-[28px] sm:min-h-[160px]",
+      )}
+    >
       <span>{children}</span>
     </p>
   );
@@ -1143,12 +1189,15 @@ function ProceedCard({
   locked,
   onProceed,
   contract,
+  onOpenMake,
 }: {
   c: AdvCollab;
   locked: boolean;
   onProceed: () => void;
   /** 계약서 상태(110) — 진행 확정 뒤 서버 의뢰만. */
   contract?: AdvertiserContract;
+  /** admix 제작 탭으로 — 줄 오른쪽 "항목별로 보기". */
+  onOpenMake?: () => void;
 }) {
   const cost = costOf(c);
   const b = c.billing;
@@ -1234,11 +1283,18 @@ function ProceedCard({
               ? [
                   [
                     "admix 제작",
-                    b.production.doneAt
-                      ? `${kstStamp(b.production.doneAt)} 완료`
-                      : b.production.startedAt
-                        ? `${kstStamp(b.production.startedAt)} 시작 · 제작 중`
-                        : "곧 시작해요",
+                    <span key="make" className="flex flex-wrap items-center gap-x-[10px] gap-y-[2px]">
+                      {b.production.doneAt
+                        ? `${kstStamp(b.production.doneAt)} 완료`
+                        : b.production.startedAt
+                          ? `${kstStamp(b.production.startedAt)} 시작 · 제작 중`
+                          : "곧 시작해요"}
+                      {onOpenMake && (
+                        <Link onPress={onOpenMake} className="text-[13px] font-semibold text-primary-600">
+                          항목별로 보기
+                        </Link>
+                      )}
+                    </span>,
                   ] as [string, ReactNode],
                 ]
               : []),
@@ -1328,17 +1384,17 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
 }
 
 /**
- * 계산서 영수증 아랫단 — 입금 기한 · 입금(12-01 사용자 "입금 날짜(계약일로부터 7일 이내)와 영수증처럼 계산서를 보여줘").
+ * 계산서 영수증 아랫단 — 입금 기한 · 입금.
  * 기한은 admix가 계약서와 함께 정해 보낸다(기본 보내는 날 + 7일) — 보내기 전엔 날짜 대신 글. 입금은 계약서 확인 뒤.
  */
 function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof paymentOf> }) {
-  // 계약서를 받은 뒤(서명 · 확인 중)도 기한은 이미 정해져 있어 위약금 안내를 같이 둔다.
+  // 계약서를 받은 뒤(서명 · 확인 중)도 기한은 이미 정해져 있어 같이 강조한다.
   const owing = pay === "awaiting" || pay === "contract";
   const due = b.pendingNotice
     ? { value: `계약서를 보낸 날부터 ${PAYMENT_NOTICE_DAYS}일 이내`, sub: "admix가 계약서와 함께 날짜를 알려 드려요" }
     : {
         value: `${b.issuedAt ? mdw(kstDate(b.dueAt)) : kstStamp(b.dueAt)}까지`,
-        sub: pay === "overdue" ? "기한이 지나 진행이 멈췄어요 · admix에 연락해 주세요" : owing ? "기한을 넘기면 위약금이 생겨요" : undefined,
+        sub: pay === "overdue" ? "기한이 지나 진행이 멈췄어요 · admix에 연락해 주세요" : undefined,
       };
   return (
     <>
@@ -1558,30 +1614,263 @@ function Documents({
   );
 }
 
-function Changes({ c }: { c: AdvCollab }) {
+/** 새로 신청한 매장 · 답할 대체 매장 제안 — 빨간 N(매장 화면 공지 NEW와 같은 빨강). 작은 탭이라 한 글자. */
+function FreshChip({ count, label = "새로 신청한 매장", unit = "곳" }: { count: number; label?: string; unit?: string }) {
+  return (
+    <Chip
+      size="sm"
+      aria-label={`${label} ${count}${unit}`}
+      className="h-[18px] min-w-[18px] justify-center rounded-[6px] bg-red-500 px-[4px] text-[11px] font-bold text-white"
+    >
+      N
+    </Chip>
+  );
+}
+
+/** admix 제작 탭 — 항목마다 진행 상태와 올린 사진(시안 · 과정 · 완료). */
+function Make({ requestId }: { requestId?: string }) {
+  const q = useAdvProduction(requestId);
   return (
     <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
-      {/* 설명 "매장에는 금전 책임을 두지 않고 …"는 뺐다(11-26 사용자 "없애줘"). */}
+      <PanelHead title="admix 제작" hint={productionHint(q.data)} />
+      {q.isPending ? (
+        <LoadingState />
+      ) : q.isError ? (
+        <EmptyBox>불러오지 못했어요. 새로고침을 눌러 다시 해 주세요.</EmptyBox>
+      ) : !q.data.items.length ? (
+        <EmptyBox>admix가 만드는 항목이 없어요.</EmptyBox>
+      ) : (
+        <ProductionItems items={q.data.items} />
+      )}
+    </PanelCard>
+  );
+}
+
+/** 매장 변동 한 줄의 상태 칩 · 오른쪽 칸 이름 — 서버 진행(117)이 있으면 그대로, 예시 콜라보는 대체 · 찾는 중. */
+function changeView(x: StoreChange): { state: NonNullable<StoreChange["state"]>; tone: Tone; label: string; side: string } {
+  const state = x.state ?? (x.replacement ? "replaced" : "none");
+  switch (state) {
+    case "proposed":
+      return { state, tone: "amber", label: "답해 주세요", side: "admix 제안" };
+    case "rejected":
+      return { state, tone: "gray", label: "거절함", side: "거절한 제안" };
+    case "requested":
+      return { state, tone: "purple", label: "확정 기다림", side: "확정 요청" };
+    case "replaced":
+      return { state, tone: "green", label: "대체 완료", side: "대체 매장" };
+    case "failed":
+      return { state, tone: "gray", label: "다시 찾는 중", side: "대체 매장" };
+    default:
+      return { state, tone: "gray", label: "찾는 중", side: "대체 매장" };
+  }
+}
+
+/** onStay — 답하면 기본 탭이 바뀌어(답할 제안이 없어지면 매장 변동이 기본이 아님) 다른 탭으로 넘어가지 않게 이 탭에 묶는다. */
+function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
+  const answer = useAnswerStoreChange();
+  const [asking, setAsking] = useState<{ change: StoreChange; store: StoreRef; accept: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const [undoAsk, setUndoAsk] = useState<{ change: StoreChange; store: StoreRef } | null>(null);
+  const [storeView, setStoreView] = useState<PlanStore | null>(null);
+  const run = async () => {
+    if (!asking || !c.requestId) return;
+    onStay();
+    setBusy(true);
+    try {
+      await answer(c.requestId, asking.change.id, asking.accept ? "accept" : "reject");
+      say(
+        asking.accept
+          ? `${asking.store.name}에 확정 요청을 보냈어요.`
+          : "제안을 거절했어요. admix가 다른 매장을 찾아요.",
+      );
+      setAsking(null);
+    } catch (err) {
+      say(extractApiError(err) || "답하지 못했어요. 잠시 뒤 다시 해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  // 답 되돌리기 — 거절은 확인 창 없이 바로, 수락(매장에 간 확정 요청을 거둠)은 confirmUndo 창을 거친다.
+  const undo = async (x: StoreChange) => {
+    if (!c.requestId) return;
+    onStay();
+    setUndoing(x.id);
+    try {
+      await answer(c.requestId, x.id, "undo");
+      say(x.state === "requested" ? "확정 요청을 거뒀어요. 다시 답할 수 있어요." : "거절을 되돌렸어요. 다시 답할 수 있어요.");
+    } catch (err) {
+      say(extractApiError(err) || "되돌리지 못했어요. 잠시 뒤 다시 해 주세요.");
+    } finally {
+      setUndoing(null);
+    }
+  };
+  return (
+    <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
       <PanelHead title="매장 변동" />
-      {/* 비었으면 신청 매장 탭과 같은 큰 회색 칸(11-26 사용자: "UI를 신청 매장과 동일하게"). */}
       {!c.changes.length && <EmptyBox>매장 변동이 없어요.</EmptyBox>}
+      {/* 한 건 = 상태 칩 · 때 한 줄 + [진행 불가 매장 · 사유] → [대체 매장 · 할 일] 두 칸(휴대폰은 위아래). */}
       <ul className="flex flex-col empty:hidden">
-        {c.changes.map((x, i) => (
-          <li key={x.id} className={cn("flex flex-col gap-[4px] px-[4px] py-[12px] text-[13px]", i > 0 && "border-t border-gray-100")}>
-            <p className="break-keep text-gray-800">
-              <b className="text-gray-900">{storeOf(c, x.storeId)?.name}</b> 미진행 ({x.reason}) →{" "}
-              {x.replacement ? (
-                <b className="text-primary-600">{storeOf(c, x.replacement)?.name}(으)로 대체</b>
-              ) : (
-                "대체 매장 찾는 중"
-              )}
-            </p>
-            <p className="text-[12px] text-gray-400">
-              {kstStamp(x.at)} · {x.timing}
-            </p>
-          </li>
-        ))}
+        {c.changes.map((x, i) => {
+          const rep = x.replacementStore ?? (x.replacement ? storeOf(c, x.replacement) : undefined);
+          const dropped = x.store ?? storeOf(c, x.storeId);
+          const v = changeView(x);
+          const showRep = !!rep && v.state !== "none" && v.state !== "failed";
+          return (
+            <li
+              key={x.id}
+              className={cn("flex flex-col gap-[10px] py-[16px]", i > 0 && "border-t border-gray-100")}
+            >
+              <div className="flex items-center justify-between gap-[8px]">
+                <StatusChip tone={v.tone}>{v.label}</StatusChip>
+                <span className="text-[12px] text-gray-400">
+                  {kstStamp(x.at)}
+                  {x.timing ? ` · ${x.timing}` : ""}
+                </span>
+              </div>
+              <div className="grid gap-[8px] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)]">
+                <div className="flex min-w-0 flex-col gap-[10px] rounded-[14px] bg-gray-50 p-[14px]">
+                  <span className="text-[12px] font-semibold text-gray-500">진행 불가</span>
+                  <div className="flex min-w-0 items-center gap-[10px]">
+                    <StoreThumb store={dropped} className="size-[36px] rounded-[10px]" />
+                    <span className="truncate text-[14px] font-semibold text-gray-900">{dropped?.name ?? "매장"}</span>
+                  </div>
+                  <p className="text-[13px] leading-[1.5] break-keep text-gray-600 [overflow-wrap:anywhere]">
+                    {x.reason}
+                  </p>
+                </div>
+                <ArrowRight className="size-[16px] self-center text-gray-400 max-sm:mx-auto max-sm:rotate-90" aria-hidden />
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-col gap-[10px] rounded-[14px] p-[14px]",
+                    showRep ? "bg-gray-50" : "border border-dashed border-gray-200",
+                  )}
+                >
+                  <span className="text-[12px] font-semibold text-gray-500">{v.side}</span>
+                  {showRep && rep ? (
+                    <div className="flex min-w-0 items-center justify-between gap-[12px] max-sm:flex-col max-sm:items-stretch">
+                      <div className="flex min-w-0 items-center gap-[10px]">
+                        <StoreThumb store={rep} className="size-[36px] rounded-[10px]" />
+                        <div className="flex min-w-0 flex-col">
+                          <Link
+                            onPress={() =>
+                              setStoreView({ id: rep.id, name: rep.name, area: rep.area, grade: rep.grade, fee: rep.fee })
+                            }
+                            className="self-start truncate text-[14px] font-semibold text-gray-900 no-underline data-[hovered=true]:underline"
+                          >
+                            {rep.name}
+                          </Link>
+                          <span className="truncate text-[12px] text-gray-500">
+                            {rep.area} · {rep.fee ? wonText(rep.fee) : "금액 협의"}
+                          </span>
+                        </div>
+                      </div>
+                      {v.state === "proposed" && (
+                        <div className="flex shrink-0 gap-[6px] max-sm:justify-end">
+                          <Button
+                            size="sm"
+                            variant="tertiary"
+                            className="h-[36px] rounded-[14px] px-[14px] text-[13px] font-semibold"
+                            onPress={() => setAsking({ change: x, store: rep, accept: false })}
+                          >
+                            거절
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="h-[36px] rounded-[14px] bg-primary-500 px-[14px] text-[13px] font-semibold text-white"
+                            onPress={() => setAsking({ change: x, store: rep, accept: true })}
+                          >
+                            수락
+                          </Button>
+                        </div>
+                      )}
+                      {v.state === "rejected" && (
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          isDisabled={undoing === x.id}
+                          className="h-[36px] shrink-0 rounded-[14px] px-[14px] text-[13px] font-semibold max-sm:self-end"
+                          onPress={() => void undo(x)}
+                        >
+                          <RotateCcw className="size-[14px]" aria-hidden />
+                          되돌리기
+                        </Button>
+                      )}
+                      {v.state === "requested" && (
+                        <div className="flex shrink-0 items-center gap-[10px] max-sm:justify-between">
+                          {x.replacementDue && (
+                            <span className="text-[13px] text-gray-500">{kstStamp(x.replacementDue)}까지 확정</span>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="tertiary"
+                            isDisabled={undoing === x.id}
+                            className="h-[36px] rounded-[14px] px-[14px] text-[13px] font-semibold"
+                            onPress={() => setUndoAsk({ change: x, store: rep })}
+                          >
+                            <RotateCcw className="size-[14px]" aria-hidden />
+                            되돌리기
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[13px] leading-[1.5] break-keep text-gray-500">
+                      {v.state === "failed" && rep ? `${rep.name} 확정 안 됨 · ` : ""}admix가 대체 매장을 찾고 있어요.
+                    </p>
+                  )}
+                  {v.state === "rejected" && (
+                    <p className="text-[12px] text-gray-400">admix가 다른 매장을 찾고 있어요.</p>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
+      {storeView && <PlanStoreDetail store={storeView} onClose={() => setStoreView(null)} />}
+      <ConfirmModal
+        isOpen={!!asking}
+        onOpenChange={(o) => !o && setAsking(null)}
+        title={
+          asking?.accept
+            ? `${asking.store.name}에 확정 요청을 보낼까요?`
+            : `${asking?.store.name ?? "이 매장"} 제안을 거절할까요?`
+        }
+        confirmLabel={asking?.accept ? "확정 요청 보내기" : "거절"}
+        danger={!asking?.accept}
+        isDisabled={busy}
+        example={false}
+        onConfirm={() => void run()}
+      >
+        {asking?.accept ? (
+          <p>
+            매장이 3일 안에 확정하면{" "}
+            {(asking.change.store ?? storeOf(c, asking.change.storeId))?.name ?? "진행 불가 매장"} 대신 함께해요.
+          </p>
+        ) : (
+          <>
+            <p>admix가 다른 매장을 찾아 다시 제안해요.</p>
+            <p>다른 매장이 오기 전까지는 거절을 되돌릴 수 있어요.</p>
+          </>
+        )}
+      </ConfirmModal>
+      <ConfirmModal
+        isOpen={!!undoAsk}
+        onOpenChange={(o) => !o && setUndoAsk(null)}
+        title={`${undoAsk?.store.name ?? "이 매장"}에 보낸 확정 요청을 거둘까요?`}
+        confirmLabel="되돌리기"
+        isDisabled={!!undoing}
+        example={false}
+        onConfirm={() => {
+          const x = undoAsk?.change;
+          setUndoAsk(null);
+          if (x) void undo(x);
+        }}
+      >
+        <p>제안은 다시 답 기다림으로 돌아가요.</p>
+        <p>매장이 이미 확정했으면 되돌릴 수 없어요.</p>
+      </ConfirmModal>
     </PanelCard>
   );
 }
@@ -1639,6 +1928,7 @@ function markApplicantsSeen(id: string, keys: string[]) {
 function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab | null>(null);
+  const infoRef = useRef<HTMLElement>(null);
   const [dialog, setDialog] = useState<"proceed" | "cancel" | "decline" | "withdraw" | null>(null);
   const [excluding, setExcluding] = useState<string | null>(null);
   // 확정 요청 취소도 서버에 남긴다(104) — 매장은 신청으로 돌아가 제휴사 화면에도 신청으로 보인다.
@@ -1762,12 +2052,15 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   // 문서(보고서) · 매장 변동에 이미 내용이 있으면(예시 데이터) 연다. 잠긴 탭을 보고 있었으면 기본 탭으로.
   // 취소한 콜라보는 환불 · 위약금을 봐야 해서 모집 기간이어도 열어 둔다.
   const gated = !c.billing || (!cancelled && isMatchingPhase(c));
+  // admix 제작 탭 — 제작 항목이 있는 서버 의뢰만.
+  const makeNeeded = !!c.requestId && !!c.billing?.production?.needed;
   const tabLocked = (t: Tab) =>
-    gated && (t === "cost" || (t === "documents" && !ready.length) || (t === "changes" && !c.changes.length));
+    gated &&
+    (t === "cost" || t === "make" || (t === "documents" && !ready.length) || (t === "changes" && !c.changes.length));
   // 잠긴 탭 안내 — PC는 Tooltip, 휴대폰은 Popover. HeroUI 비활성 탭은 올림 · 누름까지 막아 안내를 못 띄워서, 잠긴 탭은 흐린 모양만 입히고 고르기만 막는다(LockedButton 과 같은 방식).
   const isDesktop = useIsDesktop();
   const lockAnchor = useRef<Element | null>(null);
-  const tabEls = useRef<Partial<Record<Tab, Element | null>>>({});
+  const tabEls = useRef<Partial<Record<Tab | TabGroup, Element | null>>>({});
   // RAC Tab 은 aria-disabled 를 넘기지 않아 잠긴 탭은 안내 문구를 설명(aria-describedby)으로 붙인다.
   const lockTextId = useId();
   const [lockHint, setLockHint] = useState<"tooltip" | "popover" | null>(null);
@@ -1776,26 +2069,31 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     : c.billing
       ? "모집이 다시 마감되면 열려요."
       : "진행을 확정하면 열려요.";
-  const current: Tab =
-    (tab && !tabLocked(tab) ? tab : null) ??
-    (planBlock && (c.status === "returned" || c.status === "requested")
+  // admix가 제안한 대체 매장(117) 중 답하지 않은 것 — 매장 변동 탭 · 진행 중 묶음에 표시하고 먼저 연다.
+  const pendingProposals = c.changes.filter((x) => x.state === "proposed").length;
+  // 처음 여는 탭 — 진행 확정 전은 시작 전, 진행 확정 뒤는 진행 중, 콜라보가 끝나면 문서/결과 묶음.
+  // 진행 중 안에서는 답할 대체 매장 제안이 있으면 매장 변동, 입금 전이면 계산서, 제작이 남았으면 admix 제작, 그 밖엔 매장.
+  const defaultTab: Tab =
+    planBlock && (c.status === "returned" || c.status === "requested")
       ? "plan"
       : cancelledBeforeApproval
-      ? "overview"
-      : cancelled
-      ? c.billing
-        ? "cost"
-        : "stores"
-      : !live
         ? "overview"
-        : c.billing && !c.billing.paidAt && !gated
-          ? "cost"
-          : // 확정할 차례(canProceed)는 위 진행 확정 카드가 묻는다 — 탭은 매장.
-            isReviewing(c) || p === "recruiting" || canProceed
-            ? "stores"
-            : ready.length && p !== "preparing"
+        : cancelled
+          ? c.billing
+            ? "cost"
+            : "stores"
+          : !live || gated || !c.billing
+            ? "overview"
+            : p === "removal" || p === "done"
               ? "documents"
-              : "overview");
+              : pendingProposals
+                ? "changes"
+                : !c.billing.paidAt
+                ? "cost"
+                : makeNeeded && !c.billing.production?.doneAt
+                  ? "make"
+                  : "stores";
+  const current: Tab = (tab && !tabLocked(tab) ? tab : null) ?? defaultTab;
 
   const goBack = () => {
     if (!from) router.push(advListHref());
@@ -1811,8 +2109,9 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     ["plan", "기획안", planBlock?.rounds.length],
     ["schedule", "일정"],
     // 12-01 사용자 "신청 매장과 확정 매장을 합쳐주고, 비용을 따로 분리해 줘".
-    ["stores", "매장", st.applied],
+    ["stores", "매장 모집", st.applied],
     ["cost", "계산서"],
+    ...(makeNeeded ? [["make", "admix 제작", c.billing?.production?.items?.length] as [Tab, string, number?]] : []),
     ["documents", "문서", ready.length + (c.billing && !c.billing.pendingNotice ? 1 : 0)],
     ["changes", "매장 변동", c.changes.length],
   ];
@@ -1830,6 +2129,24 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       ? !!planBlock
       : t === "overview" || t === "schedule" || (!cancelledBeforeApproval && (live || cancelled)),
   );
+  const groupTabs = (g: TabGroup) => shownTabs.filter(([t]) => GROUP_OF[t] === g);
+  const shownGroups = TAB_GROUPS.filter(([g]) => groupTabs(g).length);
+  const currentGroup = GROUP_OF[current];
+  const groupLocked = (g: TabGroup) => groupTabs(g).every(([t]) => tabLocked(t));
+  // 묶음을 다시 고르면 그 묶음에서 마지막에 본 탭으로(없거나 잠겼으면 첫 탭).
+  const lastSub = useRef<Partial<Record<TabGroup, Tab>>>({});
+  useEffect(() => {
+    lastSub.current[GROUP_OF[current]] = current;
+  }, [current]);
+  const openGroup = (g: TabGroup) => {
+    const open = groupTabs(g)
+      .map(([t]) => t)
+      .filter((t) => !tabLocked(t));
+    const last = lastSub.current[g];
+    const next = last && open.includes(last) ? last : open[0];
+    if (next) setTab(next);
+  };
+  const subTabs = groupTabs(currentGroup);
 
   // 의뢰 취소 — 검토 중이거나 admix 기획안이 왔을 때. 아래 줄 대신 회원 탈퇴처럼 오른쪽 아래 작은 글자 링크로(11-26 사용자).
   const canWithdraw = c.status === "requested" || (c.status === "returned" && !!planBlock);
@@ -1966,11 +2283,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     bar = (
       <ActionBar
         title={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금`}
-        sub={
-          c.billing.account
-            ? `${accountText(c.billing.account)} · 기한을 넘기면 위약금이 생겨요`
-            : "기한을 넘기면 위약금이 생겨요 · 입금이 확인되면 준비를 시작해요"
-        }
+        sub={c.billing.account ? accountText(c.billing.account) : "입금이 확인되면 준비를 시작해요"}
       >
         <Button onPress={() => setInvoiceOpen(true)} className={BAR_BUTTON}>
           <FileText className="size-[16px]" />
@@ -1993,6 +2306,15 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       <ActionBar title={todo.text} sub={`검토는 ${mdw(s.reviewEnd)}까지예요`}>
         <Button onPress={() => setTab("stores")} className={BAR_BUTTON}>
           신청 매장 보기
+          <ArrowRight className="size-[16px]" />
+        </Button>
+      </ActionBar>
+    );
+  else if (todo?.kind === "change" && current !== "changes")
+    bar = (
+      <ActionBar title={todo.text} sub="수락하면 그 매장에 확정 요청이 가요">
+        <Button onPress={() => setTab("changes")} className={BAR_BUTTON}>
+          매장 변동 보기
           <ArrowRight className="size-[16px]" />
         </Button>
       </ActionBar>
@@ -2059,35 +2381,48 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
           locked={deciding}
           onProceed={() => setDialog("proceed")}
           contract={contract.data}
+          onOpenMake={
+            c.requestId && c.billing?.production?.needed
+              ? () => {
+                  setTab("make");
+                  infoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              : undefined
+          }
         />
       )}
 
-      <section className="flex flex-col gap-[14px]">
+      <section ref={infoRef} className="flex scroll-mt-[16px] flex-col gap-[14px]">
         <SectionHead icon="/icons/open-folder.svg" title="콜라보 정보" />
-        <Tabs
-          selectedKey={current}
-          onSelectionChange={(k) => {
-            const t = k as Tab;
-            if (!tabLocked(t)) return setTab(t);
-            // 휴대폰 — 잠긴 탭을 누르면 Popover(Tab 은 onPress 를 넘기지 않아 고르기 신호로 받는다).
-            if (!isDesktop) {
-              lockAnchor.current = tabEls.current[t] ?? null;
-              setLockHint("popover");
-            }
-          }}
-        >
-          {/* 휴대폰은 탭 줄이 새로고침 버튼 옆 남는 폭을 채운다. */}
-          <div className="flex items-center gap-[8px]">
-            <Tabs.ListContainer className="w-fit min-w-0 max-w-full overflow-x-auto rounded-[17px] max-sm:flex-1">
-              <Tabs.List aria-label="콜라보 정보">
-                {shownTabs.map(([id, label, count]) => {
-                  const locked = tabLocked(id);
+        {/* 묶음 줄 — 휴대폰은 새로고침 버튼 옆 남는 폭을 채운다. */}
+        <div className="flex items-center gap-[8px]">
+          <Tabs
+            selectedKey={currentGroup}
+            onSelectionChange={(k) => {
+              const g = k as TabGroup;
+              if (!groupLocked(g)) return openGroup(g);
+              if (!isDesktop) {
+                lockAnchor.current = tabEls.current[g] ?? null;
+                setLockHint("popover");
+              }
+            }}
+            className="min-w-0 max-sm:flex-1"
+          >
+            <Tabs.ListContainer className="w-fit min-w-0 max-w-full overflow-x-auto rounded-[17px] max-sm:w-full">
+              <Tabs.List aria-label="콜라보 정보 묶음">
+                {shownGroups.map(([g, label]) => {
+                  const locked = groupLocked(g);
+                  const inside = groupTabs(g);
+                  // 탭이 하나뿐인 묶음(문서/결과)은 그 탭 숫자를 묶음에.
+                  const count = inside.length === 1 ? inside[0][2] : undefined;
+                  const fresh = g === "running" && freshApplicants > 0 && current !== "stores";
+                  const asked = g === "running" && pendingProposals > 0 && current !== "changes";
                   return (
                     <Tabs.Tab
-                      key={id}
-                      id={id}
+                      key={g}
+                      id={g}
                       ref={(el: Element | null) => {
-                        tabEls.current[id] = el;
+                        tabEls.current[g] = el;
                       }}
                       aria-describedby={locked ? lockTextId : undefined}
                       onHoverStart={
@@ -2100,21 +2435,16 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                       }
                       onHoverEnd={locked ? () => setLockHint((h) => (h === "tooltip" ? null : h)) : undefined}
                       className={cn(
-                        "gap-[5px] rounded-[13px] whitespace-nowrap max-sm:px-[10px] max-sm:text-[13px]",
+                        "gap-[5px] rounded-[13px] whitespace-nowrap max-sm:flex-1 max-sm:px-[10px] max-sm:text-[13px]",
                         locked && "cursor-not-allowed opacity-[var(--disabled-opacity)]",
                       )}
                     >
                       {label}
                       {!!count && <span className="opacity-60">{count}</span>}
-                      {id === "stores" && freshApplicants > 0 && current !== "stores" && (
-                        // 빨간 N(매장 화면 공지 NEW와 같은 빨강) — 작은 탭이라 한 글자.
-                        <Chip
-                          size="sm"
-                          aria-label={`새로 신청한 매장 ${freshApplicants}곳`}
-                          className="h-[18px] min-w-[18px] justify-center rounded-[6px] bg-red-500 px-[4px] text-[11px] font-bold text-white"
-                        >
-                          N
-                        </Chip>
+                      {fresh ? (
+                        <FreshChip count={freshApplicants} />
+                      ) : (
+                        asked && <FreshChip count={pendingProposals} label="답할 대체 매장 제안" unit="건" />
                       )}
                       <Tabs.Indicator className="rounded-[13px]" />
                     </Tabs.Tab>
@@ -2122,27 +2452,83 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                 })}
               </Tabs.List>
             </Tabs.ListContainer>
-            <span id={lockTextId} hidden>
+          </Tabs>
+          <span id={lockTextId} hidden>
+            {lockText}
+          </span>
+          {/* 잠긴 탭 안내 — 올리거나 누른 탭 자리(lockAnchor)에 붙는다. 화살표는 LockedButton 과 같게. */}
+          <Tooltip isOpen={lockHint === "tooltip"} onOpenChange={(o) => !o && setLockHint(null)} delay={0} closeDelay={0}>
+            <Tooltip.Content triggerRef={lockAnchor} placement="top" showArrow>
+              <Tooltip.Arrow />
               {lockText}
-            </span>
-            {/* 잠긴 탭 안내 — 올리거나 누른 탭 자리(lockAnchor)에 붙는다. 화살표는 LockedButton 과 같게. */}
-            <Tooltip isOpen={lockHint === "tooltip"} onOpenChange={(o) => !o && setLockHint(null)} delay={0} closeDelay={0}>
-              <Tooltip.Content triggerRef={lockAnchor} placement="top" showArrow>
-                <Tooltip.Arrow />
+            </Tooltip.Content>
+          </Tooltip>
+          <Popover isOpen={lockHint === "popover"} onOpenChange={(o) => !o && setLockHint(null)}>
+            <ExternalTrigger />
+            <Popover.Content triggerRef={lockAnchor} placement="top" offset={10} className="max-w-[260px] rounded-[14px]">
+              <Popover.Arrow />
+              <Popover.Dialog aria-label="탭 안내" className="px-[12px] py-[9px] text-[13px] leading-[1.5] break-keep text-gray-800 outline-none">
                 {lockText}
-              </Tooltip.Content>
-            </Tooltip>
-            <Popover isOpen={lockHint === "popover"} onOpenChange={(o) => !o && setLockHint(null)}>
-              <ExternalTrigger />
-              <Popover.Content triggerRef={lockAnchor} placement="top" offset={10} className="max-w-[260px] rounded-[14px]">
-                <Popover.Arrow />
-                <Popover.Dialog aria-label="탭 안내" className="px-[12px] py-[9px] text-[13px] leading-[1.5] break-keep text-gray-800 outline-none">
-                  {lockText}
-                </Popover.Dialog>
-              </Popover.Content>
-            </Popover>
-            <RefreshButton requestId={c.requestId} />
-          </div>
+              </Popover.Dialog>
+            </Popover.Content>
+          </Popover>
+          <RefreshButton requestId={c.requestId} />
+        </div>
+        <Tabs
+          variant="secondary"
+          selectedKey={current}
+          onSelectionChange={(k) => {
+            const t = k as Tab;
+            if (!tabLocked(t)) return setTab(t);
+            // 휴대폰 — 잠긴 탭을 누르면 Popover(Tab 은 onPress 를 넘기지 않아 고르기 신호로 받는다).
+            if (!isDesktop) {
+              lockAnchor.current = tabEls.current[t] ?? null;
+              setLockHint("popover");
+            }
+          }}
+        >
+          {/* 묶음 안 작은 탭 — 하나뿐이면 숨긴다(지금 탭이 목록에 있어야 패널이 그대로 이어진다).
+              묶음이 바뀌면 줄만 새로 그린다 — 밑줄이 다른 묶음 탭 자리에서 옮겨 오다 멈추지 않게(패널은 그대로). */}
+          <Tabs.ListContainer key={currentGroup} className={cn("overflow-x-auto", subTabs.length < 2 && "hidden")}>
+            <Tabs.List aria-label={TAB_GROUPS.find(([g]) => g === currentGroup)?.[1]}>
+              {subTabs.map(([id, label, count]) => {
+                const locked = tabLocked(id);
+                return (
+                  <Tabs.Tab
+                    key={id}
+                    id={id}
+                    ref={(el: Element | null) => {
+                      tabEls.current[id] = el;
+                    }}
+                    aria-describedby={locked ? lockTextId : undefined}
+                    onHoverStart={
+                      locked && isDesktop
+                        ? (e) => {
+                            lockAnchor.current = e.target;
+                            setLockHint("tooltip");
+                          }
+                        : undefined
+                    }
+                    onHoverEnd={locked ? () => setLockHint((h) => (h === "tooltip" ? null : h)) : undefined}
+                    className={cn(
+                      "w-auto flex-none gap-[5px] px-[12px] text-[14px] whitespace-nowrap max-sm:px-[10px] max-sm:text-[13px]",
+                      locked && "cursor-not-allowed opacity-[var(--disabled-opacity)]",
+                    )}
+                  >
+                    {label}
+                    {!!count && <span className="opacity-60">{count}</span>}
+                    {id === "stores" && freshApplicants > 0 && current !== "stores" && (
+                      <FreshChip count={freshApplicants} />
+                    )}
+                    {id === "changes" && pendingProposals > 0 && current !== "changes" && (
+                      <FreshChip count={pendingProposals} label="답할 대체 매장 제안" unit="건" />
+                    )}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                );
+              })}
+            </Tabs.List>
+          </Tabs.ListContainer>
           {/* 탭 패널 기본 여백(좌우 · 아래 8px)은 뺐다(12-01 사용자 "여백 없애줘!") — 카드가 탭 줄 · 진행 확정 카드와 같은 줄에 선다. */}
           <Tabs.Panel id="overview" className="px-0 pb-0 pt-[14px]">
             <Overview c={c} title={overviewLabel} />
@@ -2163,11 +2549,16 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
           <Tabs.Panel id="cost" className="px-0 pb-0 pt-[14px]">
             <Cost c={c} onInvoice={() => setInvoiceOpen(true)} />
           </Tabs.Panel>
+          {makeNeeded && (
+            <Tabs.Panel id="make" className="px-0 pb-0 pt-[14px]">
+              <Make requestId={c.requestId} />
+            </Tabs.Panel>
+          )}
           <Tabs.Panel id="documents" className="px-0 pb-0 pt-[14px]">
             <Documents c={c} onInvoice={() => setInvoiceOpen(true)} onReport={setReport} />
           </Tabs.Panel>
           <Tabs.Panel id="changes" className="px-0 pb-0 pt-[14px]">
-            <Changes c={c} />
+            <Changes c={c} onStay={() => setTab("changes")} />
           </Tabs.Panel>
         </Tabs>
       </section>

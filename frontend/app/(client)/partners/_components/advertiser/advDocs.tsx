@@ -45,12 +45,15 @@ function DocModal({
   onOpenChange,
   title,
   printTitle,
+  sample = true,
   children,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   printTitle: string;
+  /** 예시 데이터로 만든 문서 — 머리 칩 · 아래 안내를 붙인다. */
+  sample?: boolean;
   children: ReactNode;
 }) {
   const paper = useRef<HTMLDivElement>(null);
@@ -63,9 +66,11 @@ function DocModal({
             <Modal.Heading className="text-[18px] font-bold text-gray-900">
               {title}
             </Modal.Heading>
-            <span className="rounded-[8px] bg-gray-100 px-[8px] py-[2px] text-[11px] font-semibold text-gray-500">
-              예시
-            </span>
+            {sample && (
+              <span className="rounded-[8px] bg-gray-100 px-[8px] py-[2px] text-[11px] font-semibold text-gray-500">
+                예시
+              </span>
+            )}
           </Modal.Header>
           <Modal.Body>
             <div
@@ -76,13 +81,15 @@ function DocModal({
             </div>
           </Modal.Body>
           <Modal.Footer className="flex items-center justify-between gap-[8px]">
-            <small className="text-[12px] text-gray-400">
-              예시 데이터 — 실제 문서가 아니에요.
-            </small>
+            {sample && (
+              <small className="text-[12px] text-gray-400">
+                예시 데이터 — 실제 문서가 아니에요.
+              </small>
+            )}
             <Button
               variant="tertiary"
               onPress={() => printHtml(printTitle, paper.current?.innerHTML)}
-              className="h-[42px] rounded-[18px] px-[16px] font-semibold"
+              className="ml-auto h-[42px] rounded-[18px] px-[16px] font-semibold"
             >
               <Printer className="size-[15px]" />
               인쇄 · PDF 저장
@@ -229,6 +236,7 @@ export function InvoiceModal({
       onOpenChange={onOpenChange}
       title="계산서"
       printTitle={`계산서 ${b.invoiceNo}`}
+      sample={!c.requestId}
     >
       <DocHead
         eyebrow="admix COLLABORATION INVOICE"
@@ -252,7 +260,7 @@ export function InvoiceModal({
               {fees[i] ? wonText(fees[i]) : "금액 협의"}
             </span>,
           ]),
-          // admix 제작비 — 제작 항목마다 한 줄(12-01 사용자 "제작 항목마다 금액").
+          // admix 제작비 — 제작 항목마다 한 줄.
           ...(b.productionCosts ?? []).map((x) => [
             <StoreCell key="n" name={x.label} area="admix 제작" />,
             "-",
@@ -272,7 +280,7 @@ export function InvoiceModal({
           ? `${kstStamp(b.paidAt)} 입금을 확인했어요.`
           : b.cancelledAt
             ? `${kstStamp(b.cancelledAt)} 취소 · ${b.refund !== undefined ? `50% 공제 후 ${wonText(b.refund)} 환불` : "환불은 admix와 협의"}`
-            : `${kstStamp(b.dueAt)}까지 ${b.account ? `${accountText(b.account)} 계좌로 ` : ""}입금해 주세요. 기한을 넘기면 위약금이 생겨요. 입금이 확인되면 준비를 시작해요.`}
+            : `${kstStamp(b.dueAt)}까지 ${b.account ? `${accountText(b.account)} 계좌로 ` : ""}입금해 주세요. 입금이 확인되면 준비를 시작해요.`}
       </p>
       <p className="foot text-[12px] text-gray-400">
         매장별 금액은 매장 등급에 따른 1건 기준이에요. 공간 임대료는 따로 없어요.
@@ -291,7 +299,7 @@ function Shot({ label }: { label: string }) {
   );
 }
 
-/** 보고서 — 게첨 · 중간 보고(한 번, 11-18) · 결과. */
+/** 보고서 — 게첨 · 중간 보고(한 번) · 결과. */
 export function ReportModal({
   c,
   kind,

@@ -72,6 +72,28 @@ async function refreshAdminAccessToken(): Promise<string> {
   return res.data.access_token;
 }
 
+/**
+ * 관리자 열쇠 바꾸기 — 같은 브라우저의 탭끼리 한 번에 하나씩(Web Locks). 탭마다 따로 바꾸면 같은 열쇠를 두 번 내밀게 된다.
+ * 줄을 기다리는 동안 다른 탭이 이미 바꿨으면(쿠키의 access 가 401 받은 것과 다르면) 그 열쇠를 그대로 쓴다.
+ */
+async function refreshAdminShared(usedToken: string | null): Promise<string> {
+  const run = async () => {
+    const current = getAdminToken();
+    if (current && current !== usedToken) return current;
+    return refreshAdminAccessToken();
+  };
+  if (typeof navigator !== "undefined" && "locks" in navigator) {
+    return await navigator.locks.request("admix-admin-refresh", run);
+  }
+  return run();
+}
+
+/** 열쇠를 못 바꾼 까닭이 로그인 문제(없음 · 401 · 403)인지 — 서버가 잠깐 안 되거나 네트워크가 끊긴 건 로그아웃하지 않는다. */
+const isAdminAuthRejected = (err: unknown) =>
+  !axios.isAxiosError(err) ||
+  err.response?.status === 401 ||
+  err.response?.status === 403;
+
 async function refreshAccessToken(): Promise<string> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) throw new Error("리프레시 토큰이 없습니다.");
@@ -112,13 +134,23 @@ api.interceptors.response.use(
         return endAdminSession(error);
       }
       original._retry = true;
+      const usedToken =
+        String(original.headers.Authorization ?? "").replace(/^Bearer /, "") ||
+        null;
 
       let newToken: string;
       try {
-        refreshAdminPromise = refreshAdminPromise ?? refreshAdminAccessToken();
+        refreshAdminPromise =
+          refreshAdminPromise ?? refreshAdminShared(usedToken);
         newToken = await refreshAdminPromise;
       } catch (refreshError) {
-        return endAdminSession(refreshError);
+        if (!isAdminAuthRejected(refreshError)) return Promise.reject(error);
+        // 그사이 다른 탭이 새 열쇠를 받았으면 로그아웃하지 않고 그걸로 다시 한다.
+        const current = getAdminToken();
+        if (!current || current === usedToken) {
+          return endAdminSession(refreshError);
+        }
+        newToken = current;
       } finally {
         refreshAdminPromise = null;
       }

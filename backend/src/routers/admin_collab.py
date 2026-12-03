@@ -590,6 +590,33 @@ def update_participant(
     return collab_service.admin_update_participant(db, participant_id, _data(body))
 
 
+class DropParticipantIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=collab_service.STORE_CHANGE_REASON_MAX)
+    proposed_store_code: str | None = Field(default=None, max_length=20)
+
+
+@router.post("/participants/{participant_id}/drop")
+def drop_participant(
+    participant_id: str, body: DropParticipantIn, admin: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """매장 변동(117) — 진행 확정 뒤 확정 매장이 진행하지 못함. 사유 · 대체 매장 제안(광고주가 수락하면 확정 요청)."""
+    return collab_service.admin_drop_participant(
+        db, participant_id, body.reason, body.proposed_store_code, admin.name or admin.email
+    )
+
+
+class ProposeReplacementIn(BaseModel):
+    store_code: str = Field(min_length=1, max_length=20)
+
+
+@router.post("/store-changes/{change_id}/proposal")
+def propose_replacement(
+    change_id: str, body: ProposeReplacementIn, admin: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """매장 변동에 대체 매장을 나중에 · 다시 제안한다."""
+    return collab_service.admin_propose_replacement(db, change_id, body.store_code, admin.name or admin.email)
+
+
 @router.get("/participants/{participant_id}/confirm-doc")
 def participant_confirm_doc(participant_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """확정서 — 매장이 보는 것과 같은 내용(11-30)."""

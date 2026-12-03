@@ -364,6 +364,7 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
         "estimate": req.estimate,
         **_plan_block(req),
         "entries": _entries(req),
+        "changes": _changes(req),
         # 이은 매장 모집 콜라보의 최소 · 목표 매장 수(109, 12-01 사용자 — 어드민이 콜라보에서 고치면 광고주 화면도 따라가게).
         # 모집 전(콜라보 없음)이면 null — 화면은 기획안 · 의뢰서 값을 쓴다.
         # 모집 기간 · 매장 확정 기한 · 모집 마감 시각(111) — 어드민이 기간을 늘리거나 마감 · 다시 열면 광고주 화면도 따라간다.
@@ -415,6 +416,72 @@ def _entries(req: AdvertiserCollabRequest) -> list[dict]:
         }
         for p in parts
     ]
+
+
+def _changes(req: AdvertiserCollabRequest) -> list[dict]:
+    """매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장 제안과 진행. 광고주 상세 "매장 변동" 탭.
+    state: none 찾는 중 · proposed 답 기다림 · rejected 거절 · requested 확정 기다림 · failed 확정 안 됨 · replaced 대체 완료."""
+    from src.services import collab_service
+
+    collab = req.collab
+    if collab is None:
+        return []
+
+    def ref(s) -> dict | None:
+        if s is None:
+            return None
+        return {**_store_ref(s), "image": (s.image_urls or [None])[0]}
+
+    out = []
+    for ch in collab.store_changes:
+        store = ref(ch.participant.store if ch.participant else None)
+        if store is None:
+            continue
+        rep = ch.replacement
+        out.append(
+            {
+                "id": str(ch.id),
+                "at": _iso(ch.created_at),
+                "reason": ch.reason,
+                "state": collab_service.change_state(ch),
+                "store": store,
+                "proposed": ref(ch.proposed_store),
+                "proposedAt": _iso(ch.proposed_at),
+                "answeredAt": _iso(ch.answered_at),
+                "replacementDue": _iso(collab_service.confirm_due_of(collab, rep)) if rep is not None else None,
+            }
+        )
+    return out
+
+
+def answer_change(db: Session, user: User, request_id: str, change_id: str, accept: bool) -> dict:
+    """광고주가 대체 매장 제안에 답한다(117) — 수락하면 그 매장에 확정 요청이 간다. 바뀐 의뢰 한 건을 돌려준다."""
+    from src.services import collab_service
+
+    ensure_verified_advertiser(user)
+    req = _mine_or_404(db, user, request_id)
+    _not_cancelled(req)
+    if req.collab is None:
+        raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
+    collab_service.answer_store_change(db, req.collab, change_id, accept)
+    db.commit()
+    db.refresh(req)
+    return serialize_mine_full(req)
+
+
+def undo_change_answer(db: Session, user: User, request_id: str, change_id: str) -> dict:
+    """광고주가 대체 매장 제안에 한 답(거절 · 수락)을 되돌린다(117) — 다시 답 기다림. 바뀐 의뢰 한 건을 돌려준다."""
+    from src.services import collab_service
+
+    ensure_verified_advertiser(user)
+    req = _mine_or_404(db, user, request_id)
+    _not_cancelled(req)
+    if req.collab is None:
+        raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
+    collab_service.undo_store_change_answer(db, req.collab, change_id)
+    db.commit()
+    db.refresh(req)
+    return serialize_mine_full(req)
 
 
 def list_mine(db: Session, user: User) -> list[dict]:

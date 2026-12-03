@@ -26,6 +26,7 @@ import {
   type AddProposalOptions,
   AddToProposalModal,
 } from "@/components/common/AddToProposalModal";
+import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MediaDetailModal } from "@/components/common/MediaDetailModal";
 import { SkeletonLoading } from "@/components/common/SkeletonLoading";
 import {
@@ -596,6 +597,7 @@ function DesktopSelectionBar({
   return (
     <div
       data-tour="favorites-bar"
+      {...CALL_FAB_AVOID}
       className={cn(BAR_CLASS, "ml-[10px] max-sm:hidden")}
     >
       <SelectionCount count={count} />
@@ -677,6 +679,7 @@ function MobileSelectionSheet({
       <Drawer.Trigger
         aria-label="선택한 매체 자세히 보기"
         data-tour="favorites-bar"
+        {...CALL_FAB_AVOID}
         // 모바일은 하단 탭 바 위 12px에 붙는다. 스크롤 영역(main) 아래에 이미 탭 바 높이만큼 여백
         // (--tabbar-space, globals.css)이 있고 sticky는 그 여백 안쪽부터 재므로, 여기선 12px만 더 띄운다.
         className={cn(

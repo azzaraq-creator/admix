@@ -85,6 +85,8 @@ class Collab(Base):
         viewonly=True,
         lazy="selectin",
     )
+    # 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 대체 매장, 남긴 순. 읽기만.
+    store_changes = relationship("CollabStoreChange", viewonly=True, order_by="CollabStoreChange.created_at")
 
 
 class CollabParticipant(Base):
@@ -115,6 +117,8 @@ class CollabParticipant(Base):
     declined_by = Column(String(20), nullable=True)
     read_notice_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
     admin_memo = Column(Text, nullable=True)
+    # 매장별 확정 기한(117) — 비면 콜라보 확정 기한. 진행 확정 뒤 대체 매장 확정 요청에만 쓴다.
+    confirm_due = Column(DateTime(timezone=True), nullable=True)
 
     collab = relationship("Collab", back_populates="participants")
     store = relationship("PartnersStore")
@@ -218,3 +222,35 @@ class CollabReportFile(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     collab = relationship("Collab", back_populates="report_files")
+
+
+class CollabStoreChange(Base):
+    """매장 변동(117) — 진행 확정 뒤 확정 매장이 진행하지 못해 빠진 기록과 대체 매장 제안.
+    admix 제안(proposed_store) → 광고주 수락(answer=accepted, 확정 요청 replacement) · 거절(rejected) → 매장 확정이면 대체 완료."""
+
+    __tablename__ = "collab_store_change"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    collab_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    participant_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_participant.id", ondelete="CASCADE"), nullable=False
+    )
+    reason = Column(Text, nullable=False)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    proposed_store_id = Column(
+        UUID(as_uuid=True), ForeignKey("cafe_store.id", ondelete="SET NULL"), nullable=True
+    )
+    proposed_at = Column(DateTime(timezone=True), nullable=True)
+    proposed_by = Column(String(255), nullable=True)
+    answer = Column(String(10), nullable=True)
+    answered_at = Column(DateTime(timezone=True), nullable=True)
+    replacement_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_participant.id", ondelete="SET NULL"), nullable=True
+    )
+
+    participant = relationship("CollabParticipant", foreign_keys=[participant_id])
+    proposed_store = relationship("PartnersStore", foreign_keys=[proposed_store_id])
+    replacement = relationship("CollabParticipant", foreign_keys=[replacement_id])

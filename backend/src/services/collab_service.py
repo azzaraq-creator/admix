@@ -29,6 +29,7 @@ from src.models.collab import (
     CollabParticipantLog,
     CollabPhoto,
     CollabReportFile,
+    CollabStoreChange,
 )
 from src.models.member_profile import BusinessRegistration
 from src.models.partners_store import PartnersStore, PartnersStoreMember, PartnersStoreRequest
@@ -114,6 +115,13 @@ def _default_confirm_due(c: Collab) -> datetime:
     return datetime.combine(due, time(18, 0), tzinfo=KST)
 
 
+def confirm_due_of(c: Collab, p: CollabParticipant | None = None) -> datetime:
+    """확정 기한 — 매장별 기한(117, 진행 확정 뒤 대체 매장 확정 요청)이 있으면 그것, 없으면 콜라보 기한."""
+    if p is not None and p.confirm_due is not None:
+        return p.confirm_due
+    return c.confirm_due or _default_confirm_due(c)
+
+
 def _overlaps(a: Collab, b: Collab) -> bool:
     return a.install_date <= b.removal_date and b.install_date <= a.removal_date
 
@@ -185,7 +193,7 @@ def serialize_for_store(
         type=c.collab_type,
         recruitStart=_d(c.recruit_start),
         recruitEnd=_d(c.recruit_end),
-        confirmDue=_iso(c.confirm_due or _default_confirm_due(c)),
+        confirmDue=_iso(confirm_due_of(c, p)),
         installDate=_d(c.install_date),
         startDate=_d(c.start_date),
         endDate=_d(c.end_date),
@@ -224,11 +232,23 @@ def serialize_for_store(
     # 매장이 최종 확정 요청을 거절했으면(105) — 지금 상황 문구가 "거절했어요"로 바뀐다.
     if p is not None and p.status == "declined" and p.declined_by == "store":
         out.update(declinedByStore=True, declineReason=p.decline_reason)
-    # 콜라보 취소(광고주 · admix) — 언제 · 누가. 최근 활동 · 알림 · 참여 이력이 쓴다(12-01).
+    # 콜라보 취소 (광고주 · admix) — 언제 · 누가. 최근 활동 · 알림 · 참여 이력이 쓴다(12-01).
     if standing == "cancelled" and p is not None:
         last = next((lg for lg in reversed(p.logs) if lg.kind == "collab_cancelled"), None)
         if last is not None:
             out.update(collabCancelledAt=_iso(last.created_at), collabCancelledBy=last.actor)
+        # 콜라보는 그대로인데 이 매장 참여만 취소 — request: 광고주가 대체 매장 확정 요청을 거둠, store: admix가 참여를 취소(매장 변동 등).
+        if c.status != "cancelled":
+            cut = next((lg for lg in reversed(p.logs) if lg.kind == "cancelled"), None)
+            kind = "request" if cut is not None and cut.detail == REPLACEMENT_WITHDRAWN else "store"
+            out["cancelKind"] = kind
+            at = cut.created_at if cut is not None else p.closed_at
+            if at is not None:
+                out["cancelledAt"] = _iso(at)
+            # 매장 변동으로 진행 불가 처리된 매장은 어드민이 적은 사유를 매장 화면에도 보인다.
+            change = next((x for x in c.store_changes if x.participant_id == p.id), None) if kind == "store" else None
+            if change is not None and change.reason:
+                out["cancelReason"] = change.reason
     if slot is not None:
         out["slotNo"] = slot
     if p is not None and p.confirm_no:
@@ -296,6 +316,7 @@ def _reopen(p: CollabParticipant) -> None:
     p.closed_at = p.requested_at = p.picked_at = None
     p.confirmed_at = p.confirm_no = p.confirmer = p.checked_items = None
     p.decline_reason = p.declined_by = None
+    p.confirm_due = None
 
 
 def list_for_store(db: Session, user: User, store_id: str) -> dict:
@@ -537,7 +558,7 @@ def confirm(
     p = _participant(db, collab, store)
     if p is None or p.status != "requested" or collab.status == "cancelled":
         raise HTTPException(status_code=400, detail="확정할 수 있는 상태가 아니에요.")
-    due = collab.confirm_due or _default_confirm_due(collab)
+    due = confirm_due_of(collab, p)
     if datetime.now(timezone.utc) > due:
         raise HTTPException(status_code=400, detail="확정 기한이 지났어요. 담당자에게 문의해 주세요.")
     name = (confirmer or "").strip() or (user.name or "").strip() or "매장 담당자"
@@ -554,7 +575,7 @@ def decline_request(db: Session, user: User, collab_id: str, store_id: str, reas
     p = _participant(db, collab, store)
     if p is None or p.status != "requested" or collab.status == "cancelled":
         raise HTTPException(status_code=400, detail="거절할 수 있는 상태가 아니에요.")
-    due = collab.confirm_due or _default_confirm_due(collab)
+    due = confirm_due_of(collab, p)
     if datetime.now(timezone.utc) > due:
         raise HTTPException(status_code=400, detail="확정 기한이 지났어요. 담당자에게 문의해 주세요.")
     _set_status(db, p, "declined", actor="store", detail=(reason or "").strip()[:500] or None)
@@ -687,6 +708,8 @@ def admin_serialize(c: Collab, counts: dict | None = None) -> dict:
         recruitEnd=_d(c.recruit_end),
         # 모집 마감 시각(111) — 진행 확정 · 어드민 마감. 비면 모집 기간대로.
         recruitClosedAt=_iso(c.recruit_closed_at),
+        # 진행 확정한 때 — 광고주 계약서 줄을 만든 때. 진행 확정 전이거나 모집을 다시 열어 되돌렸으면 None.
+        proceededAt=_iso(c.brand_contract.created_at) if c.brand_contract is not None else None,
         confirmDue=_iso(c.confirm_due),
         installDate=_d(c.install_date),
         startDate=_d(c.start_date),
@@ -937,19 +960,15 @@ def _response_counts(rows: list) -> dict:
 
 
 def _list_counts(rows: list) -> dict:
-    """어드민 매장 목록 "콜라보 응답" — 매장 상세와 같은 기준으로 응답 · 참여 수를 더한다.
-    answered 응답 = 참여 · 미참여로 답한 것 전부(신청했지만 안 됨 · 확정 뒤 콜라보 취소도 남는다)
-    · participated 참여 = 확정됐고 콜라보가 취소되지 않은 것만."""
+    """어드민 매장 목록 "콜라보 응답" — 매장 상세와 같은 기준으로 참여 수를 더한다.
+    participated 참여 = 확정까지 된 것(확정 뒤 콜라보가 취소돼도 센다). 신청만 하고 확정 전에 끝난 것은 빼고."""
     counts = _response_counts(rows)
-    counts["answered"] = counts["joined"] + counts["passed"]
-    counts["participated"] = sum(
-        1 for c, kind, p in rows if kind == "joined" and p is not None and p.status == "confirmed" and c.status != "cancelled"
-    )
+    counts["participated"] = sum(1 for _, kind, p in rows if kind == "joined" and p is not None and p.status == "confirmed")
     return counts
 
 
 def attach_store_responses(db: Session, items: list[dict]) -> None:
-    """어드민 매장 목록 줄마다 collabResponses{joined, passed, silent, waiting, answered, participated}를 붙인다."""
+    """어드민 매장 목록 줄마다 collabResponses{joined, passed, silent, waiting, participated}를 붙인다."""
     ids = []
     for it in items:
         try:
@@ -1186,6 +1205,7 @@ def _detail(db: Session, c: Collab) -> dict:
     ]
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
     out["advertiserLog"] = _advertiser_log(db, c, parts)
+    out["storeChanges"] = _store_changes(db, c)
     return out
 
 
@@ -1478,6 +1498,219 @@ def admin_bulk_status(db: Session, collab_id: str, participant_ids: list[str], s
             _set_status(db, p, status)
     db.commit()
     return _detail(db, c)
+
+
+# 매장 변동(117) — 진행 확정 뒤 확정 매장이 진행하지 못하면 사유와 함께 취소로 돌리고, admix가 대체 매장을 광고주에게 제안한다.
+# 광고주가 수락하면 그 매장에 확정 요청(매장별 기한) → 매장이 확정하면 대체 완료. 광고주 거절 · 매장 거절 · 기한 지남이면 다시 제안.
+# 사유는 광고주 매장 변동 탭에 그대로 보인다.
+STORE_CHANGE_REASON_MAX = 200
+REPLACEMENT_CONFIRM_DAYS = 3
+# 광고주가 대체 매장 확정 요청을 거둘 때 이력 detail — 매장 화면 구분(requestWithdrawnAt)에도 쓴다.
+REPLACEMENT_WITHDRAWN = "대체 매장 확정 요청 취소"
+
+
+def _ensure_changeable(c: Collab) -> None:
+    if c.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    if c.brand_contract is None:
+        raise HTTPException(
+            status_code=409, detail="진행 확정 뒤에만 매장 변동을 남길 수 있어요. 그 전엔 상태를 바꿔 주세요."
+        )
+
+
+def change_state(ch: CollabStoreChange) -> str:
+    """none 찾는 중 · proposed 광고주 답 기다림 · rejected 광고주 거절 · requested 매장 확정 기다림
+    · failed 매장 거절 · 기한 지남 · replaced 대체 완료."""
+    r = ch.replacement
+    if r is not None:
+        if r.status == "confirmed":
+            return "replaced"
+        return "requested" if r.status == "requested" else "failed"
+    if ch.proposed_store_id is not None:
+        return "rejected" if ch.answer == "rejected" else "proposed"
+    return "none"
+
+
+def _get_change(db: Session, change_id: str) -> CollabStoreChange:
+    try:
+        ch = db.get(CollabStoreChange, uuid.UUID(str(change_id)))
+    except ValueError:
+        ch = None
+    if ch is None:
+        raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
+    return ch
+
+
+def _propose(db: Session, c: Collab, ch: CollabStoreChange, store_code: str, admin_name: str | None) -> None:
+    """대체 매장 제안 — 매장 ID로 찾는다. 확정 요청을 보낸 뒤엔 바꾸지 못하고, 그 전엔 다시 제안하면 덮는다."""
+    if change_state(ch) in ("requested", "replaced"):
+        raise HTTPException(status_code=409, detail="대체 매장에 확정 요청을 보낸 뒤엔 다시 제안할 수 없어요.")
+    raw = ps.normalize_store_code(store_code)
+    store = db.query(PartnersStore).filter(PartnersStore.store_code == raw).first()
+    if store is None:
+        raise HTTPException(status_code=400, detail=f"매장을 찾지 못했어요: {store_code}")
+    if ch.participant is not None and store.id == ch.participant.store_id:
+        raise HTTPException(status_code=400, detail="진행 불가 매장과 다른 매장을 골라 주세요.")
+    if not store.members:
+        raise HTTPException(status_code=400, detail="회원이 연결된 매장만 제안할 수 있어요.")
+    p = _participant(db, c, store)
+    if p is not None and p.status in ("confirmed", "requested"):
+        raise HTTPException(status_code=409, detail="이미 확정됐거나 확정 요청을 받은 매장이에요.")
+    ch.proposed_store = store
+    ch.proposed_at = datetime.now(timezone.utc)
+    ch.proposed_by = _txt(admin_name, 255)
+    ch.answer = ch.answered_at = None
+    ch.replacement = None
+
+
+def admin_drop_participant(
+    db: Session, participant_id: str, reason: str, proposed_code: str | None, admin_name: str | None
+) -> dict:
+    """확정 매장이 진행하지 못함 — 참여를 취소로 돌리고 매장 변동을 남긴다. 대체 매장 ID가 있으면 광고주에게 제안."""
+    p = _get_participant(db, participant_id)
+    c = p.collab
+    _ensure_changeable(c)
+    if p.status != "confirmed":
+        raise HTTPException(status_code=400, detail="확정된 매장만 진행 불가로 처리할 수 있어요.")
+    text = _txt(reason, STORE_CHANGE_REASON_MAX)
+    if not text:
+        raise HTTPException(status_code=400, detail="진행 불가한 사유를 적어 주세요.")
+    change = CollabStoreChange(collab_id=c.id, reason=text, created_by=_txt(admin_name, 255))
+    change.participant = p
+    if proposed_code and proposed_code.strip():
+        _propose(db, c, change, proposed_code, admin_name)
+    _set_status(db, p, "cancelled", detail=f"매장 변동 · {text}")
+    db.add(change)
+    db.commit()
+    return _detail(db, c)
+
+
+def admin_propose_replacement(db: Session, change_id: str, store_code: str, admin_name: str | None) -> dict:
+    """대체 매장을 나중에 · 다시 제안한다(찾는 중 · 답 기다림 · 광고주 거절 · 매장 거절 · 기한 지남)."""
+    ch = _get_change(db, change_id)
+    c = _get_collab(db, str(ch.collab_id))
+    _ensure_changeable(c)
+    _propose(db, c, ch, store_code, admin_name)
+    db.commit()
+    return _detail(db, c)
+
+
+def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) -> None:
+    """광고주 답 — 수락하면 제안 매장에 확정 요청(오늘부터 REPLACEMENT_CONFIRM_DAYS일 끝까지), 거절하면 admix가 다시 찾는다.
+    커밋은 부르는 쪽에서."""
+    ch = _get_change(db, change_id)
+    if ch.collab_id != c.id:
+        raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
+    _ensure_changeable(c)
+    if change_state(ch) != "proposed":
+        raise HTTPException(status_code=409, detail="답할 제안이 없어요. 새로고침해 주세요.")
+    now = datetime.now(timezone.utc)
+    ch.answer, ch.answered_at = ("accepted" if accept else "rejected"), now
+    if not accept:
+        return
+    store = ch.proposed_store
+    if store is None or not store.members:
+        raise HTTPException(status_code=409, detail="제안한 매장에 확정 요청을 보낼 수 없어요. admix에 알려 주세요.")
+    p = _participant(db, c, store)
+    if p is not None and p.status in ("confirmed", "requested"):
+        raise HTTPException(status_code=409, detail="이미 확정됐거나 확정 요청을 받은 매장이에요.")
+    # 이 수락으로 새로 넣은 줄은 신청 시각을 수락 시각과 같게 — 되돌릴 때 원래 신청 매장(미선정 등)과 가른다.
+    if p is None:
+        p = CollabParticipant(
+            collab_id=c.id, store_id=store.id, user_id=store.members[0].user_id, status="applied", applied_at=now
+        )
+        _log(p, "added", "admix")
+        db.add(p)
+    elif p.status in REOPENABLE:
+        _reopen(p)
+        p.applied_at = now
+        _log(p, "added", "admix")
+    p.picked_at = now
+    _set_status(db, p, "requested", actor="brand", detail="대체 매장")
+    day = now.astimezone(KST).date() + timedelta(days=REPLACEMENT_CONFIRM_DAYS)
+    p.confirm_due = datetime.combine(day, time(23, 59, 59), tzinfo=KST)
+    ch.replacement = p
+    db.flush()
+
+
+def undo_store_change_answer(db: Session, c: Collab, change_id: str) -> None:
+    """광고주가 답을 되돌린다 — 같은 제안이 다시 답 기다림이 된다.
+    거절은 admix가 그사이 다른 매장을 제안하기 전까지, 수락은 매장이 확정하기 전까지(확정 요청을 거둔다).
+    확정 요청을 거둔 매장은 이 수락으로 넣은 줄이면 취소, 원래 신청 매장이면 신청으로 돌아간다. 커밋은 부르는 쪽에서."""
+    ch = _get_change(db, change_id)
+    if ch.collab_id != c.id:
+        raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
+    _ensure_changeable(c)
+    state = change_state(ch)
+    if state not in ("rejected", "requested"):
+        raise HTTPException(status_code=409, detail="되돌릴 답이 없어요. 새로고침해 주세요.")
+    if state == "requested":
+        p = ch.replacement
+        if ch.answered_at is not None and p.applied_at is not None and p.applied_at >= ch.answered_at:
+            _set_status(db, p, "cancelled", actor="brand", detail=REPLACEMENT_WITHDRAWN)
+        else:
+            p.status = "applied"
+            p.requested_at = p.closed_at = None
+            _log(p, "unrequested", "brand", "대체 매장")
+        p.picked_at = p.confirm_due = None
+        ch.replacement = None
+    ch.answer = ch.answered_at = None
+
+
+def _store_ref(s: PartnersStore | None) -> dict | None:
+    if s is None:
+        return None
+    return dict(storeId=str(s.id), storeCode=s.store_code, storeName=s.name)
+
+
+def _store_changes(db: Session, c: Collab) -> list[dict]:
+    rows = (
+        db.query(CollabStoreChange)
+        .options(
+            joinedload(CollabStoreChange.participant).joinedload(CollabParticipant.store),
+            joinedload(CollabStoreChange.proposed_store),
+            joinedload(CollabStoreChange.replacement).joinedload(CollabParticipant.store),
+        )
+        .filter(CollabStoreChange.collab_id == c.id)
+        .order_by(CollabStoreChange.created_at)
+        .all()
+    )
+    out = []
+    for r in rows:
+        rep = r.replacement
+        out.append(
+            dict(
+                id=str(r.id),
+                at=_iso(r.created_at),
+                reason=r.reason,
+                createdBy=r.created_by,
+                state=change_state(r),
+                store=_store_ref(r.participant.store if r.participant else None),
+                proposal=(
+                    dict(
+                        store=_store_ref(r.proposed_store),
+                        at=_iso(r.proposed_at),
+                        by=r.proposed_by,
+                        answer=r.answer,
+                        answeredAt=_iso(r.answered_at),
+                    )
+                    if r.proposed_store_id
+                    else None
+                ),
+                replacement=(
+                    dict(
+                        **(_store_ref(rep.store) or {}),
+                        participantId=str(rep.id),
+                        status=rep.status,
+                        confirmDue=_iso(confirm_due_of(c, rep)),
+                        confirmedAt=_iso(rep.confirmed_at),
+                    )
+                    if rep is not None
+                    else None
+                ),
+            )
+        )
+    return out
 
 
 def admin_upload_photo(db: Session, participant_id: str, step: str, file: UploadFile) -> dict:

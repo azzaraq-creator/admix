@@ -1,0 +1,175 @@
+"use client";
+
+import { Button, Link as HeroLink, Spinner } from "@heroui/react";
+import { ImagePlus, Trash2 } from "lucide-react";
+import Image from "next/image";
+import { useRef, useState } from "react";
+
+import { useSonner } from "@/hooks/useSonner";
+import { extractApiError } from "@/lib/apiError";
+import { isOptimizable, mediaSrc } from "@/lib/media";
+import { shrinkImage } from "@/lib/shrinkImage";
+import { cn } from "@/lib/utils";
+
+export interface GridPhoto {
+  id: string;
+  url: string;
+  /** 사진 아래 작은 글자. */
+  caption: string;
+  /** 마우스를 올리면 보이는 긴 글. */
+  title?: string;
+}
+
+/**
+ * 사진 칸 묶음 — 작은 정사각형 사진들, 마지막 칸이 "올리기"(여러 장을 한 번에 골라 차례로 올린다).
+ * 사진을 누르면 새 탭에서 크게. 참여 매장 설치 · 점검 사진과 admix 제작 사진이 같이 쓴다.
+ */
+export function PhotoGrid({
+  label,
+  photos,
+  max,
+  onUpload,
+  onDelete,
+  deleting = false,
+  readOnly = false,
+  canDelete = !readOnly,
+  onWhite = true,
+  className = "grid-cols-3 sm:grid-cols-5",
+}: {
+  /** 단계 이름 — 버튼 · 알림 글에 쓴다(예: 설치, 시안). */
+  label: string;
+  photos: GridPhoto[];
+  max: number;
+  onUpload: (file: File) => Promise<unknown>;
+  onDelete: (id: string) => Promise<unknown>;
+  deleting?: boolean;
+  /** 올리기 칸을 숨긴다. */
+  readOnly?: boolean;
+  canDelete?: boolean;
+  /** 흰 판 위면 칸 바탕이 회색, 회색 판 위면 흰색. */
+  onWhite?: boolean;
+  /** 칸 수 — grid-cols-*. */
+  className?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { error } = useSonner();
+  const [busy, setBusy] = useState(0);
+  const room = max - photos.length;
+  const tile = onWhite ? "bg-gray-50" : "bg-white";
+
+  const onFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const picked = files.slice(0, Math.max(room, 0));
+    if (picked.length < files.length)
+      error(
+        `한 단계에 사진은 ${max}장까지예요.`,
+        picked.length ? `앞의 ${picked.length}장만 올려요.` : undefined,
+      );
+    for (const [i, file] of picked.entries()) {
+      setBusy(picked.length - i);
+      try {
+        await onUpload(await shrinkImage(file, { maxSide: 1600 }));
+      } catch (err) {
+        error("사진을 올리지 못했어요.", extractApiError(err));
+        break;
+      }
+    }
+    setBusy(0);
+  };
+
+  const showAdd = !readOnly && (room > 0 || busy > 0);
+  if (!photos.length && !showAdd) return null;
+
+  return (
+    <>
+      <ul className={cn("grid gap-[8px]", className)}>
+        {photos.map((ph) => {
+          const src = mediaSrc(ph.url);
+          return (
+            <li key={ph.id} className="flex min-w-0 flex-col gap-[4px]">
+              <div className={cn("relative aspect-square overflow-hidden rounded-[12px]", tile)}>
+                <HeroLink
+                  href={src}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${label} 사진 크게 보기`}
+                  // HeroUI .link 는 w-fit · h-fit 이라 size-full 이 없으면 fill 사진이 0×0 이 된다.
+                  className="absolute inset-0 block size-full"
+                >
+                  <Image
+                    src={src}
+                    alt=""
+                    fill
+                    sizes="120px"
+                    unoptimized={!isOptimizable(src)}
+                    className="object-cover"
+                  />
+                </HeroLink>
+                {canDelete && (
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="tertiary"
+                    aria-label="사진 지우기"
+                    isDisabled={deleting}
+                    onPress={() =>
+                      onDelete(ph.id).catch((err) =>
+                        error("지우지 못했어요.", extractApiError(err)),
+                      )
+                    }
+                    className="absolute top-[4px] right-[4px] size-[26px] min-w-0"
+                  >
+                    <Trash2 className="size-[12px]" />
+                  </Button>
+                )}
+              </div>
+              <span
+                className="truncate text-[11px] text-disabled"
+                title={ph.title ?? ph.caption}
+              >
+                {ph.caption}
+              </span>
+            </li>
+          );
+        })}
+        {showAdd && (
+          <li className="flex min-w-0 flex-col">
+            <Button
+              variant="ghost"
+              aria-label={`${label} 사진 올리기`}
+              isDisabled={busy > 0}
+              onPress={() => inputRef.current?.click()}
+              className={cn(
+                "aspect-square h-auto w-full flex-col gap-[4px] rounded-[12px] text-xs font-medium text-tone-4a5565 data-[hovered=true]:text-primary-800",
+                tile,
+              )}
+            >
+              {busy > 0 ? (
+                <>
+                  <Spinner size="sm" />
+                  {busy}장 남음
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="size-[20px]" />
+                  올리기
+                </>
+              )}
+            </Button>
+          </li>
+        )}
+      </ul>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          void onFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}

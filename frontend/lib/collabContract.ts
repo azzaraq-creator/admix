@@ -68,11 +68,22 @@ export interface CollabDeal {
     negotiable: number;
     /** 금액 협의(매장 금액 없음) 확정 매장 — 계약서 보낼 때 금액을 적는다. */
     negotiableStores: { storeId: string; name: string }[];
+    /** 보낸 뒤 매장이 바뀜(진행 불가 · 대체 매장 확정) — 금액을 고쳐 다시 보낼 일. 다시 보내면 풀린다. */
+    storesChanged?: boolean;
+    /** 보낸 금액 협의 매장 중 지금 확정이 아닌 매장(진행 불가 등). */
+    droppedStoreIds?: string[];
+    /** 보낸 뒤 금액 정한 매장이 빠지고(dropped) 들어온(added) 것 — 매장 금액. */
+    fixedChanges?: { storeId: string; name: string; fee: number; kind: "dropped" | "added" }[];
+    /** 금액 정한 매장 합계를 위 바뀐 만큼 고친 값 — 다시 보낼 때 기본값. */
+    resendFixedAmount?: number | null;
     /** 받을 계좌(아직 정하지 않아 서버 자리 값). */
     account: { bank: string; number: string; holder: string };
   };
   /** items — admix 제작 항목 이름(조건이 있으면 조건, 예 "A3 포스터") · 제작비 칸의 기본 줄. */
-  production: { needed: boolean; items: string[]; startedAt: string | null; doneAt: string | null };
+  /** todo — 아직 시작하지 않은 항목 수(입금 뒤 admix 할 일 "제작 시작"이 항목마다 하나). */
+  production: { needed: boolean; items: string[]; todo: number; startedAt: string | null; doneAt: string | null };
+  /** 진행 불가 매장의 대체 매장 제안이 돌아온 수(광고주 거절 · 매장 거절 · 기한 지남) — admix가 다시 제안할 일. */
+  storeChangeTodo?: number;
 }
 
 /** 금액 협의 매장 금액 한 줄. */
@@ -86,6 +97,53 @@ export interface StoreCost {
 export interface ProductionCost {
   label: string;
   amount: number;
+}
+
+/** admix 제작 사진 단계 — 시안 · 과정 · 완료. */
+export type ProductionPhotoStep = "draft" | "process" | "done";
+export const PRODUCTION_PHOTO_STEPS: ProductionPhotoStep[] = ["draft", "process", "done"];
+export const PRODUCTION_PHOTO_STEP_LABEL: Record<ProductionPhotoStep, string> = {
+  draft: "시안",
+  process: "과정",
+  done: "완료",
+};
+
+/** 제작 항목 동작 — 시작(어떻게 시작했는지와 함께) · 시작 메모 고치기 · 완료 · 완료 되돌리기 · 시작 되돌리기. */
+export type ProductionAction = "start" | "note" | "done" | "undone" | "reset";
+
+export interface ProductionPhoto {
+  id: string;
+  step: ProductionPhotoStep;
+  url: string;
+  /** 올린 관리자 이름. */
+  by: string | null;
+  at: string;
+}
+
+/** admix 제작 항목 하나 — label 은 조건이 있으면 조건(제작비 줄과 같은 이름), kind 는 진행 항목 이름. */
+export interface ProductionItem {
+  label: string;
+  kind: string | null;
+  /** 콜라보를 고쳐 진행 항목에서 빠진 기록이면 false — 사진 보기 · 지우기만. */
+  current: boolean;
+  cost: number | null;
+  startNote: string | null;
+  startedAt: string | null;
+  doneAt: string | null;
+  photos: ProductionPhoto[];
+}
+
+/** 어드민 콜라보 상세 "admix 제작" 탭. startedAt · doneAt 은 항목에서 정한 콜라보 전체 제작 시작 · 완료. */
+export interface AdminCollabProduction {
+  collabId: string;
+  needed: boolean;
+  cancelled: boolean;
+  paidAt: string | null;
+  installDate: string;
+  startedAt: string | null;
+  doneAt: string | null;
+  maxPerStep: number;
+  items: ProductionItem[];
 }
 
 /** 광고주 화면(예전 이름) — 거래 한 장과 같다. */
@@ -122,13 +180,28 @@ export interface AdminCollabDeals {
     noticeTodo: number;
     paymentWait: number;
     paymentOverdue: number;
+    /** 입금 뒤 아직 시작하지 않은 admix 제작 항목 수(콜라보 수가 아니다). */
     productionTodo: number;
+    /** 다시 제안할 대체 매장 수(콜라보 수가 아니다). */
+    storeChangeTodo?: number;
+    /** 보낸 뒤 매장이 바뀐 계약서(입금 확인 전) — 금액을 고쳐 다시 보낸다. */
+    contractResend?: number;
   };
 }
 
-/** admix가 지금 할 일 수 — 계약서 보내기 · 계약서 확인 · 입금 지연 연락 · 제작 시작(메뉴 숫자 · 대시보드). */
+/**
+ * admix가 지금 할 일 수(메뉴 숫자) — 계약서 보내기 · 계약서 확인 · 입금 지연 연락 · 제작 시작 · 대체 매장 다시 제안 ·
+ * 매장이 바뀐 계약서 다시 보내기.
+ */
 export const dealsTodoCount = (k: AdminCollabDeals["counts"] | undefined) =>
-  k ? k.brandReview + k.noticeTodo + k.paymentOverdue + k.productionTodo : undefined;
+  k
+    ? k.brandReview +
+      k.noticeTodo +
+      k.paymentOverdue +
+      k.productionTodo +
+      (k.storeChangeTodo ?? 0) +
+      (k.contractResend ?? 0)
+    : undefined;
 
 /** 매장 콜라보 목록 한 줄의 매장 계약서(확정 매장 · 진행 확정 뒤에만). */
 export interface StoreContractBrief {

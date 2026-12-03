@@ -1,6 +1,8 @@
 "use client";
 
 import { Button, Input, Label, TextField, toast } from "@heroui/react";
+import { ArrowLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode, type Ref } from "react";
 
 import { openLoginModal } from "@/app/(client)/(main)/_components/useLoginModal";
@@ -122,6 +124,7 @@ function SignForm({ token }: { token: string }) {
 }
 
 export function StoreContractSign({ token }: { token: string }) {
+  const router = useRouter();
   const hasToken = useHasUserToken(true);
   const { data: me, isError: meError } = useMe();
   const q = usePublicContract(token, me?.id);
@@ -149,8 +152,21 @@ export function StoreContractSign({ token }: { token: string }) {
   }
   const k = q.data;
   const signed = k.status === "signed";
+  // 받은 링크로 바로 열었으면(처음 연 주소 = 지금 주소) 브라우저 뒤로가기가 admix 밖으로 나가 대시보드로 보낸다.
+  // CollabDetail 의 openedHere 와 같은 검사 — 어드민도 이 파일을 가져다 써서 CollabDetail 을 import 하지 않는다.
+  const goBack = () => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    if (!nav || nav.name === window.location.href) router.push("/partners/dashboard");
+    else router.back();
+  };
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-[16px] pb-[24px]">
+      {signed && (
+        <Button size="sm" variant="ghost" onPress={goBack} className="-ml-[8px] self-start font-semibold text-gray-500">
+          <ArrowLeft className="size-[16px]" />
+          뒤로가기
+        </Button>
+      )}
       {signed ? (
         <div className="flex flex-col gap-[2px] rounded-[20px] bg-surface p-[16px] ring-1 ring-gray-200 sm:p-[20px]">
           <h1 className="flex items-center gap-[6px] text-[17px] font-bold text-gray-900">

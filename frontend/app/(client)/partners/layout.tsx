@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
+import { CallFab } from "@/components/common/CallFab";
 import { USER_TOKEN_COOKIE } from "@/lib/userToken";
 
 import { LoginModal } from "@/app/(client)/(main)/_components/LoginModal";
@@ -81,6 +82,7 @@ export default async function PartnersLayout({
             <PartnersContent>{children}</PartnersContent>
           </div>
         </main>
+        <CallFab className="fixed right-[16px] bottom-[max(calc(16px+var(--partners-tabbar-space,0px)),calc(var(--call-fab-above)+12px))] sm:right-[24px] sm:bottom-[max(24px,calc(var(--call-fab-above)+12px))]" />
         {/* 로그인 · 회원가입 창 — admix와 같은 창의 콜라보 모양(Collaboration 로고 · 간편 로그인 · 가입은 콜라보 회원가입 1단계 — 광고주 · 제휴사(콜라보)만).
             콜라보 가입 화면의 "로그인"은 /partners?login=1 로 이 창을 연다. */}
         <LoginModal variant="partners" />

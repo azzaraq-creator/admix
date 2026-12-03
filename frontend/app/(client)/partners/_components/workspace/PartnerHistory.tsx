@@ -59,7 +59,7 @@ const FILTERS: { id: Filter; name: string }[] = [
   { id: "inactive", name: "미참여·미선정·취소" },
 ];
 /** 흐리게 보이는 끝난 기록 — 미참여 · 미선정 · 취소("미참여·미선정·취소" 탭과 같은 묶음). */
-const INACTIVE: HistoryStatus[] = ["declined", "unselected", "cancelled"];
+const INACTIVE: HistoryStatus[] = ["declined", "unselected", "cancelled", "withdrawn", "removed"];
 
 function History({ initial }: { initial?: Filter }) {
   const { state, today, isLoading } = usePartnerWorkspace();

@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from src.config import get_settings
 from src.models.advertiser_collab_request import AdvertiserCollabRequest
 from src.models.collab import Collab, CollabParticipant
-from src.models.collab_contract import CollabContract, CollabDeal
+from src.models.collab_contract import CollabContract, CollabDeal, CollabProductionItem
 from src.models.user import User
 from src.services import collab_request_service as rs
 from src.services import collab_service as cs
@@ -167,15 +167,14 @@ def _kst_date(value: datetime) -> date:
 
 
 def _expire_overdue(db: Session, collab: Collab) -> int:
-    """확정 기한이 지나도 답하지 않은 확정 요청 매장 → 미참여(확정 기한 지남). 닫은 수. 커밋은 부르는 쪽에서."""
+    """확정 기한이 지나도 답하지 않은 확정 요청 매장 → 미참여(확정 기한 지남). 닫은 수. 커밋은 부르는 쪽에서.
+    기한은 매장마다(117 — 진행 확정 뒤 대체 매장은 매장별 기한, 없으면 콜라보 기한)."""
     if collab.status == "cancelled":
         return 0
-    due = collab.confirm_due or cs._default_confirm_due(collab)
-    if _now() <= due:
-        return 0
+    now = _now()
     n = 0
     for p in collab.participants:
-        if p.status == "requested":
+        if p.status == "requested" and now > cs.confirm_due_of(collab, p):
             cs._set_status(db, p, "declined", actor="admix", detail="확정 기한 지남")
             p.picked_at = None
             n += 1
@@ -189,15 +188,35 @@ def _needs_production(collab: Collab) -> bool:
     return any(isinstance(it, dict) and it.get("prep") == "admix" for it in (collab.items or []))
 
 
-def _production_items(collab: Collab) -> list[str]:
-    """admix 제작 항목 이름 — 조건(note, 예: "A3 포스터")이 있으면 그것, 없으면 기본안 이름. 제작비 칸의 기본 줄."""
-    out: list[str] = []
+def production_entries(collab: Collab) -> list[tuple[str, str]]:
+    """admix 제작 항목 (이름, 진행 항목 이름) — 이름은 조건(note, 예: "A3 포스터")이 있으면 그것, 없으면 기본안 이름.
+    제작비 줄 · 제작 기록(115)이 이 이름으로 잇는다. 같은 이름은 한 번만."""
+    out: list[tuple[str, str]] = []
     for it in collab.items or []:
         if isinstance(it, dict) and it.get("prep") == "admix":
-            name = str(it.get("note") or it.get("label") or "").strip()
-            if name:
-                out.append(name[:60])
+            name = str(it.get("note") or it.get("label") or "").strip()[:60]
+            if name and all(name != n for n, _ in out):
+                out.append((name, str(it.get("label") or "").strip()))
     return out
+
+
+def _production_items(collab: Collab) -> list[str]:
+    """admix 제작 항목 이름 — 제작비 칸의 기본 줄."""
+    return [name for name, _ in production_entries(collab)]
+
+
+def _production_unstarted(db: Session, collab: Collab) -> int:
+    """아직 시작하지 않은 admix 제작 항목 수(115) — 입금 뒤 admix 할 일 "제작 시작"이 항목마다 하나."""
+    names = _production_items(collab)
+    if not names:
+        return 0
+    started = {
+        r.label
+        for r in db.query(CollabProductionItem.label).filter(
+            CollabProductionItem.collab_id == collab.id, CollabProductionItem.started_at.isnot(None)
+        )
+    }
+    return sum(1 for n in names if n not in started)
 
 
 def _costs(deal: CollabDeal | None) -> list[dict]:
@@ -255,6 +274,40 @@ def _stage(collab: Collab, brand: CollabContract | None, deal: CollabDeal | None
     return "ready"
 
 
+def _stores_changed(collab: Collab, deal: CollabDeal | None, store_costs: list[dict]) -> dict:
+    """계약서를 보낸 뒤 매장이 바뀌었는지 — 다시 보내면 풀린다.
+    바뀜 = 보낸 뒤 확정 매장이 진행 불가가 됐거나 대체 매장이 확정됐거나, 보낸 금액 협의 매장이 확정에서 빠졌다.
+    gone 은 보낸 금액 협의 매장 중 지금 확정이 아닌 매장, fixed 는 금액 정한 매장이 빠지고(dropped) 들어온(added) 것 —
+    다시 보낼 때 금액 정한 매장 합계를 그만큼 고쳐 채운다."""
+    out: dict = {"changed": False, "gone": [], "fixed": []}
+    sent = deal.payment_noticed_at if deal else None
+    if sent is None:
+        return out
+    confirmed = {str(p.store_id) for p in collab.participants if p.status == "confirmed"}
+    out["gone"] = [c["storeId"] for c in store_costs if c["storeId"] not in confirmed]
+    changed = bool(out["gone"])
+    for ch in collab.store_changes:
+        if ch.created_at and ch.created_at > sent:
+            changed = True
+            store = ch.participant.store if ch.participant else None
+            if store is not None and store.collab_fee is not None:
+                out["fixed"].append({"storeId": str(store.id), "name": store.name, "fee": store.collab_fee, "kind": "dropped"})
+        r = ch.replacement
+        if r is not None and r.status == "confirmed" and r.confirmed_at and r.confirmed_at > sent:
+            changed = True
+            if r.store is not None and r.store.collab_fee is not None:
+                out["fixed"].append({"storeId": str(r.store.id), "name": r.store.name, "fee": r.store.collab_fee, "kind": "added"})
+    out["changed"] = changed
+    return out
+
+
+def _store_change_todo(collab: Collab, deal: CollabDeal | None) -> int:
+    """진행 불가 매장의 대체 매장 제안이 돌아온 수(광고주 거절 · 매장 거절 · 기한 지남) — admix가 다시 제안할 일."""
+    if collab.status == "cancelled" or (deal and deal.cancelled_at):
+        return 0
+    return sum(1 for ch in collab.store_changes if cs.change_state(ch) in ("rejected", "failed"))
+
+
 def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None = None) -> dict:
     """세 화면이 같이 보는 거래 한 장 — 진행 답 · 진행 확정 · 계약서 · 입금 · 제작 · 단계."""
     brand = _brand_row(db, collab)
@@ -270,6 +323,7 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
     due = deal.payment_due if deal else None
     costs = _costs(deal)
     store_costs = _store_costs(deal)
+    sc = _stores_changed(collab, deal, store_costs)
     fixed = deal.payment_amount if deal else None
     stores_amount = fixed + sum(c["amount"] for c in store_costs) if fixed is not None else None
     return {
@@ -306,14 +360,27 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
             "suggestedAmount": total,
             "negotiable": negotiable,
             "negotiableStores": _negotiable_stores(collab),
+            # 보낸 뒤 매장이 바뀜 — 금액을 고쳐 다시 보낼 일. droppedStoreIds 는 보낸 금액 협의 매장 중 지금 확정이 아닌 것.
+            "storesChanged": sc["changed"],
+            "droppedStoreIds": sc["gone"],
+            # 금액 정한 매장이 빠지고 들어온 것 · 그만큼 고친 금액 정한 매장 합계(다시 보낼 때 기본값).
+            "fixedChanges": sc["fixed"],
+            "resendFixedAmount": (
+                fixed + sum(f["fee"] if f["kind"] == "added" else -f["fee"] for f in sc["fixed"])
+                if fixed is not None
+                else None
+            ),
         },
         "production": {
             "needed": _needs_production(collab),
             # 제작비 칸의 기본 줄(admix 제작 항목).
             "items": _production_items(collab),
+            # 아직 시작하지 않은 항목 수 — 단계가 production 일 때 admix 할 일.
+            "todo": _production_unstarted(db, collab),
             "startedAt": _iso(deal.production_started_at) if deal else None,
             "doneAt": _iso(deal.production_done_at) if deal else None,
         },
+        "storeChangeTodo": _store_change_todo(collab, deal),
     }
 
 
@@ -705,7 +772,9 @@ def admin_notice_payment(
     광고주 계약서를 확인하기 전까지 다시 보낼 수 있다. 광고주가 이미 서명해 보냈으면 다시 서명받는다(계약서 받기 전으로)."""
     collab = cs._get_collab(db, collab_id)
     brand = _brand_or_409(db, collab)
-    if brand.status == "confirmed":
+    prev = _deal(db, collab)
+    stores_changed = _stores_changed(collab, prev, _store_costs(prev))["changed"]
+    if brand.status == "confirmed" and not stores_changed:
         raise HTTPException(
             status_code=409, detail="광고주 계약서를 확인한 뒤엔 바꿀 수 없어요. 확인을 되돌린 뒤 바꿔 주세요."
         )
@@ -736,14 +805,14 @@ def admin_notice_payment(
         costs or None,
         shops or None,
     )
-    if deal.payment_noticed_at and changed and brand.status == "submitted":
-        # 보낸 계약서에 광고주가 서명해 보냈는데 금액 · 기한을 바꿨다 — 바뀐 계약서로 다시 받는다.
+    if deal.payment_noticed_at and (changed or stores_changed) and brand.status in ("submitted", "confirmed"):
+        # 보낸 계약서에 광고주가 서명해 보냈는데(확인까지 했어도) 금액 · 기한 · 매장이 바뀌었다 — 바뀐 계약서로 다시 받는다.
         # 처음 보낼 때 이미 받아 둔 계약서(보내기 전에 받은 원본 등)는 그대로 둔다.
         old = _file_path(brand)
         if old is not None:
             old.unlink(missing_ok=True)
         brand.file_url = brand.file_name = brand.file_size = None
-        brand.status, brand.received_via, brand.submitted_at = "pending", None, None
+        brand.status, brand.received_via, brand.submitted_at, brand.confirmed_at = "pending", None, None, None
     deal.payment_due, deal.payment_amount, deal.payment_noticed_at = due, int(amount), _now()
     deal.production_costs = costs or None
     deal.store_costs = shops or None
@@ -758,26 +827,9 @@ def admin_mark_paid(db: Session, collab_id: str, paid: bool) -> dict:
     brand = _brand_row(db, collab)
     if paid and (brand is None or brand.status != "confirmed"):
         raise HTTPException(status_code=409, detail="광고주 계약서를 확인한 뒤에 입금을 확인해요.")
+    if paid and _stores_changed(collab, deal, _store_costs(deal))["changed"]:
+        raise HTTPException(status_code=409, detail="매장이 바뀐 계약서를 다시 보낸 뒤에 입금을 확인해요.")
     deal.paid_at = _now() if paid else None
-    db.commit()
-    return admin_get(db, collab_id)
-
-
-def admin_production(db: Session, collab_id: str, action: str) -> dict:
-    """admix 제작 — start(입금 확인 뒤에만) · done · reset."""
-    collab = cs._get_collab(db, collab_id)
-    deal = _deal(db, collab)
-    if action not in ("start", "done", "reset"):
-        raise HTTPException(status_code=400, detail="알 수 없는 요청이에요.")
-    if deal is None or not deal.paid_at:
-        raise HTTPException(status_code=409, detail="입금을 확인한 뒤에 제작을 시작해요.")
-    if action == "start":
-        deal.production_started_at = deal.production_started_at or _now()
-    elif action == "done":
-        deal.production_started_at = deal.production_started_at or _now()
-        deal.production_done_at = _now()
-    else:
-        deal.production_started_at = deal.production_done_at = None
     db.commit()
     return admin_get(db, collab_id)
 
@@ -815,8 +867,14 @@ def admin_list(db: Session) -> dict:
         "noticeTodo": sum(1 for v in items if v["stage"] == "notice"),
         "paymentWait": sum(1 for v in items if v["stage"] == "payment"),
         "paymentOverdue": sum(1 for v in items if v["stage"] == "payment" and v["payment"]["overdue"]),
-        "productionTodo": sum(
-            1 for v in items if v["stage"] == "production" and not v["production"]["startedAt"]
+        # 콜라보가 아니라 아직 시작하지 않은 제작 항목 수.
+        "productionTodo": sum(v["production"]["todo"] for v in items if v["stage"] == "production"),
+        "storeChangeTodo": sum(v["storeChangeTodo"] for v in items),
+        # 보낸 뒤 매장이 바뀐 계약서(입금 확인 전) — 금액을 고쳐 다시 보낸다.
+        "contractResend": sum(
+            1
+            for v in items
+            if v["stage"] != "cancelled" and v["payment"]["storesChanged"] and not v["payment"]["paidAt"]
         ),
     }
     return {"items": items, "counts": counts}

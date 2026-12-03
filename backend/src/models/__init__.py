@@ -20,8 +20,21 @@ from src.models.user import PasswordReset, RefreshToken, SocialAccount, User
 from src.models.user_login_log import UserLoginLog
 from src.models.ai_recommend_job import AiRecommendJob
 from src.models.partners_store import PartnersStore, PartnersStoreRequest, PartnersStoreType
-from src.models.collab import Collab, CollabNotice, CollabParticipant, CollabPhoto, CollabReportFile
-from src.models.collab_contract import CollabContract, CollabDeal, CollabEvent
+from src.models.collab import (
+    Collab,
+    CollabNotice,
+    CollabParticipant,
+    CollabPhoto,
+    CollabReportFile,
+    CollabStoreChange,
+)
+from src.models.collab_contract import (
+    CollabContract,
+    CollabDeal,
+    CollabEvent,
+    CollabProductionItem,
+    CollabProductionPhoto,
+)
 from src.models.collab_lead import CollabLead, CollabLeadSetting
 from src.models.partner_agreement_record import PartnerAgreementRecord
 
@@ -39,9 +52,12 @@ __all__ = [
     "CollabParticipant",
     "CollabPhoto",
     "CollabReportFile",
+    "CollabStoreChange",
     "CollabContract",
     "CollabDeal",
     "CollabEvent",
+    "CollabProductionItem",
+    "CollabProductionPhoto",
     "CollabLead",
     "CollabLeadSetting",
     "PartnerAgreementRecord",

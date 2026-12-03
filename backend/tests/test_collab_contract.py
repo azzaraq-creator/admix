@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from src.models.collab import Collab, CollabParticipant
 from src.models.collab_contract import CollabContract
 from src.services import collab_contract_service as cc
+from src.services import collab_production_service as cp
 from src.services import collab_service as cs
 from src.services import partners_service as ps
 from tests.test_collab_applicant_pick import _recruiting, stores  # noqa: F401
@@ -149,7 +150,7 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
         lambda: cc.admin_confirm_brand(db, cid),
         lambda: cc.admin_upload_brand(db, cid, _file("admix.pdf")),
         lambda: cc.admin_mark_paid(db, cid, True),
-        lambda: cc.admin_production(db, cid, "start"),
+        lambda: cp.admin_act(db, cid, "POP", "start"),
     ):
         with pytest.raises(HTTPException) as e:
             call()
@@ -224,11 +225,15 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     with pytest.raises(HTTPException) as e:
         cc.admin_reopen_brand(db, cid)
     assert e.value.status_code == 409
-    adm = cc.admin_production(db, cid, "start")
+    # 제작은 항목마다(115) — 콜라보 전체 시작 · 완료는 항목에서 정한다.
+    cp.admin_act(db, cid, "POP", "start", "인쇄소 발주")
+    adm = cc.admin_get(db, cid)
     assert adm["production"]["startedAt"] and adm["stage"] == "production"
-    adm = cc.admin_production(db, cid, "done")
+    cp.admin_act(db, cid, "POP", "done")
+    adm = cc.admin_get(db, cid)
     assert adm["production"]["doneAt"] and adm["stage"] == "ready"
-    adm = cc.admin_production(db, cid, "reset")
+    cp.admin_act(db, cid, "POP", "reset")
+    adm = cc.admin_get(db, cid)
     assert adm["production"]["startedAt"] is None and adm["stage"] == "production"
     assert cc.advertiser_list(db, advertiser)[0]["stage"] == "production"
 

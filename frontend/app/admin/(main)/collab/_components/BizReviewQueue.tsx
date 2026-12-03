@@ -25,6 +25,7 @@ export interface BizReviewItem {
  * - 설명 글은 없다(사용자: "이 문구 빼줘"). 제목 옆 인원은 옅은 보라 칩(사용자: "숫자를 다르게, 구분되게").
  * - 회원마다 옅은 회색 칸 — PC는 이름 | 아이디 | 등록증 올린 시각 | 검토하기 열을 맞추고,
  *   휴대폰은 이름 · 검토하기 줄 아래 아이디 · 올린 시각 두 칸(사용자: "더 깔끔하게 잘 구분 지어서").
+ * - 등록증을 최근에 올린 회원이 위 — 목록 API는 가입 순이라 여기서 다시 줄 세운다.
  */
 export function BizReviewQueue({
   items,
@@ -37,6 +38,8 @@ export function BizReviewQueue({
 }) {
   const router = useRouter();
   if (items.length === 0) return null;
+  const at = (m: BizReviewItem) => Date.parse(m.uploadedAt ?? "") || 0;
+  const sorted = [...items].sort((a, b) => at(b) - at(a));
   return (
     <AdminPanel
       title={
@@ -49,7 +52,7 @@ export function BizReviewQueue({
       }
       contentClassName="gap-[8px]"
     >
-      {items.map((m) => (
+      {sorted.map((m) => (
         <div
           key={m.id}
           className="grid grid-cols-2 items-center gap-x-[16px] gap-y-[12px] rounded-[14px] bg-gray-50 px-[16px] py-[14px] md:grid-cols-[minmax(160px,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] md:gap-x-[24px]"

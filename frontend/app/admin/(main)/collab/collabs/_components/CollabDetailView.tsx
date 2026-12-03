@@ -8,15 +8,14 @@ import {
   Input,
   ListBox,
   Modal,
-  Spinner,
   Tabs,
   TextArea,
 } from "@heroui/react";
-import { ChevronDown, ChevronLeft, ImagePlus, Phone, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Phone, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ConfirmDocDialog } from "@/app/(client)/partners/_components/workspace/ConfirmDocModal";
 import { HeroSelect } from "@/app/admin/(main)/media/_components/heroFields";
@@ -34,6 +33,8 @@ import {
   useDeleteCollab,
   useDeleteCollabNotice,
   useDeleteParticipantPhoto,
+  useDropParticipant,
+  useProposeReplacement,
   useUpdateParticipant,
   useUploadParticipantPhoto,
 } from "@/hooks/adminCollab";
@@ -58,11 +59,11 @@ import type {
   AdminCollabDetail,
   AdminCollabParticipant,
   AdminPartnersStore,
+  AdminStoreChange,
   CollabPhotoStep,
   ParticipantStatus,
 } from "@/lib/partners";
 import { addDays, periodDays, todayKst } from "@/lib/partnersPreview";
-import { shrinkImage } from "@/lib/shrinkImage";
 import { cn } from "@/lib/utils";
 
 import {
@@ -74,7 +75,9 @@ import {
   PhaseChip,
 } from "../../_components/collabUi";
 import { dealTodoCount } from "../../_components/dealTurns";
+import { PhotoGrid } from "../../_components/PhotoGrid";
 import { CollabContractsSection } from "./CollabContractsSection";
+import { CollabProductionSection } from "./CollabProductionSection";
 import { ProceedControl } from "./ProceedControl";
 import { RecruitControl, recruitStateOf } from "./RecruitControl";
 
@@ -82,7 +85,7 @@ import { RecruitControl, recruitStateOf } from "./RecruitControl";
  * 상세 탭(12-01 사용자 "이것저것 다 모아둔 거 같아. 탭으로 분리를 하던 정리해 줘") — 주소 ?tab= 로 남겨
  * 수정 화면 · 다른 메뉴에서 돌아와도 보던 탭이 열린다(계약 · 입금 화면은 ?tab=deal 로 바로 보낸다).
  */
-const DETAIL_TABS = ["overview", "stores", "deal", "notices", "log"] as const;
+const DETAIL_TABS = ["overview", "stores", "deal", "production", "notices", "log"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 
 /** 콜라보 상세 — 일정 · 참여 매장(확정 요청 · 대리 확정 · 사진 · 재입고) · 공지. */
@@ -110,9 +113,12 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const q = searchParams.get("tab");
-  const tab: DetailTab = DETAIL_TABS.includes(q as DetailTab)
-    ? (q as DetailTab)
-    : "overview";
+  // admix 제작 탭은 진행 항목에 admix가 만드는 것이 있을 때만.
+  const hasProduction = c.items.some((it) => it.prep === "admix");
+  const tab: DetailTab =
+    DETAIL_TABS.includes(q as DetailTab) && (q !== "production" || hasProduction)
+      ? (q as DetailTab)
+      : "overview";
   const setTab = (next: DetailTab) => {
     const sp = new URLSearchParams(searchParams.toString());
     if (next === "overview") sp.delete("tab");
@@ -122,14 +128,28 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   };
   // 계약 · 입금 탭 숫자 = admix가 처리할 일(메뉴 "콜라보 진행" 숫자와 같은 기준).
   const { data: contracts } = useAdminContracts(c.id);
+  // 제작 시작(시작하지 않은 항목마다 하나)은 admix 제작 탭의 할 일 — 계약 · 입금 숫자에서 뺀다.
+  const productionTodo =
+    contracts?.stage === "production" ? contracts.production.todo : 0;
   const tabs: { id: DetailTab; label: string; n?: number; todo?: number }[] = [
     { id: "overview", label: "개요" },
     {
       id: "stores",
       label: "참여 매장",
       n: c.participants.filter((p) => p.status !== "passed").length,
+      todo:
+        c.status === "cancelled"
+          ? 0
+          : (c.storeChanges ?? []).filter(needsReproposal).length,
     },
-    { id: "deal", label: "계약 · 입금", todo: dealTodoCount(contracts) },
+    {
+      id: "deal",
+      label: "계약 · 입금",
+      todo: dealTodoCount(contracts) - productionTodo,
+    },
+    ...(hasProduction
+      ? [{ id: "production" as const, label: "admix 제작", todo: productionTodo }]
+      : []),
     { id: "notices", label: "공지", n: c.notices.length },
     { id: "log", label: "광고주 기록" },
   ];
@@ -284,6 +304,14 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           {/* 계약서(12-01) — 광고주 계약서 확인 · 매장 서명 링크 복사. */}
           <CollabContractsSection c={c} />
         </Tabs.Panel>
+        {hasProduction && (
+          <Tabs.Panel
+            id="production"
+            className="px-0 pt-[16px] pb-0 md:pt-[20px]"
+          >
+            <CollabProductionSection collabId={c.id} />
+          </Tabs.Panel>
+        )}
         <Tabs.Panel id="notices" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
           <NoticesSection c={c} />
         </Tabs.Panel>
@@ -348,13 +376,18 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
     ? dotDateTime(c.confirmDue).slice(0, 10).replaceAll(".", "-")
     : addDays(c.recruitEnd, 1);
   const dueTime = c.confirmDue ? dotDateTime(c.confirmDue).slice(11, 16) : "18:00";
+  const kstDay = (iso: string) => dotDateTime(iso).slice(0, 10).replaceAll(".", "-");
+  // 실제로 일어난 날이 먼저 — 일찍 마감했으면 모집은 그날 끝나고, 진행을 확정했으면 확정 기한 대신 확정한 때.
+  const closedOn = c.recruitClosedAt ? kstDay(c.recruitClosedAt) : null;
+  const recruitEnd = closedOn && closedOn < c.recruitEnd ? closedOn : c.recruitEnd;
+  const proceedOn = c.proceededAt ? kstDay(c.proceededAt) : null;
   const len = periodDays(c.startDate, c.endDate);
   // at 시작일 · end 끝날 — 끝난 단계는 옅게, 지금 단계는 진하게 + "지금"(11-30 사용자 "UI가 너무 다 똑같으니까 보기 안 좋아").
   const steps: { label: string; at: string; end: string; value: ReactNode }[] = [
     {
       label: "매장 모집",
       at: c.recruitStart,
-      end: c.recruitEnd,
+      end: recruitEnd,
       // 기간이 남아도 마감했으면(진행 확정 · 어드민) 마감 시각을 옆에.
       value: (
         <>
@@ -367,16 +400,27 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
         </>
       ),
     },
-    {
-      label: "최종 확정 기한",
-      at: due,
-      end: due,
-      value: (
-        <>
-          <DayText d={due} /> {dueTime}
-        </>
-      ),
-    },
+    c.proceededAt && proceedOn
+      ? {
+          label: "진행 확정",
+          at: proceedOn,
+          end: proceedOn,
+          value: (
+            <>
+              <DayText d={proceedOn} /> {dotDateTime(c.proceededAt).slice(11, 16)}
+            </>
+          ),
+        }
+      : {
+          label: "최종 확정 기한",
+          at: due,
+          end: due,
+          value: (
+            <>
+              <DayText d={due} /> {dueTime}
+            </>
+          ),
+        },
     {
       label: "설치",
       at: c.installDate,
@@ -779,6 +823,7 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
           {passed.map((p) => p.storeName ?? p.storeCode).join(", ")}
         </p>
       )}
+      {!!c.storeChanges?.length && <StoreChanges c={c} />}
 
       <ParticipantModal
         collab={c}
@@ -919,6 +964,353 @@ function AddStorePicker({ c }: { c: AdminCollabDetail }) {
         onPress={addStore}
       >
         신청 넣기
+      </Button>
+      {confirmDialog}
+    </div>
+  );
+}
+
+const storeLabel = (s: Pick<AdminPartnersStore, "storeCode" | "name">) =>
+  [s.storeCode, s.name].filter(Boolean).join(" ");
+
+/**
+ * 대체 매장 고르기 — 신청 넣기와 같은 찾기(회원이 연결된 매장만). 이 콜라보에 이미 확정됐거나 확정 요청을 받은 매장 · 빠지는 매장은
+ * 고를 수 없다. 고른 매장은 광고주에게 제안되고, 광고주가 수락하면 그 매장에 확정 요청이 간다.
+ */
+function ReplacementPicker({
+  c,
+  droppedStoreId,
+  picked,
+  onPick,
+}: {
+  c: AdminCollabDetail;
+  droppedStoreId: string | null;
+  picked: AdminPartnersStore | null;
+  onPick: (s: AdminPartnersStore | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setKeyword(query.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  const list = useAdminPartnersStores({
+    keyword: keyword || undefined,
+    linked: "yes",
+    page: 1,
+    page_size: 20,
+  });
+  const found = list.data?.items ?? [];
+  const items =
+    picked && !found.some((s) => s.id === picked.id) ? [picked, ...found] : found;
+  const status = new Map(c.participants.map((p) => [p.storeId, p.status]));
+  return (
+    <ComboBox
+      variant="secondary"
+      aria-label="대체 매장 찾기"
+      menuTrigger="focus"
+      allowsEmptyCollection
+      inputValue={query}
+      onInputChange={(v) => {
+        setQuery(v);
+        if (picked && v !== storeLabel(picked)) onPick(null);
+      }}
+      selectedKey={picked?.id ?? null}
+      onSelectionChange={(key) => {
+        const s = items.find((x) => x.id === key) ?? null;
+        onPick(s);
+        if (s) setQuery(storeLabel(s));
+      }}
+      defaultFilter={() => true}
+      className="min-w-0 flex-1"
+    >
+      <ComboBox.InputGroup>
+        <Input
+          variant="secondary"
+          placeholder="대체 매장"
+        />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>
+        <ListBox
+          renderEmptyState={() => (
+            <p className="px-[12px] py-[8px] text-sm text-disabled">
+              {list.isFetching ? "찾는 중이에요." : "찾는 매장이 없어요."}
+            </p>
+          )}
+        >
+          {items.map((s) => {
+            const note =
+              s.id === droppedStoreId
+                ? "진행 불가 매장"
+                : status.get(s.id) === "confirmed"
+                  ? "확정 매장"
+                  : status.get(s.id) === "requested"
+                    ? "확정 요청 중"
+                    : !s.members.length
+                      ? "회원 연결 전"
+                      : !s.storeCode
+                        ? "매장 ID 없음"
+                        : null;
+            return (
+              <ListBox.Item
+                key={s.id}
+                id={s.id}
+                textValue={storeLabel(s)}
+                isDisabled={!!note}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm text-black">
+                    {storeLabel(s)}
+                  </span>
+                  <span className="truncate text-xs text-disabled">
+                    {[s.storeType, s.address].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                {note && (
+                  <span className="shrink-0 text-xs text-disabled">{note}</span>
+                )}
+              </ListBox.Item>
+            );
+          })}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+}
+
+/** 진행 불가 — 사유(필수)와 대체 매장 제안(나중에 해도 됨). 사유 · 제안은 광고주 매장 변동 탭에 그대로 보인다. */
+function DropStoreForm({
+  c,
+  p,
+  onClose,
+}: {
+  c: AdminCollabDetail;
+  p: AdminCollabParticipant;
+  onClose: () => void;
+}) {
+  const drop = useDropParticipant();
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const { success, error } = useSonner();
+  const [reason, setReason] = useState("");
+  const [picked, setPicked] = useState<AdminPartnersStore | null>(null);
+  const name = p.storeName ?? p.storeCode ?? "이 매장";
+
+  const submit = async () => {
+    const text = reason.trim();
+    if (!text) return;
+    const ok = await confirm({
+      title: `${name}, 진행 불가로 처리할까요?`,
+      description: picked
+        ? `참여가 취소돼요. 대신 ${storeLabel(picked)} 매장을 광고주에게 제안해요.`
+        : "참여가 취소돼요. 대체 매장은 나중에 제안해도 돼요.",
+      confirmText: "진행 불가 처리",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await drop.mutateAsync({
+        participantId: p.id,
+        reason: text,
+        proposedStoreCode: picked?.storeCode ?? null,
+      });
+      success("매장 변동을 남겼어요.");
+      onClose();
+    } catch (err) {
+      error("남기지 못했어요.", extractApiError(err));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-[10px] rounded-[12px] border border-gray-100 p-[14px]">
+      <p className="text-sm font-semibold text-black">진행 불가</p>
+      <TextArea
+        variant="secondary"
+        fullWidth
+        rows={2}
+        maxLength={200}
+        aria-label="진행 불가한 사유"
+        placeholder="진행 불가한 사유"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="flex flex-col gap-[6px]">
+        <ReplacementPicker
+          c={c}
+          droppedStoreId={p.storeId}
+          picked={picked}
+          onPick={setPicked}
+        />
+        <p className="text-xs text-disabled">
+          고른 매장은 광고주에게 제안해요. 광고주가 수락하면 그 매장에 확정
+          요청이 가요.
+        </p>
+      </div>
+      <div className="flex justify-end gap-[8px]">
+        <Button size="sm" variant="secondary" onPress={onClose}>
+          닫기
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          isDisabled={!reason.trim() || drop.isPending}
+          onPress={submit}
+        >
+          매장 변동 남기기
+        </Button>
+      </div>
+      {confirmDialog}
+    </div>
+  );
+}
+
+const refLabel = (r: { storeCode: string | null; storeName: string }) =>
+  storeLabel({ storeCode: r.storeCode, name: r.storeName });
+
+/** 대체 매장 제안이 돌아옴(광고주 거절 · 매장 거절 · 기한 지남) — admix가 다시 제안할 일, 메뉴 · 탭 숫자에 든다. */
+const needsReproposal = (x: AdminStoreChange) =>
+  x.state === "rejected" || x.state === "failed";
+
+/** 매장 변동 진행 한 줄 — 제안 · 광고주 답 · 매장 확정. alert는 다시 제안할 일. */
+function changeStatus(x: AdminStoreChange): {
+  text: string;
+  strong?: boolean;
+  alert?: boolean;
+} {
+  const proposed = x.proposal?.store ? refLabel(x.proposal.store) : "제안한 매장";
+  const rep = x.replacement ? refLabel(x.replacement) : proposed;
+  switch (x.state) {
+    case "proposed":
+      return { text: `${proposed} 제안 · 광고주 답 기다림` };
+    case "rejected":
+      return { text: `광고주가 ${proposed} 제안을 거절했어요`, alert: true };
+    case "requested":
+      return {
+        text: `${rep} 확정 요청 · ${dotDateTime(x.replacement?.confirmDue ?? null)}까지`,
+      };
+    case "failed":
+      return { text: `${rep} 확정 안 됨(매장 거절 · 기한 지남)`, alert: true };
+    case "replaced":
+      return { text: `${rep} 대체`, strong: true };
+    default:
+      return { text: "대체 매장 찾는 중" };
+  }
+}
+
+/** 매장 변동(117) — 빠진 확정 매장 · 사유 · 대체 매장 제안과 진행, 남긴 순. 확정 요청 전이면 여기서 (다시) 제안한다. */
+function StoreChanges({ c }: { c: AdminCollabDetail }) {
+  const changes = c.storeChanges ?? [];
+  return (
+    <div className="flex flex-col gap-[4px] rounded-[12px] bg-gray-50 px-[14px] py-[12px]">
+      <p className="text-sm font-semibold text-black">
+        매장 변동 {changes.length}건
+      </p>
+      <ul className="flex flex-col">
+        {changes.map((x, i) => {
+          const st = changeStatus(x);
+          const canPropose =
+            c.status !== "cancelled" &&
+            x.state !== "requested" &&
+            x.state !== "replaced";
+          return (
+            <li
+              key={x.id}
+              className={cn(
+                "flex flex-col gap-[4px] py-[10px] text-sm",
+                i > 0 && "border-t border-gray-100",
+              )}
+            >
+              <p className="flex flex-wrap items-center gap-x-[6px]">
+                <b className="font-semibold text-black">
+                  {x.store ? refLabel(x.store) : "매장"}
+                </b>
+                <span className="text-tone-4a5565">진행 불가 →</span>
+                <span
+                  className={cn(
+                    st.alert
+                      ? "text-[15px] font-semibold text-danger"
+                      : st.strong
+                        ? "font-semibold text-primary-800"
+                        : "text-tone-4a5565",
+                  )}
+                >
+                  {st.text}
+                </span>
+              </p>
+              <p className="break-keep text-tone-4a5565">{x.reason}</p>
+              <p className="text-xs text-disabled">
+                {dotDateTime(x.at)}
+                {x.createdBy ? ` · ${x.createdBy}` : ""}
+                {x.proposal?.at && x.proposal.at !== x.at
+                  ? ` · 제안 ${dotDateTime(x.proposal.at)}`
+                  : ""}
+                {x.proposal?.answeredAt
+                  ? ` · 광고주 답 ${dotDateTime(x.proposal.answeredAt)}`
+                  : ""}
+              </p>
+              {canPropose && (
+                <ProposeReplacement
+                  c={c}
+                  change={x}
+                  again={x.state !== "none"}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function ProposeReplacement({
+  c,
+  change,
+  again,
+}: {
+  c: AdminCollabDetail;
+  change: AdminStoreChange;
+  again: boolean;
+}) {
+  const propose = useProposeReplacement();
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const { success, error } = useSonner();
+  const [picked, setPicked] = useState<AdminPartnersStore | null>(null);
+  const submit = async () => {
+    if (!picked?.storeCode) return;
+    const ok = await confirm({
+      title: `${storeLabel(picked)}을(를) 대체 매장으로 제안할까요?`,
+      description: "광고주가 수락하면 그 매장에 확정 요청이 가요.",
+      confirmText: "제안하기",
+    });
+    if (!ok) return;
+    try {
+      await propose.mutateAsync({
+        changeId: change.id,
+        storeCode: picked.storeCode,
+      });
+      success("대체 매장을 제안했어요.", storeLabel(picked));
+      setPicked(null);
+    } catch (err) {
+      error("제안하지 못했어요.", extractApiError(err));
+    }
+  };
+  return (
+    <div className="mt-[4px] flex gap-[8px]">
+      <ReplacementPicker
+        c={c}
+        droppedStoreId={change.store?.storeId ?? null}
+        picked={picked}
+        onPick={setPicked}
+      />
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-[36px] shrink-0"
+        isDisabled={!picked?.storeCode || propose.isPending}
+        onPress={submit}
+      >
+        {again ? "다시 제안" : "제안하기"}
       </Button>
       {confirmDialog}
     </div>
@@ -1133,6 +1525,10 @@ function ParticipantBody({
   const [status, setStatus] = useState<ParticipantStatus>(p.status);
   const [confirmer, setConfirmer] = useState("");
   const [memo, setMemo] = useState(p.adminMemo ?? "");
+  // 매장 변동(117) — 진행 확정 뒤 확정 매장만.
+  const canDrop =
+    p.status === "confirmed" && !!c.proceededAt && c.status !== "cancelled";
+  const [dropping, setDropping] = useState(false);
 
   const patch = async (
     payload: Parameters<typeof update.mutateAsync>[0]["payload"],
@@ -1229,8 +1625,21 @@ function ParticipantBody({
           >
             상태 바꾸기
           </Button>
+          {canDrop && !dropping && (
+            <Button
+              size="sm"
+              variant="danger-soft"
+              className="h-[36px]"
+              onPress={() => setDropping(true)}
+            >
+              진행 불가
+            </Button>
+          )}
         </div>
       </div>
+      {canDrop && dropping && (
+        <DropStoreForm c={c} p={p} onClose={() => setDropping(false)} />
+      )}
 
       {p.restockRequestedAt && (
         <div className="flex items-center justify-between gap-[8px] rounded-[12px] bg-tone-fdf6e3 px-[14px] py-[10px] text-sm">
@@ -1250,25 +1659,23 @@ function ParticipantBody({
         </div>
       )}
 
-      <div className="flex flex-col gap-[12px]">
-        <p className="text-sm font-semibold text-black">설치 · 점검 사진</p>
-        {PHOTO_STEPS.filter(
-          (s) => s === "install" || c.checks.some((k) => k.step === s),
-        ).map((step) => (
-          <PhotoStepGroup
-            key={step}
-            participantId={p.id}
-            step={step}
-            date={stepDate(step)}
-            photos={p.photos.filter((ph) => ph.step === step)}
-          />
-        ))}
-        <p className="text-xs text-disabled">
-          설치 사진은 admix가, 점검 사진은 매장이 올려요. 매장 대신 올려도
-          돼요. 단계마다 {PHOTO_MAX_PER_STEP}장까지, 여러 장을 한 번에 골라도
-          돼요(긴 변 1600px로 줄여요).
-        </p>
-      </div>
+      {/* 취소 · 미참여로 끝난 매장은 설치 · 점검을 하지 않는다. */}
+      {!PARTICIPANT_ENDED.has(p.status) && (
+        <div className="flex flex-col gap-[12px]">
+          <p className="text-sm font-semibold text-black">설치 · 점검 사진</p>
+          {PHOTO_STEPS.filter(
+            (s) => s === "install" || c.checks.some((k) => k.step === s),
+          ).map((step) => (
+            <PhotoStepGroup
+              key={step}
+              participantId={p.id}
+              step={step}
+              date={stepDate(step)}
+              photos={p.photos.filter((ph) => ph.step === step)}
+            />
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-col gap-[8px]">
         <p className="text-sm font-semibold text-black">관리자 메모</p>
@@ -1299,6 +1706,9 @@ function ParticipantBody({
 /** 단계마다 올릴 수 있는 사진 수 — 서버 COLLAB_PHOTO_MAX_PER_STEP 과 같다(107). */
 const PHOTO_MAX_PER_STEP = 10;
 
+/** 참여가 끝난 상태(취소 · 미참여) — 참여 매장 창에서 설치 · 점검 사진 칸을 그리지 않는다. */
+const PARTICIPANT_ENDED: ReadonlySet<ParticipantStatus> = new Set(["cancelled", "declined", "passed"]);
+
 type ParticipantPhoto = AdminCollabParticipant["photos"][number];
 
 /**
@@ -1316,34 +1726,8 @@ function PhotoStepGroup({
   date: string | null;
   photos: ParticipantPhoto[];
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadParticipantPhoto();
   const remove = useDeleteParticipantPhoto();
-  const { error } = useSonner();
-  const [busy, setBusy] = useState(0);
-  const room = PHOTO_MAX_PER_STEP - photos.length;
-
-  const onFiles = async (files: File[]) => {
-    if (!files.length) return;
-    const picked = files.slice(0, Math.max(room, 0));
-    if (picked.length < files.length)
-      error(
-        `한 단계에 사진은 ${PHOTO_MAX_PER_STEP}장까지예요.`,
-        picked.length ? `앞의 ${picked.length}장만 올려요.` : undefined,
-      );
-    for (const [i, file] of picked.entries()) {
-      setBusy(picked.length - i);
-      try {
-        const small = await shrinkImage(file, { maxSide: 1600 });
-        await upload.mutateAsync({ participantId, step, file: small });
-      } catch (err) {
-        error("사진을 올리지 못했어요.", extractApiError(err));
-        break;
-      }
-    }
-    setBusy(0);
-  };
-
   return (
     <section className="flex flex-col gap-[8px]">
       <div className="flex items-baseline gap-[6px] text-xs">
@@ -1355,91 +1739,21 @@ function PhotoStepGroup({
           <span className="text-disabled">· {photos.length}장</span>
         )}
       </div>
-      <ul className="grid grid-cols-3 gap-[8px] sm:grid-cols-5">
-        {photos.map((ph) => {
-          const src = mediaSrc(ph.url);
-          return (
-            <li key={ph.id} className="flex min-w-0 flex-col gap-[4px]">
-              <div className="relative aspect-square overflow-hidden rounded-[12px] bg-gray-50">
-                <HeroLink
-                  href={src}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${PHOTO_STEP_LABEL[step]} 사진 크게 보기`}
-                  // HeroUI .link 는 w-fit · h-fit 이라 size-full 이 없으면 fill 사진이 0×0 이 된다(11-30).
-                  className="absolute inset-0 block size-full"
-                >
-                  <Image
-                    src={src}
-                    alt=""
-                    fill
-                    sizes="120px"
-                    unoptimized={!isOptimizable(src)}
-                    className="object-cover"
-                  />
-                </HeroLink>
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="tertiary"
-                  aria-label="사진 지우기"
-                  isDisabled={remove.isPending}
-                  onPress={() =>
-                    remove
-                      .mutateAsync(ph.id)
-                      .catch((err) =>
-                        error("지우지 못했어요.", extractApiError(err)),
-                      )
-                  }
-                  className="absolute top-[4px] right-[4px] size-[26px] min-w-0"
-                >
-                  <Trash2 className="size-[12px]" />
-                </Button>
-              </div>
-              <span
-                className="truncate text-[11px] text-disabled"
-                title={`${ph.by === "admix" ? "admix" : "매장"} · ${dotDateTime(ph.at)}`}
-              >
-                {ph.by === "admix" ? "admix" : "매장"} ·{" "}
-                {dotDateTime(ph.at).slice(5)}
-              </span>
-            </li>
-          );
+      <PhotoGrid
+        label={PHOTO_STEP_LABEL[step]}
+        max={PHOTO_MAX_PER_STEP}
+        photos={photos.map((ph) => {
+          const by = ph.by === "admix" ? "admix" : "매장";
+          return {
+            id: ph.id,
+            url: ph.url,
+            caption: `${by} · ${dotDateTime(ph.at).slice(5)}`,
+            title: `${by} · ${dotDateTime(ph.at)}`,
+          };
         })}
-        {(room > 0 || busy > 0) && (
-          <li className="flex min-w-0 flex-col">
-            <Button
-              variant="ghost"
-              aria-label={`${PHOTO_STEP_LABEL[step]} 사진 올리기`}
-              isDisabled={busy > 0}
-              onPress={() => inputRef.current?.click()}
-              className="aspect-square h-auto w-full flex-col gap-[4px] rounded-[12px] bg-gray-50 text-xs font-medium text-tone-4a5565 data-[hovered=true]:text-primary-800"
-            >
-              {busy > 0 ? (
-                <>
-                  <Spinner size="sm" />
-                  {busy}장 남음
-                </>
-              ) : (
-                <>
-                  <ImagePlus className="size-[20px]" />
-                  올리기
-                </>
-              )}
-            </Button>
-          </li>
-        )}
-      </ul>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => {
-          void onFiles(Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
+        onUpload={(file) => upload.mutateAsync({ participantId, step, file })}
+        onDelete={(id) => remove.mutateAsync(id)}
+        deleting={remove.isPending}
       />
     </section>
   );

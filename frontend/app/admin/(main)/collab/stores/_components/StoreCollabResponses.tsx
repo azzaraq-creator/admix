@@ -12,14 +12,13 @@ import type { AdminStoreCollabs } from "@/lib/partners";
 type Item = AdminStoreCollabs["items"][number];
 
 /**
- * 응답 · 참여 · 미참여 · 무응답 — 모집 중이라 아직 답 안 한 콜라보는 보이지 않는다.
- * 응답 = 참여 · 미참여로 답한 콜라보 전부. 신청했지만 안 됐거나 확정 뒤 콜라보가 취소돼도 응답에 남는다.
- * 참여 = 확정까지 됐고 콜라보가 취소되지 않은 것만.
+ * 참여 · 미참여 · 무응답 — 모집 중이라 아직 답 안 한 콜라보는 보이지 않는다.
+ * 참여 = 확정까지 된 것. 확정 뒤 콜라보가 취소돼도 참여로 센다(줄에 "콜라보 취소" 칩).
+ * 신청만 하고 확정 전에 끝난 콜라보는 어디에도 세지 않는다.
  */
-type View = "answered" | "joined" | "passed" | "silent";
+type View = "joined" | "passed" | "silent";
 
 const VIEWS: { key: View; label: string; empty: string }[] = [
-  { key: "answered", label: "응답", empty: "응답한 콜라보가 없어요." },
   { key: "joined", label: "참여", empty: "확정까지 된 콜라보가 없어요." },
   { key: "passed", label: "미참여", empty: "미참여로 답한 콜라보가 없어요." },
   { key: "silent", label: "무응답", empty: "무응답으로 끝난 콜라보가 없어요." },
@@ -27,40 +26,20 @@ const VIEWS: { key: View; label: string; empty: string }[] = [
 
 function inView(it: Item, view: View): boolean {
   switch (view) {
-    case "answered":
-      return it.response === "joined" || it.response === "passed";
     case "joined":
-      return (
-        it.response === "joined" &&
-        it.status === "confirmed" &&
-        it.phase !== "cancelled"
-      );
+      return it.response === "joined" && it.status === "confirmed";
     default:
       return it.response === view;
   }
 }
 
-/** 참여한 콜라보가 어떻게 됐는지 — 참여 줄 상태 · 콜라보 단계로. */
-function outcomeOf(it: Item): {
-  label: string;
-  color: "default" | "accent" | "success" | "warning" | "danger";
-} {
+/** 참여(확정)한 콜라보가 어떻게 됐는지 — 콜라보 단계로. */
+function outcomeOf(it: Item): { label: string; color: "success" | "danger" } {
   if (it.phase === "cancelled")
     return { label: "콜라보 취소", color: "danger" };
-  switch (it.status) {
-    case "requested":
-      return { label: "확정 요청", color: "warning" };
-    case "confirmed":
-      if (it.phase === "done") return { label: "진행 완료", color: "success" };
-      if (it.phase === "running") return { label: "진행 중", color: "success" };
-      return { label: "확정", color: "success" };
-    case "declined":
-      return { label: "확정 전 빠짐", color: "default" };
-    case "cancelled":
-      return { label: "취소", color: "danger" };
-    default:
-      return { label: "신청함", color: "accent" };
-  }
+  if (it.phase === "done") return { label: "진행 완료", color: "success" };
+  if (it.phase === "running") return { label: "진행 중", color: "success" };
+  return { label: "확정", color: "success" };
 }
 
 /**
@@ -69,7 +48,7 @@ function outcomeOf(it: Item): {
  */
 export function StoreCollabResponses({ storeId }: { storeId: string }) {
   const { data, isLoading } = useAdminStoreCollabs(storeId);
-  const [tab, setTab] = useState<View>("answered");
+  const [tab, setTab] = useState<View>("joined");
   const all = data?.items ?? [];
   const count = (v: View) => all.filter((it) => inView(it, v)).length;
   const items = all.filter((it) => inView(it, tab));
@@ -80,7 +59,7 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
         <p className="text-sm text-disabled">불러오는 중…</p>
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-[8px] md:max-w-[640px]">
+          <div className="grid grid-cols-3 gap-[8px] md:max-w-[480px]">
             {VIEWS.map((v) => (
               <div
                 key={v.key}
@@ -99,7 +78,7 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
             onSelectionChange={(key) => setTab(key as View)}
           >
             <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto">
-              <Tabs.List aria-label="응답">
+              <Tabs.List aria-label="콜라보 참여">
                 {VIEWS.map((v) => (
                   <Tabs.Tab
                     key={v.key}
@@ -122,7 +101,7 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
                   key={it.collabId}
                   className={i ? "border-t border-gray-100" : undefined}
                 >
-                  <Row it={it} passChip={tab === "answered"} />
+                  <Row it={it} />
                 </li>
               ))}
             </ul>
@@ -137,15 +116,9 @@ export function StoreCollabResponses({ storeId }: { storeId: string }) {
   );
 }
 
-/** passChip — 응답 탭에선 미참여 줄에도 칩을 붙여 참여 줄과 나눠 본다. */
-function Row({ it, passChip }: { it: Item; passChip: boolean }) {
+function Row({ it }: { it: Item }) {
   const ended = it.phase === "done" || it.phase === "cancelled";
-  const outcome =
-    it.response === "joined"
-      ? outcomeOf(it)
-      : it.response === "passed" && passChip
-        ? { label: "미참여", color: "default" as const }
-        : null;
+  const outcome = it.response === "joined" ? outcomeOf(it) : null;
   return (
     <Link
       href={

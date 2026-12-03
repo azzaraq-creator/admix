@@ -10,6 +10,7 @@ import { useSelectedPartnerStore } from "@/hooks/partners";
 import { useSonner } from "@/hooks/useSonner";
 import { downloadElementPdf } from "@/lib/elementPdf";
 import {
+  chipOf,
   CONFIRM_SENTENCE,
   installSpanOf,
   kstFullStamp,
@@ -201,7 +202,8 @@ function ConfirmPaper({
       {title}
       {c.standing === "cancelled" && (
         <div className="mt-[8px] flex justify-center">
-          <StatusChip tone="red">광고주 취소</StatusChip>
+          {/* 콜라보 취소(광고주 · admix) · 이 매장만 참여 취소 — 상세 위 칩과 같은 글자. */}
+          <StatusChip tone={chipOf(c).tone}>{chipOf(c).label}</StatusChip>
         </div>
       )}
 

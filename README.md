@@ -10,7 +10,7 @@ OOH(옥외광고) 매체 추천 플랫폼. 광고주 자연어 발화를 LangGra
 
 ```mermaid
 flowchart LR
-    U["사용자 / 광고주"] -->|HTTPS| CF["CloudFront + Amplify<br/>www.admixai.co.kr<br/>(Next.js 16 프런트)"]
+    U["사용자 / 광고주"] -->|HTTPS| CF["CloudFront + Amplify<br/>www.admix.co.kr<br/>(Next.js 16 프런트)"]
     ADM["관리자"] -->|HTTPS| CF
     CF -->|"REST<br/>NEXT_PUBLIC_API_URL"| NGINX["nginx + certbot<br/>(EC2)"]
     NGINX --> BE["FastAPI (docker)<br/>EC2 admix-backend"]

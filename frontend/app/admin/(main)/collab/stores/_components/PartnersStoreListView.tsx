@@ -178,7 +178,7 @@ const COLUMNS: StoreTableColumn[] = [
       ),
   },
   // 새 콜라보마다 물은 참여 / 미참여, 모집이 끝날 때까지 답이 없으면 무응답(11-12 사용자). 매장 상세에 기록.
-  // 상세와 같은 기준: 응답(답한 것 전부) · 참여(확정 · 콜라보 안 취소)만.
+  // 상세와 같은 기준: 참여는 확정까지 된 것(확정 뒤 콜라보가 취소돼도 센다).
   {
     id: "collabResponses",
     label: "콜라보 응답",
@@ -187,8 +187,7 @@ const COLUMNS: StoreTableColumn[] = [
       if (!s.members.length || !r) return muted("-");
       return (
         <span className="whitespace-nowrap">
-          응답 {r.answered} · 참여 <b>{r.participated}</b> · 미참여 {r.passed} ·
-          무응답 {r.silent}
+          참여 <b>{r.participated}</b> · 미참여 {r.passed} · 무응답 {r.silent}
         </span>
       );
     },

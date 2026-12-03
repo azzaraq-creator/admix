@@ -33,6 +33,7 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
+import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { SquareCheck } from "@/components/common/SquareCheck";
 import { useMe } from "@/hooks/auth";
@@ -822,6 +823,11 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
               {sub}
             </p>
           )}
+          {c.standing === "cancelled" && c.cancelReason && (
+            <p className="mt-[4px] text-[13px] leading-[1.5] break-keep text-gray-500">
+              사유: {c.cancelReason}
+            </p>
+          )}
         </div>
         {meta && (
           // 높이 26px → 곡률 26/2 - 3 = 10px.
@@ -1412,7 +1418,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
           위 칸들이 밝은 색이라, 지금 할 일이 짙은 줄로 떠서 눈에 먼저 들어온다. */}
       {action && (
         // 모바일은 한 단계 작게(글자 14 · 12px, 버튼 40px) — 아래 탭 바와 겹쳐 쌓여 화면을 많이 가렸다.
-        <Card className="sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200">
+        <Card {...CALL_FAB_AVOID} className="sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200">
           <div className="flex min-w-0 flex-1 flex-col">
             <Card.Title className="text-[15px] font-bold text-white max-sm:text-[14px]">
               {action.title}

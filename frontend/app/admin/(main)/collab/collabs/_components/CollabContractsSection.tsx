@@ -48,13 +48,13 @@ import { CollabSection } from "../../_components/collabUi";
  * admix 제작 있으면 제작 시작" — 이름을 "계약 · 입금"으로 넓혔다.
  * - 진행 확정 전: 광고주 진행 답(목표 미달 "이대로 진행") · 광고주 대신 진행 확정(가입 안 한 광고주 · 전화로 받은 확정).
  * - 입금: 광고주 계약서를 확인하면 입금 기한 · 금액을 알린다(기본값 확인일 + 7일 · 확정 매장 금액 합계) → 입금 확인.
- * - admix 제작(진행 항목에 admix 제작이 있을 때): 입금 확인 뒤 제작 시작 · 완료.
+ * - admix 제작은 상세의 "admix 제작" 탭(CollabProductionSection)에서 항목마다.
  */
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const dotDate = (d: string | null) => (d ? d.replaceAll("-", ".") : "—");
 
-/** 회색 칸 한 묶음 — 이름 · 칩 · 설명 줄 · 버튼. 광고주 계약서 · 입금 · 제작이 같은 모양. */
+/** 회색 칸 한 묶음 — 이름 · 칩 · 설명 줄 · 버튼. 계약서 보내기 · 입금이 같은 모양. */
 function StepBox({
   title,
   chip,
@@ -98,7 +98,7 @@ const num = (v: string) => Number(v.replace(/[^0-9]/g, ""));
 
 const accountText = (a: AdminCollabContracts["payment"]["account"]) => `${a.bank} ${a.number} · 예금주 ${a.holder}`;
 
-/** 이름 · 값 줄 — 계약서 보내기 · 입금 · 제작 칸이 같이 쓴다. */
+/** 이름 · 값 줄 — 계약서 보내기 · 입금 칸이 같이 쓴다. */
 function InfoRows({ rows }: { rows: ({ label: string; value: ReactNode; strong?: boolean } | false)[] }) {
   return (
     <dl className="grid w-full grid-cols-[64px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px] text-[13px]">
@@ -156,6 +156,7 @@ function MoneyInput({
 /**
  * 계약서 보내기 — 진행 확정 뒤 금액(확정 매장 + 제작비) · 입금 기한을 정해 광고주 계약서와 함께 보낸다.
  * 광고주 계약서를 확인하기 전까지 바꿀 수 있고, 광고주가 이미 서명해 보냈으면 바뀐 계약서로 다시 받는다.
+ * 보낸 뒤 매장이 바뀌면(진행 불가 · 대체 매장) 입금 확인 전까지는 확인한 계약서라도 고치는 칸을 바로 열어 다시 보낸다.
  */
 function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
   const actions = useAdminContractActions(collabId);
@@ -163,19 +164,35 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
   const { success, error } = useSonner();
   const p = k.payment;
   const sent = Boolean(p.noticedAt);
-  const locked = k.brand?.status === "confirmed" || Boolean(p.paidAt);
+  const changed = Boolean(sent && p.storesChanged);
+  const locked = Boolean(p.paidAt) || (k.brand?.status === "confirmed" && !changed);
   const [editing, setEditing] = useState(false);
-  const [due, setDue] = useState(p.dueDate ?? p.suggestedDue ?? "");
+  // 다시 보낼 때 기한이 지났으면 기본 기한(오늘 + 7일)으로.
+  const dueNow = () =>
+    p.dueDate && p.dueDate >= todayKst() ? p.dueDate : (p.suggestedDue ?? p.dueDate ?? "");
+  const [due, setDue] = useState(dueNow);
   // 매장 금액 = 금액 정한 매장 합계(한 칸) + 금액 협의 매장마다 한 칸.
   const fixedCount = Math.max(0, k.participants.confirmed - p.negotiableStores.length);
-  const [amount, setAmount] = useState(String(p.fixedAmount ?? p.suggestedAmount));
+  // 매장이 바뀌었으면 금액 정한 매장 합계는 빠진 매장 금액을 빼고 들어온 매장 금액을 더한 값으로.
+  const amountNow = () =>
+    String((changed ? p.resendFixedAmount : null) ?? p.fixedAmount ?? p.suggestedAmount);
+  const [amount, setAmount] = useState(amountNow);
   const amountNum = num(amount);
-  const [shops, setShops] = useState(() =>
+  // 금액 협의 매장 칸 = 지금 확정된 금액 협의 매장(진행 불가 매장은 빠지고 대체 매장은 들어온다) + 보낸 금액.
+  const shopsNow = () =>
     p.negotiableStores.map((s) => {
       const saved = p.storeCosts.find((c) => c.storeId === s.storeId);
       return { ...s, amount: saved ? String(saved.amount) : "" };
-    }),
-  );
+    });
+  const [shops, setShops] = useState(shopsNow);
+  const startEdit = () => {
+    setDue(dueNow());
+    setAmount(amountNow());
+    setShops(shopsNow());
+    setEditing(true);
+  };
+  const dropped = new Set(p.droppedStoreIds ?? []);
+  const droppedShops = changed ? p.storeCosts.filter((c) => dropped.has(c.storeId)) : [];
   const shopSum = shops.reduce((a, s) => a + num(s.amount), 0);
   const shopMissing = shops.some((s) => !s.amount.trim());
   // admix 제작비 — 제작 항목마다 금액. 처음엔 admix 제작 항목을 줄로.
@@ -187,14 +204,18 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
   );
   const costSum = costs.reduce((a, c) => a + num(c.amount), 0);
   const total = amountNum + shopSum + costSum;
-  const showForm = !locked && (!sent || editing);
+  const showForm = !locked && (!sent || editing || changed);
   const busy = actions.notice.isPending;
-  const resign = k.brand?.status === "submitted";
+  const resign = k.brand?.status === "submitted" || k.brand?.status === "confirmed";
 
   const send = async () => {
     if (!due || shopMissing) return;
     const ok = await confirm({
-      title: sent ? "금액 · 입금 기한을 바꿔 다시 보낼까요?" : "계약서를 보낼까요?",
+      title: changed
+        ? "바뀐 매장으로 계약서를 다시 보낼까요?"
+        : sent
+          ? "금액 · 입금 기한을 바꿔 다시 보낼까요?"
+          : "계약서를 보낼까요?",
       description: `${dotDate(due)}까지 ${won(total)}${costSum ? `(제작비 ${won(costSum)} 포함)` : ""}이 계약서에 들어가요.${
         sent && resign ? " 광고주가 보낸 계약서는 돌려보내고 바뀐 계약서로 다시 받아요." : ""
       }`,
@@ -232,6 +253,13 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
         )
       }
     >
+      {changed && (
+        <p className="text-[13px] font-semibold break-keep text-danger">
+          {p.paidAt
+            ? "보낸 뒤 매장이 바뀌었어요. 입금 확인을 되돌린 뒤 금액을 고쳐 다시 보내 주세요."
+            : "보낸 뒤 매장이 바뀌었어요. 금액 · 입금 기한을 고쳐 다시 보내 주세요."}
+        </p>
+      )}
       {sent && !showForm && <SentSummary k={k} fixedCount={fixedCount} />}
       {showForm && (
         // 기한 · 확정 매장 금액 · 제작 항목마다 금액 → 합계(자동으로 더함) → 보내기.
@@ -251,10 +279,30 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
                 <MoneyInput label="금액 정한 매장 합계(원)" value={amount} onChange={setAmount} />
               </>
             )}
+            {/* 보낸 뒤 바뀐 매장 — 빠진 매장은 줄을 긋고, 금액 정한 새 매장은 그 금액(합계에 더해 둠). */}
+            {changed &&
+              (p.fixedChanges ?? []).map((f) => (
+                <Fragment key={`${f.kind}-${f.storeId}`}>
+                  <StoreChangeName name={f.name} kind={f.kind} />
+                  <span className={cn("text-right sm:text-left", f.kind === "dropped" && "line-through")}>
+                    {f.kind === "added" ? "+" : "−"}
+                    {won(f.fee)} · 합계에 {f.kind === "added" ? "더함" : "뺌"}
+                  </span>
+                </Fragment>
+              ))}
+            {droppedShops.map((c) => (
+              <Fragment key={c.storeId}>
+                <StoreChangeName name={c.name} kind="dropped" />
+                <span className="text-right line-through sm:text-left">{won(c.amount)}</span>
+              </Fragment>
+            ))}
             {shops.map((s) => (
               <Fragment key={s.storeId}>
                 <span className={GROUP_ROW} title={s.name}>
                   {s.name}
+                  {changed && !p.storeCosts.some((c) => c.storeId === s.storeId) && (
+                    <span className="ml-[6px] text-xs font-semibold text-primary-600">새 매장</span>
+                  )}
                 </span>
                 <MoneyInput
                   label={`${s.name} 금액(원)`}
@@ -295,13 +343,27 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
           </div>
         </div>
       )}
-      {sent && !locked && !editing && (
-        <Button size="sm" variant="tertiary" onPress={() => setEditing(true)} isDisabled={busy}>
+      {sent && !locked && !editing && !changed && (
+        <Button size="sm" variant="tertiary" onPress={startEdit} isDisabled={busy}>
           금액 · 기한 바꾸기
         </Button>
       )}
       {confirmDialog}
     </StepBox>
+  );
+}
+
+/** 보낸 뒤 바뀐 매장 이름 — 빠진 매장은 줄을 긋고 "진행 불가", 들어온 매장은 "새 매장". */
+function StoreChangeName({ name, kind }: { name: string; kind: "dropped" | "added" }) {
+  return (
+    <span className={GROUP_ROW} title={name}>
+      <span className={cn(kind === "dropped" && "line-through")}>{name}</span>
+      {kind === "dropped" ? (
+        <span className="ml-[6px] text-xs font-semibold text-danger">진행 불가</span>
+      ) : (
+        <span className="ml-[6px] text-xs font-semibold text-primary-600">새 매장</span>
+      )}
+    </span>
   );
 }
 
@@ -311,6 +373,11 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
   const costSum = p.productionCosts.reduce((a, c) => a + c.amount, 0);
   const fixed = p.fixedAmount ?? 0;
   const item = "line-clamp-2 break-keep pl-[10px] text-tone-4a5565";
+  const dropped = new Set(p.droppedStoreIds ?? []);
+  // 보낸 뒤 확정된 금액 협의 매장(대체 매장 등) — 다시 보낼 때 금액을 적는다.
+  const added = p.storesChanged
+    ? p.negotiableStores.filter((s) => !p.storeCosts.some((c) => c.storeId === s.storeId))
+    : [];
   return (
     <div className="flex w-full flex-col gap-[12px] text-[13px]">
       <InfoRows
@@ -324,14 +391,50 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
         <dd className="text-right font-semibold text-black">{won(p.storesAmount ?? 0)}</dd>
         {(fixed > 0 || fixedCount > 0) && (
           <>
-            <dt className={item}>금액 정한 매장 {fixedCount}곳</dt>
+            {/* 매장이 바뀌었으면 지금 매장 수와 보낸 금액이 어긋나 수를 적지 않는다. */}
+            <dt className={item}>금액 정한 매장{p.storesChanged ? "" : ` ${fixedCount}곳`}</dt>
             <dd className="text-right text-tone-4a5565">{won(fixed)}</dd>
           </>
         )}
-        {p.storeCosts.map((c) => (
-          <Fragment key={c.storeId}>
-            <dt className={item}>{c.name}</dt>
-            <dd className="text-right text-tone-4a5565">{won(c.amount)}</dd>
+        {p.storesChanged &&
+          (p.fixedChanges ?? []).map((f) => (
+            <Fragment key={`${f.kind}-${f.storeId}`}>
+              <dt className={item}>
+                <span className={cn(f.kind === "dropped" && "line-through")}>{f.name}</span>
+                <span
+                  className={cn(
+                    "ml-[6px] text-xs font-semibold",
+                    f.kind === "dropped" ? "text-danger" : "text-primary-600",
+                  )}
+                >
+                  {f.kind === "dropped" ? "진행 불가" : "새 매장"}
+                </span>
+              </dt>
+              <dd className={cn("text-right text-disabled", f.kind === "dropped" && "line-through")}>
+                {f.kind === "added" ? "+" : "−"}
+                {won(f.fee)}
+              </dd>
+            </Fragment>
+          ))}
+        {p.storeCosts.map((c) => {
+          const gone = dropped.has(c.storeId);
+          return (
+            <Fragment key={c.storeId}>
+              <dt className={item}>
+                <span className={cn(gone && "line-through")}>{c.name}</span>
+                {gone && <span className="ml-[6px] text-xs font-semibold text-danger">진행 불가</span>}
+              </dt>
+              <dd className={cn("text-right text-tone-4a5565", gone && "line-through")}>{won(c.amount)}</dd>
+            </Fragment>
+          );
+        })}
+        {added.map((s) => (
+          <Fragment key={s.storeId}>
+            <dt className={item}>
+              {s.name}
+              <span className="ml-[6px] text-xs font-semibold text-primary-600">새 매장</span>
+            </dt>
+            <dd className="text-right text-disabled">금액 협의</dd>
           </Fragment>
         ))}
         {p.productionCosts.length > 0 && (
@@ -362,6 +465,7 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
   const p = k.payment;
   const contractDone = k.brand?.status === "confirmed";
   const busy = actions.paid.isPending;
+  const resendFirst = Boolean(p.noticedAt && p.storesChanged && !p.paidAt);
   const markPaid = async (paid: boolean) => {
     const ok = await confirm({
       title: paid ? "입금을 확인했나요?" : "입금 확인을 되돌릴까요?",
@@ -421,8 +525,13 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
         )
       }
     >
+      {resendFirst && (
+        <p className="text-[13px] break-keep text-tone-4a5565">
+          매장이 바뀌어 위 계약서를 다시 보내면 입금 금액도 바뀌어요.
+        </p>
+      )}
       {contractDone && !p.paidAt && (
-        <Button size="sm" onPress={() => void markPaid(true)} isDisabled={busy}>
+        <Button size="sm" onPress={() => void markPaid(true)} isDisabled={busy || resendFirst}>
           <Check className="size-[14px]" />
           입금 확인
         </Button>
@@ -433,70 +542,6 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
         </Button>
       )}
       {confirmDialog}
-    </StepBox>
-  );
-}
-
-/** admix 제작 — 진행 항목에 admix 제작이 있을 때만. 입금 확인 뒤 시작 · 완료(되돌리기). */
-function ProductionRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
-  const actions = useAdminContractActions(collabId);
-  const run = useRun();
-  const m = k.production;
-  const paid = Boolean(k.payment.paidAt);
-  const busy = actions.production.isPending;
-  return (
-    <StepBox
-      title="admix 제작"
-      chip={
-        <Chip size="sm" variant="soft" color={m.doneAt ? "success" : m.startedAt ? "accent" : paid ? "warning" : "default"}>
-          {m.doneAt ? "제작 완료" : m.startedAt ? "제작 중" : paid ? "시작 전" : "입금 확인 뒤"}
-        </Chip>
-      }
-      lines={
-        <InfoRows
-          rows={[
-            m.items.length > 0 && {
-              label: "제작 항목",
-              value: (
-                <ul className="flex flex-col gap-[2px]">
-                  {m.items.map((it, i) => (
-                    <li key={i}>{it}</li>
-                  ))}
-                </ul>
-              ),
-            },
-            {
-              label: "완료 기한",
-              value: (
-                <>
-                  {dotDate(k.installDate)}
-                  <span className="ml-[6px] text-tone-4a5565">설치일</span>
-                </>
-              ),
-              strong: paid && !m.doneAt,
-            },
-            !!m.startedAt && { label: "시작", value: dotDateTime(m.startedAt) },
-            !!m.doneAt && { label: "완료", value: dotDateTime(m.doneAt) },
-          ]}
-        />
-      }
-    >
-      {paid && !m.startedAt && (
-        <Button size="sm" onPress={() => void run(actions.production.mutateAsync("start"), "제작을 시작했어요.")} isDisabled={busy}>
-          제작 시작
-        </Button>
-      )}
-      {m.startedAt && !m.doneAt && (
-        <Button size="sm" onPress={() => void run(actions.production.mutateAsync("done"), "제작을 마쳤어요.")} isDisabled={busy}>
-          <Check className="size-[14px]" />
-          제작 완료
-        </Button>
-      )}
-      {m.startedAt && (
-        <Button size="sm" variant="tertiary" onPress={() => void run(actions.production.mutateAsync("reset"), "제작 기록을 되돌렸어요.")} isDisabled={busy}>
-          되돌리기
-        </Button>
-      )}
     </StepBox>
   );
 }
@@ -694,8 +739,12 @@ function StoreRows({ rows }: { rows: StoreContractRow[] }) {
               <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
                 <b className="text-[14px] font-semibold text-black">{r.storeName}</b>
                 {r.storeCode && <span className="text-[12px] text-tone-4a5565">{r.storeCode}</span>}
-                <Chip size="sm" variant="soft" color={r.status === "signed" ? "success" : "default"}>
-                  {r.active ? STORE_CONTRACT_LABEL[r.status] : "참여 종료"}
+                <Chip
+                  size="sm"
+                  variant="soft"
+                  color={!r.active ? "danger" : r.status === "signed" ? "success" : "default"}
+                >
+                  {r.active ? STORE_CONTRACT_LABEL[r.status] : "참여 취소"}
                 </Chip>
               </span>
               {r.status === "signed" && (
@@ -813,10 +862,13 @@ export function CollabContractsSection({ c }: { c: AdminCollabDetail }) {
               취소한 콜라보예요{k.cancelledAt ? ` · 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했어요` : ""}. 환불은 기준에 따라 따로 처리해 주세요.
             </p>
           )}
-          {!cancelled && <SendRow key={`${k.payment.noticedAt}-${k.brand.status}`} collabId={c.id} k={k} />}
+          {!cancelled && <SendRow
+              key={`${k.payment.noticedAt}-${k.brand.status}-${k.payment.storesChanged}`}
+              collabId={c.id}
+              k={k}
+            />}
           <ContractsBox collabId={c.id} k={k} brand={k.brand} />
           {!cancelled && <PaymentRow collabId={c.id} k={k} />}
-          {!cancelled && k.production.needed && <ProductionRow collabId={c.id} k={k} />}
         </div>
       )}
     </CollabSection>

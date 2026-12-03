@@ -7,9 +7,12 @@ import { api } from "@/lib/api";
 import type {
   AdminCollabContracts,
   AdminCollabDeals,
+  AdminCollabProduction,
   AdvertiserContract,
   CollabDeal,
+  ProductionAction,
   ProductionCost,
+  ProductionPhotoStep,
   PublicStoreContract,
   StoreContractRow,
 } from "@/lib/collabContract";
@@ -92,10 +95,23 @@ export const contractApi = {
     api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment`, body).then((r) => r.data),
   adminPaid: (collabId: string, paid: boolean) =>
     api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/paid`, { paid }).then((r) => r.data),
-  adminProduction: (collabId: string, action: "start" | "done" | "reset") =>
+  adminProduction: (collabId: string) =>
+    api.get<AdminCollabProduction>(`/admin/collab/collabs/${enc(collabId)}/production`).then((r) => r.data),
+  adminProductionAct: (collabId: string, body: { label: string; action: ProductionAction; note?: string }) =>
     api
-      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/production`, { action })
+      .post<AdminCollabProduction>(`/admin/collab/collabs/${enc(collabId)}/production/item`, body)
       .then((r) => r.data),
+  adminProductionUpload: (collabId: string, label: string, step: ProductionPhotoStep, file: File) => {
+    const form = new FormData();
+    form.append("label", label);
+    form.append("step", step);
+    form.append("file", file);
+    return api
+      .post<AdminCollabProduction>(`/admin/collab/collabs/${enc(collabId)}/production/photos`, form)
+      .then((r) => r.data);
+  },
+  adminProductionDeletePhoto: (photoId: string) =>
+    api.delete<AdminCollabProduction>(`/admin/collab/production-photos/${enc(photoId)}`).then((r) => r.data),
   adminStore: (contractId: string) =>
     api
       .get<PublicStoreContract & { id: string; token: string | null }>(`/admin/collab/contracts/${enc(contractId)}`)
@@ -109,6 +125,7 @@ export const contractKeys = {
   store: (collabId: string, storeId: string) => ["collab-contract", "store", collabId, storeId] as const,
   public: (token: string) => ["collab-contract", "public", token] as const,
   admin: (collabId: string) => ["collab-contract", "admin", collabId] as const,
+  adminProduction: (collabId: string) => ["collab-contract", "admin-production", collabId] as const,
   adminStore: (contractId: string) => ["collab-contract", "admin-store", contractId] as const,
 };
 
@@ -194,6 +211,8 @@ export function useAdminContractActions(collabId: string) {
   const put = (data: AdminCollabContracts) => {
     qc.setQueryData(contractKeys.admin(collabId), data);
     void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
+    // 입금 확인 · 되돌리기로 admix 제작 탭의 잠금이 바뀐다.
+    void qc.invalidateQueries({ queryKey: contractKeys.adminProduction(collabId) });
   };
   return {
     upload: useMutation({ mutationFn: (file: File) => contractApi.adminUpload(collabId, file), onSuccess: put }),
@@ -210,8 +229,38 @@ export function useAdminContractActions(collabId: string) {
       onSuccess: put,
     }),
     paid: useMutation({ mutationFn: (paid: boolean) => contractApi.adminPaid(collabId, paid), onSuccess: put }),
-    production: useMutation({
-      mutationFn: (action: "start" | "done" | "reset") => contractApi.adminProduction(collabId, action),
+  };
+}
+
+/** 어드민 admix 제작 탭 — 항목마다 시작 기록 · 시안 · 과정 · 완료 사진. */
+export function useAdminProduction(collabId: string) {
+  return useQuery({
+    queryKey: contractKeys.adminProduction(collabId),
+    queryFn: () => contractApi.adminProduction(collabId),
+  });
+}
+
+/** 제작 항목 동작 · 사진 — 받은 값으로 탭을 바로 고치고, 전체 제작 시작 · 완료가 바뀌니 거래도 다시 읽는다. */
+export function useAdminProductionActions(collabId: string) {
+  const qc = useQueryClient();
+  const put = (data: AdminCollabProduction) => {
+    qc.setQueryData(contractKeys.adminProduction(collabId), data);
+    void qc.invalidateQueries({ queryKey: contractKeys.admin(collabId) });
+    void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
+  };
+  return {
+    act: useMutation({
+      mutationFn: (body: { label: string; action: ProductionAction; note?: string }) =>
+        contractApi.adminProductionAct(collabId, body),
+      onSuccess: put,
+    }),
+    upload: useMutation({
+      mutationFn: (v: { label: string; step: ProductionPhotoStep; file: File }) =>
+        contractApi.adminProductionUpload(collabId, v.label, v.step, v.file),
+      onSuccess: put,
+    }),
+    remove: useMutation({
+      mutationFn: (photoId: string) => contractApi.adminProductionDeletePhoto(photoId),
       onSuccess: put,
     }),
   };

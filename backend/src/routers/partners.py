@@ -57,15 +57,17 @@ class GradeScoreIn(BaseModel):
 
 
 class HoursSlotIn(BaseModel):
-    days: str = Field(max_length=10)  # daily 매일 · weekday 평일 · weekend 주말(공휴일)
+    # daily 매일 · weekday 평일 · weekend 주말(공휴일) · mon~sun 요일 · rest_weekday 나머지 평일 · rest 나머지 요일
+    # (값 검사는 partners_service._clean_hours).
+    days: str = Field(max_length=20)
     open: str = Field(max_length=5)  # "10:00"
     close: str = Field(max_length=5)
 
 
 class StoreHoursIn(BaseModel):
-    """운영 시간(073) — 요일 구분별 여는 · 닫는 시간 2개까지와 휴무일."""
+    """운영 시간(073) — 요일 구분별 여는 · 닫는 시간 MAX_HOURS_SLOTS 줄까지와 휴무일."""
 
-    slots: list[HoursSlotIn] = Field(default_factory=list, max_length=2)
+    slots: list[HoursSlotIn] = Field(default_factory=list, max_length=partners_service.MAX_HOURS_SLOTS)
     closed: list[str] = Field(default_factory=list, max_length=10)
 
 
@@ -520,6 +522,33 @@ def collab_request_applicant(
 ) -> dict:
     """매장 모집에 들어온 신청 매장을 광고주가 고르기 · 빼기 · 제외 — 바뀐 의뢰 한 건을 돌려준다."""
     return collab_request_service.applicant_action(db, user, request_id, store_id, body.action)
+
+
+class StoreChangeAnswerIn(BaseModel):
+    accept: bool
+
+
+@router.post("/me/collab-requests/{request_id}/changes/{change_id}/answer")
+def collab_request_change_answer(
+    request_id: str,
+    change_id: str,
+    body: StoreChangeAnswerIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """매장 변동 대체 매장 제안에 답하기(117) — 수락하면 그 매장에 확정 요청. 바뀐 의뢰 한 건을 돌려준다."""
+    return collab_request_service.answer_change(db, user, request_id, change_id, body.accept)
+
+
+@router.post("/me/collab-requests/{request_id}/changes/{change_id}/undo")
+def collab_request_change_undo(
+    request_id: str,
+    change_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """대체 매장 제안에 한 답 되돌리기(117) — 거절은 다시 제안 전까지, 수락은 매장 확정 전까지. 바뀐 의뢰 한 건을 돌려준다."""
+    return collab_request_service.undo_change_answer(db, user, request_id, change_id)
 
 
 @router.post("/me/collab-requests/{request_id}/plan-file")

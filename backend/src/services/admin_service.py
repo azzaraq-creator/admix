@@ -154,11 +154,18 @@ def authenticate_admin(db: Session, email: str, password: str) -> Admin:
     return admin
 
 
-def issue_admin_tokens(db: Session, admin: Admin, remember: bool = False) -> tuple[str, str]:
+# 막 바꾼 열쇠가 이 시간 안에 다시 오면 같은 브라우저의 다른 탭이 거의 동시에 바꾼 것으로 본다(끊지 않는다).
+ADMIN_REFRESH_REUSE_GRACE = timedelta(seconds=60)
+
+
+def issue_admin_tokens(
+    db: Session, admin: Admin, remember: bool = False, family_id: uuid.UUID | None = None
+) -> tuple[str, str]:
     """관리자 access + refresh 토큰 발급. refresh 는 해시로 DB 저장.
 
     remember=True(자동로그인) → 30d, False → 1d. 프론트는 remember 시에만
     persist 쿠키(30d)로 저장하고, 미체크 시 세션 쿠키로 브라우저 종료 시 폐기.
+    family_id — 열쇠를 바꿀 때 이어받는 로그인 묶음. 없으면(로그인) 새 묶음.
     """
     access = create_admin_token(
         {"sub": str(admin.id)}, settings.jwt_access_secret, settings.admin_token_expires
@@ -173,51 +180,103 @@ def issue_admin_tokens(db: Session, admin: Admin, remember: bool = False) -> tup
     )
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=refresh_expires)
     db.add(
-        AdminRefreshToken(token=hash_token(refresh), admin_id=admin.id, expires_at=expires_at)
+        AdminRefreshToken(
+            token=hash_token(refresh),
+            admin_id=admin.id,
+            expires_at=expires_at,
+            family_id=family_id or uuid.uuid4(),
+        )
     )
     db.commit()
     return access, refresh
 
 
-def rotate_admin_refresh_token(db: Session, refresh_token: str) -> tuple[str, str]:
-    payload = decode_token(refresh_token, settings.jwt_refresh_secret)
-    if payload is None or payload.get("type") != "admin_refresh":
-        raise HTTPException(status_code=401, detail="유효하지 않은 리프레시 토큰입니다.")
-    row = (
-        db.query(AdminRefreshToken)
-        .filter(AdminRefreshToken.token == hash_token(refresh_token))
-        .first()
-    )
-    if row is None:
-        raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
-    if row.revoked:
-        # 이미 폐기된 토큰의 재사용 = 탈취 정황(RFC 6819). 해당 관리자 전체 세션 무효화.
-        db.query(AdminRefreshToken).filter(
-            AdminRefreshToken.admin_id == row.admin_id,
+def _family_of(row: AdminRefreshToken) -> uuid.UUID:
+    return row.family_id or row.id
+
+
+def _family_alive(db: Session, family_id: uuid.UUID, now: datetime) -> bool:
+    return (
+        db.query(AdminRefreshToken.id)
+        .filter(
+            AdminRefreshToken.family_id == family_id,
             AdminRefreshToken.revoked == False,  # noqa: E712
-        ).update({"revoked": True})
-        db.commit()
-        raise HTTPException(status_code=401, detail="보안을 위해 다시 로그인해 주세요.")
-    if row.expires_at < datetime.now(timezone.utc):
-        raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
-    admin = db.query(Admin).filter(Admin.id == row.admin_id).first()
+            AdminRefreshToken.expires_at > now,
+        )
+        .first()
+        is not None
+    )
+
+
+def _revoke_family(db: Session, family_id: uuid.UUID) -> None:
+    db.query(AdminRefreshToken).filter(
+        AdminRefreshToken.family_id == family_id,
+        AdminRefreshToken.revoked == False,  # noqa: E712
+    ).update({"revoked": True}, synchronize_session=False)
+
+
+def _active_admin(db: Session, admin_id) -> Admin:
+    admin = db.query(Admin).filter(Admin.id == admin_id).first()
     if admin is None:
         raise HTTPException(status_code=401, detail="관리자를 찾을 수 없습니다.")
     if admin.status != "active":
         raise HTTPException(status_code=403, detail="비활성화된 계정입니다.")
+    return admin
+
+
+def rotate_admin_refresh_token(db: Session, refresh_token: str) -> tuple[str, str]:
+    """열쇠 바꾸기 — 쓴 열쇠는 폐기하고 같은 묶음에 새 열쇠를 준다.
+
+    이미 폐기된 열쇠가 오면:
+    - 막 바꾼 열쇠(ADMIN_REFRESH_REUSE_GRACE 안)이고 그 묶음이 살아 있으면 — 같은 브라우저의 탭 여럿이 같은 열쇠로
+      거의 동시에 바꾼 것. 끊지 않고 같은 묶음에 새 열쇠를 하나 더 준다.
+    - 바꾼 지 오래된 열쇠 — 탈취 정황(RFC 6819). 그 묶음(그 로그인)만 끊는다. 같은 계정의 다른 기기 로그인은 그대로.
+    - 로그아웃 · 묶음 끊기로 폐기된 열쇠 — 401 만. 이걸로 다른 로그인을 끊으면 기기끼리 서로 끊기를 되풀이한다.
+    """
+    payload = decode_token(refresh_token, settings.jwt_refresh_secret)
+    if payload is None or payload.get("type") != "admin_refresh":
+        raise HTTPException(status_code=401, detail="유효하지 않은 리프레시 토큰입니다.")
+    # 같은 열쇠로 동시에 온 요청은 줄 세운다 — 뒤의 요청은 앞이 바꾼 뒤의 상태를 본다.
+    row = (
+        db.query(AdminRefreshToken)
+        .filter(AdminRefreshToken.token == hash_token(refresh_token))
+        .with_for_update()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
+    now = datetime.now(timezone.utc)
+    remember = bool(payload.get("remember", False))
+    family = _family_of(row)
+    if row.revoked:
+        if row.rotated_at is None:
+            db.rollback()
+            raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
+        if now - row.rotated_at <= ADMIN_REFRESH_REUSE_GRACE and _family_alive(db, family, now):
+            admin = _active_admin(db, row.admin_id)
+            return issue_admin_tokens(db, admin, remember, family)
+        _revoke_family(db, family)
+        db.commit()
+        raise HTTPException(status_code=401, detail="보안을 위해 다시 로그인해 주세요.")
+    if row.expires_at < now:
+        db.rollback()
+        raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
+    admin = _active_admin(db, row.admin_id)
     row.revoked = True
-    db.commit()
-    return issue_admin_tokens(db, admin, bool(payload.get("remember", False)))
+    row.rotated_at = now
+    return issue_admin_tokens(db, admin, remember, family)
 
 
 def revoke_admin_refresh_token(db: Session, refresh_token: str) -> None:
+    """로그아웃 — 이 로그인 묶음을 끊는다(탭끼리 거의 동시에 바꿔 생긴 같은 묶음의 다른 열쇠까지)."""
     row = (
         db.query(AdminRefreshToken)
         .filter(AdminRefreshToken.token == hash_token(refresh_token))
         .first()
     )
-    if row is not None and not row.revoked:
+    if row is not None:
         row.revoked = True
+        _revoke_family(db, _family_of(row))
         db.commit()
 
 

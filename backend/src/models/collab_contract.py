@@ -4,8 +4,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import relationship
 
 from src.database import Base
 
@@ -85,4 +86,44 @@ class CollabEvent(Base):
     # brand · admix
     actor = Column(String(10), nullable=False)
     detail = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class CollabProductionItem(Base):
+    """admix 제작 항목 하나(115) — 어떻게 시작했는지 · 시작 · 완료. 항목 이름(조건이 있으면 조건)으로 진행 항목과 잇는다."""
+
+    __tablename__ = "collab_production_item"
+    __table_args__ = (UniqueConstraint("collab_id", "label", name="uq_collab_production_item_label"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    collab_id = Column(UUID(as_uuid=True), ForeignKey("collab.id", ondelete="CASCADE"), nullable=False, index=True)
+    label = Column(String(60), nullable=False)
+    # 어떻게 시작했는지 — 업체 · 수량 · 방법 등.
+    start_note = Column(Text, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    done_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+    photos = relationship(
+        "CollabProductionPhoto",
+        cascade="all, delete-orphan",
+        order_by="CollabProductionPhoto.created_at",
+        lazy="selectin",
+    )
+
+
+class CollabProductionPhoto(Base):
+    """제작 사진 한 장(115) — step: draft 시안 · process 과정 · done 완료."""
+
+    __tablename__ = "collab_production_photo"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    item_id = Column(
+        UUID(as_uuid=True), ForeignKey("collab_production_item.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    step = Column(String(10), nullable=False)
+    image_url = Column(String(500), nullable=False)
+    # 올린 관리자 이름(없으면 이메일).
+    uploaded_by = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)

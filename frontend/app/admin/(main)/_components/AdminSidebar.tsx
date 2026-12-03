@@ -275,7 +275,7 @@ const BADGE_LABEL: Record<NavBadge, (count: number) => string> = {
   requestsPending: (n) => `대기 ${n}건`,
   collabRequestsSubmitted: (n) => `접수된 의뢰 ${n}건`,
   recruitReady: (n) => `모집 시작 전 ${n}건`,
-  dealsTodo: (n) => `계약 · 입금 할 일 ${n}건`,
+  dealsTodo: (n) => `콜라보 진행 할 일 ${n}건`,
   partnerBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
   advertiserBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
 };
