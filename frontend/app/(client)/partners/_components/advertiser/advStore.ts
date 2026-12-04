@@ -17,6 +17,7 @@ import {
   excludeStore,
   pickStore,
   previewNow,
+  periodOf,
   recruitOf,
   requestDelay,
   type AdvCollab,
@@ -222,17 +223,28 @@ export const advActions = {
         const brandImage = r.brandImageUrl;
         // 매장 모집 마감 · 확정 마감 · 닫은 때(111) — 어드민이 기간을 바꾸거나 닫거나 다시 열면 일정이 따라간다.
         const recruit = recruitOf(r);
+        // 콜라보 진행 기간 · 설치 · 철수 · 점검일 · 매장 수 — 어드민이 콜라보에서 고치면 일정 · 목록이 따라간다.
+        const startDate = r.collab?.startDate ?? c.startDate;
+        const endDate = r.collab?.endDate ?? c.endDate;
+        const period = periodOf(r);
+        const minStores = r.collab?.minStores ?? c.minStores;
+        const targetStores = r.collab?.targetStores ?? c.targetStores;
         // 매장 변동(117) — 어드민이 빼거나 대체 매장을 넣으면 따라간다.
-        const changes = changesOf(r, c.startDate, c.endDate);
+        const changes = changesOf(r, startDate, endDate);
         if (
           sameEntries(c.entries, next.entries) &&
           (c.brandImage ?? null) === (brandImage ?? null) &&
           JSON.stringify(c.recruit ?? null) === JSON.stringify(recruit ?? null) &&
+          c.startDate === startDate &&
+          c.endDate === endDate &&
+          JSON.stringify(c.period ?? null) === JSON.stringify(period ?? null) &&
+          c.minStores === minStores &&
+          c.targetStores === targetStores &&
           JSON.stringify(c.changes) === JSON.stringify(changes)
         )
           return c;
         changed = true;
-        return { ...c, ...next, brandImage, recruit, changes };
+        return { ...c, ...next, brandImage, recruit, startDate, endDate, period, minStores, targetStores, changes };
       });
     const added = list.filter((r) => !known.has(r.id)).map(collabOfRequest);
     if (!synced) {
@@ -255,12 +267,12 @@ function planMoved(c: AdvCollab, r: CollabRequestMine) {
   );
 }
 
-/** 신청 매장 표가 같은지 — 매장 · 상태 · 고름 · 확정 요청 · 확정 · 빠진 때. */
+/** 신청 매장 표가 같은지 — 매장 · 상태 · 고름 · 확정 요청 · 확정 · 빠진 때 · 공개된 사진. */
 function sameEntries(a: Entry[], b: Entry[]) {
   const key = (l: Entry[]) =>
     JSON.stringify(
-      // 매장 거절 · 사유(105)도 — 105 전에 담아 둔 탭도 새로 받는다.
-      l.map((e) => [e.storeId, e.status, !!e.picked, e.appliedAt, e.requestedAt ?? null, e.confirmedAt ?? null, e.closedAt ?? null, !!e.declinedByStore, e.closedReason ?? null]),
+      // 매장 거절 · 사유(105)도 — 105 전에 담아 둔 탭도 새로 받는다. 사진은 공개 · 공개 취소 · 지우기가 바로 보이게 id 목록까지.
+      l.map((e) => [e.storeId, e.status, !!e.picked, e.appliedAt, e.requestedAt ?? null, e.confirmedAt ?? null, e.closedAt ?? null, !!e.declinedByStore, e.closedReason ?? null, e.removalVisitAt ?? null, (e.photos ?? []).map((p) => p.id)]),
     );
   return key(a) === key(b);
 }

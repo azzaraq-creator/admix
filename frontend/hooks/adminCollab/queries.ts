@@ -142,11 +142,13 @@ export const useAdminCollabs = (params?: CollabListParams) =>
   });
 
 /** 콜라보 진행 — 끝나지 않은 콜라보 전부(몇 개 안 돼 쪽 나눔 없이). */
-export const useAdminCollabProgress = () =>
+export const useAdminCollabProgress = (enabled = true, refetchInterval?: number) =>
   useQuery({
     queryKey: adminCollabKeys.progress(),
     queryFn: adminCollabApi.collabProgress,
     staleTime: 15 * 1000,
+    enabled,
+    refetchInterval,
   });
 
 /** 매장 모집(11-26) — 모집 시작 전 확정 의뢰 · 모집 현황 콜라보. */

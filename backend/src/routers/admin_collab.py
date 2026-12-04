@@ -416,6 +416,12 @@ def confirm_collab_request(
     return collab_request_service.admin_confirm(db, admin, request_id, body.model_dump())
 
 
+@router.post("/collab-requests/{request_id}/unconfirm")
+def unconfirm_collab_request(request_id: str, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """확정 취소 — 확정 전(광고주 확인 중 · 광고주 수정)으로 되돌린다. 매장 모집을 시작한 의뢰는 409."""
+    return collab_request_service.admin_unconfirm(db, admin, request_id)
+
+
 @router.post("/collab-requests/{request_id}/rounds")
 def send_collab_request_round(
     request_id: str, body: PlanRoundIn, admin: Admin = Perm, db: Session = Depends(get_db)
@@ -617,6 +623,18 @@ def propose_replacement(
     return collab_service.admin_propose_replacement(db, change_id, body.store_code, admin.name or admin.email)
 
 
+class StoreChangeIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=collab_service.STORE_CHANGE_REASON_MAX)
+
+
+@router.patch("/store-changes/{change_id}")
+def edit_store_change(
+    change_id: str, body: StoreChangeIn, _: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    """진행 불가 사유 고치기 — 광고주 · 매장 화면과 참여 이력 줄도 같이."""
+    return collab_service.admin_edit_store_change(db, change_id, body.reason)
+
+
 @router.get("/participants/{participant_id}/confirm-doc")
 def participant_confirm_doc(participant_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """확정서 — 매장이 보는 것과 같은 내용(11-30)."""
@@ -632,6 +650,34 @@ def upload_participant_photo(
     db: Session = Depends(get_db),
 ) -> dict:
     return collab_service.admin_upload_photo(db, participant_id, step, file)
+
+
+class PhotoPublishIn(BaseModel):
+    published: bool
+
+
+@router.patch("/photos/{photo_id}")
+def publish_photo(photo_id: str, body: PhotoPublishIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """매장이 올린 점검 사진을 검토해 광고주에게 올린다 · 내린다(118)."""
+    return collab_service.admin_publish_photo(db, photo_id, body.published)
+
+
+class VisitRowIn(BaseModel):
+    participant_id: str
+    date: str = Field(max_length=10)
+    time: str = Field(max_length=5)
+    minutes: int | None = None
+
+
+class VisitsIn(BaseModel):
+    kind: str
+    rows: list[VisitRowIn] = Field(max_length=500)
+
+
+@router.post("/collabs/{collab_id}/visits")
+def send_visits(collab_id: str, body: VisitsIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """설치 · 철수 방문 안내를 매장마다 보낸다(118)."""
+    return collab_service.admin_send_visits(db, collab_id, body.kind, [r.model_dump() for r in body.rows])
 
 
 @router.delete("/photos/{photo_id}")

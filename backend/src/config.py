@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     smtp_from: str = ""  # 발신 표시 주소(미설정 시 smtp_user)
     web_base_url: str = ""  # 이메일 링크용 공개 프론트 URL(미설정 시 FRONTEND_URL 첫 항목)
 
+    # 슬랙 알림(Incoming Webhook) — 비면 보내지 않는다.
+    slack_webhook_advertiser: str = ""  # 광고주 채널
+    slack_webhook_partner: str = ""  # 제휴사 채널
+    slack_test: bool = False  # 로컬 .env 에서 true — 운영 알림과 헷갈리지 않게 글 앞에 [테스트]
+
     upload_dir: str = "/data/uploads"
 
     jwt_access_secret: str = "change-me-access-secret"

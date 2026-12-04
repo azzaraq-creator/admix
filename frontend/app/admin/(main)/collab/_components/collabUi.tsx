@@ -142,6 +142,20 @@ const STATUS_COLOR: Record<
   passed: "default",
 };
 
+/** 새로 볼 것이 있다는 빨간 N — 이름 · 상태 옆에. label 은 화면 읽기 도구 · 마우스 올림 글. */
+export function NewMark({ label }: { label: string }) {
+  return (
+    <Chip
+      size="sm"
+      aria-label={label}
+      title={label}
+      className="h-[18px] min-w-[18px] shrink-0 justify-center rounded-[6px] bg-red-500 px-[4px] text-[11px] font-bold text-white"
+    >
+      N
+    </Chip>
+  );
+}
+
 export function ParticipantChip({ status }: { status: ParticipantStatus }) {
   return (
     <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>

@@ -24,6 +24,7 @@ import {
   kstDate,
   paymentOf,
   phaseOf,
+  progressAtOf,
   reportsOf,
   scheduleOf,
   stageOf,
@@ -268,11 +269,11 @@ function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
   );
 }
 
-/** 진행 중 카드 — 브랜드 · 제목 · 기간 · 보고서 흐름(게첨 → 중간 1~3 → 결과). */
+/** 진행 중 카드 — 브랜드 · 제목 · 기간 · 진행 흐름(설치 → 중간 1~3 → 결과, 끝난 칸은 progressAtOf). */
 function RunningCard({ c }: { c: AdvCollab }) {
   const stage = stageOf(c);
   const reports = reportsOf(c);
-  const at = reports.findIndex((r) => !r.ready);
+  const at = progressAtOf(c);
   const total = periodDays(c.startDate, c.endDate);
   const day = diffDays(PREVIEW_TODAY, c.startDate) + 1;
   const confirmed = c.entries.filter((e) => e.status === "confirmed").length;
@@ -320,10 +321,10 @@ function RunningCard({ c }: { c: AdvCollab }) {
       </div>
       <LifeSteps
         steps={reports.map((r) => ({
-          label: r.label.replace("중간 보고 ", "중간 ").replace(" 보고서", ""),
+          label: r.kind === "install" ? "설치" : r.label.replace("중간 보고 ", "중간 ").replace(" 보고서", ""),
           date: md(r.date),
         }))}
-        at={at < 0 ? reports.length : at}
+        at={at}
       />
     </LinkCard>
   );

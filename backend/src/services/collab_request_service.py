@@ -32,6 +32,7 @@ from src.models.admin import Admin
 from src.models.advertiser_collab_request import AdvertiserCollabRequest, AdvertiserCollabRequestRound
 from src.models.partners_store import PartnersStore
 from src.models.user import User
+from src.services import slack_notify
 from src.services.advertiser_brand_service import serialize as serialize_brand
 
 KST = timezone(timedelta(hours=9))
@@ -339,6 +340,18 @@ def serialize_mine(req: AdvertiserCollabRequest) -> dict:
     }
 
 
+def _collab_period(collab) -> dict:
+    from src.services import collab_service
+
+    return {
+        "installDate": collab.install_date.isoformat(),
+        "startDate": collab.start_date.isoformat(),
+        "endDate": collab.end_date.isoformat(),
+        "removalDate": collab.removal_date.isoformat(),
+        "checks": list(collab.checks or collab_service.make_checks(collab.start_date, collab.end_date)),
+    }
+
+
 def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
     """내가 보낸 의뢰 한 건 전부 — 내 콜라보 · 상세 · 고쳐 다시 보내기가 이걸로 그린다(11-12, 다른 탭 · 다시 로그인해도 보이게)."""
     return {
@@ -376,6 +389,8 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
                 "recruitEnd": req.collab.recruit_end.isoformat(),
                 "confirmDue": _iso(req.collab.confirm_due),
                 "recruitClosedAt": _iso(req.collab.recruit_closed_at),
+                # 진행 일정 — 어드민이 콜라보에서 날짜를 고치면 광고주 일정 · 목록도 이 값을 따른다(매장 화면과 같은 값).
+                **_collab_period(req.collab),
             }
             if req.collab is not None
             else None
@@ -413,6 +428,15 @@ def _entries(req: AdvertiserCollabRequest) -> list[dict]:
             "declinedByStore": p.status == "declined" and p.declined_by == "store",
             "declineReason": p.decline_reason if p.status == "declined" else None,
             "store": {**_store_ref(p.store), "image": (p.store.image_urls or [None])[0]},
+            # 철수 방문 일시 — 광고주 진행 흐름 "완료" 날짜(확정 매장 중 가장 늦은 철수, 없으면 콜라보 철수일).
+            "removalVisitAt": _iso(p.removal_visit_at) if p.status == "confirmed" else None,
+            # 설치 · 점검 사진(118) — admix가 올렸거나 검토해 올린 것만, 확정 매장만. at = 올린 때(새 사진 N).
+            "photos": [
+                {"id": str(ph.id), "step": ph.step, "url": ph.image_url, "at": _iso(ph.published_at)}
+                for ph in sorted((x for x in p.photos if x.published_at is not None), key=lambda x: x.published_at)
+            ]
+            if p.status == "confirmed"
+            else [],
         }
         for p in parts
     ]
@@ -504,6 +528,7 @@ def create(db: Session, user: User, data: dict) -> dict:
     db.add(req)
     db.commit()
     db.refresh(req)
+    slack_notify.collab_request_sent(req)
     return serialize_mine_full(req)
 
 
@@ -562,6 +587,7 @@ def update(db: Session, user: User, request_id: str, data: dict) -> dict:
     req.admin_viewed_at = None
     db.commit()
     db.refresh(req)
+    slack_notify.collab_request_resent(req)
     return serialize_mine_full(req)
 
 
@@ -1334,11 +1360,12 @@ def send_round(db: Session, user: User, request_id: str, data: dict) -> dict:
         raise HTTPException(status_code=409, detail="이미 확정한 기획안이에요.")
     if req.status != "proposed":
         raise HTTPException(status_code=409, detail="admix가 검토하고 있어요. 기획안이 오면 고칠 수 있어요.")
-    _add_round(db, req, data, author="advertiser", require_change=True)
+    r = _add_round(db, req, data, author="advertiser", require_change=True)
     req.status = "revised"
     req.admin_viewed_at = None
     _commit_round(db)
     db.refresh(req)
+    slack_notify.collab_round_sent(req, r.round_no, _latest_content(req).get("title") or req.title)
     return serialize_mine_full(req)
 
 
@@ -1377,6 +1404,7 @@ def confirm(db: Session, user: User, request_id: str, data: dict) -> dict:
     )
     db.commit()
     db.refresh(req)
+    slack_notify.plan_confirmed(req, _latest_content(req).get("title") or req.title)
     return serialize_mine_full(req)
 
 
@@ -1488,6 +1516,34 @@ def admin_confirm(db: Session, admin: Admin, request_id: str, data: dict) -> dic
             M.status: "confirmed",
             M.confirmed_at: datetime.now(timezone.utc),
             M.confirmed_by: "admix",
+            M.updated_at: M.updated_at,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+    return admin_get(db, request_id)
+
+
+def admin_unconfirm(db: Session, admin: Admin, request_id: str) -> dict:
+    """확정 취소 — 확정 전으로 되돌린다. 마지막 차수를 admix가 보냈으면 광고주 확인 중(proposed), 광고주가 고쳐 보냈으면
+    광고주 수정(revised). 그 뒤 기획안을 다시 고쳐 보내거나 다시 확정한다. 매장 모집을 시작했으면 콜라보가 돌고 있어 막는다.
+    updated_at 은 광고주가 보낸 때라 그대로 둔다. 이미 확정 전이면 그대로 돌려준다."""
+    from src.models.collab import Collab
+
+    req = _admin_or_404(db, request_id)
+    if req.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 의뢰예요.")
+    if req.status != "confirmed":
+        return admin_get(db, request_id)
+    if req.collab_id and db.get(Collab, req.collab_id) is not None:
+        raise HTTPException(status_code=409, detail="매장 모집을 시작한 의뢰는 확정을 취소할 수 없어요.")
+    back = "proposed" if not req.rounds or req.rounds[-1].author == "admix" else "revised"
+    M = AdvertiserCollabRequest
+    db.query(M).filter(M.id == req.id).update(
+        {
+            M.status: back,
+            M.confirmed_at: None,
+            M.confirmed_by: None,
             M.updated_at: M.updated_at,
         },
         synchronize_session=False,

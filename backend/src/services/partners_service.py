@@ -47,6 +47,7 @@ from src.services import member_service
 from src.services.member_service import log_biz_rejection
 from src.services.auth_service import set_marketing
 from src.services import login_log_service
+from src.services import slack_notify
 
 log = logging.getLogger(__name__)
 
@@ -435,6 +436,7 @@ def agree(
         else:
             opened = user.partner_agreement_requested_at
             requested = min(opened, started) if opened is not None and opened > user.partner_agreed_at else started
+        renewed = user.partner_agreed_at is not None
         user.partner_signature_url = _save_signature(user, signature)
         user.partner_signer_name = name
         user.partner_signer_role = signer_role
@@ -464,6 +466,7 @@ def agree(
         # 진행 상태(서명자 구분 등)는 남겨 둔다 — 동의 뒤 협약 화면을 다시 열 때 그대로 보여 준다.
         db.commit()
         db.refresh(user)
+        slack_notify.agreement_signed(db, user, renewed=renewed)
     return agreement_record(user)
 
 
@@ -1370,6 +1373,7 @@ def create_request(
         db.add(r)
         db.commit()
         db.refresh(r)
+        slack_notify.store_edit_requested(store.id, r.updated_at)
         return serialize_request(r)
     if field == ADD_STORE_FIELD:
         name = _short_text(value if isinstance(value, str) else "", max_len=200)
@@ -1423,6 +1427,7 @@ def create_request(
     r.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(r)
+    slack_notify.store_edit_requested(store.id, r.updated_at)
     return serialize_request(r)
 
 
@@ -1507,6 +1512,7 @@ def create_link_request(db: Session, user: User, code: str) -> dict:
         raise HTTPException(status_code=400, detail="이미 연결된 매장이에요.")
     if _pending_link(db, store, user) is not None:
         raise HTTPException(status_code=400, detail="이미 연결을 요청한 매장이에요. 담당자 확인을 기다려 주세요.")
+    others_linked = bool(store.members)
     r = PartnersStoreRequest(
         store_id=store.id,
         user_id=user.id,
@@ -1517,6 +1523,8 @@ def create_link_request(db: Session, user: User, code: str) -> dict:
     db.add(r)
     db.commit()
     db.refresh(r)
+    if others_linked:
+        slack_notify.store_link_requested(user, store)
     return serialize_link_request(r)
 
 

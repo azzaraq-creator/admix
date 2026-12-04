@@ -15,10 +15,12 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
+  ChevronDown,
   CheckCircle2,
   CircleAlert,
   CircleX,
   FileText,
+  Images,
   Pencil,
   Receipt,
   RefreshCw,
@@ -30,7 +32,9 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { ExternalTrigger } from "@/components/common/ExternalTrigger";
+import { ImageLightbox } from "@/components/common/ImageLightbox";
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { MediaImage } from "@/components/common/MediaImage";
 import { LoadingState } from "@/components/common/RouteStates";
 import { contractKeys, useMyContract, useMyContractActions } from "@/hooks/collabContract";
 import { partnersApi, partnersKeys } from "@/hooks/partners";
@@ -86,10 +90,12 @@ import {
   type PrepKey,
   type ReportKind,
   type Schedule,
+  type EntryPhoto,
   type StoreChange,
   type StoreRef,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
+import { mediaSrc } from "@/lib/media";
 import { brandContractLabel, PAYMENT_NOTICE_DAYS, type AdvertiserContract } from "@/lib/collabContract";
 import { latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
 import { COLLAB_GRADE_LABEL } from "@/lib/partners";
@@ -148,7 +154,7 @@ import {
  * 진행 중 소진 현황은 보여 주지 않고 보고 시점의 보고서로만 알린다(프로토타입 원칙). 누른 결과는 이 탭에만 남는다.
  */
 
-type Tab = "overview" | "plan" | "schedule" | "stores" | "cost" | "make" | "documents" | "changes";
+type Tab = "overview" | "plan" | "schedule" | "stores" | "cost" | "make" | "progress" | "documents" | "changes";
 /** 탭 묶음 — 위 줄은 묶음, 아래 작은 탭 줄은 그 묶음의 탭(하나뿐이면 작은 탭 줄은 숨긴다). */
 type TabGroup = "before" | "running" | "result";
 const TAB_GROUPS: [TabGroup, string][] = [
@@ -163,6 +169,7 @@ const GROUP_OF: Record<Tab, TabGroup> = {
   stores: "running",
   cost: "running",
   make: "running",
+  progress: "running",
   changes: "running",
   documents: "result",
 };
@@ -245,7 +252,7 @@ function spanDate(from: string, to: string) {
 }
 
 /**
- * 광고주 기준 흐름 — 의뢰 → 모집 → 매장 검토 · 확정 → 준비 → 진행 → 완료와 지금 단계. 취소면 그리지 않는다.
+ * 광고주 기준 흐름 — 의뢰 → 모집 → 매장 검토 · 확정 → 준비 → 진행 → 완료(날짜는 철수일)와 지금 단계. 취소면 그리지 않는다.
  * 11-27 사용자: 매장 확정 · 진행 확정을 "매장 검토 · 확정" 한 칸으로(진행 확정 · 입금 대기도 이 칸), 그 뒤 준비 기간(설치 포함),
  * 모집 · 검토 · 확정 · 준비 칸은 시작~끝 날짜.
  */
@@ -257,12 +264,17 @@ function lifeOf(c: AdvCollab) {
   let at = 0;
   if (c.status === "approved") {
     // 모집을 닫았으면(진행 확정 · 어드민 마감) 입금 전이어도 준비 칸, 진행 확정 뒤 다시 열면(111) 입금 전까진 모집 · 확정 칸.
-    if (b && (s.closedOn || b.paidAt)) at = p === "done" ? 6 : p === "removal" ? 5 : p === "running" ? 4 : 3;
+    // 진행이 끝나고 철수일 전이면 완료 칸이 지금(철수일이 지나야 모두 끝남).
+    if (b && (s.closedOn || b.paidAt))
+      at =
+        p === "done" && PREVIEW_TODAY > s.removalDate ? 6 : p === "done" || p === "removal" ? 5 : p === "running" ? 4 : 3;
     else at = p === "upcoming" || p === "recruiting" ? 1 : 2;
   }
   // 모집 중에 진행 확정하면 모집 마감 · 확정이 그날로 당겨진다(scheduleOf) — 검토 · 확정 칸은 그날 하루.
   // 준비 날짜는 일정 달력과 같게 다음 날부터(지금 단계 표시는 그날부터 준비).
   const reviewFrom = addDays(s.recruitEnd, 1);
+  // 준비는 설치까지 들어간다 — 확정이 설치 시작보다 늦게 잡혔어도(어드민이 날짜를 당김) 설치 첫날부터는 준비로 본다.
+  const prepFrom = addDays(s.confirmDue, 1) < s.installStart ? addDays(s.confirmDue, 1) : s.installStart;
   return {
     at,
     steps: [
@@ -272,7 +284,7 @@ function lifeOf(c: AdvCollab) {
         label: "매장 검토 · 확정",
         date: reviewFrom <= s.confirmDue ? spanDate(reviewFrom, s.confirmDue) : md(s.confirmDue),
       },
-      { label: "준비", date: spanDate(addDays(s.confirmDue, 1), addDays(c.startDate, -1)) },
+      { label: "준비", date: spanDate(prepFrom, addDays(c.startDate, -1)) },
       { label: "진행", date: spanDate(c.startDate, c.endDate) },
       { label: "완료", date: md(s.removalDate) },
     ],
@@ -1646,6 +1658,171 @@ function Make({ requestId }: { requestId?: string }) {
   );
 }
 
+type PhotoStep = EntryPhoto["step"];
+const PHOTO_STEP_ORDER: PhotoStep[] = ["install", "check1", "check2", "check3"];
+const photoStepLabel = (step: PhotoStep) => (step === "install" ? "설치" : `${step.slice(5)}차 점검`);
+
+/**
+ * 진행 현황 탭 — 확정 매장마다 설치 · 점검 사진(admix가 올렸거나 확인해 올린 것만). 단계는 설치 → 1차 점검 …, 칸마다 첫 장을
+ * 보이고 누르면 그 매장 사진을 단계 순서로 넘겨 본다. 새 사진엔 빨간 N — 본 것으로 남기는 건 Detail 이 이 탭을 떠날 때 한다.
+ * 매장 줄은 머리를 눌러 접고 편다. 접힌 줄의 새 사진은 머리에 N으로 알린다(접힌 채 떠나도 본 것으로 남으니 새 사진 줄은 펴 둔다).
+ */
+function Progress({ c }: { c: AdvCollab }) {
+  const s = scheduleOf(c);
+  const seen = useSeenPhotos(c.id);
+  const confirmed = c.entries
+    .filter((e) => e.status === "confirmed")
+    .map((e) => ({ e, order: installOrder(c.entries, e.storeId) }))
+    .sort((a, b) => a.order - b.order);
+  const allIds = confirmed.flatMap(({ e }) => (e.photos ?? []).map((p) => p.id));
+  const isFresh = (id: string) => seen !== null && !seen.has(id);
+  // 크게 보기 — 한 매장의 사진을 단계 순서로.
+  const [zoom, setZoom] = useState<{ store: string; photos: EntryPhoto[]; index: number } | null>(null);
+  // 단계 — 설치 + 콜라보 점검 수만큼, 올린 사진이 있는 단계는 더한다.
+  const checkSteps = s.checks.map((_, i) => `check${i + 1}` as PhotoStep);
+  const stepDate = (step: PhotoStep, order: number) =>
+    step === "install" ? installDateFor(s, order) : s.checks[Number(step.slice(5)) - 1]?.date;
+  const freshCount = allIds.filter(isFresh).length;
+  // 매장 줄 접고 펴기 — 누른 줄만 기억하고, 안 누른 줄은 새 사진이 있으면 펴 둔다(없으면 첫 매장만).
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const freshOf = (e: AdvCollab["entries"][number]) => (e.photos ?? []).filter((p) => isFresh(p.id)).length;
+  const anyFresh = confirmed.some(({ e }) => freshOf(e) > 0);
+  const isOpen = (e: AdvCollab["entries"][number], i: number) =>
+    toggled[e.storeId] ?? (anyFresh ? freshOf(e) > 0 : i === 0);
+
+  return (
+    <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
+      <PanelHead
+        title="진행 현황"
+        right={
+          freshCount > 0 ? (
+            <span className="text-[13px] font-semibold text-red-500">새 사진 {freshCount}장</span>
+          ) : undefined
+        }
+      />
+      {!confirmed.length ? (
+        <EmptyBox>확정한 매장이 없어요.</EmptyBox>
+      ) : (
+        <ul className="flex flex-col">
+          {confirmed.map(({ e, order }, i) => {
+            const store = storeOf(c, e.storeId);
+            const name = store?.name ?? "매장";
+            const photos = e.photos ?? [];
+            const steps = PHOTO_STEP_ORDER.filter(
+              (step) => step === "install" || checkSteps.includes(step) || photos.some((p) => p.step === step),
+            );
+            const ordered = steps.flatMap((step) => photos.filter((p) => p.step === step));
+            const open = isOpen(e, i);
+            const fresh = freshOf(e);
+            const bodyId = `progress-store-${e.storeId}`;
+            return (
+              <li key={e.storeId} className={cn("flex flex-col", i > 0 && "border-t border-gray-100")}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={open ? bodyId : undefined}
+                  onClick={() => setToggled((t) => ({ ...t, [e.storeId]: !open }))}
+                  className="flex w-full min-w-0 items-center gap-[12px] rounded-[12px] px-[4px] py-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                  <StoreThumb store={store} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                    <b className="truncate text-[15px] font-semibold text-gray-900">{name}</b>
+                    <span className="truncate text-[12px] text-gray-500">
+                      {store?.area}
+                      {` · 설치 ${mdw(installDateFor(s, order))}`}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-[6px]">
+                    {!open && fresh > 0 && <FreshChip count={fresh} label={`${name} 새 사진`} unit="장" />}
+                    <span className="text-[12px] text-gray-500">
+                      {photos.length ? `사진 ${photos.length}장` : "아직 사진 없어요"}
+                    </span>
+                    <ChevronDown
+                      aria-hidden
+                      className={cn("size-[16px] text-gray-400 transition-transform", open && "rotate-180")}
+                    />
+                  </span>
+                </button>
+                {open && (
+                  <div id={bodyId} className="grid grid-cols-3 gap-[8px] px-[4px] pb-[16px] sm:flex sm:pl-[56px]">
+                    {steps.map((step) => {
+                      const shots = photos.filter((p) => p.step === step);
+                      const cover = shots[0];
+                      const label = photoStepLabel(step);
+                      const date = stepDate(step, order);
+                      return (
+                        <div key={step} className="flex min-w-0 flex-col gap-[6px] sm:w-[96px]">
+                          {cover ? (
+                            <button
+                              type="button"
+                              aria-label={`${name} ${label} 사진 ${shots.length}장 크게 보기`}
+                              onClick={() => setZoom({ store: name, photos: ordered, index: ordered.indexOf(cover) })}
+                              className="relative aspect-square w-full overflow-hidden rounded-[12px] bg-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            >
+                              <MediaImage
+                                src={mediaSrc(cover.url)}
+                                alt={`${name} ${label} 사진`}
+                                width={120}
+                                height={120}
+                                className="size-full object-cover"
+                              />
+                              {shots.some((p) => isFresh(p.id)) && (
+                                <span className="absolute top-[6px] left-[6px]">
+                                  <FreshChip
+                                    count={shots.filter((p) => isFresh(p.id)).length}
+                                    label={`${label} 새 사진`}
+                                    unit="장"
+                                  />
+                                </span>
+                              )}
+                              {shots.length > 1 && (
+                                <span className="absolute right-[6px] bottom-[6px] flex items-center gap-[3px] rounded-[8px] bg-[rgba(20,22,28,0.66)] px-[6px] py-[2px] text-[12px] font-semibold text-white">
+                                  <Images className="size-[12px]" aria-hidden />
+                                  {shots.length}장
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="flex aspect-square w-full items-center justify-center rounded-[12px] border border-dashed border-gray-200 px-[6px] text-center text-[12px] break-keep text-gray-400">
+                              {date && date > PREVIEW_TODAY ? `${md(date)} 예정` : "아직 없어요"}
+                            </span>
+                          )}
+                          <b className={cn("px-[2px] text-[12px] font-semibold", cover ? "text-gray-700" : "text-gray-400")}>
+                            {label}
+                          </b>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {zoom && (
+        <ImageLightbox
+          images={zoom.photos.map((p) => p.url)}
+          initialIndex={zoom.index}
+          captions={zoom.photos.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center gap-[8px]">
+              <span className="shrink-0 rounded-[7px] bg-white/15 px-[8px] text-[13px] leading-[24px] font-semibold text-white">
+                {photoStepLabel(p.step)}
+              </span>
+              <span className="text-[14px] leading-[24px] font-medium text-white/90">
+                {zoom.store}
+                {p.at ? ` · ${kstStamp(p.at)}` : ""}
+              </span>
+              {isFresh(p.id) && <FreshChip count={1} label="새 사진" unit="장" />}
+            </div>
+          ))}
+          onClose={() => setZoom(null)}
+        />
+      )}
+    </PanelCard>
+  );
+}
+
 /** 매장 변동 한 줄의 상태 칩 · 오른쪽 칸 이름 — 서버 진행(117)이 있으면 그대로, 예시 콜라보는 대체 · 찾는 중. */
 function changeView(x: StoreChange): { state: NonNullable<StoreChange["state"]>; tone: Tone; label: string; side: string } {
   const state = x.state ?? (x.replacement ? "replaced" : "none");
@@ -1925,6 +2102,54 @@ function markApplicantsSeen(id: string, keys: string[]) {
   window.dispatchEvent(new Event(SEEN_EVENT));
 }
 
+/** 이 콜라보에서 본 설치 · 점검 사진 id — 진행 현황 탭을 떠날 때 남긴다. 서버 렌더 · 읽기 전엔 null(N을 띄우지 않는다). */
+const SEEN_PHOTOS_EVENT = "admix:adv-seen-photos";
+const seenPhotosKeyOf = (id: string) => `admix:adv-seen-photos:${id}`;
+function readSeenPhotos(id: string) {
+  try {
+    return localStorage.getItem(seenPhotosKeyOf(id)) ?? "";
+  } catch {
+    return "";
+  }
+}
+function useSeenPhotos(id: string) {
+  const raw = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(SEEN_PHOTOS_EVENT, cb);
+      window.addEventListener("storage", cb);
+      return () => {
+        window.removeEventListener(SEEN_PHOTOS_EVENT, cb);
+        window.removeEventListener("storage", cb);
+      };
+    },
+    () => readSeenPhotos(id),
+    () => null,
+  );
+  return useMemo(() => {
+    if (raw === null) return null;
+    try {
+      return new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [raw]);
+}
+function markPhotosSeen(id: string, ids: string[]) {
+  const raw = readSeenPhotos(id);
+  let prev: string[] = [];
+  try {
+    prev = raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {}
+  const next = [...new Set([...prev, ...ids])];
+  if (next.length === prev.length) return;
+  try {
+    localStorage.setItem(seenPhotosKeyOf(id), JSON.stringify(next));
+  } catch {
+    return;
+  }
+  window.dispatchEvent(new Event(SEEN_PHOTOS_EVENT));
+}
+
 function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab | null>(null);
@@ -2054,9 +2279,16 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const gated = !c.billing || (!cancelled && isMatchingPhase(c));
   // admix 제작 탭 — 제작 항목이 있는 서버 의뢰만.
   const makeNeeded = !!c.requestId && !!c.billing?.production?.needed;
+  // 진행 현황 탭 — 확정 매장의 설치 · 점검 사진. 진행 확정 뒤 확정 매장이 있거나 올린 사진이 있을 때만.
+  const photoIds = c.entries.filter((e) => e.status === "confirmed").flatMap((e) => (e.photos ?? []).map((p) => p.id));
+  const progressShown = photoIds.length > 0 || (!!c.billing && st.confirmed > 0);
   const tabLocked = (t: Tab) =>
     gated &&
-    (t === "cost" || t === "make" || (t === "documents" && !ready.length) || (t === "changes" && !c.changes.length));
+    (t === "cost" ||
+      t === "make" ||
+      (t === "progress" && !photoIds.length) ||
+      (t === "documents" && !ready.length) ||
+      (t === "changes" && !c.changes.length));
   // 잠긴 탭 안내 — PC는 Tooltip, 휴대폰은 Popover. HeroUI 비활성 탭은 올림 · 누름까지 막아 안내를 못 띄워서, 잠긴 탭은 흐린 모양만 입히고 고르기만 막는다(LockedButton 과 같은 방식).
   const isDesktop = useIsDesktop();
   const lockAnchor = useRef<Element | null>(null);
@@ -2092,10 +2324,13 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                 ? "cost"
                 : makeNeeded && !c.billing.production?.doneAt
                   ? "make"
-                  : "stores";
+                  : photoIds.length
+                    ? "progress"
+                    : "stores";
   const current: Tab = (tab && !tabLocked(tab) ? tab : null) ?? defaultTab;
 
   const goBack = () => {
+    leaveRef.current();
     if (!from) router.push(advListHref());
     else if (openedHere()) router.push(ADV_FROM[from]);
     else router.back();
@@ -2112,6 +2347,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     ["stores", "매장 모집", st.applied],
     ["cost", "계산서"],
     ...(makeNeeded ? [["make", "admix 제작", c.billing?.production?.items?.length] as [Tab, string, number?]] : []),
+    ["progress", "진행 현황"],
     ["documents", "문서", ready.length + (c.billing && !c.billing.pendingNotice ? 1 : 0)],
     ["changes", "매장 변동", c.changes.length],
   ];
@@ -2124,10 +2360,34 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   useEffect(() => {
     if (current === "stores") markApplicantsSeen(c.id, c.entries.map(applicantKey));
   }, [current, c.id, c.entries]);
+  // 새로 올라온 설치 · 점검 사진 — 진행 현황 탭 · 진행 중 묶음 옆 빨간 N, 탭을 떠나면 없어진다.
+  const seenPhotos = useSeenPhotos(c.id);
+  const freshPhotos = seenPhotos === null ? 0 : photoIds.filter((id) => !seenPhotos.has(id)).length;
+  // 보는 동안은 사진마다 N을 그대로 두고, 다른 탭으로 옮기거나 화면을 닫을 때 본 것으로 남긴다.
+  const photoKey = photoIds.join(",");
+  const prevTab = useRef<Tab>(current);
+  useEffect(() => {
+    if (prevTab.current === "progress" && current !== "progress")
+      markPhotosSeen(c.id, photoKey.split(",").filter(Boolean));
+    prevTab.current = current;
+  }, [current, c.id, photoKey]);
+  const leaveRef = useRef(() => {});
+  useEffect(() => {
+    leaveRef.current = () => {
+      if (current === "progress") markPhotosSeen(c.id, photoKey.split(",").filter(Boolean));
+    };
+  });
+  useEffect(() => {
+    const leave = () => leaveRef.current();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
   const shownTabs = tabs.filter(([t]) =>
     t === "plan"
       ? !!planBlock
-      : t === "overview" || t === "schedule" || (!cancelledBeforeApproval && (live || cancelled)),
+      : t === "progress"
+        ? progressShown && !cancelledBeforeApproval && (live || cancelled)
+        : t === "overview" || t === "schedule" || (!cancelledBeforeApproval && (live || cancelled)),
   );
   const groupTabs = (g: TabGroup) => shownTabs.filter(([t]) => GROUP_OF[t] === g);
   const shownGroups = TAB_GROUPS.filter(([g]) => groupTabs(g).length);
@@ -2417,6 +2677,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                   const count = inside.length === 1 ? inside[0][2] : undefined;
                   const fresh = g === "running" && freshApplicants > 0 && current !== "stores";
                   const asked = g === "running" && pendingProposals > 0 && current !== "changes";
+                  const shot = g === "running" && freshPhotos > 0 && current !== "progress";
                   return (
                     <Tabs.Tab
                       key={g}
@@ -2443,8 +2704,10 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                       {!!count && <span className="opacity-60">{count}</span>}
                       {fresh ? (
                         <FreshChip count={freshApplicants} />
+                      ) : asked ? (
+                        <FreshChip count={pendingProposals} label="답할 대체 매장 제안" unit="건" />
                       ) : (
-                        asked && <FreshChip count={pendingProposals} label="답할 대체 매장 제안" unit="건" />
+                        shot && <FreshChip count={freshPhotos} label="새 설치 · 점검 사진" unit="장" />
                       )}
                       <Tabs.Indicator className="rounded-[13px]" />
                     </Tabs.Tab>
@@ -2523,6 +2786,9 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                     {id === "changes" && pendingProposals > 0 && current !== "changes" && (
                       <FreshChip count={pendingProposals} label="답할 대체 매장 제안" unit="건" />
                     )}
+                    {id === "progress" && freshPhotos > 0 && current !== "progress" && (
+                      <FreshChip count={freshPhotos} label="새 설치 · 점검 사진" unit="장" />
+                    )}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 );
@@ -2554,6 +2820,9 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
               <Make requestId={c.requestId} />
             </Tabs.Panel>
           )}
+          <Tabs.Panel id="progress" className="px-0 pb-0 pt-[14px]">
+            <Progress c={c} />
+          </Tabs.Panel>
           <Tabs.Panel id="documents" className="px-0 pb-0 pt-[14px]">
             <Documents c={c} onInvoice={() => setInvoiceOpen(true)} onReport={setReport} />
           </Tabs.Panel>

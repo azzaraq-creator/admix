@@ -125,7 +125,13 @@ api.interceptors.response.use(
       const endAdminSession = (cause: unknown) => {
         clearAdminToken();
         if (typeof window !== "undefined") {
-          window.location.href = "/admin/login";
+          // 로그인 뒤 보던 어드민 화면으로 돌아오게(로그인 화면 ?next=).
+          const here = window.location.pathname + window.location.search;
+          const back =
+            here.startsWith("/admin/") && !here.startsWith("/admin/login")
+              ? `?next=${encodeURIComponent(here)}`
+              : "";
+          window.location.href = `/admin/login${back}`;
         }
         return Promise.reject(cause);
       };

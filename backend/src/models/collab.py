@@ -119,6 +119,12 @@ class CollabParticipant(Base):
     admin_memo = Column(Text, nullable=True)
     # 매장별 확정 기한(117) — 비면 콜라보 확정 기한. 진행 확정 뒤 대체 매장 확정 요청에만 쓴다.
     confirm_due = Column(DateTime(timezone=True), nullable=True)
+    # 방문 안내(118) — 어드민이 매장에 보낸 설치 · 철수 방문 일시(설치는 예상 소요 분), *_sent_at 은 마지막으로 보낸 때.
+    install_visit_at = Column(DateTime(timezone=True), nullable=True)
+    install_visit_minutes = Column(Integer, nullable=True)
+    install_visit_sent_at = Column(DateTime(timezone=True), nullable=True)
+    removal_visit_at = Column(DateTime(timezone=True), nullable=True)
+    removal_visit_sent_at = Column(DateTime(timezone=True), nullable=True)
 
     collab = relationship("Collab", back_populates="participants")
     store = relationship("PartnersStore")
@@ -154,7 +160,7 @@ class CollabParticipantLog(Base):
 
 
 class CollabPhoto(Base):
-    """설치(admix) · 1~3차 점검(매장) 사진 — 단계마다 여러 장(107, 11-30). 매장이 다시 올리면 매장 사진만 바뀐다."""
+    """설치(admix) · 1~3차 점검(매장 · admix) 사진 — 단계마다 여러 장(107). 매장 사진은 검토 전까지만 다시 올릴 수 있다."""
 
     __tablename__ = "collab_photo"
     __table_args__ = (Index("ix_collab_photo_participant_step", "participant_id", "step"),)
@@ -167,6 +173,8 @@ class CollabPhoto(Base):
     image_url = Column(String(500), nullable=False)
     uploaded_by = Column(String(10), nullable=False, default="cafe", server_default="cafe")
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    # 광고주에게 올린 때(118) — admix 사진은 올리는 순간, 매장 점검 사진은 어드민이 검토해 올린다. 비면 검토 대기.
+    published_at = Column(DateTime(timezone=True), nullable=True)
 
     participant = relationship("CollabParticipant", back_populates="photos")
 

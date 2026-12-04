@@ -139,12 +139,20 @@ export function useCollabCommands() {
           "확정하지 못했어요.",
         )
       )?.confirmNo,
-    addPhoto: async (id: string, step: PhotoStep, file: File) =>
+    /** 점검 사진 여러 장 — 그 단계에 더한다. */
+    addPhoto: async (id: string, step: PhotoStep, files: File[]) =>
       run(
-        shrinkImage(file, { maxSide: PHOTO_MAX_SIDE }).then((f) =>
-          actions.photo.mutateAsync({ id, step, file: f }),
+        Promise.all(
+          files.map((f) => shrinkImage(f, { maxSide: PHOTO_MAX_SIDE })),
+        ).then((small) =>
+          actions.photo.mutateAsync({ id, step, files: small }),
         ),
         "사진을 올리지 못했어요.",
+      ),
+    deletePhoto: (id: string, photoId: string) =>
+      run(
+        actions.deletePhoto.mutateAsync({ id, photoId }),
+        "사진을 지우지 못했어요.",
       ),
     restock: (id: string) =>
       run(actions.restock.mutateAsync(id), "재입고를 요청하지 못했어요."),

@@ -29,7 +29,12 @@ import {
   dLabel,
   dayDiff,
 } from "../../_components/collabUi";
-import { DEAL_WHO_LABEL, dealTurnsOf } from "../../_components/dealTurns";
+import {
+  DEAL_WHO_LABEL,
+  admixTodosOf,
+  dealTurnsOf,
+  type TodoTab,
+} from "../../_components/dealTurns";
 
 /** 진행 화면에 오는 단계 — 탭 순서(지금 돌아가는 것부터). 완료 · 취소는 콜라보 결과. */
 const PHASES: CollabPhase[] = [
@@ -43,34 +48,11 @@ const PHASES: CollabPhase[] = [
 type Tab = "all" | CollabPhase;
 
 
-type DetailTabId = "stores" | "deal" | "production";
-const TAB_LABEL: Record<DetailTabId, string> = {
+const TAB_LABEL: Record<TodoTab, string> = {
   stores: "참여 매장",
   deal: "계약 · 입금",
   production: "admix 제작",
 };
-
-/** admix가 처리할 일 — 계약 · 입금 차례 + 설치 · 점검 사진 · 재입고. 줄마다 처리할 상세 탭. */
-function todosOf(
-  c: AdminCollabProgress,
-  today: string,
-  deal: CollabDeal | undefined,
-): { text: string; tab: DetailTabId }[] {
-  const p = c.progress;
-  const confirmed = c.counts.confirmed;
-  const out: { text: string; tab: DetailTabId }[] = [];
-  if (deal)
-    for (const t of dealTurnsOf(deal))
-      if (t.todo)
-        out.push({ text: t.text, tab: deal.stage === "production" ? "production" : "deal" });
-  if (deal?.storeChangeTodo)
-    out.push({ text: `대체 매장 다시 제안 ${deal.storeChangeTodo}곳`, tab: "stores" });
-  if (today >= c.installDate && confirmed > p.installed)
-    out.push({ text: `설치 사진 없음 ${confirmed - p.installed}곳`, tab: "stores" });
-  if (p.photoDue > 0) out.push({ text: `점검 사진 늦음 ${p.photoDue}곳`, tab: "stores" });
-  if (p.restock > 0) out.push({ text: `재입고 요청 ${p.restock}곳`, tab: "stores" });
-  return out;
-}
 
 /** 다른 쪽이 할 차례 — 계약 · 입금의 광고주 · 제휴사 차례 · 제작 중. 거래가 없으면 확정 요청 답. */
 function waitingOf(c: AdminCollabProgress, deal: CollabDeal | undefined): string[] {
@@ -344,7 +326,7 @@ function ProgressCard({
   deal: CollabDeal | undefined;
 }) {
   const p = c.progress;
-  const todos = todosOf(c, today, deal);
+  const todos = admixTodosOf(c, today, deal);
   const waiting = waitingOf(c, deal);
   // admix 제작 → 브랜드 제작 → 브랜드 보유 → 미정 순.
   const order = { admix: 0, made: 1, ready: 2 } as const;

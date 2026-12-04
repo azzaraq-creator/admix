@@ -25,7 +25,10 @@ import {
   adminCollabKeys,
   useAdvCollabRequest,
 } from "@/hooks/adminCollab";
-import { useCancelAdvRequest } from "@/hooks/adminCollab/mutations";
+import {
+  useCancelAdvRequest,
+  useUnconfirmAdvRequest,
+} from "@/hooks/adminCollab/mutations";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import {
@@ -163,6 +166,52 @@ function CancelRequestButton({ doc }: { doc: Doc }) {
         onPress={() => void run()}
       >
         의뢰 취소
+      </Button>
+      {confirmDialog}
+    </>
+  );
+}
+
+/**
+ * 확정 취소 — 확정 전(광고주 확인 중 · 광고주 수정)으로 되돌려 기획안을 다시 고치거나 다시 확정한다. 매장 모집을 열기 전까지.
+ * 가입한 광고주는 광고주 화면에서도 확정이 풀린다.
+ */
+function UnconfirmButton({ doc, onDone }: { doc: Doc; onDone: () => void }) {
+  const unconfirm = useUnconfirmAdvRequest();
+  const { confirm, alert, confirmDialog } = useAdminConfirm();
+  const { success } = useSonner();
+  const run = async () => {
+    const ok = await confirm({
+      title: "확정을 취소할까요?",
+      description: doc.advertiser
+        ? "확정 전으로 돌아가요.\n기획안을 다시 고치거나 확정할 수 있어요.\n광고주 화면에서도 확정이 풀려요."
+        : "확정 전으로 돌아가요.\n기획안을 다시 고치거나 확정할 수 있어요.",
+      cancelText: "닫기",
+      confirmText: "확정 취소",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await unconfirm.mutateAsync(doc.id);
+      onDone();
+      success("확정을 취소했어요.");
+    } catch (err) {
+      await alert({
+        title: "확정을 취소하지 못했어요",
+        description: extractApiError(err),
+        confirmText: "확인",
+      });
+    }
+  };
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="tertiary"
+        isPending={unconfirm.isPending}
+        onPress={() => void run()}
+      >
+        확정 취소
       </Button>
       {confirmDialog}
     </>
@@ -322,12 +371,18 @@ function RequestDoc({ doc }: { doc: Doc }) {
               </Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
-          {tab === "plan" && (
-            <div
-              ref={setPlanActions}
-              className="ml-auto flex flex-wrap items-center gap-[8px]"
-            />
-          )}
+          <div className="ml-auto flex flex-wrap items-center gap-[8px]">
+            {tab === "plan" && (
+              <div
+                ref={setPlanActions}
+                className="flex flex-wrap items-center gap-[8px] empty:hidden"
+              />
+            )}
+            {/* 확정 취소 — 탭 줄 오른쪽 끝, 매장 모집을 열기 전까지. 확정 기획안 탭이 없어지니 마지막 차수 탭으로 옮긴다. */}
+            {confirmed && !doc.collabId && (
+              <UnconfirmButton doc={doc} onDone={() => setTab("plan")} />
+            )}
+          </div>
         </div>
 
         {confirmed && (

@@ -282,6 +282,17 @@ export interface CollabCalendarItem {
   startDate: string;
   endDate: string;
   removalDate: string;
+  /** 확정 매장 수 — 모두 방문 안내를 받았으면 달력이 설치일 · 철수일 대신 방문일을 쓴다. */
+  confirmedStores?: number;
+  /** 확정 매장마다 보낸 설치 · 철수 방문 안내(118). */
+  visits?: CollabCalendarVisit[];
+}
+
+export interface CollabCalendarVisit {
+  kind: "install" | "removal";
+  at: string;
+  storeName: string | null;
+  minutes: number | null;
 }
 
 /** 사업자 인증 처리 — 임시 승인(provisional)은 없앴다(11-18 사용자). 상태 "provisional"은 예전 회원 표시용으로 남는다. */

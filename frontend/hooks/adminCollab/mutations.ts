@@ -255,6 +255,15 @@ export const useProposeReplacement = () => {
   });
 };
 
+export const useEditStoreChange = () => {
+  const onSaved = useCollabSaved();
+  return useMutation({
+    mutationFn: ({ changeId, reason }: { changeId: string; reason: string }) =>
+      adminCollabApi.editStoreChange(changeId, reason),
+    onSuccess: onSaved,
+  });
+};
+
 export const useBulkParticipantStatus = () => {
   const onSaved = useCollabSaved();
   return useMutation({
@@ -302,9 +311,37 @@ export const useUploadParticipantPhoto = () => {
 };
 
 export const useDeleteParticipantPhoto = () => {
-  const onSaved = useCollabSaved();
+  // 검토 대기 사진을 지우면 콜라보 진행 메뉴 숫자도 바뀐다.
+  const onSaved = useChangeSaved();
   return useMutation({
     mutationFn: (photoId: string) => adminCollabApi.deletePhoto(photoId),
+    onSuccess: onSaved,
+  });
+};
+
+/** 점검 사진 검토 — 광고주에게 올리기 · 내리기(118). 검토 대기 수가 콜라보 진행 메뉴 숫자에 들어 있다. */
+export const usePublishParticipantPhoto = () => {
+  const onSaved = useChangeSaved();
+  return useMutation({
+    mutationFn: ({ photoId, published }: { photoId: string; published: boolean }) =>
+      adminCollabApi.publishPhoto(photoId, published),
+    onSuccess: onSaved,
+  });
+};
+
+/** 설치 · 철수 방문 안내 보내기(118). */
+export const useSendCollabVisits = () => {
+  const onSaved = useCollabSaved();
+  return useMutation({
+    mutationFn: ({
+      collabId,
+      kind,
+      rows,
+    }: {
+      collabId: string;
+      kind: "install" | "removal";
+      rows: Parameters<typeof adminCollabApi.sendVisits>[2];
+    }) => adminCollabApi.sendVisits(collabId, kind, rows),
     onSuccess: onSaved,
   });
 };
@@ -461,6 +498,24 @@ export const useConfirmAdvRequest = () => {
 };
 
 /** 어드민 의뢰 취소(103) — 상세는 바로 바꾸고 목록 · 매장 모집(확정 의뢰) · 사이드 메뉴 숫자는 다시 불러온다. */
+/** 확정 취소 — 목록 · 매장 모집(확정 의뢰) · 메뉴 숫자도 다시 받는다. */
+export const useUnconfirmAdvRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminCollabApi.unconfirmAdvRequest(id),
+    onSuccess: (detail: AdminAdvCollabRequestDetail) => {
+      queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminCollabKeys.recruitBoard(),
+      });
+      void queryClient.invalidateQueries({ queryKey: adminCollabKeys.summary() });
+    },
+  });
+};
+
 export const useCancelAdvRequest = () => {
   const queryClient = useQueryClient();
   return useMutation({

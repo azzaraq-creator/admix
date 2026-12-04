@@ -36,6 +36,7 @@ from src.services.road_traffic import start_daily_sync as start_road_link_sync
 from src.services.transit_sync import start_daily_sync as start_transit_sync
 from src.services.household_dong import start_daily_sync as start_household_sync
 from src.services.traffic_volume import start_daily_sync as start_traffic_volume_sync
+from src.services.slack_notify import start_batch_sender
 
 settings = get_settings()
 
@@ -99,6 +100,8 @@ def _start_background_jobs() -> None:
     start_household_sync()
     # 서울시 교통량(인구 분포 "차량") 빠진 날 채우기(6시간마다). 키가 없으면 돌지 않는다.
     start_traffic_volume_sync()
+    # 매장 수정 요청 · 문의 · 점검 사진 슬랙 알림 — 5분 조용하면 묶어 보낸다. 제휴사 웹훅이 없으면 돌지 않는다.
+    start_batch_sender()
 
 
 @app.get("/health")

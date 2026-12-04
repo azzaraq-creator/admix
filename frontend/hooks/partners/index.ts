@@ -129,20 +129,28 @@ export const partnersApi = {
         checked_items: checkedItems,
       })
       .then((r) => r.data),
+  /** 점검 사진 여러 장 — 그 단계에 더한다. */
   uploadCollabPhoto: (
     id: string,
     storeId: string,
     step: PhotoStep,
-    file: File,
+    files: File[],
   ) => {
     const form = new FormData();
     form.append("store_id", storeId);
     form.append("step", step);
-    form.append("file", file);
+    files.forEach((f) => form.append("files", f));
     return api
       .post<PreviewCollab>(`/partners/me/collabs/${id}/photos`, form)
       .then((r) => r.data);
   },
+  /** 매장이 올린 점검 사진 지우기 — admix가 확인하기 전까지만. */
+  deleteCollabPhoto: (id: string, storeId: string, photoId: string) =>
+    api
+      .delete<PreviewCollab>(`/partners/me/collabs/${id}/photos/${photoId}`, {
+        params: { store_id: storeId },
+      })
+      .then((r) => r.data),
   restockCollab: (id: string, storeId: string) =>
     api
       .post<PreviewCollab>(`/partners/me/collabs/${id}/restock`, {
@@ -530,6 +538,9 @@ export function useStoreCollabs(storeId: string | null | undefined) {
     queryKey: partnersKeys.storeCollabs(storeId ?? ""),
     queryFn: () => partnersApi.storeCollabs(storeId!),
     enabled: Boolean(storeId),
+    // admix가 어드민에서 바꾼 것(사진 삭제 · 공개, 방문 안내 등)이 매장 화면에 바로 보이게 — 다시 볼 때마다, 띄워 둔 동안엔 20초마다.
+    staleTime: 0,
+    refetchInterval: 20_000,
   });
 }
 
@@ -597,8 +608,13 @@ export function useCollabActions(storeId: string | null | undefined) {
     onSuccess: put,
   });
   const photo = useMutation({
-    mutationFn: (v: { id: string; step: PhotoStep; file: File }) =>
-      partnersApi.uploadCollabPhoto(v.id, sid, v.step, v.file),
+    mutationFn: (v: { id: string; step: PhotoStep; files: File[] }) =>
+      partnersApi.uploadCollabPhoto(v.id, sid, v.step, v.files),
+    onSuccess: put,
+  });
+  const deletePhoto = useMutation({
+    mutationFn: (v: { id: string; photoId: string }) =>
+      partnersApi.deleteCollabPhoto(v.id, sid, v.photoId),
     onSuccess: put,
   });
   const restock = useMutation({
@@ -635,6 +651,7 @@ export function useCollabActions(storeId: string | null | undefined) {
     decline,
     confirm,
     photo,
+    deletePhoto,
     restock,
     readNotice,
   };

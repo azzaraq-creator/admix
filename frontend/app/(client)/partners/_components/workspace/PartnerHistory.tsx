@@ -56,10 +56,12 @@ const FILTERS: { id: Filter; name: string }[] = [
   { id: "active", name: "진행 중" },
   { id: "scheduled", name: "예정" },
   { id: "completed", name: "완료" },
-  { id: "inactive", name: "미참여·미선정·취소" },
+  { id: "inactive", name: "미선정·취소" },
 ];
-/** 흐리게 보이는 끝난 기록 — 미참여 · 미선정 · 취소("미참여·미선정·취소" 탭과 같은 묶음). */
+/** 흐리게 보이는 끝난 기록 — 미참여 · 미선정 · 취소. */
 const INACTIVE: HistoryStatus[] = ["declined", "unselected", "cancelled", "withdrawn", "removed"];
+/** "미선정·취소" 탭 — 끝난 기록 중 미참여는 뺀다(전체에서만 보인다). */
+const CLOSED_TAB: HistoryStatus[] = INACTIVE.filter((s) => s !== "declined");
 
 function History({ initial }: { initial?: Filter }) {
   const { state, today, isLoading } = usePartnerWorkspace();
@@ -102,7 +104,7 @@ function History({ initial }: { initial?: Filter }) {
       ({ c, status }) =>
         (filter === "all" ||
           (filter === "inactive"
-            ? INACTIVE.includes(status)
+            ? CLOSED_TAB.includes(status)
             : status === filter)) &&
         (month === "all" || c.startDate.startsWith(month)) &&
         `${c.title} ${c.brand}`.toLowerCase().includes(q),

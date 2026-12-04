@@ -1,3 +1,4 @@
+import type { AdminCollabProgress } from "@/lib/adminCollab";
 import { mdw } from "@/lib/advertiserPreview";
 import type { CollabDeal } from "@/lib/collabContract";
 
@@ -12,7 +13,7 @@ export const DEAL_WHO_LABEL: Record<DealWho, string> = {
 export interface DealTurn {
   who: DealWho;
   text: string;
-  /** admix가 처리할 일 — 메뉴 숫자(dealsTodoCount)에 들어가는 것. 제작 중처럼 기다리는 일은 false. */
+  /** admix가 처리할 일 — 콜라보 진행 카드 "admix 할 일"에 들어가는 것. 제작 중처럼 기다리는 일은 false. */
   todo: boolean;
   /** 할 일 수 — 제작 시작은 항목마다 하나. 없으면 1. */
   n?: number;
@@ -77,8 +78,49 @@ export function dealTurnsOf(d: CollabDeal): DealTurn[] {
   return out;
 }
 
-/** admix가 처리할 일 수 — 콜라보 하나 기준(메뉴 숫자 dealsTodoCount 와 같은 기준). */
+/** admix가 처리할 계약 · 입금 · 제작 일 수 — 콜라보 하나 기준(상세 탭 숫자). */
 export const dealTodoCount = (d: CollabDeal | undefined) =>
   d
     ? dealTurnsOf(d).reduce((a, t) => a + (t.todo ? (t.n ?? 1) : 0), 0)
     : 0;
+
+/** 할 일 줄을 누르면 여는 콜라보 상세 탭. */
+export type TodoTab = "stores" | "deal" | "production";
+
+/**
+ * admix 할 일 — 계약 · 입금 차례 + 대체 매장 · 점검 사진 검토 · 설치 사진 · 늦은 점검 사진 · 재입고. 줄마다 처리할 상세 탭.
+ * 콜라보 진행 카드의 "admix 할 일"과 메뉴 숫자(줄 수 합)가 같이 쓴다.
+ */
+export function admixTodosOf(
+  c: AdminCollabProgress,
+  today: string,
+  deal: CollabDeal | undefined,
+): { text: string; tab: TodoTab }[] {
+  const p = c.progress;
+  const confirmed = c.counts.confirmed;
+  const out: { text: string; tab: TodoTab }[] = [];
+  if (deal)
+    for (const t of dealTurnsOf(deal))
+      if (t.todo)
+        out.push({ text: t.text, tab: deal.stage === "production" ? "production" : "deal" });
+  if (deal?.storeChangeTodo)
+    out.push({ text: `대체 매장 다시 제안 ${deal.storeChangeTodo}곳`, tab: "stores" });
+  if (deal?.photoReview)
+    out.push({ text: `점검 사진 검토 ${deal.photoReview}장`, tab: "stores" });
+  if (today >= c.installDate && confirmed > p.installed)
+    out.push({ text: `설치 사진 없음 ${confirmed - p.installed}곳`, tab: "stores" });
+  if (p.photoDue > 0) out.push({ text: `점검 사진 늦음 ${p.photoDue}곳`, tab: "stores" });
+  if (p.restock > 0) out.push({ text: `재입고 요청 ${p.restock}곳`, tab: "stores" });
+  return out;
+}
+
+/** 메뉴 숫자 — 콜라보 진행 카드마다 "admix 할 일" 줄 수를 더한다. 둘 중 하나라도 아직 없으면 undefined. */
+export function admixTodoTotal(
+  rows: AdminCollabProgress[] | undefined,
+  deals: CollabDeal[] | undefined,
+  today: string,
+): number | undefined {
+  if (!rows || !deals) return undefined;
+  const dealOf = new Map(deals.map((x) => [x.collabId, x]));
+  return rows.reduce((n, c) => n + admixTodosOf(c, today, dealOf.get(c.id)).length, 0);
+}

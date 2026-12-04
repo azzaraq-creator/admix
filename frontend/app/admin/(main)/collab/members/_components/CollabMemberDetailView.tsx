@@ -43,6 +43,7 @@ import {
   useUploadBizFile,
 } from "@/hooks/adminCollab";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
+import { useLinkedParam } from "@/hooks/useLinkedParam";
 import { useSonner } from "@/hooks/useSonner";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -901,7 +902,13 @@ function AgreementPdfRow({
   member: AdminPartnerMember;
   signatureSrc: string | null;
 }) {
-  const [open, setOpen] = useState(false);
+  // 슬랙 알림 바로가기(?pdf=agreement)로 들어오면 PDF 창을 연 채로.
+  const [linked, clearLinked] = useLinkedParam("pdf");
+  const [open, setOpenState] = useState(linked === "agreement");
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (!next) clearLinked();
+  };
   const pdfSignature: SignatureRecord | null = signatureSrc
     ? {
         name: member.signerName ?? "",

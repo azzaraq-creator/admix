@@ -56,22 +56,26 @@ def test_admin_photos_many_per_step(db: Session, partner: User, monkeypatch: pyt
     cs.admin_upload_photo(db, pid, "install", _file())
 
 
-def test_store_photo_replaces_own_and_comes_first(db: Session, partner: User):
+def test_store_photos_add_and_come_first(db: Session, partner: User):
     cid, pid = _joined(db, partner)
     p = db.get(CollabParticipant, uuid.UUID(pid))
     cs._save_photo(db, p, "check1", "/uploads/collab/admix1.png", "admix")
     cs._save_photo(db, p, "check1", "/uploads/collab/cafe1.png", "cafe")
     db.commit()
-    # 매장이 다시 올리면 매장 사진만 바뀐다 — admix 사진은 그대로.
+    # 매장 사진은 한 장씩 더해진다(바꾸기는 upload_photo replace) — admix 사진은 그대로.
     cs._save_photo(db, p, "check1", "/uploads/collab/cafe2.png", "cafe")
     db.commit()
     db.refresh(p)
     urls = sorted(ph.image_url for ph in p.photos)
-    assert urls == ["/uploads/collab/admix1.png", "/uploads/collab/cafe2.png"]
+    assert urls == ["/uploads/collab/admix1.png", "/uploads/collab/cafe1.png", "/uploads/collab/cafe2.png"]
 
-    # 매장 화면엔 매장이 올린 사진이 단계의 첫 장.
+    # 매장 화면엔 매장이 올린 사진(올린 순서)이 단계의 앞.
     view = cs.serialize_for_store(p.collab, p)
-    assert [ph["thumb"] for ph in view["photos"]] == ["/uploads/collab/cafe2.png", "/uploads/collab/admix1.png"]
+    assert [ph["thumb"] for ph in view["photos"]] == [
+        "/uploads/collab/cafe1.png",
+        "/uploads/collab/cafe2.png",
+        "/uploads/collab/admix1.png",
+    ]
 
 
 def test_admin_add_needs_linked_member(db: Session, partner: User):

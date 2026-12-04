@@ -35,7 +35,7 @@ from src.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
-from src.services import auth_service, member_service, partners_service, proposal_service
+from src.services import auth_service, member_service, partners_service, proposal_service, slack_notify
 from src.utils.deps import get_current_user, get_current_user_optional_lenient
 from src.utils.request_info import client_ip, user_agent
 
@@ -148,6 +148,7 @@ async def upload_business_registration(
         db, current_user.id, file_url, file_name=file.filename
     )
     db.refresh(current_user)
+    slack_notify.biz_review_requested(current_user)
     return current_user
 
 

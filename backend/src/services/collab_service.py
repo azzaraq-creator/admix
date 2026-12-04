@@ -36,6 +36,7 @@ from src.models.partners_store import PartnersStore, PartnersStoreMember, Partne
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
 from src.services import collab_request_service
 from src.services import partners_service as ps
+from src.services import slack_notify
 
 KST = timezone(timedelta(hours=9))
 PHOTO_STEPS = ("install", "check1", "check2", "check3")
@@ -167,6 +168,17 @@ def _standing(c: Collab, p: CollabParticipant | None, rank: int | None, blocked:
     return p.status, None
 
 
+def _visit(p: CollabParticipant, kind: str) -> dict | None:
+    """방문 안내(118) — 보낸 적 없으면 None. 설치는 예상 소요 분도."""
+    at = p.install_visit_at if kind == "install" else p.removal_visit_at
+    if at is None:
+        return None
+    out = dict(at=_iso(at), sentAt=_iso(p.install_visit_sent_at if kind == "install" else p.removal_visit_sent_at))
+    if kind == "install":
+        out["minutes"] = p.install_visit_minutes
+    return out
+
+
 def _last_at(p: CollabParticipant) -> datetime | None:
     times = [p.applied_at, p.requested_at, p.confirmed_at, p.closed_at, p.picked_at, *(lg.created_at for lg in p.logs)]
     return max((t for t in times if t is not None), default=None)
@@ -219,11 +231,23 @@ def serialize_for_store(
         ]
         if show_notices
         else [],
-        # 단계마다 여러 장(107) — 매장 화면은 단계의 첫 장을 보니, 매장이 올린 사진을 앞에(바꿔 올리면 그게 보이게).
+        # 단계마다 여러 장(107) — 매장이 올린 사진을 앞에(바꿔 올리면 그게 보이게). 매장 사진은 검토 대기여도 보이고,
+        # admix 사진은 광고주에게 올린 것만(118). published: admix가 확인해 광고주에게 올림 — 그 단계는 매장이 볼 수만 있다.
         photos=[
-            dict(step=ph.step, at=_iso(ph.created_at), by=ph.uploaded_by, thumb=ph.image_url)
+            dict(
+                id=str(ph.id),
+                step=ph.step,
+                at=_iso(ph.created_at),
+                by=ph.uploaded_by,
+                thumb=ph.image_url,
+                published=ph.published_at is not None,
+            )
             for ph in sorted(p.photos if p is not None else [], key=lambda ph: (ph.uploaded_by != "cafe", ph.created_at))
+            if ph.uploaded_by == "cafe" or ph.published_at is not None
         ],
+        # 방문 안내(118) — 확정 매장만.
+        installVisit=_visit(p, "install") if p is not None and p.status == "confirmed" else None,
+        removalVisit=_visit(p, "removal") if p is not None and p.status == "confirmed" else None,
         restockRequested=bool(p is not None and p.restock_requested_at),
         readNoticeIds=list(p.read_notice_ids or []) if p is not None else [],
         # 이 매장 기록이 마지막으로 바뀐 때 — 참여 이력이 같은 시작 월 안에서 최신순으로 쓴다.
@@ -604,34 +628,60 @@ def _check_photo_room(db: Session, p: CollabParticipant, step: str) -> None:
 
 
 def _save_photo(db: Session, p: CollabParticipant, step: str, url: str, by: str) -> None:
-    """어드민(admix)은 단계마다 한 장씩 더한다(107). 매장(cafe)은 지금처럼 자기가 올린 사진을 바꾼다 — 매장 화면은 단계마다 한 장."""
-    if by == "cafe":
-        ph = (
-            db.query(CollabPhoto)
-            .filter(
-                CollabPhoto.participant_id == p.id,
-                CollabPhoto.step == step,
-                CollabPhoto.uploaded_by == "cafe",
-            )
-            .order_by(CollabPhoto.created_at)
-            .first()
-        )
-        if ph is not None:
-            ph.image_url, ph.created_at = url, datetime.now(timezone.utc)
-            return
-    db.add(CollabPhoto(participant_id=p.id, step=step, image_url=url, uploaded_by=by))
+    """한 장 더한다. 어드민(admix) 사진은 바로 광고주에게 올리고(118), 매장(cafe) 사진은 어드민이 검토해 올릴 때까지
+    광고주에겐 안 보인다."""
+    published = datetime.now(timezone.utc) if by == "admix" else None
+    db.add(CollabPhoto(participant_id=p.id, step=step, image_url=url, uploaded_by=by, published_at=published))
 
 
-def upload_photo(db: Session, user: User, collab_id: str, store_id: str, step: str, file: UploadFile) -> dict:
-    """점검 사진(1~3차) — 그날이 되면 매장이 올린다. 다시 올리면 매장이 올린 사진이 바뀐다."""
+# 매장이 한 점검 단계에 올릴 수 있는 사진 수.
+STORE_PHOTOS_PER_STEP = 10
+
+
+def upload_photo(
+    db: Session, user: User, collab_id: str, store_id: str, step: str, files: list[UploadFile], replace: bool = False
+) -> dict:
+    """점검 사진(1~3차) 여러 장 — 점검일 당일에만 매장이 올린다(더 올리기 포함, 새 사진은 검토 대기).
+    replace(올렸던 사진을 이것들로 바꾸기)는 admix가 확인해 광고주에게 올리기 전까지만."""
+    if not files:
+        raise HTTPException(status_code=400, detail="올릴 사진을 골라 주세요.")
     store, collab, p = _confirmed_participant(db, user, collab_id, store_id)
     check = next((k for k in (collab.checks or []) if k.get("step") == step), None)
     if check is None:
         raise HTTPException(status_code=400, detail="올릴 수 있는 사진 단계가 아니에요.")
     if check["date"] > today_kst().isoformat():
         raise HTTPException(status_code=400, detail="점검일이 되면 올릴 수 있어요.")
-    url = ps.upload_image(file, folder="collab", max_side=COLLAB_PHOTO_MAX_SIDE)
-    _save_photo(db, p, step, url, "cafe")
+    if check["date"] < today_kst().isoformat():
+        raise HTTPException(status_code=400, detail="점검일이 지나 사진을 올릴 수 없어요.")
+    # admix가 확인해 광고주에게 올렸거나 admix가 대신 올린 단계는 바꿀 수 없다(118) — 더 올리기만.
+    if replace and any(ph.step == step and ph.published_at is not None for ph in p.photos):
+        raise HTTPException(status_code=409, detail="admix가 확인한 사진이라 바꿀 수 없어요.")
+    own = [ph for ph in p.photos if ph.step == step and ph.uploaded_by == "cafe"]
+    if len(files) + (0 if replace else len(own)) > STORE_PHOTOS_PER_STEP:
+        raise HTTPException(
+            status_code=400, detail=f"한 번 점검에 사진은 {STORE_PHOTOS_PER_STEP}장까지 올릴 수 있어요."
+        )
+    urls = [ps.upload_image(f, folder="collab", max_side=COLLAB_PHOTO_MAX_SIDE) for f in files]
+    if replace:
+        for ph in own:
+            db.delete(ph)
+    saved_from = datetime.now(timezone.utc)
+    for url in urls:
+        _save_photo(db, p, step, url, "cafe")
+    db.commit()
+    slack_notify.check_photos_uploaded(p.id, step, saved_from)
+    return _store_view(db, user, store, collab)
+
+
+def delete_own_photo(db: Session, user: User, collab_id: str, store_id: str, photo_id: str) -> dict:
+    """매장이 올린 점검 사진 지우기 — admix가 확인해 광고주에게 올리기 전까지만."""
+    store, collab, p = _confirmed_participant(db, user, collab_id, store_id)
+    ph = next((x for x in p.photos if str(x.id) == str(photo_id)), None)
+    if ph is None or ph.uploaded_by != "cafe":
+        raise HTTPException(status_code=404, detail="사진을 찾을 수 없어요.")
+    if ph.published_at is not None:
+        raise HTTPException(status_code=409, detail="admix가 확인한 사진이라 지울 수 없어요.")
+    db.delete(ph)
     db.commit()
     return _store_view(db, user, store, collab)
 
@@ -781,9 +831,20 @@ def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
         raise HTTPException(status_code=400, detail="기간을 확인해 주세요.")
     if (end - start).days > CALENDAR_MAX_DAYS:
         raise HTTPException(status_code=400, detail=f"한 번에 {CALENDAR_MAX_DAYS}일까지 볼 수 있어요.")
+    # 방문 안내가 철수일 뒤로 잡혀도 그 달에 보이게 — 기간 안에 방문이 있는 콜라보도 함께.
+    start_at = datetime.combine(start, time.min, tzinfo=KST)
+    visited = db.query(CollabParticipant.collab_id).filter(
+        CollabParticipant.status == "confirmed",
+        or_(CollabParticipant.install_visit_at >= start_at, CollabParticipant.removal_visit_at >= start_at),
+    )
     rows = (
         db.query(Collab)
-        .filter(Collab.status != "cancelled", Collab.recruit_start <= end, Collab.removal_date >= start)
+        .options(selectinload(Collab.participants).joinedload(CollabParticipant.store))
+        .filter(
+            Collab.status != "cancelled",
+            Collab.recruit_start <= end,
+            or_(Collab.removal_date >= start, Collab.id.in_(visited)),
+        )
         .order_by(Collab.recruit_start, Collab.created_at)
         .all()
     )
@@ -819,6 +880,20 @@ def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
             startDate=_d(c.start_date),
             endDate=_d(c.end_date),
             removalDate=_d(c.removal_date),
+            # 확정 매장마다 보낸 설치 · 철수 방문(118) — 모두 보냈으면 달력이 콜라보 설치일 · 철수일 대신 방문일을 쓴다.
+            confirmedStores=sum(p.status == "confirmed" for p in c.participants),
+            visits=[
+                dict(
+                    kind=kind,
+                    at=_iso(at),
+                    storeName=p.store.name if p.store else None,
+                    minutes=p.install_visit_minutes if kind == "install" else None,
+                )
+                for p in c.participants
+                if p.status == "confirmed"
+                for kind, at in (("install", p.install_visit_at), ("removal", p.removal_visit_at))
+                if at is not None
+            ],
         )
         for c in rows
     ]
@@ -1206,6 +1281,8 @@ def _detail(db: Session, c: Collab) -> dict:
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
     out["advertiserLog"] = _advertiser_log(db, c, parts)
     out["storeChanges"] = _store_changes(db, c)
+    # 검토 대기 점검 사진 수(118) — 참여 매장 탭 숫자.
+    out["photoReview"] = collab_photo_review_count(c)
     return out
 
 
@@ -1303,6 +1380,7 @@ def _admin_participant(c: Collab, p: CollabParticipant, rank: int | None) -> dic
     if owner is None and s and s.member_users:
         owner = s.member_users[0]
     standing, slot = _standing(c, p, rank, False)
+    change_ids = {g.id: str(ch_id) for ch_id, g in _change_log_lines(c, p).items()}
     return dict(
         id=str(p.id),
         storeId=str(p.store_id),
@@ -1332,14 +1410,32 @@ def _admin_participant(c: Collab, p: CollabParticipant, rank: int | None) -> dic
         declineReason=p.decline_reason if p.status == "declined" else None,
         adminMemo=p.admin_memo,
         # 참여 이력(106) — 오래된 것부터. 예전 줄은 마이그레이션 때 남은 일시로 채웠다.
+        # 진행 불가 처리 줄엔 그 매장 변동 id(changeId) — 어드민이 사유를 고칠 수 있다.
         log=[
-            dict(at=_iso(g.created_at), kind=g.kind, actor=g.actor, detail=g.detail)
+            dict(
+                at=_iso(g.created_at),
+                kind=g.kind,
+                actor=g.actor,
+                detail=g.detail,
+                changeId=change_ids.get(g.id),
+            )
             for g in sorted(p.logs, key=lambda g: g.created_at)
         ],
+        # publishedAt — 광고주에게 올린 때(118). 비면 매장이 올린 검토 대기 사진.
         photos=[
-            dict(id=str(ph.id), step=ph.step, url=ph.image_url, by=ph.uploaded_by, at=_iso(ph.created_at))
+            dict(
+                id=str(ph.id),
+                step=ph.step,
+                url=ph.image_url,
+                by=ph.uploaded_by,
+                at=_iso(ph.created_at),
+                publishedAt=_iso(ph.published_at),
+            )
             for ph in p.photos
         ],
+        photoReview=photo_review_count(p),
+        installVisit=_visit(p, "install"),
+        removalVisit=_visit(p, "removal"),
     )
 
 
@@ -1504,6 +1600,8 @@ def admin_bulk_status(db: Session, collab_id: str, participant_ids: list[str], s
 # 광고주가 수락하면 그 매장에 확정 요청(매장별 기한) → 매장이 확정하면 대체 완료. 광고주 거절 · 매장 거절 · 기한 지남이면 다시 제안.
 # 사유는 광고주 매장 변동 탭에 그대로 보인다.
 STORE_CHANGE_REASON_MAX = 200
+# 진행 불가 처리 때 참여 이력 줄 detail 머리 — 뒤에 사유. 사유를 고치면 이 줄도 같이 고친다.
+STORE_CHANGE_LOG_PREFIX = "매장 변동 · "
 REPLACEMENT_CONFIRM_DAYS = 3
 # 광고주가 대체 매장 확정 요청을 거둘 때 이력 detail — 매장 화면 구분(requestWithdrawnAt)에도 쓴다.
 REPLACEMENT_WITHDRAWN = "대체 매장 확정 요청 취소"
@@ -1579,8 +1677,36 @@ def admin_drop_participant(
     change.participant = p
     if proposed_code and proposed_code.strip():
         _propose(db, c, change, proposed_code, admin_name)
-    _set_status(db, p, "cancelled", detail=f"매장 변동 · {text}")
+    _set_status(db, p, "cancelled", detail=f"{STORE_CHANGE_LOG_PREFIX}{text}")
     db.add(change)
+    db.commit()
+    return _detail(db, c)
+
+
+def _change_log_lines(c: Collab, p: CollabParticipant) -> dict:
+    """매장 변동 id → 그 진행 불가 처리 때 남긴 참여 이력 줄. 이력엔 변동 id가 없어 둘 다 남긴 순서로 짝짓는다
+    (진행 불가 처리 한 번에 둘이 하나씩 생긴다)."""
+    lines = sorted(
+        (g for g in p.logs if g.kind == "cancelled" and (g.detail or "").startswith(STORE_CHANGE_LOG_PREFIX)),
+        key=lambda g: g.created_at,
+    )
+    changes = [ch for ch in c.store_changes if ch.participant_id == p.id]
+    return {ch.id: g for ch, g in zip(changes, lines)}
+
+
+def admin_edit_store_change(db: Session, change_id: str, reason: str) -> dict:
+    """진행 불가 사유를 고친다 — 광고주 · 매장 화면에 보이는 사유와 참여 이력의 그 줄을 같이."""
+    ch = _get_change(db, change_id)
+    c = _get_collab(db, str(ch.collab_id))
+    if c.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    text = _txt(reason, STORE_CHANGE_REASON_MAX)
+    if not text:
+        raise HTTPException(status_code=400, detail="진행 불가한 사유를 적어 주세요.")
+    line = _change_log_lines(c, ch.participant).get(ch.id) if ch.participant is not None else None
+    if line is not None:
+        line.detail = f"{STORE_CHANGE_LOG_PREFIX}{text}"
+    ch.reason = text
     db.commit()
     return _detail(db, c)
 
@@ -1723,6 +1849,83 @@ def admin_upload_photo(db: Session, participant_id: str, step: str, file: Upload
     _save_photo(db, p, step, url, "admix")
     db.commit()
     return _detail(db, p.collab)
+
+
+def photo_review_count(p: CollabParticipant) -> int:
+    """매장이 올려 검토를 기다리는 사진 수(118) — 확정 매장만."""
+    if p.status != "confirmed":
+        return 0
+    return sum(1 for ph in p.photos if ph.published_at is None)
+
+
+def collab_photo_review_count(c: Collab) -> int:
+    """콜라보의 검토 대기 사진 수 — 취소한 콜라보는 0. 탭 · 콜라보 진행 메뉴 숫자."""
+    if c.status == "cancelled":
+        return 0
+    return sum(photo_review_count(p) for p in c.participants)
+
+
+def admin_publish_photo(db: Session, photo_id: str, publish: bool) -> dict:
+    """매장이 올린 점검 사진을 검토해 광고주에게 올린다 · 올린 것을 내린다(118)."""
+    try:
+        ph = db.get(CollabPhoto, uuid.UUID(str(photo_id)))
+    except ValueError:
+        ph = None
+    if ph is None:
+        raise HTTPException(status_code=404, detail="사진을 찾을 수 없어요.")
+    if publish and ph.published_at is None:
+        ph.published_at = datetime.now(timezone.utc)
+    elif not publish:
+        ph.published_at = None
+    db.commit()
+    return _detail(db, ph.participant.collab)
+
+
+VISIT_KINDS = ("install", "removal")
+VISIT_MINUTES_MAX = 600
+_WEEKDAYS = "월화수목금토일"
+
+
+def _visit_text(at: datetime, minutes: int | None) -> str:
+    """방문 안내 이력 한 줄 — "12.04(목) 14:00 · 예상 30분"."""
+    k = at.astimezone(KST)
+    text = f"{k:%m.%d}({_WEEKDAYS[k.weekday()]}) {k:%H:%M}"
+    return f"{text} · 예상 {minutes}분" if minutes else text
+
+
+def admin_send_visits(db: Session, collab_id: str, kind: str, rows: list[dict]) -> dict:
+    """설치 · 철수 방문 안내를 매장마다 보낸다(118). 다시 보내면 덮고, 참여 이력에 한 줄씩 남긴다.
+    rows: participant_id · date(YYYY-MM-DD) · time(HH:MM) · minutes(설치만, 꼭)."""
+    if kind not in VISIT_KINDS:
+        raise HTTPException(status_code=400, detail="설치 · 철수 중에서 골라 주세요.")
+    c = _get_collab(db, collab_id)
+    if c.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    if not rows:
+        raise HTTPException(status_code=400, detail="보낼 매장을 골라 주세요.")
+    now = datetime.now(timezone.utc)
+    for r in rows:
+        p = _get_participant(db, str(r.get("participant_id") or ""))
+        name = p.store.name if p.store else "매장"
+        if p.collab_id != c.id or p.status != "confirmed":
+            raise HTTPException(status_code=400, detail=f"{name}: 확정한 매장에만 보낼 수 있어요.")
+        try:
+            day = date.fromisoformat(str(r.get("date") or ""))
+            hh, mm = (int(x) for x in str(r.get("time") or "").split(":"))
+            at = datetime.combine(day, time(hh, mm), tzinfo=KST)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"{name}: 방문 날짜와 시간을 확인해 주세요.") from None
+        if kind == "install":
+            minutes = r.get("minutes")
+            if not isinstance(minutes, int) or not 0 < minutes <= VISIT_MINUTES_MAX:
+                raise HTTPException(status_code=400, detail=f"{name}: 예상 소요 시간을 분으로 적어 주세요.")
+            p.install_visit_at, p.install_visit_minutes, p.install_visit_sent_at = at, minutes, now
+        else:
+            minutes = None
+            p.removal_visit_at, p.removal_visit_sent_at = at, now
+        _log(p, f"{kind}_visit", "admix", _visit_text(at, minutes))
+    db.commit()
+    return _detail(db, c)
 
 
 def admin_delete_photo(db: Session, photo_id: str) -> dict:

@@ -879,6 +879,8 @@ export interface AdminCollabParticipant {
     kind: string;
     actor: string | null;
     detail: string | null;
+    /** 진행 불가 처리 줄이면 그 매장 변동 id — 사유를 고칠 수 있다. */
+    changeId?: string | null;
   }[];
   adminMemo: string | null;
   photos: {
@@ -887,7 +889,21 @@ export interface AdminCollabParticipant {
     url: string;
     by: "admix" | "cafe";
     at: string | null;
+    /** 광고주에게 올린 때(118) — 비면 매장이 올린 검토 대기 사진. admix 사진은 올리는 순간. */
+    publishedAt?: string | null;
   }[];
+  /** 검토 대기 사진 수(118, 확정 매장만). */
+  photoReview?: number;
+  /** 보낸 방문 안내(118) — 없으면 null. */
+  installVisit?: CollabVisit | null;
+  removalVisit?: CollabVisit | null;
+}
+
+/** 방문 안내(118) — 방문 일시(ISO) · 마지막으로 보낸 때 · 설치는 예상 소요 분. */
+export interface CollabVisit {
+  at: string;
+  sentAt: string | null;
+  minutes?: number | null;
 }
 
 export interface AdminCollabDetail extends AdminCollab {
@@ -907,6 +923,8 @@ export interface AdminCollabDetail extends AdminCollab {
   advertiserLog?: AdminCollabAdvertiserLog[];
   /** 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장(대리 확정), 남긴 순. */
   storeChanges?: AdminStoreChange[];
+  /** 검토 대기 사진 수(118) — 참여 매장 탭 숫자. 취소한 콜라보는 0. */
+  photoReview?: number;
 }
 
 /** 매장 변동 진행 — 찾는 중 · 광고주 답 기다림 · 광고주 거절 · 매장 확정 기다림 · 확정 안 됨(매장 거절 · 기한 지남) · 대체 완료. */
@@ -1163,6 +1181,12 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     recruitEnd?: string;
     confirmDue?: string | null;
     recruitClosedAt?: string | null;
+    /** 콜라보 진행 일정(YYYY-MM-DD) — 어드민이 고친 날짜. 매장 화면과 같은 값. */
+    installDate?: string;
+    startDate?: string;
+    endDate?: string;
+    removalDate?: string;
+    checks?: { step: string; date: string; day: number }[];
   } | null;
 }
 
@@ -1204,6 +1228,10 @@ export interface CollabRequestEntry {
     fee: number | null;
     image: string | null;
   };
+  /** 설치 · 점검 사진(118) — admix가 올렸거나 검토해 올린 것만, 확정 매장만. at = 올린 때(오래된 순). */
+  photos?: { id: string; step: CollabPhotoStep; url: string; at: string | null }[];
+  /** 철수 방문 일시 — 확정 매장만. */
+  removalVisitAt?: string | null;
 }
 
 /** 신청 매장 고르기 · 빼기 · 제외 요청(확정 요청을 보낸 매장) — 104. */

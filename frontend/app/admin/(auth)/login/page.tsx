@@ -31,6 +31,13 @@ const CHECKBOX_ACCENT =
 
 const noSubscribe = () => () => {};
 
+/** 로그인 전에 열려던 어드민 화면(?next=) — 어드민 안 주소만 받는다(바깥 주소로 보내지 않게). */
+function nextAdminPath(): string | null {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next || next.startsWith("/admin/login")) return null;
+  return next === "/admin" || /^\/admin[/?]/.test(next) ? next : null;
+}
+
 export default function AdminLoginPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -61,8 +68,8 @@ export default function AdminLoginPage() {
       setAdminPersistChoice(persist);
       // 이전 계정(또는 만료로 실패한) 내 정보가 남아 있으면 메뉴 권한이 틀리게 보인다.
       queryClient.removeQueries({ queryKey: adminAuthKeys.all });
-      // 콜라보 권한만 있는 관리자는 콜라보 어드민으로 바로(11-10 사용자).
-      router.replace(adminHomeOf(res.admin));
+      // 로그인 전에 열려던 어드민 화면이 있으면 그리로, 없으면 권한별 첫 화면(콜라보 권한만 있으면 콜라보 어드민).
+      router.replace(nextAdminPath() ?? adminHomeOf(res.admin));
       router.refresh();
     } catch (err) {
       setError(extractApiError(err, "로그인에 실패했습니다. 다시 시도해주세요."));

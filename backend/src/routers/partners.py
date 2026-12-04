@@ -320,11 +320,27 @@ def upload_collab_photo(
     collab_id: str,
     store_id: str = Form(...),
     step: str = Form(...),
-    file: UploadFile = File(...),
+    files: list[UploadFile] | None = File(None),
+    file: UploadFile | None = File(None),
+    replace: bool = Form(False),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    return collab_service.upload_photo(db, user, collab_id, store_id, step, file)
+    """점검 사진 여러 장(files) — 예전 화면이 보내는 한 장(file)도 받는다. replace 면 올렸던 사진을 바꾼다."""
+    picked = [*(files or []), *([file] if file else [])]
+    return collab_service.upload_photo(db, user, collab_id, store_id, step, picked, replace)
+
+
+@router.delete("/me/collabs/{collab_id}/photos/{photo_id}")
+def delete_collab_photo(
+    collab_id: str,
+    photo_id: str,
+    store_id: str = Query(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """매장이 올린 점검 사진 지우기 — admix가 확인하기 전까지만."""
+    return collab_service.delete_own_photo(db, user, collab_id, store_id, photo_id)
 
 
 @router.post("/me/collabs/{collab_id}/restock")

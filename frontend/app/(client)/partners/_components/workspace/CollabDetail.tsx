@@ -25,12 +25,21 @@ import {
   FileText,
   Hourglass,
   Package,
-  RotateCcw,
+  Plus,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from "react";
 
+import { ImageLightbox } from "@/components/common/ImageLightbox";
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
@@ -40,6 +49,7 @@ import { useMe } from "@/hooks/auth";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   STEP_LABEL,
+  activityOf,
   benefitWhenOf,
   categoryOf,
   checkPhotoOf,
@@ -53,12 +63,16 @@ import {
   md,
   nextActionOf,
   periodDays,
+  removalDayOf,
+  stepDoneOf,
   todayKst,
   type PhotoStep,
   type PreviewCollab,
+  type PreviewPhoto,
   type Tone,
 } from "@/lib/partnersPreview";
 import { storeContractPath } from "@/lib/collabContract";
+import { visitParts, visitWhen } from "@/lib/collabVisit";
 import { mediaSrc } from "@/lib/media";
 import { MARKETING_ANCHOR } from "@/lib/partners";
 import { cn } from "@/lib/utils";
@@ -82,6 +96,7 @@ import {
   type BizLock,
 } from "./ProvisionalGate";
 import { collabToast } from "./collabToast";
+import { markCollabSeen } from "./seenActivity";
 import { GLASS_CARD, PanelCard, PartnerOnly, SectionHead } from "./workspaceUi";
 
 /*
@@ -144,14 +159,23 @@ function CheckRow({
   state,
   action,
   last = false,
+  strongWho = false,
+  chip,
+  aside,
   children,
 }: {
   date: string;
   title: string;
+  /** 제목 옆(점검 n일차 칩 · 설치 방문 일시). */
+  chip?: ReactNode;
   who: string;
   state: "done" | "due" | "todo";
   action?: ReactNode;
   last?: boolean;
+  /** 점검 줄의 촬영 조건 — 매장이 지켜야 해서 한 단계 진하고 크게. */
+  strongWho?: boolean;
+  /** 오른쪽, 버튼 앞(올린 사진). */
+  aside?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -174,16 +198,195 @@ function CheckRow({
         <DateCol date={date} state={state} />
         {/* 날짜 칸과 내용 사이 가는 세로선. */}
         <div className="flex min-w-0 flex-1 flex-col border-l border-gray-100 pl-[10px] sm:pl-[12px]">
-          <b className="text-[14px] leading-[20px] text-gray-900">{title}</b>
-          <small className="text-[12px] leading-[18px] text-gray-500 max-sm:break-keep">
+          <span className="flex flex-wrap items-center gap-x-[6px] gap-y-[2px]">
+            <b className="text-[14px] leading-[20px] text-gray-900">{title}</b>
+            {chip}
+          </span>
+          <small
+            className={cn(
+              "max-sm:break-keep",
+              strongWho
+                ? "text-[13px] leading-[20px] text-gray-700"
+                : "text-[12px] leading-[18px] text-gray-500",
+            )}
+          >
             {who}
           </small>
           {children}
         </div>
-        {action && <div className="shrink-0 self-center">{action}</div>}
+        {(aside || action) && (
+          <div className="flex shrink-0 items-center gap-[8px] self-center">
+            {aside}
+            {action}
+          </div>
+        )}
       </div>
       {!last && <Separator />}
     </li>
+  );
+}
+
+/** 체크리스트 제목 옆 칩 — 높이 20 → 곡률 7. 방문 일시는 옅은 보라에 한 단계 크게(22 → 곡률 8). */
+function RowChip({
+  tone = "gray",
+  children,
+}: {
+  tone?: "gray" | "primary";
+  children: ReactNode;
+}) {
+  return (
+    <Chip
+      size="sm"
+      variant="soft"
+      className={cn(
+        "shrink-0 font-semibold",
+        tone === "primary"
+          ? "h-[22px] rounded-[8px] bg-primary-50 px-[7px] text-[12px] text-primary-600"
+          : "h-[20px] rounded-[7px] bg-gray-100 px-[6px] text-[11px] text-gray-600",
+      )}
+    >
+      {children}
+    </Chip>
+  );
+}
+
+/** 설치 · 철수 방문 안내 — 제목 옆 "12.04(금) 21:00 방문 예정" 칩 + (예상 n분). */
+function VisitChip({ at, minutes }: { at: string; minutes?: number | null }) {
+  const { date, time } = visitParts(at);
+  // 휴대폰은 제목 아래 줄로(basis-full) — 칩과 예상 시간은 한 묶음이라 떨어지지 않는다.
+  return (
+    <span className="flex items-center gap-x-[6px] max-sm:basis-full max-sm:pt-[2px]">
+      <RowChip tone="primary">{visitWhen(date, time)} 방문 예정</RowChip>
+      {minutes ? (
+        <span className="text-[12px] whitespace-nowrap text-gray-500">
+          (예상 {minutes}분)
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** 매장이 한 점검 단계에 올릴 수 있는 사진 수(서버 STORE_PHOTOS_PER_STEP). */
+const STORE_PHOTOS_PER_STEP = 10;
+
+/** 사진 한 장의 상태 — 크게 볼 때 아래 글로. */
+const photoStatus = (p: PreviewPhoto) =>
+  p.by === "admix"
+    ? "admix 촬영"
+    : p.published
+      ? "admix 확인 완료"
+      : "제출함 · admix 확인 중";
+
+/**
+ * 체크리스트 한 단계의 사진 — 줄 오른쪽에 작은 사진(셋까지, 휴대폰은 하나, 넘으면 +n).
+ * 누가 찍었는지 · 올린 때는 눌러서 크게 볼 때 아래 글로.
+ */
+function StepPhotos({
+  title,
+  photos,
+  onDelete,
+}: {
+  title: string;
+  photos: PreviewPhoto[];
+  /** 매장이 올린 검토 전 사진 지우기(크게 볼 때 캡션 옆 버튼) — 없으면 버튼을 안 그린다. */
+  onDelete?: (photoId: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = photos.filter((p) => p.thumb);
+  const head = shown.slice(0, 3);
+  const more = shown.length - head.length;
+  if (!head.length) return null;
+  return (
+    <span className="flex items-center gap-[6px]">
+      {head.map((p, i) => (
+        <Button
+          key={p.id ?? `${p.step}-${i}`}
+          variant="ghost"
+          aria-label={`${title} 사진 크게 보기`}
+          onPress={() => setOpen(i)}
+          className={cn(
+            "relative size-[44px] min-w-0 overflow-hidden rounded-[10px] p-0",
+            i > 0 && "max-sm:hidden",
+          )}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- 올린 사진(/uploads/collab/…) 작은 미리보기 */}
+          <img src={mediaSrc(p.thumb ?? "")} alt="" className="size-full object-cover" />
+          {i === head.length - 1 && more > 0 && (
+            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[12px] font-semibold text-white max-sm:hidden">
+              +{more}
+            </span>
+          )}
+          {i === 0 && shown.length > 1 && (
+            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[12px] font-semibold text-white sm:hidden">
+              +{shown.length - 1}
+            </span>
+          )}
+        </Button>
+      ))}
+      {open !== null && (
+        <ImageLightbox
+          images={shown.map((p) => p.thumb ?? "")}
+          initialIndex={open}
+          captionAt="bottom"
+          captions={shown.map((p) => (
+            <span key={p.id ?? p.at} className="flex items-center gap-[6px]">
+              {/* 높이 28 → 곡률 11. 검은 바탕 위라 닫기 · 넘기기 버튼과 같은 흰 유리. */}
+              <Chip
+                size="sm"
+                variant="soft"
+                className="h-[28px] rounded-[11px] bg-white/15 px-[10px] text-[13px] font-medium text-white backdrop-blur-sm"
+              >
+                <b className="font-semibold">{photoStatus(p)}</b>
+                <span className="text-white/75">· {kstStamp(p.at)}</span>
+              </Chip>
+              {onDelete && p.id && p.by === "cafe" && !p.published && (
+                <DeletePhotoButton
+                  onDelete={async () => {
+                    if (await onDelete(p.id!)) setOpen(null);
+                  }}
+                />
+              )}
+            </span>
+          ))}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </span>
+  );
+}
+
+/** 크게 보기 캡션 옆 "지우기" — 한 번 누르면 "정말 지울까요?"로 바뀌고 한 번 더 눌러야 지운다(3초 지나면 되돌림). */
+function DeletePhotoButton({ onDelete }: { onDelete: () => Promise<void> }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = window.setTimeout(() => setArmed(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [armed]);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      isPending={busy}
+      onPress={async () => {
+        if (!armed) return setArmed(true);
+        setBusy(true);
+        await onDelete();
+        setBusy(false);
+        setArmed(false);
+      }}
+      // 높이 28 → 곡률 11(옆 칩과 같다).
+      className={cn(
+        "h-[28px] gap-[4px] rounded-[11px] px-[10px] text-[13px] font-semibold text-white backdrop-blur-sm",
+        armed
+          ? "bg-red-500 data-[hovered=true]:bg-red-600"
+          : "bg-white/15 data-[hovered=true]:bg-white/30",
+      )}
+    >
+      <Trash2 className="size-[14px]" />
+      {armed ? "정말 지울까요?" : "지우기"}
+    </Button>
   );
 }
 
@@ -604,10 +807,12 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
     case "requested":
       at = 1;
       break;
-    case "confirmed":
-      at =
-        t < c.installDate ? 2 : t <= c.endDate ? 3 : t <= c.removalDate ? 4 : 5;
+    case "confirmed": {
+      // 설치는 날짜가 아니라 admix 설치 사진으로 끝난다(설치 기간 안엔 그날이 와도 아직 설치 단계). 시작일이 지나면 끝난 셈.
+      const installed = t >= c.startDate || c.photos.some((p) => p.step === "install");
+      at = !installed ? 2 : t <= c.endDate ? 3 : t <= c.removalDate ? 4 : 5;
       break;
+    }
     default:
       return null;
   }
@@ -656,7 +861,7 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
         </>
       ),
     },
-    { label: "완료", date: md(c.removalDate) },
+    { label: "완료", date: md(removalDayOf(c)) },
   ];
   return { steps, at };
 }
@@ -812,9 +1017,19 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
                 variant="soft"
                 className="h-[26px] shrink-0 rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
               >
-                <span>
-                  <DaySpan a={install.start} b={install.end} />
-                </span>
+                {/* 방문 안내를 받았으면 그 일시, 아니면 설치 기간. */}
+                {c.installVisit ? (
+                  <span>
+                    {visitWhen(
+                      visitParts(c.installVisit.at).date,
+                      visitParts(c.installVisit.at).time,
+                    )}
+                  </span>
+                ) : (
+                  <span>
+                    <DaySpan a={install.start} b={install.end} />
+                  </span>
+                )}
               </Chip>
             )}
           </div>
@@ -888,9 +1103,19 @@ export function openedHere() {
 function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
   const router = useRouter();
   const { data: me } = useMe();
-  const { state, today } = usePartnerWorkspace();
+  const { state, today, store } = usePartnerWorkspace();
   const commands = useCollabCommands();
   const [tab, setTab] = useState<InboxTab | null>(null);
+  // 상세를 보면 이 콜라보의 지금까지 활동은 본 것 — 대시보드 최근 활동 N이 사라진다(공지는 "확인했어요"로 따로).
+  const lastActivityAt = useMemo(
+    () =>
+      activityOf({ ...state, collabs: [c] }).find((e) => e.kind !== "notice")
+        ?.at,
+    [state, c],
+  );
+  useEffect(() => {
+    markCollabSeen(store?.id, c.id, lastActivityAt);
+  }, [store?.id, c.id, lastActivityAt]);
   const [dialogOpen, setDialogOpen] = useState(false);
   // 최종 확정 요청 거절 창 · 사유(선택, 105).
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -915,19 +1140,22 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
     else router.back();
   };
 
+  // 여러 장 고르기 — 올린 사진에 더한다(지우기는 크게 볼 때).
   const openPhoto = (step: PhotoStep) => {
     uploadStep.current = step;
     fileInput.current?.click();
   };
   const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     const step = uploadStep.current;
     uploadStep.current = null;
-    if (!file || !step) return;
-    if (!(await commands.addPhoto(c.id, step, file))) return;
+    if (!files.length || !step) return;
+    if (!(await commands.addPhoto(c.id, step, files))) return;
     setTab("checklist");
-    collabToast.photo(`${STEP_LABEL[step]} 사진을 올렸어요. admix가 남은 수량을 확인해요.`);
+    collabToast.photo(
+      `${STEP_LABEL[step]} 사진 ${files.length}장을 올렸어요. admix가 남은 수량을 확인해요.`,
+    );
   };
   const finalConfirm = async () => {
     // 항목을 하나씩 체크하던 화면을 없애 확인 창에서 확정하면 진행 항목을 모두 본 것으로 남긴다(확정서 "확인한 진행 항목").
@@ -995,7 +1223,8 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
       button: "사진 올리기",
       kind: "photo",
     };
-  else if (confirmed && cat === "ongoing")
+  // 재입고는 진행 기간에만 — 설치 기간엔 아직 나간 수량이 없고, 종료 뒤(철수 전)엔 더 나갈 수량이 없다.
+  else if (confirmed && cat === "ongoing" && today >= c.startDate && today <= c.endDate)
     action = restockPending
       ? { title: "재입고 요청함", sub: "admix가 확인하고 방문해요", kind: null }
       : {
@@ -1021,19 +1250,21 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
     }
   };
 
-  const photoOf = (step: PhotoStep) => c.photos.find((p) => p.step === step);
+  const photosOf = (step: PhotoStep) => c.photos.filter((p) => p.step === step);
   const checklist = [
     {
       step: "install" as const,
       date: c.installDate,
-      title: "설치 완료(게첨)",
-      who: "admix 방문 세팅 · 사진 촬영",
+      title: photosOf("install").length ? "설치 완료" : "설치",
+      who: "admix 방문 세팅",
+      day: undefined as number | undefined,
     },
     ...c.checks.map((k, i) => ({
       step: k.step,
       date: k.date,
-      title: `${i + 1}차 점검 · ${k.day}일차`,
+      title: `${i + 1}차 점검`,
       who: checkPhotoOf(c),
+      day: k.day as number | undefined,
     })),
   ];
   // 매장 계약서(광고주 진행 확정 뒤) — 진행 체크리스트 맨 위 줄.
@@ -1048,11 +1279,12 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
 
   return (
     <div className="flex flex-col gap-[16px] pb-[24px]">
+      {/* 여러 장이라 capture 없이 — 휴대폰에서 카메라 · 사진 보관함을 고를 수 있다. */}
       <input
         ref={fileInput}
         type="file"
         accept="image/*"
-        capture="environment"
+        multiple
         hidden
         onChange={(e) => void onPhoto(e)}
       />
@@ -1177,76 +1409,99 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                         />
                       )}
                       {checklist.map((k) => {
-                        const p = photoOf(k.step);
+                        const list = photosOf(k.step);
+                        const p = list[0];
+                        const mine = list.filter((x) => x.by === "cafe").length;
+                        // 체크는 admix가 올렸거나 확인했을 때 — 매장이 올리기만 했으면 아직 올릴 차례(카메라 버튼).
+                        const done = stepDoneOf(c, k.step);
+                        // 올리기 · 더 올리기는 점검일 당일에만(서버와 같은 기준), 10장까지.
                         const due =
-                          !p && k.step !== "install" && k.date <= today;
+                          !done && k.step !== "install" && k.date === today;
+                        const open =
+                          k.step !== "install" &&
+                          k.date === today &&
+                          mine < STORE_PHOTOS_PER_STEP;
+                        // 확인 뒤에도 + 로 더 올리기 — 새 사진은 다시 검토 대기.
+                        const canAdd = done && open && cat !== "done";
+                        // 설치 방문 안내 — 설치 전까지 제목 옆에.
+                        const visit =
+                          k.step === "install" && c.installVisit && !p
+                            ? c.installVisit
+                            : null;
                         return (
                           <CheckRow
                             key={k.step}
                             date={k.date}
                             title={k.title}
+                            chip={
+                              k.day ? (
+                                <RowChip>{k.day}일차</RowChip>
+                              ) : visit ? (
+                                <VisitChip at={visit.at} minutes={visit.minutes} />
+                              ) : undefined
+                            }
                             who={k.who}
-                            state={p ? "done" : due ? "due" : "todo"}
+                            strongWho={k.step !== "install"}
+                            state={done ? "done" : due ? "due" : "todo"}
                             action={
-                              due ? (
+                              due && open ? (
                                 <Button
                                   size="sm"
+                                  isIconOnly
                                   aria-label="사진 올리기"
                                   onPress={() => openPhoto(k.step)}
-                                  // 높이 32px → 곡률 32/2 - 3 = 13px. 모바일은 카메라 아이콘만(32px 네모, 대시보드와 같다).
-                                  className="h-[32px] rounded-[13px] font-bold max-sm:w-[32px] max-sm:min-w-0 max-sm:px-0"
+                                  // 카메라 아이콘만 — 32px 네모, 곡률 32/2 - 3 = 13px(+ 버튼과 같다).
+                                  className="size-[32px] min-w-0 rounded-[13px] px-0"
                                 >
                                   <MaskIcon
                                     src="/icons/camera.svg"
-                                    className="size-[15px] sm:hidden"
+                                    className="size-[15px]"
                                   />
-                                  <span className="max-sm:hidden">
-                                    사진 올리기
-                                  </span>
                                 </Button>
-                              ) : p && p.by === "cafe" && cat !== "done" ? (
+                              ) : canAdd ? (
                                 <Button
                                   size="sm"
                                   variant="tertiary"
-                                  aria-label="사진 다시 올리기"
+                                  isIconOnly
+                                  aria-label="사진 더 올리기"
                                   onPress={() => openPhoto(k.step)}
-                                  className="h-[32px] rounded-[13px] max-sm:w-[32px] max-sm:min-w-0 max-sm:px-0"
+                                  className="size-[32px] min-w-0 rounded-[13px] px-0"
                                 >
-                                  <RotateCcw className="size-[13px]" />
-                                  <span className="max-sm:hidden">다시</span>
+                                  <Plus className="size-[15px]" />
                                 </Button>
                               ) : null
                             }
-                          >
-                            {p && (
-                              <span className="mt-[6px] flex items-center gap-[8px] text-[12px] text-gray-500">
-                                {p.thumb ? (
-                                  // eslint-disable-next-line @next/next/no-img-element -- 올린 사진(/uploads/collab/…) 작은 미리보기
-                                  <img
-                                    src={mediaSrc(p.thumb)}
-                                    alt={`${k.title} 사진`}
-                                    className="size-[44px] rounded-[10px] object-cover"
-                                  />
-                                ) : (
-                                  <span className="flex size-[44px] items-center justify-center rounded-[10px] bg-gray-100 text-gray-400">
-                                    <MaskIcon
-                                      src="/icons/camera.svg"
-                                      className="size-[15px]"
-                                    />
-                                  </span>
-                                )}
-                                {p.by === "admix" ? "admix 촬영" : "제출함"} ·{" "}
-                                {kstStamp(p.at)}
-                              </span>
-                            )}
-                          </CheckRow>
+                            aside={
+                              p ? (
+                                <StepPhotos
+                                  title={k.day ? `${k.title} · ${k.day}일차` : k.title}
+                                  photos={list}
+                                  onDelete={
+                                    cat !== "done"
+                                      ? async (photoId) => {
+                                          if (!(await commands.deletePhoto(c.id, photoId)))
+                                            return false;
+                                          collabToast.photoDeleted("사진을 지웠어요.");
+                                          return true;
+                                        }
+                                      : undefined
+                                  }
+                                />
+                              ) : undefined
+                            }
+                          />
                         );
                       })}
                       <CheckRow
                         last
-                        date={c.removalDate}
+                        date={removalDayOf(c)}
                         title="종료·철수"
-                        who="admix 철수, 남은 물품 전량 회수 → 결과 보고"
+                        chip={
+                          c.removalVisit && cat !== "done" ? (
+                            <VisitChip at={c.removalVisit.at} />
+                          ) : undefined
+                        }
+                        who="admix 철수, 남은 물품 전량 회수"
                         state={cat === "done" ? "done" : "todo"}
                       />
                     </ol>

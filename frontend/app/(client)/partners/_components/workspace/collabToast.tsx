@@ -4,6 +4,7 @@ import { toast } from "@heroui/react";
 import { CircleMinus, CircleX, ImageUp, PackagePlus, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { MaskIcon } from "@/components/common/MaskIcon";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 
 /* 제휴사 콜라보 토스트 — 같은 동작엔 같은 아이콘. 토스트 바탕이 반투명 검정이라 아이콘은 밝은 톤. */
@@ -25,6 +26,9 @@ export const collabToast = {
   /** 사진 올림 — 사진 올리기 아이콘(초록, 끝난 일). */
   photo: (text: string) =>
     show(text, <ImageUp className={`${ICON} text-green-400`} />),
+  /** 올린 사진 지움 — 빨간 휴지통(trash.svg). */
+  photoDeleted: (text: string) =>
+    show(text, <MaskIcon src="/icons/trash.svg" className={`${ICON} text-red-400`} />),
   /** 재입고 요청 — 상자 더하기(하늘, admix에 보낸 요청). */
   restock: (text: string) =>
     show(text, <PackagePlus className={`${ICON} text-sky-300`} />),

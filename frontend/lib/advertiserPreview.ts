@@ -34,6 +34,7 @@ import {
   addDays,
   diffDays,
   installDays,
+  installSpanOf,
   kst,
   kstStamp,
   periodDays,
@@ -289,6 +290,17 @@ export interface Entry {
   closedReason?: string;
   /** 매장이 확정 요청을 거절함(105) — closedReason 은 매장이 적은 사유(선택). */
   declinedByStore?: boolean;
+  /** 설치 · 점검 사진(118) — admix가 올렸거나 확인해 올린 것만, 확정 매장만. at = 올린 때(오래된 순). */
+  photos?: EntryPhoto[];
+  /** 철수 방문 일시(ISO) — 확정 매장만. 일정의 철수일은 확정 매장 철수 중 가장 늦은 날. */
+  removalVisitAt?: string;
+}
+
+export interface EntryPhoto {
+  id: string;
+  step: "install" | "check1" | "check2" | "check3";
+  url: string;
+  at: string | null;
 }
 
 /** 진행 확정 → 계산서 → 입금(영업일 5일) · 취소. */
@@ -430,6 +442,8 @@ export interface AdvCollab {
    * 예시 콜라보 · 111 전 서버엔 없다 — 그땐 의뢰 일정대로 세고, 진행 확정한 날을 모집 마감으로 본다.
    */
   recruit?: { end?: string; confirmDue?: string; closedAt: string | null };
+  /** 서버 콜라보의 설치일 · 철수일 · 점검일 — 어드민이 날짜를 고치면 일정이 이걸 따른다. 모집 전 · 예시 콜라보엔 없다. */
+  period?: { installDate: string; removalDate: string; checks: string[] };
   delay?: DelayRequest;
   entries: Entry[];
   /** 신청 매장 정보(104) — 서버 의뢰의 매장 모집에 들어온 실제 매장. 예시 콜라보엔 없다(예시 매장에서 찾는다). */
@@ -526,7 +540,16 @@ type SchedulePlan = Pick<
   Partial<
     Pick<
       AdvCollab,
-      "status" | "requestedAt" | "originalAt" | "approvedAt" | "midReport" | "recruitStart" | "billing" | "recruit"
+      | "status"
+      | "requestedAt"
+      | "originalAt"
+      | "approvedAt"
+      | "midReport"
+      | "recruitStart"
+      | "billing"
+      | "recruit"
+      | "period"
+      | "entries"
     >
   >;
 
@@ -591,7 +614,13 @@ const clampDate = (d: string, from: string, to: string) => (d > to ? (to < from 
  */
 export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule {
   const c = COURSE[plan.course];
-  const inst = installDays(plan.targetStores);
+  // 설치 기간 — 매장 화면과 같은 규칙(installSpanOf). 서버 콜라보 설치일이 규칙보다 이르면 그날부터.
+  const span = installSpanOf({
+    installDate: plan.period?.installDate ?? "",
+    startDate: plan.startDate,
+    targetStores: plan.targetStores,
+  });
+  const inst = periodDays(span.start, span.end);
   // 어드민이 모집을 열었으면 그날(11-26 사용자: "시작 누른 순간 바로 모집 시작 … 일정도 바뀌어야"), 아니면 승인 다음 날.
   const noticeDate = plan.recruitStart ?? addDays(approvalDateOf(plan, today), 1);
   // 서버 모집(111)이 있으면 어드민이 정한 모집 마감 · 확정 마감 그대로(기간을 바꾸면 따라간다), 없으면 코스 일수로 센다.
@@ -599,7 +628,7 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
   const recruitEnd = server?.end ?? addDays(noticeDate, c.recruit - 1);
   const counted = addBusinessDays(recruitEnd, c.review);
   // 확정은 하루(영업일) — 검토가 끝난 다음 영업일.
-  const installStart = addDays(plan.startDate, -inst);
+  const installStart = span.start;
   // 서버 확정 마감이 비어 있으면 서버 기본값(collab_service._default_confirm_due) — 모집 마감 4일 뒤, 설치 전날을 넘지 않게.
   const confirmDue = server
     ? server.confirmDue
@@ -613,6 +642,12 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
   const closedAt = server ? server.closedAt : plan.billing?.confirmedAt;
   const closedOn = closedAt ? kstDate(closedAt) : undefined;
   const upTo = (d: string) => (closedOn && closedOn < d ? closedOn : d);
+  // 철수 — 확정 매장마다 철수 방문일(없으면 콜라보 철수일) 중 가장 늦은 날(매장 화면 removalDayOf · 어드민 달력과 같은 날).
+  const baseRemoval = plan.period?.removalDate ?? addDays(plan.endDate, 1);
+  const removals = (plan.entries ?? [])
+    .filter((e) => e.status === "confirmed")
+    .map((e) => (e.removalVisitAt ? kstDate(e.removalVisitAt) : baseRemoval))
+    .sort();
   return {
     noticeDate,
     midShareDate: upTo(addDays(noticeDate, Math.ceil(c.recruit / 2) - 1)),
@@ -625,8 +660,10 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
     installDays: inst,
     startDate: plan.startDate,
     endDate: plan.endDate,
-    removalDate: addDays(plan.endDate, 1),
-    checks: checkpoints(plan.startDate, plan.endDate, plan.midReport),
+    removalDate: removals.at(-1) ?? baseRemoval,
+    checks: plan.period?.checks.length
+      ? checkpoints(plan.startDate, plan.endDate, plan.period.checks)
+      : checkpoints(plan.startDate, plan.endDate, plan.midReport),
   };
 }
 
@@ -1197,6 +1234,29 @@ export function reportsOf(c: AdvCollab, today = PREVIEW_TODAY): ReportLink[] {
     })),
     { kind: "result", label: REPORT_LABEL.result, ready: today >= s.removalDate, date: s.removalDate },
   ];
+}
+
+/**
+ * 대시보드 진행 카드 흐름(reportsOf 순서)에서 지금 칸 — 앞 칸은 끝남, 모두 끝나면 칸 수.
+ * 서버 콜라보는 확정 매장 모두에 그 단계 사진(118, admix가 올렸거나 확인한 것)이 있으면 설치 · 점검 끝남, 결과는 철수일이 지나면.
+ * 예시 콜라보는 보고서가 나온 때(ready).
+ */
+export function progressAtOf(c: AdvCollab, today = PREVIEW_TODAY): number {
+  const reports = reportsOf(c, today);
+  const confirmed = c.entries.filter((e) => e.status === "confirmed");
+  const shot = (step: EntryPhoto["step"]) =>
+    confirmed.length > 0 && confirmed.every((e) => e.photos?.some((p) => p.step === step));
+  const done = reports.map((r) =>
+    !c.requestId
+      ? r.ready
+      : r.kind === "install"
+        ? shot("install")
+        : r.kind === "result"
+          ? today > r.date
+          : shot(`check${r.kind.slice(3)}` as EntryPhoto["step"]),
+  );
+  const at = done.indexOf(false);
+  return at < 0 ? reports.length : at;
 }
 
 /** 지금 광고주가 할 일 / 알아 둘 일 한 줄. kind 가 있으면 누를 일이 있는 것(대시보드 "확인할 일"). */
@@ -1784,6 +1844,8 @@ export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCol
       // 매장 거절(105) — 사유는 광고주 신청 매장 표에 보인다(11-30 사용자 "광고주 화면에도 거절 사유 보여줘").
       declinedByStore: e.declinedByStore || undefined,
       closedReason: e.declinedByStore ? (e.declineReason ?? undefined) : undefined,
+      photos: e.photos?.length ? e.photos : undefined,
+      removalVisitAt: e.removalVisitAt ?? undefined,
     })),
     applicantStores: list.map((e) => ({
       id: e.store.id,
@@ -1836,6 +1898,13 @@ export function recruitOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["recr
   return { end: k.recruitEnd, confirmDue: k.confirmDue ?? undefined, closedAt: k.recruitClosedAt };
 }
 
+/** 서버 콜라보의 설치 · 철수 · 점검일 — 날짜 칸이 오는 서버에서만. 없으면 undefined(의뢰 기간으로 센다). */
+export function periodOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["period"] {
+  const k = r.collab;
+  if (!k?.installDate || !k.removalDate) return undefined;
+  return { installDate: k.installDate, removalDate: k.removalDate, checks: (k.checks ?? []).map((x) => x.date) };
+}
+
 /**
  * 서버에 보낸 의뢰(081) → 내 콜라보 한 줄(11-12). 다른 탭 · 다시 로그인하면 이 탭 저장소엔 없으니 서버 값으로 다시 그린다.
  * 아직 admix 검토 단계(검토 중)만 있다 — 승인 뒤 단계는 예시 화면 그대로. id 는 서버 의뢰 id 를 그대로 쓴다.
@@ -1846,8 +1915,9 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
   const c = rounds.length ? rounds[rounds.length - 1].content : null;
   const title = c?.title ?? r.title;
   const summary = c ? c.summary : r.summary;
-  const startDate = c?.startDate ?? r.startDate;
-  const endDate = c?.endDate ?? r.endDate;
+  // 모집을 시작했으면 콜라보 진행 기간(어드민이 고친 날짜), 아니면 기획안 · 의뢰서.
+  const startDate = r.collab?.startDate ?? c?.startDate ?? r.startDate;
+  const endDate = r.collab?.endDate ?? c?.endDate ?? r.endDate;
   const course = c?.course ?? r.course;
   const rows = (c?.items ?? r.items).filter((x) => isBaseItem(x.key));
   const items = rows.map((x) => x.key as BaseItem);
@@ -1872,6 +1942,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     minStores: r.collab?.minStores ?? c?.minStores ?? r.minStores,
     targetStores: r.collab?.targetStores ?? c?.targetStores ?? r.targetStores,
     recruit: recruitOf(r),
+    period: periodOf(r),
     // 의뢰서와 같은 규칙 — 제작하는 기본안이 있으면 제작 기간(20영업일), 아니면 최소 준비(3일).
     prepDays: makeItems({ items, itemPrep }).length ? MAKE_DAYS : 3,
     items,

@@ -11,6 +11,7 @@ import { MaskIcon } from "@/components/common/MaskIcon";
 import { SquareCheck } from "@/components/common/SquareCheck";
 import {
   activityOf,
+  addDays,
   categoryOf,
   contractToSignOf,
   diffDays,
@@ -20,12 +21,15 @@ import {
   md,
   nextActionOf,
   periodDays,
+  removalDayOf,
   STEP_LABEL,
+  stepDoneOf,
   type ActivityKind,
   type PhotoStep,
   type PreviewCollab,
 } from "@/lib/partnersPreview";
 import { storeContractPath } from "@/lib/collabContract";
+import { visitParts, visitWhen } from "@/lib/collabVisit";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
@@ -33,6 +37,7 @@ import { DaySpan } from "./collabFlow";
 import { collabToast } from "./collabToast";
 import { useCollabCommands, usePartnerWorkspace } from "./partnerState";
 import { useProvisionalGate } from "./ProvisionalGate";
+import { seenActivity, useSeenCollabs } from "./seenActivity";
 import { StartGate } from "./StartGate";
 import {
   EmptyBox,
@@ -99,29 +104,43 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
   // 서명할 매장 계약서 — 오늘 낼 사진이 없으면 "다음 일정" 칸에 서명하기로.
   const contractToken = contractToSignOf(c);
   const sign = !due && contractToken ? contractToken : null;
-  const isDone = (s: PhotoStep) => c.photos.some((p) => p.step === s);
+  const isDone = (s: PhotoStep) => stepDoneOf(c, s);
+  // 설치 사진은 admix가 올려 매장 할 일은 아니지만, 설치 날엔 단계 · 일정 칸에 "오늘"을 보인다(방문 안내가 있으면 그 날).
+  const installDay = c.installVisit
+    ? visitParts(c.installVisit.at).date
+    : c.installDate;
+  const installToday =
+    c.standing === "confirmed" && installDay === today && !isDone("install");
+  const nowStep: PhotoStep | undefined =
+    due?.step ?? (installToday ? "install" : undefined);
   // 오늘 낼 사진이 없으면 바로 다음 칸을 "다음 예정"으로 — 선은 초록→회색, 표시는 점선 대신 이어진 테두리(11-08 사용자).
-  const nextStep = due ? undefined : steps.find((s) => !isDone(s.step))?.step;
+  // 점검 사진은 그날에만 올리니 지난 점검(놓친 것)은 건너뛴다.
+  const nextStep = nowStep
+    ? undefined
+    : steps.find(
+        (s) => !isDone(s.step) && (s.step === "install" || s.date >= today),
+      )?.step;
   // 사진 올리기 — 상세로 옮겨 가지 않고 여기서 바로(파일 고르기 → 서버에 올림 → 알림), 11-08 사용자.
   const fileRef = useRef<HTMLInputElement>(null);
   const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (!file || !due) return;
-    const saved = await commands.addPhoto(c.id, due.step, file);
+    if (!files.length || !due) return;
+    const saved = await commands.addPhoto(c.id, due.step, files);
     if (saved)
       collabToast.photo(
-        `${STEP_LABEL[due.step]} 사진을 올렸어요. admix가 남은 수량을 확인해요.`,
+        `${STEP_LABEL[due.step]} 사진 ${files.length}장을 올렸어요. admix가 남은 수량을 확인해요.`,
       );
   };
 
   return (
     <PanelCard className={cn("gap-[20px] p-[20px] sm:p-[24px]", SHADOW_HERO)}>
+      {/* 여러 장이라 capture 없이 — 휴대폰에서 카메라 · 사진 보관함을 고를 수 있다. */}
       <input
         ref={fileRef}
         type="file"
         accept="image/*"
-        capture="environment"
+        multiple
         hidden
         onChange={(e) => void onPhoto(e)}
       />
@@ -163,10 +182,18 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
           <StageHead
             label="진행 기간"
             value={before ? "시작 전" : `${day}일차`}
-            rest={
-              before
-                ? ` · ${total}일 동안`
-                : ` / ${total}일 · ${left ? `${left}일 남음` : "오늘 종료"}`
+            rest={before ? ` · ${total}일 동안` : ` / ${total}일`}
+            chip={
+              before ? undefined : (
+                // 높이 20 → 곡률 20/2 - 3 = 7.
+                <Chip
+                  size="sm"
+                  variant="soft"
+                  className="h-[20px] rounded-[7px] bg-gray-100 px-[6px] text-[11px] font-semibold whitespace-nowrap text-gray-600"
+                >
+                  {left ? `${left}일 남음` : "오늘 종료"}
+                </Chip>
+              )
             }
           />
           <div className="flex flex-col gap-[6px]">
@@ -175,10 +202,13 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
                 <ProgressBar.Fill className="bg-primary-500" />
               </ProgressBar.Track>
             </div>
-            <div className="flex justify-between text-[12px] text-gray-500">
+            {/* 막대는 시작 ~ 종료라 종료는 오른쪽 끝에, 철수(종료 뒤)는 그 옆에 옅게. */}
+            <div className="flex justify-between gap-[8px] text-[12px] text-gray-500">
               <span>시작 {md(c.startDate)}</span>
-              <span>종료 {md(c.endDate)}</span>
-              <span>철수 {md(c.removalDate)}</span>
+              <span>
+                종료 {md(c.endDate)}
+                <span className="text-gray-400"> · 철수 {md(removalDayOf(c))}</span>
+              </span>
             </div>
           </div>
         </ProgressBar>
@@ -193,13 +223,13 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
           <PhotoStepsFull
             steps={steps}
             isDone={isDone}
-            due={due?.step}
+            due={nowStep}
             nextStep={nextStep}
           />
           <ol className="flex max-sm:hidden">
             {steps.map((s, i) => {
               const done = isDone(s.step);
-              const now = due?.step === s.step;
+              const now = nowStep === s.step;
               const next = nextStep === s.step;
               return (
                 <li
@@ -265,10 +295,12 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
             <p
               className={cn(
                 "text-[11px] font-medium sm:text-[12px]",
-                due || sign ? "text-primary-600" : "text-gray-500",
+                due || sign || installToday
+                  ? "text-primary-600"
+                  : "text-gray-500",
               )}
             >
-              {due ? "오늘 할 일" : "다음 일정"}
+              {due ? "오늘 할 일" : !sign && installToday ? "오늘 일정" : "다음 일정"}
             </p>
             {sign ? (
               <div className="mt-[2px] flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
@@ -294,10 +326,23 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
                     variant="soft"
                     className="h-[26px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
                   >
+                    {/* 방문 안내를 받았으면 그 일시(예상 소요 시간은 칩 옆), 아니면 설치 기간. */}
                     <span>
-                      <DaySpan a={installSpanOf(c).start} b={installSpanOf(c).end} />
+                      {c.installVisit ? (
+                        visitWhen(
+                          visitParts(c.installVisit.at).date,
+                          visitParts(c.installVisit.at).time,
+                        )
+                      ) : (
+                        <DaySpan a={installSpanOf(c).start} b={installSpanOf(c).end} />
+                      )}
                     </span>
                   </Chip>
+                  {c.installVisit?.minutes ? (
+                    <span className="text-[12px] text-gray-500 sm:text-[13px]">
+                      예상 {c.installVisit.minutes}분
+                    </span>
+                  ) : null}
                 </div>
               </>
             ) : (
@@ -309,7 +354,7 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
         </div>
         <Button
           size="sm"
-          variant={due || sign ? "primary" : "secondary"}
+          variant={due || sign || installToday ? "primary" : "secondary"}
           aria-label={due ? "사진 올리기" : undefined}
           isPending={due ? commands.photoPending : undefined}
           onPress={() =>
@@ -336,6 +381,11 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
             </>
           ) : sign ? (
             "서명하기"
+          ) : installToday ? (
+            <>
+              설치 안내 보기
+              <ArrowRight className="size-[14px]" />
+            </>
           ) : (
             <>
               진행 안내함
@@ -489,17 +539,22 @@ function StageHead({
   label,
   value,
   rest,
+  chip,
 }: {
   label: string;
   value: string;
   rest: string;
+  chip?: ReactNode;
 }) {
   return (
     <div className="flex h-[22px] items-baseline justify-between text-[13px]">
       <span className="font-semibold text-gray-700">{label}</span>
-      <span className="text-gray-500">
-        <b className="text-[15px] text-gray-900">{value}</b>
-        {rest}
+      <span className="flex items-baseline gap-[6px] text-gray-500">
+        <span>
+          <b className="text-[15px] text-gray-900">{value}</b>
+          {rest}
+        </span>
+        {chip}
       </span>
     </div>
   );
@@ -579,7 +634,8 @@ function NewMark({ className }: { className?: string }) {
 }
 
 function Overview() {
-  const { state, today } = usePartnerWorkspace();
+  const { state, today, store } = usePartnerWorkspace();
+  const seen = useSeenCollabs(store?.id);
   const cats = state.collabs.map((c) => ({ c, cat: categoryOf(c, today) }));
   // 진행 중인 콜라보 — 지금 진행 중 + 확정하고 시작을 기다리는 콜라보(11-30 사용자 "확정한 거는 '진행 중인 콜라보'로").
   // 예전엔 확정 · 시작 전이 "신청한 콜라보"에 들어갔다. 지금 진행 중인 것이 먼저, 그다음 시작이 이른 순.
@@ -607,6 +663,15 @@ function Overview() {
   const completed = cats.filter((x) => x.cat === "done").map((x) => x.c);
   // 최근 5개 — 확인 안 한 공지는 더 오래됐어도 남긴다(N 표시).
   const events = activityOf(state).filter((e, i) => i < 5 || e.unread);
+  // 새 활동 N — 공지는 확인 전까지, 나머지는 7일 안 · 그 콜라보 상세를 아직 안 봤을 때(내가 올린 사진은 빼고).
+  const fresh = addDays(today, -7);
+  const isNew = (e: (typeof events)[number]) =>
+    e.kind === "notice"
+      ? !!e.unread
+      : !!seen &&
+        !e.own &&
+        e.at.slice(0, 10) >= fresh &&
+        !seenActivity(seen, e.collabId, e.at);
 
   /*
    * 숫자 4칸 — 떨어진 흰 칸 넷(그림자), 큰 숫자 + 오른쪽 위 작은 색 아이콘.
@@ -790,40 +855,48 @@ function Overview() {
                   href={collabHref(e.collabId, "dashboard")}
                   className="flex items-baseline gap-[12px] rounded-[12px] px-[10px] py-[10px] text-[14px] no-underline transition-[background-color,box-shadow] hover:bg-surface hover:no-underline hover:shadow-[0_1px_3px_rgba(16,24,40,0.06),0_6px_16px_rgba(16,24,40,0.06)]"
                 >
-                  <time className="w-[40px] shrink-0 text-[12px] text-gray-400">
-                    {kstStamp(e.at).slice(0, 5)}
+                  <time
+                    dateTime={e.at}
+                    className="w-[72px] shrink-0 text-[12px] whitespace-nowrap text-gray-400"
+                  >
+                    {kstStamp(e.at)}
                   </time>
                   {/* 모바일은 제목 아래 줄에 콜라보 이름 — 좁으면 줄마다 한 줄 · 두 줄이 섞여 들쭉날쭉했다. */}
-                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[8px] max-sm:flex-col max-sm:gap-y-[3px]">
-                    <span className="flex min-w-0 items-center gap-[6px]">
-                      <span className="shrink-0 text-[12px] font-semibold text-gray-500">
-                        {ACTIVITY_KIND[e.kind]}
+                  {/* 사유 줄은 제목 줄 아래 따로 — 한 묶음에 두면 PC에서 카드 폭에 사유 길이가 옆으로 더해져 오른쪽이 빈다. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-y-[3px] sm:gap-y-[2px]">
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-[8px] max-sm:flex-col max-sm:gap-y-[3px]">
+                      <span className="flex min-w-0 items-center gap-[6px]">
+                        <span className="shrink-0 text-[12px] font-semibold text-gray-500">
+                          {ACTIVITY_KIND[e.kind]}
+                        </span>
+                        <span aria-hidden className="text-gray-300">
+                          ·
+                        </span>
+                        {isNew(e) && (
+                          <>
+                            <NewMark />
+                            <span className="sr-only">
+                              {e.kind === "notice" ? "확인 안 한 공지" : "새 활동"}
+                            </span>
+                          </>
+                        )}
+                        <b className="font-semibold text-gray-900">{e.title}</b>
                       </span>
-                      <span aria-hidden className="text-gray-300">
-                        ·
-                      </span>
-                      {e.unread && (
-                        <>
-                          <NewMark />
-                          <span className="sr-only">확인 안 한 공지</span>
-                        </>
-                      )}
-                      <b className="font-semibold text-gray-900">{e.title}</b>
-                    </span>
-                    {/* 브랜드 - 콜라보 이름(알림 목록과 같은 틀) — 브랜드는 옅게, 콜라보 이름은 한 단계 진하게, 사이 "-"
-                        (11-30 사용자 "브랜드명이랑 캠페인명을 구분해서", 예전엔 "참인터랙티브 이것은 …"처럼 붙어 있었다). */}
-                    <span className="truncate text-[12px] text-gray-400 max-sm:w-full">
-                      {e.brand}
-                      <span aria-hidden className="mx-[5px] text-gray-300">
-                        -
-                      </span>
-                      <span className="font-medium text-gray-600">
-                        {e.collabTitle}
+                      {/* 브랜드 - 콜라보 이름(알림 목록과 같은 틀) — 브랜드는 옅게, 콜라보 이름은 한 단계 진하게, 사이 "-"
+                          (11-30 사용자 "브랜드명이랑 캠페인명을 구분해서", 예전엔 "참인터랙티브 이것은 …"처럼 붙어 있었다). */}
+                      <span className="truncate text-[12px] text-gray-400 max-sm:w-full">
+                        {e.brand}
+                        <span aria-hidden className="mx-[5px] text-gray-300">
+                          -
+                        </span>
+                        <span className="font-medium text-gray-600">
+                          {e.collabTitle}
+                        </span>
                       </span>
                     </span>
                     {e.note && (
                       // 참여 취소 사유 — 다음 줄에 한 줄로.
-                      <span className="w-full truncate text-[12px] text-gray-500 sm:mt-[2px]">
+                      <span className="truncate text-[12px] text-gray-500">
                         사유: {e.note}
                       </span>
                     )}

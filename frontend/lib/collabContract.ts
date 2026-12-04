@@ -84,6 +84,8 @@ export interface CollabDeal {
   production: { needed: boolean; items: string[]; todo: number; startedAt: string | null; doneAt: string | null };
   /** 진행 불가 매장의 대체 매장 제안이 돌아온 수(광고주 거절 · 매장 거절 · 기한 지남) — admix가 다시 제안할 일. */
   storeChangeTodo?: number;
+  /** 매장이 올려 검토를 기다리는 점검 사진 수(118) — admix가 확인해 광고주에게 올릴 일. */
+  photoReview?: number;
 }
 
 /** 금액 협의 매장 금액 한 줄. */
@@ -186,22 +188,10 @@ export interface AdminCollabDeals {
     storeChangeTodo?: number;
     /** 보낸 뒤 매장이 바뀐 계약서(입금 확인 전) — 금액을 고쳐 다시 보낸다. */
     contractResend?: number;
+    /** 검토 대기 점검 사진 수(118, 사진 장 수). */
+    photoReview?: number;
   };
 }
-
-/**
- * admix가 지금 할 일 수(메뉴 숫자) — 계약서 보내기 · 계약서 확인 · 입금 지연 연락 · 제작 시작 · 대체 매장 다시 제안 ·
- * 매장이 바뀐 계약서 다시 보내기.
- */
-export const dealsTodoCount = (k: AdminCollabDeals["counts"] | undefined) =>
-  k
-    ? k.brandReview +
-      k.noticeTodo +
-      k.paymentOverdue +
-      k.productionTodo +
-      (k.storeChangeTodo ?? 0) +
-      (k.contractResend ?? 0)
-    : undefined;
 
 /** 매장 콜라보 목록 한 줄의 매장 계약서(확정 매장 · 진행 확정 뒤에만). */
 export interface StoreContractBrief {

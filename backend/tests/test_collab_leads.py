@@ -28,6 +28,10 @@ def db() -> Session:
         s.query(CollabLead).filter(test_leads).delete(synchronize_session=False)
         if media_ids:
             s.query(Media).filter(Media.media_id.in_(media_ids)).delete(synchronize_session=False)
+        # 확정 · 매장 옮김으로 기록과 연결이 끊긴 지도 줄도 이름으로 지운다.
+        s.query(Media).filter(Media.name.like("테스트영업-%"), Media.media_id.like("CF-%")).delete(
+            synchronize_session=False
+        )
         s.commit()
         s.close()
 

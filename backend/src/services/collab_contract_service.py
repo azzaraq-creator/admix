@@ -41,6 +41,7 @@ from src.models.user import User
 from src.services import collab_request_service as rs
 from src.services import collab_service as cs
 from src.services import partners_service as ps
+from src.services import slack_notify
 
 CONTRACT_FILE_DIR = "collab-contract"
 # 스캔본 — PDF · 이미지만(인쇄해 서명한 계약서를 찍거나 스캔한 것), 20MB.
@@ -381,6 +382,8 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
             "doneAt": _iso(deal.production_done_at) if deal else None,
         },
         "storeChangeTodo": _store_change_todo(collab, deal),
+        # 매장이 올려 검토를 기다리는 점검 사진 수(118) — admix가 확인해 광고주에게 올릴 일.
+        "photoReview": 0 if deal and deal.cancelled_at else cs.collab_photo_review_count(collab),
     }
 
 
@@ -465,7 +468,11 @@ def proceed(db: Session, user: User, request_id: str) -> dict:
     req, collab = _my_collab(db, user, request_id)
     if req.status == "cancelled" or collab.status == "cancelled":
         raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    # 처음 확정할 때와 어드민이 모집을 다시 연 뒤 다시 확정할 때만 알린다.
+    closing = _brand_row(db, collab) is None or collab.recruit_closed_at is None
     _open_contracts(db, collab, by="advertiser")
+    if closing:
+        slack_notify.stores_all_confirmed(collab)
     return _advertiser_view(db, collab)
 
 
@@ -735,6 +742,10 @@ def public_sign(db: Session, user: User, token: str, signer_name: str | None, si
     row.signed_at = _now()
     row.status = "signed"
     db.commit()
+    collab = db.get(Collab, row.collab_id)
+    if collab is not None:
+        p = db.get(CollabParticipant, row.participant_id) if row.participant_id else None
+        slack_notify.store_contract_signed(user, collab, p.store if p else None, row)
     return _public_view(db, row)
 
 
@@ -870,6 +881,7 @@ def admin_list(db: Session) -> dict:
         # 콜라보가 아니라 아직 시작하지 않은 제작 항목 수.
         "productionTodo": sum(v["production"]["todo"] for v in items if v["stage"] == "production"),
         "storeChangeTodo": sum(v["storeChangeTodo"] for v in items),
+        "photoReview": sum(v["photoReview"] for v in items),
         # 보낸 뒤 매장이 바뀐 계약서(입금 확인 전) — 금액을 고쳐 다시 보낸다.
         "contractResend": sum(
             1

@@ -14,6 +14,7 @@ import {
   useAdminStoreContract,
 } from "@/hooks/collabContract";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
+import { useLinkedParam } from "@/hooks/useLinkedParam";
 import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
@@ -712,9 +713,18 @@ function StoreContractModal({ id, onClose }: { id: string | null; onClose: () =>
   );
 }
 
-function StoreRows({ rows }: { rows: StoreContractRow[] }) {
+function StoreRows({
+  rows,
+  linkedId = null,
+  onLinkedClose,
+}: {
+  rows: StoreContractRow[];
+  /** 링크로 연 채 들어온 계약서(?contract=). */
+  linkedId?: string | null;
+  onLinkedClose?: () => void;
+}) {
   const { success, error } = useSonner();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(linkedId);
   const copy = async (row: StoreContractRow) => {
     if (!row.token) return;
     try {
@@ -771,7 +781,13 @@ function StoreRows({ rows }: { rows: StoreContractRow[] }) {
           </li>
         ))}
       </ul>
-      <StoreContractModal id={open} onClose={() => setOpen(null)} />
+      <StoreContractModal
+        id={open}
+        onClose={() => {
+          setOpen(null);
+          onLinkedClose?.();
+        }}
+      />
     </>
   );
 }
@@ -783,8 +799,11 @@ function StoreRows({ rows }: { rows: StoreContractRow[] }) {
 function ContractsBox({ collabId, k, brand }: { collabId: string; k: AdminCollabContracts; brand: BrandContract }) {
   const active = k.stores.filter((s) => s.active);
   const signed = active.filter((s) => s.status === "signed").length;
+  // 슬랙 알림 바로가기(?contract=)로 들어오면 매장 탭에서 그 계약서 창을 연 채로.
+  const [linked, clearLinked] = useLinkedParam("contract");
+  const linkedId = k.stores.some((s) => s.id === linked) ? linked : null;
   const [tab, setTab] = useState<"brand" | "store">(
-    brand.status === "confirmed" && signed < active.length ? "store" : "brand",
+    linkedId || (brand.status === "confirmed" && signed < active.length) ? "store" : "brand",
   );
   return (
     <div className="flex flex-col gap-[12px] rounded-[16px] bg-gray-50 p-[14px] sm:p-[16px]">
@@ -824,7 +843,7 @@ function ContractsBox({ collabId, k, brand }: { collabId: string; k: AdminCollab
         </Tabs.Panel>
         <Tabs.Panel id="store" className="px-0 pt-[6px] pb-0">
           {k.stores.length ? (
-            <StoreRows rows={k.stores} />
+            <StoreRows rows={k.stores} linkedId={linkedId} onLinkedClose={clearLinked} />
           ) : (
             <p className="py-[8px] text-[14px] text-tone-4a5565">확정한 매장이 없어요.</p>
           )}

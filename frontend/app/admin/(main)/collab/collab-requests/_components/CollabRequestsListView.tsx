@@ -21,7 +21,7 @@ import {
 } from "@/lib/adminCollab";
 import { COURSE, estimateText } from "@/lib/advertiserPreview";
 
-import { CollabPageHead, SimplePager } from "../../_components/collabUi";
+import { CollabPageHead, NewMark, SimplePager } from "../../_components/collabUi";
 import { BrandThumb } from "../../advertisers/_components/CollabAdvertisersListView";
 
 type Row = AdminAdvCollabRequest & { no: string };
@@ -51,20 +51,13 @@ export function RequestStateChip({
       </Chip>
     );
   const s = advRequestStatusOf(r.status);
-  if (r.status === "submitted")
-    return (
-      <Chip size="sm" variant="soft" color={r.isNew ? "accent" : "default"}>
-        {r.isNew ? "새 의뢰" : s.label}
-      </Chip>
-    );
+  // 아직 열어 보지 않은 의뢰(광고주가 고쳐 다시 보낸 것 포함)는 상태 옆에 빨간 N — 상세를 열면 없어진다.
   return (
     <span className="inline-flex items-center gap-[6px] whitespace-nowrap">
-      <Chip size="sm" variant="soft" color={s.color}>
+      <Chip size="sm" variant="soft" color={r.status === "submitted" ? "default" : s.color}>
         {s.label}
       </Chip>
-      {r.isNew && (
-        <span className="text-xs font-semibold text-primary-800">새</span>
-      )}
+      {r.isNew && <NewMark label="아직 열어 보지 않은 의뢰" />}
     </span>
   );
 }

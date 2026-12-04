@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { ADMIN_TOKEN_COOKIE } from "@/lib/adminToken";
 import { USER_TOKEN_COOKIE } from "@/lib/userToken";
 
 const AUTH_ROUTES = ["/login", "/signup", "/find-account"];
@@ -11,6 +12,19 @@ const AUTH_ROUTE_EXCEPTIONS = ["/signup/sns", "/signup/complete"];
 export default function proxy(request: NextRequest) {
   const token = request.cookies.get(USER_TOKEN_COOKIE)?.value;
   const { pathname } = request.nextUrl;
+
+  // 로그인 안 한 채 연 어드민 화면 — 로그인 뒤 그 화면으로 돌아오게 주소(?next=)를 붙여 보낸다(슬랙 알림 바로가기 등).
+  // 로그인 화면과 public/admin 파일(확장자 있는 주소)은 그대로.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const open =
+      pathname.startsWith("/admin/login") ||
+      /\.[^/]+$/.test(pathname) ||
+      !!request.cookies.get(ADMIN_TOKEN_COOKIE)?.value;
+    if (open) return NextResponse.next();
+    const login = new URL("/admin/login", request.url);
+    login.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(login);
+  }
 
   const matches = (routes: string[]) =>
     routes.some(
@@ -39,5 +53,7 @@ export const config = {
     "/profile",
     "/profile/:path*",
     "/partners/profile",
+    "/admin",
+    "/admin/:path*",
   ],
 };

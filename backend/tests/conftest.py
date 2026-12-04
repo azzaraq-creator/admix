@@ -8,3 +8,6 @@ import os
 
 os.environ.setdefault("JWT_ACCESS_SECRET", "test-only-access-secret-do-not-use-in-prod")
 os.environ.setdefault("JWT_REFRESH_SECRET", "test-only-refresh-secret-do-not-use-in-prod")
+# 테스트가 실제 슬랙 채널에 글을 올리지 않게 — .env 에 웹훅이 있어도 비운다.
+os.environ["SLACK_WEBHOOK_ADVERTISER"] = ""
+os.environ["SLACK_WEBHOOK_PARTNER"] = ""

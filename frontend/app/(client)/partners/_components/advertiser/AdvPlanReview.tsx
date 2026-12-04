@@ -3,6 +3,7 @@
 import { Button, Card } from "@heroui/react";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 
+import { ChangeSummary } from "@/components/collabPlan/ChangeSummary";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import {
@@ -340,13 +341,8 @@ export function AdvPlanReview({
         example={false}
         onConfirm={() => void send()}
       >
-        <p className="font-semibold text-gray-900">
-          {changed.map(fieldLabel).join(", ")}
-        </p>
-        <p>
-          admix가 수정 전 · 후를 보고 다시 기획안을 보내요. 그동안은 확정할 수
-          없어요.
-        </p>
+        {draft && <ChangeSummary keys={changed} before={latest.content} after={draft} />}
+        <p>admix가 확인하고 다시 보내요. 그 전엔 확정할 수 없어요.</p>
       </ConfirmModal>
 
       <ConfirmModal

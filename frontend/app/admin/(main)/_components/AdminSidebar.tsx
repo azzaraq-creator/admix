@@ -33,7 +33,11 @@ import {
   ProfileFilledIcon,
   XIcon,
 } from "@/components/icons";
-import { adminCollabKeys, useCollabAdminSummary } from "@/hooks/adminCollab";
+import {
+  adminCollabKeys,
+  useAdminCollabProgress,
+  useCollabAdminSummary,
+} from "@/hooks/adminCollab";
 import { useAdminDeals } from "@/hooks/collabContract";
 import {
   adminAuthApi,
@@ -42,8 +46,10 @@ import {
   useAdminMe,
 } from "@/hooks/adminAuth";
 import { clearAdminToken, getAdminRefreshToken } from "@/lib/adminToken";
-import { dealsTodoCount } from "@/lib/collabContract";
+import { todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
+
+import { admixTodoTotal } from "../collab/_components/dealTurns";
 
 const MASTER_ACCOUNT_TYPE = "마스터 계정";
 
@@ -536,8 +542,9 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   const collabMode = isCollabPath(pathname);
   // 수정 요청 · 사업자등록증 검토 대기 수 — 30초마다 다시 불러와 새로 온 것도 숫자에 바로 보인다.
   const { data: summary } = useCollabAdminSummary(canCollab, 30 * 1000);
-  // 계약 · 입금 할 일 수(110) — 1분마다.
+  // 콜라보 진행 "admix 할 일" 수 — 카드마다 할 일 줄 수를 더한다(계약 · 입금 + 사진 · 재입고). 1분마다.
   const { data: deals } = useAdminDeals(canCollab, 60 * 1000);
+  const { data: progress } = useAdminCollabProgress(canCollab, 60 * 1000);
   const pending = summary?.requestsPending;
   const counts: Record<NavBadge, number | undefined> = {
     requestsPending: pending,
@@ -545,7 +552,7 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
     advertiserBizReviewing: summary?.advertisers?.bizReviewing,
     collabRequestsSubmitted: summary?.collabRequestsSubmitted,
     recruitReady: summary?.recruitReady,
-    dealsTodo: dealsTodoCount(deals?.counts),
+    dealsTodo: admixTodoTotal(progress, deals?.items, todayKst()),
   };
   // 대기 수가 바뀌면(새로 오거나 처리되면) 그 목록도 다시 불러온다 — 숫자와 목록이 어긋나지 않게.
   useRefetchListOnChange(counts.requestsPending, "requests");

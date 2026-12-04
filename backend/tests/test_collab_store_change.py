@@ -193,6 +193,16 @@ def test_store_change_flow(db: Session, made, stores):  # noqa: F811
         assert mine["changes"][0]["proposed"]["id"] == str(sub1.id)
         assert mine["changes"][1]["proposed"]["id"] == str(sub3.id)
         assert mine["changes"][0]["reason"] == "공사 — 내부 공사가 앞당겨졌어요"
+
+        # 철수 방문 일시 — 확정 매장 응답에 실린다(광고주 진행 흐름 완료 날짜).
+        visit = datetime(2030, 1, 5, 1, 0, tzinfo=timezone.utc)
+        db.query(CollabParticipant).filter(
+            CollabParticipant.collab_id == cid, CollabParticipant.store_id == sub1.id
+        ).update({"removal_visit_at": visit})
+        db.commit()
+        got = {x["storeId"]: x["removalVisitAt"] for x in _mine(db, advertiser, rid)["entries"]}
+        assert datetime.fromisoformat(got[str(sub1.id)]) == visit
+        assert got[str(a.id)] is None
     finally:
         db.rollback()
         db.delete(owner)

@@ -264,6 +264,13 @@ export const adminCollabApi = {
         `/admin/collab/collab-requests/${enc(id)}/cancel`,
       )
       .then((r) => r.data),
+  /** 확정 취소 — 확정 전(광고주 확인 중 · 광고주 수정)으로 되돌린다. 매장 모집을 시작한 의뢰는 409. */
+  unconfirmAdvRequest: (id: string) =>
+    api
+      .post<AdminAdvCollabRequestDetail>(
+        `/admin/collab/collab-requests/${enc(id)}/unconfirm`,
+      )
+      .then((r) => r.data),
   /** 회원 아닌 광고주 의뢰(103)의 확정 — 전화 등으로 확정을 받으면 어드민이 마지막 차수(round)로 확정한다. */
   confirmAdvRequest: (id: string, round: number) =>
     api
@@ -392,6 +399,14 @@ export const adminCollabApi = {
         { reason, proposed_store_code: proposedStoreCode },
       )
       .then((r) => r.data),
+  /** 진행 불가 사유 고치기 — 참여 이력 줄도 같이 바뀐다. */
+  editStoreChange: (changeId: string, reason: string) =>
+    api
+      .patch<AdminCollabDetail>(
+        `/admin/collab/store-changes/${enc(changeId)}`,
+        { reason },
+      )
+      .then((r) => r.data),
   /** 매장 변동에 대체 매장을 나중에 · 다시 제안한다. */
   proposeReplacement: (changeId: string, storeCode: string) =>
     api
@@ -437,6 +452,35 @@ export const adminCollabApi = {
       )
       .then((r) => r.data);
   },
+  /** 매장이 올린 점검 사진을 검토해 광고주에게 올린다 · 내린다(118). */
+  publishPhoto: (photoId: string, published: boolean) =>
+    api
+      .patch<AdminCollabDetail>(`/admin/collab/photos/${enc(photoId)}`, {
+        published,
+      })
+      .then((r) => r.data),
+  /** 설치 · 철수 방문 안내를 매장마다 보낸다(118). 설치는 예상 소요 분이 꼭. */
+  sendVisits: (
+    collabId: string,
+    kind: "install" | "removal",
+    rows: {
+      participantId: string;
+      date: string;
+      time: string;
+      minutes?: number | null;
+    }[],
+  ) =>
+    api
+      .post<AdminCollabDetail>(`/admin/collab/collabs/${enc(collabId)}/visits`, {
+        kind,
+        rows: rows.map((r) => ({
+          participant_id: r.participantId,
+          date: r.date,
+          time: r.time,
+          minutes: r.minutes ?? null,
+        })),
+      })
+      .then((r) => r.data),
   deletePhoto: (photoId: string) =>
     api
       .delete<AdminCollabDetail>(`/admin/collab/photos/${enc(photoId)}`)

@@ -3,7 +3,7 @@
 실제 postgres — 임시 광고주 · 의뢰 · 콜라보 · 매장만 만들고 끝나면 지운다."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -53,6 +53,16 @@ def test_advertiser_sees_collab_store_counts(db: Session, made):  # noqa: F811
     assert mine["collab"]["recruitEnd"] and mine["collab"]["recruitClosedAt"] is None
     # 기획안 · 의뢰서 값은 그대로.
     assert (mine["minStores"], mine["targetStores"]) == (6, 10)
+
+    # 진행 일정도 콜라보 값 — 종료일을 고치면 광고주 응답의 기간 · 철수일(기본 다음 날)이 따라간다.
+    got = cs.admin_get(db, cid)
+    end = date.fromisoformat(got["startDate"]) + timedelta(days=3)
+    cs.admin_update(db, cid, {"end_date": end.isoformat()})
+    db.expire_all()
+    k = next(r for r in rs.list_mine(db, advertiser) if r["id"] == rid)["collab"]
+    assert (k["installDate"], k["startDate"]) == (got["installDate"], got["startDate"])
+    assert (k["endDate"], k["removalDate"]) == (end.isoformat(), (end + timedelta(days=1)).isoformat())
+    assert k["checks"] and all(x["date"] for x in k["checks"])
 
 
 def test_advertiser_log_on_admin_detail(db: Session, made, stores):  # noqa: F811

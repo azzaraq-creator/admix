@@ -4,6 +4,7 @@
  * 광고주 화면(lib/advertiserPreview.ts)은 아직 예시 데이터라 PREVIEW_TODAY 와 날짜 도우미를 여기서 같이 쓴다.
  */
 import type { StoreContractBrief } from "@/lib/collabContract";
+import { visitMessageOf, visitParts } from "@/lib/collabVisit";
 
 /** 오늘(KST) "YYYY-MM-DD" — 매장 화면의 단계(모집 중 · 예정 · 진행 중 · 완료)를 이 날짜로 나눈다. */
 export const todayKst = () =>
@@ -50,11 +51,22 @@ export interface PreviewNotice {
 }
 
 export interface PreviewPhoto {
+  /** 서버 사진 id(118) — 예시 데이터는 없다. */
+  id?: string;
   step: PhotoStep;
   at: string;
   by: "admix" | "cafe";
   /** 올린 사진 주소(/uploads/collab/…) — mediaSrc 로 그린다. */
   thumb?: string | null;
+  /** admix가 확인해 광고주에게 올림(118) — 그 단계는 매장이 볼 수만 있다. 예시 데이터는 비워 둔다. */
+  published?: boolean;
+}
+
+/** admix 방문 안내(118) — 방문 일시(ISO) · 보낸 때 · 설치는 예상 소요 분. */
+export interface PreviewVisit {
+  at: string;
+  sentAt?: string | null;
+  minutes?: number | null;
 }
 
 /**
@@ -135,6 +147,9 @@ export interface PreviewCollab {
   cancelReason?: string;
   /** 이 매장 기록이 마지막으로 바뀐 때(ISO) — 신청 안 했으면 없다. */
   lastAt?: string | null;
+  /** admix 설치 · 철수 방문 안내(118) — 확정 매장에 보냈을 때만. */
+  installVisit?: PreviewVisit | null;
+  removalVisit?: PreviewVisit | null;
 }
 
 /** 서명할 매장 계약서의 서명 링크 token — 확정 매장 · 광고주 진행 확정 뒤 · 서명 전에만. */
@@ -161,7 +176,7 @@ export const TYPE_LABEL: Record<CollabType, string> = {
   made: "제작형",
 };
 export const STEP_LABEL: Record<PhotoStep, string> = {
-  install: "설치 완료(게첨)",
+  install: "설치 완료",
   check1: "1차 점검",
   check2: "2차 점검",
   check3: "3차 점검",
@@ -316,12 +331,18 @@ export function chipOf(
   }
 }
 
-/** 오늘 올려야 하는 점검 사진(가장 이른 것). */
+/** 이 매장의 철수 날 — admix가 철수 방문 일시를 보냈으면 그 날, 아니면 콜라보 철수일. */
+export const removalDayOf = (c: PreviewCollab) =>
+  c.removalVisit ? visitParts(c.removalVisit.at).date : c.removalDate;
+
+/** 단계 끝남 — admix가 올린 사진이 있거나, 매장이 올린 사진을 admix가 확인했을 때. 올리기만 한 건 아직. */
+export const stepDoneOf = (c: PreviewCollab, step: PhotoStep) =>
+  c.photos.some((p) => p.step === step && (p.by === "admix" || p.published));
+
+/** 오늘 올려야 하는 점검 사진 — 점검일 당일에만 올린다(서버와 같은 기준), admix가 확인하기 전까지는 올릴 차례. */
 export function dueStepOf(c: PreviewCollab, today = todayKst()) {
   if (c.standing !== "confirmed") return undefined;
-  return c.checks.find(
-    (k) => k.date <= today && !c.photos.some((p) => p.step === k.step),
-  );
+  return c.checks.find((k) => k.date === today && !stepDoneOf(c, k.step));
 }
 
 /** 다음 할 일 한 줄. */
@@ -354,11 +375,12 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
       if (cat === "done") return "결과 보고서를 브랜드에 전달했어요";
       if (cat === "ongoing") {
         const next = c.checks.find((k) => k.date > today);
-        return next
-          ? `다음 점검 ${md(next.date)} · ${next.day}일차 사진`
+        if (next) return `다음 점검 ${md(next.date)} · ${next.day}일차 사진`;
+        return c.removalVisit
+          ? visitMessageOf("removal", c.removalVisit)
           : `철수 ${md(c.removalDate)} · admix가 회수해요`;
       }
-      return `admix가 방문 세팅해요`;
+      return c.installVisit ? visitMessageOf("install", c.installVisit) : `admix가 방문 세팅해요`;
     default:
       return `${md(c.recruitEnd)}까지 참여 · 미참여를 알려 주세요`;
   }
@@ -482,6 +504,8 @@ export function activityOf(state: PreviewState) {
     unread?: boolean;
     /** 제목 아래 한 줄 — 참여 취소 사유. */
     note?: string;
+    /** 매장이 직접 한 일(점검 사진 제출) — 새 활동 N을 붙이지 않는다. */
+    own?: boolean;
   }[] = [];
   for (const c of state.collabs) {
     const name = `${c.brand} ${c.title}`;
@@ -511,6 +535,7 @@ export function activityOf(state: PreviewState) {
         collab: name,
         ...names,
         at: p.at,
+        own: c.photos.some((x) => x.step === p.step && x.by === "cafe"),
       });
     for (const n of c.notices)
       out.push({

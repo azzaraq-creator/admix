@@ -50,12 +50,15 @@ export function ImageLightbox({
   images,
   initialIndex = 0,
   captions,
+  captionAt = "corner",
   onClose,
 }: {
   images: string[];
   initialIndex?: number;
-  /** 장마다 왼쪽 위에 보일 설명(images 와 같은 순서) — 매장 사진 분류 · 메모(11-16). */
+  /** 장마다 보일 설명(images 와 같은 순서) — 매장 사진 분류 · 메모(11-16). */
   captions?: (ReactNode | undefined)[];
+  /** corner 화면 왼쪽 위 · bottom 사진 바로 아래 가운데. */
+  captionAt?: "corner" | "bottom";
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(initialIndex);
@@ -64,6 +67,9 @@ export function ImageLightbox({
   const draggedRef = useRef(false);
 
   const count = images.length;
+  const below = captionAt === "bottom";
+  // 사진 바로 아래에 설명을 붙이려면 그려진 사진 크기를 알아야 한다 — 불러온 장마다 가로/세로 비율.
+  const [ratios, setRatios] = useState<Record<number, number>>({});
   const go = (delta: number) =>
     setIndex((i) => Math.min(count - 1, Math.max(0, i + delta)));
 
@@ -165,18 +171,58 @@ export function ImageLightbox({
                   >
                     {/* 작은 원본도 화면에 맞춰 키워 보이도록 박스를 채우고 비율은 유지한다.
                         가까운 장만 불러온다(멀리 있는 장은 넘길 때 로드). */}
-                    <div className="relative size-full">
-                      {Math.abs(i - index) <= 1 && (
-                        <MediaImage
-                          src={resolved}
-                          alt={`${i + 1}번째 이미지`}
-                          fill
-                          sizes="100vw"
-                          draggable={false}
-                          className="object-contain"
-                        />
-                      )}
-                    </div>
+                    {below ? (
+                      // 설명을 사진 아래에 — 비율을 알면 사진 박스를 그 비율로 화면에 맞추고(설명 자리 40px 빼고) 설명을 바로 밑에.
+                      <div className="flex size-full flex-col items-center justify-center gap-[12px] [container-type:size]">
+                        <div
+                          className="relative shrink-0"
+                          style={
+                            ratios[i]
+                              ? {
+                                  aspectRatio: ratios[i],
+                                  width: `min(100cqw, calc((100cqh - 40px) * ${ratios[i]}))`,
+                                }
+                              : { width: "100%", height: "calc(100% - 40px)" }
+                          }
+                        >
+                          {Math.abs(i - index) <= 1 && (
+                            <MediaImage
+                              src={resolved}
+                              alt={`${i + 1}번째 이미지`}
+                              fill
+                              sizes="100vw"
+                              draggable={false}
+                              className="object-contain"
+                              onLoad={(e) => {
+                                const img = e.currentTarget;
+                                if (img.naturalWidth && img.naturalHeight)
+                                  setRatios((r) => ({
+                                    ...r,
+                                    [i]: img.naturalWidth / img.naturalHeight,
+                                  }));
+                              }}
+                            />
+                          )}
+                        </div>
+                        {/* 설명 옆에 버튼(사진 지우기 등)을 둘 수 있어 눌린다 — 버튼 밖을 누르면 빈 곳처럼 닫힌다. */}
+                        <div className="flex h-[28px] shrink-0 items-center">
+                          {captions?.[i]}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="relative size-full">
+                        {Math.abs(i - index) <= 1 && (
+                          <MediaImage
+                            src={resolved}
+                            alt={`${i + 1}번째 이미지`}
+                            fill
+                            sizes="100vw"
+                            draggable={false}
+                            className="object-contain"
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -207,13 +253,16 @@ export function ImageLightbox({
                 >
                   <ChevronRightIcon className="size-[26px]" />
                 </Button>
-                <p className="pointer-events-none absolute bottom-[28px] left-1/2 -translate-x-1/2 rounded-full bg-scrim/50 px-[12px] py-[4px] text-[13px] font-medium text-white">
-                  {index + 1} / {count}
-                </p>
               </>
             )}
 
-            {captions?.[index] && (
+            {count > 1 && (
+              <p className="pointer-events-none absolute bottom-[28px] left-1/2 -translate-x-1/2 rounded-full bg-scrim/50 px-[12px] py-[4px] text-[13px] font-medium text-white">
+                {index + 1} / {count}
+              </p>
+            )}
+
+            {!below && captions?.[index] && (
               <div className="pointer-events-none absolute top-[24px] right-[76px] left-[16px] sm:top-[30px] sm:right-[96px] sm:left-[28px]">
                 {captions[index]}
               </div>

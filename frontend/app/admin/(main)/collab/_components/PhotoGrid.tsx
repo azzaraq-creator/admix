@@ -1,10 +1,12 @@
 "use client";
 
 import { Button, Link as HeroLink, Spinner } from "@heroui/react";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
+import { MaskIcon } from "@/components/common/MaskIcon";
+import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import { extractApiError } from "@/lib/apiError";
 import { isOptimizable, mediaSrc } from "@/lib/media";
@@ -18,6 +20,10 @@ export interface GridPhoto {
   caption: string;
   /** 마우스를 올리면 보이는 긴 글. */
   title?: string;
+  /** 사진 왼쪽 위에 얹는 표시(예: 검토 대기). */
+  badge?: ReactNode;
+  /** 글자 아래 작은 버튼(예: 광고주에게 올리기). */
+  action?: ReactNode;
 }
 
 /**
@@ -53,6 +59,7 @@ export function PhotoGrid({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { error } = useSonner();
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [busy, setBusy] = useState(0);
   const room = max - photos.length;
   const tile = onWhite ? "bg-gray-50" : "bg-white";
@@ -75,6 +82,16 @@ export function PhotoGrid({
       }
     }
     setBusy(0);
+  };
+
+  const remove = async (id: string) => {
+    const ok = await confirm({
+      title: "사진을 지울까요?",
+      description: `${label} 사진 1장 — 지우면 되돌릴 수 없어요.`,
+      confirmText: "지우기",
+    });
+    if (!ok) return;
+    await onDelete(id).catch((err) => error("지우지 못했어요.", extractApiError(err)));
   };
 
   const showAdd = !readOnly && (room > 0 || busy > 0);
@@ -105,21 +122,21 @@ export function PhotoGrid({
                     className="object-cover"
                   />
                 </HeroLink>
+                {ph.badge && (
+                  <span className="pointer-events-none absolute top-[4px] left-[4px]">{ph.badge}</span>
+                )}
                 {canDelete && (
                   <Button
                     isIconOnly
                     size="sm"
-                    variant="tertiary"
+                    variant="ghost"
                     aria-label="사진 지우기"
                     isDisabled={deleting}
-                    onPress={() =>
-                      onDelete(ph.id).catch((err) =>
-                        error("지우지 못했어요.", extractApiError(err)),
-                      )
-                    }
-                    className="absolute top-[4px] right-[4px] size-[26px] min-w-0"
+                    onPress={() => void remove(ph.id)}
+                    // 사진 위라 반투명 흰 바탕 — 사진이 비쳐 보이게.
+                    className="absolute top-[6px] right-[6px] size-[28px] min-w-0 rounded-[11px] bg-white/70 text-red-600 backdrop-blur-sm data-[hovered=true]:bg-white/90"
                   >
-                    <Trash2 className="size-[12px]" />
+                    <MaskIcon src="/icons/trash.svg" className="size-[16px]" />
                   </Button>
                 )}
               </div>
@@ -129,6 +146,7 @@ export function PhotoGrid({
               >
                 {ph.caption}
               </span>
+              {ph.action}
             </li>
           );
         })}
@@ -170,6 +188,7 @@ export function PhotoGrid({
           e.target.value = "";
         }}
       />
+      {confirmDialog}
     </>
   );
 }
