@@ -255,6 +255,8 @@ def test_cancel_keeps_history(db: Session, advertiser: User):
     before_new = rs.new_count(db)
     before_submitted = rs.submitted_count(db)
     sent_at = out["updatedAt"]
+    _, active = rs.admin_list(db, status="active", page=1, page_size=100)
+    assert out["id"] in {r["id"] for r in active}  # 의뢰 목록 기본 — 아직 의뢰 단계
 
     done = rs.cancel(db, advertiser, out["id"])
     assert done["status"] == "cancelled" and done["cancelledAt"]
@@ -271,6 +273,8 @@ def test_cancel_keeps_history(db: Session, advertiser: User):
     assert row["status"] == "cancelled" and row["cancelledAt"] and row["isNew"] is False
     _, new_rows = rs.admin_list(db, status="new", page=1, page_size=100)
     assert out["id"] not in {r["id"] for r in new_rows}
+    _, active = rs.admin_list(db, status="active", page=1, page_size=100)
+    assert out["id"] not in {r["id"] for r in active}  # 취소한 의뢰는 기본 목록에 없다
 
     with pytest.raises(HTTPException) as e:
         rs.update(db, advertiser, out["id"], _payload(brand["id"]))
@@ -378,6 +382,8 @@ def test_plan_rounds_flow(db: Session, advertiser: User):
     assert e.value.status_code == 409
     done = rs.confirm(db, advertiser, rid, {"round": 3})
     assert done["status"] == "confirmed" and done["confirmedAt"] and done["confirmedBy"] == "advertiser"
+    _, active = rs.admin_list(db, status="active", page=1, page_size=100)
+    assert rid not in {r["id"] for r in active}  # 확정한 의뢰는 기본 목록에 없다(매장 모집으로)
 
     # 확정 뒤엔 admix도 광고주도 더 보낼 수 없다.
     with pytest.raises(HTTPException) as e:

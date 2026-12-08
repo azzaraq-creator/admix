@@ -11,6 +11,8 @@ import {
   md,
   periodDays,
   type PreviewCollab,
+  removalDayOf,
+  storeInstallSpanOf,
 } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
@@ -43,8 +45,17 @@ export function DaySpan({ a, b }: { a: string; b: string }) {
 export const kstDate = (iso: string) =>
   new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 
-/** 진행 순서 한 줄 — 누가(매장 · admix) · 작은 이름(있으면) · 내용. */
-export type FlowTask = { who: "store" | "admix"; head?: string; body: ReactNode };
+/**
+ * 진행 순서 한 줄 — 누가(매장 · admix) · 작은 이름(있으면) · 내용.
+ * title · when 이 있으면 진행 순서에서 테두리 칸으로 따로 묶는다(단계 안의 하루 일 — 점검). 확정서엔 안 쓴다.
+ */
+export type FlowTask = {
+  who: "store" | "admix";
+  head?: string;
+  body: ReactNode;
+  title?: string;
+  when?: ReactNode;
+};
 /** 진행 순서 한 단계 — start · end 가 있으면 오늘과 견줘 지난 · 지금 · 다음을 가린다. */
 export type FlowStep = {
   label: string;
@@ -58,17 +69,18 @@ export type FlowStep = {
 /** 시작 전에 끝내 두는 준비 항목 — 포스터 · 안내물 부착. 나머지(샘플링 · 증정 · DP 유지 등)는 진행 중에 한다. */
 export const isSetupItem = (i: { label: string }) => i.label.includes("부착");
 
-/** 모집부터 끝난 뒤까지 때 순서대로 — 한 단계 안에 매장 줄 먼저, admix 줄 다음. */
-export function flowStepsOf(c: PreviewCollab): FlowStep[] {
+/** 모집부터 완료까지 때 순서대로 — 한 단계 안에 매장 줄 먼저, admix 줄 다음. today 를 주면 오늘 점검에 "오늘"을 붙인다. */
+export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
   const store = (body: ReactNode, head?: string): FlowTask => ({
     who: "store",
     head,
     body,
   });
   const admix = (body: ReactNode): FlowTask => ({ who: "admix", body });
-  const inst = installSpanOf(c);
+  const inst = storeInstallSpanOf(c);
   const due = kstDate(c.confirmDue);
   const checks = c.checks;
+  const removal = removalDayOf(c);
   return [
     {
       label: "모집",
@@ -123,36 +135,43 @@ export function flowStepsOf(c: PreviewCollab): FlowStep[] {
         ...c.items
           .filter((i) => !isSetupItem(i))
           .map((i) => store(i.note, i.label)),
+        // 점검은 진행 기간 안의 하루라 따로 단계로 두지 않고 진행 안에 — 점검 날도 진행이 "지금"이다.
+        ...(checks.length
+          ? [
+              {
+                ...store(checkPhotoOf(c), "사진 올리기"),
+                title: "점검",
+                when: (
+                  <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[2px]">
+                    {checks.map((k) => (
+                      <span
+                        key={k.date}
+                        className="flex items-center gap-[4px] whitespace-nowrap"
+                      >
+                        {k.day}일차 <DayText d={k.date} />
+                        {k.date === today && (
+                          <span className="flex h-[18px] items-center rounded-[6px] bg-primary-500 px-[5px] text-[10px] font-bold text-white">
+                            오늘
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                ),
+              },
+            ]
+          : []),
       ],
     },
-    ...(checks.length
-      ? [
-          {
-            label: "점검",
-            note: `${checks.map((k) => k.day).join(", ")}일차`,
-            start: checks[0].date,
-            end: checks[checks.length - 1].date,
-            when: checks.map((k, i) => (
-              <span key={k.date}>
-                {i > 0 && <span className="text-gray-400">, </span>}
-                <DayText d={k.date} />
-              </span>
-            )),
-            tasks: [store(checkPhotoOf(c), "사진 올리기")],
-          },
-        ]
-      : []),
     {
       label: "철수",
-      start: c.removalDate,
-      end: c.removalDate,
-      when: <DayText d={c.removalDate} />,
+      start: removal,
+      end: removal,
+      when: <DayText d={removal} />,
       tasks: [admix("남은 물품을 모두 회수해요.")],
     },
-    {
-      label: "끝난 뒤",
-      tasks: [admix("결과를 정리해 브랜드에 보고서를 보내요.")],
-    },
+    // 결과 보고서는 브랜드와 admix 사이 일이라 매장 흐름은 완료에서 끝낸다.
+    { label: "완료", tasks: [] },
   ];
 }
 

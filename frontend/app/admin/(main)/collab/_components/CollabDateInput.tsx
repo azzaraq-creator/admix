@@ -29,6 +29,7 @@ export function CollabDateInput({
   min,
   max,
   className,
+  isDisabled,
   variant = "secondary",
   groupClassName,
 }: {
@@ -38,6 +39,7 @@ export function CollabDateInput({
   min?: string;
   max?: string;
   className?: string;
+  isDisabled?: boolean;
 } & FieldLook) {
   const minValue = parse(min) ?? undefined;
   const maxValue = parse(max) ?? undefined;
@@ -49,6 +51,7 @@ export function CollabDateInput({
         onChange={(d) => onChange(d ? d.toString() : "")}
         minValue={minValue}
         maxValue={maxValue}
+        isDisabled={isDisabled}
         className={className}
       >
         <DateField.Group fullWidth variant={variant} className={cn(groupClassName)}>
@@ -84,7 +87,7 @@ export function CollabDateInput({
   );
 }
 
-/** 어드민 콜라보 시각 칸 — HeroUI TimeField, "HH:mm"(24시간)으로 주고받는다. 비우면 "". */
+/** 어드민 콜라보 시각 칸 — HeroUI TimeField, 화면은 오전 · 오후(12시간), 값은 "HH:mm"(24시간)으로 주고받는다. 비우면 "". */
 export function CollabTimeInput({
   label,
   value,
@@ -112,7 +115,7 @@ export function CollabTimeInput({
         aria-label={label}
         value={time}
         onChange={(t) => onChange(t ? t.toString().slice(0, 5) : "")}
-        hourCycle={24}
+        hourCycle={12}
         isDisabled={isDisabled}
         className={className}
       >

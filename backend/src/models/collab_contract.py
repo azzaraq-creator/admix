@@ -76,7 +76,7 @@ class CollabDeal(Base):
 
 class CollabEvent(Base):
     """콜라보 기록 한 줄(113) — 어드민 모집 마감 · 다시 열기와, 다시 열 때 지워지는 진행 확정 · 계약서 올림 · 진행 답.
-    kind 는 광고주 기록과 같은 이름(proceeded · contract_upload · contract_direct · decision · recruit_reopened · recruit_closed)."""
+    kind 는 광고주 기록과 같은 이름(proceeded · contract_upload · contract_direct · decision · recruit_reopened · recruit_closed · confirm_closed · confirm_reopened)."""
 
     __tablename__ = "collab_event"
 

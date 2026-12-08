@@ -20,7 +20,7 @@ import { todayKst } from "@/lib/partnersPreview";
  * 확정 → 매장 모집 시작(101, 2026-11-26 사용자: "광고주랑 기획안 확정되면 어드민에서 바로 매장 모집 시작할 수 있게").
  * 의뢰 상세 맨 위 줄과 "콜라보 관리 → 매장 모집" 화면이 같은 흐름(확인 창 → 콜라보를 만들어 의뢰에 잇기)을 쓴다.
  * 날짜는 확정 기획안 서류 · 광고주 화면과 같은 일정(confirmedScheduleOf — 확정 다음 날 모집 공지, 영업일 · 공휴일 규칙).
- * 모집 공지 날이 이미 지났으면 오늘부터 연다. 확정 기한은 그날 18시(콜라보 기본과 같다).
+ * 모집 공지 날이 이미 지났으면 오늘부터 연다. 확정 기한은 그날 밤 12시까지(서버가 시각을 맞춘다).
  */
 export interface RecruitSource {
   id: string;
@@ -134,7 +134,7 @@ export function useStartRecruitingFlow(
         payload: {
           recruit_start: plan.recruitStart,
           recruit_end: plan.recruitEnd,
-          confirm_due: `${plan.confirmDue}T18:00`,
+          confirm_due: plan.confirmDue,
           install_date: plan.installStart,
           removal_date: plan.removalDate,
         },

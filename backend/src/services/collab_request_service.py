@@ -354,6 +354,8 @@ def _collab_period(collab) -> dict:
 
 def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
     """내가 보낸 의뢰 한 건 전부 — 내 콜라보 · 상세 · 고쳐 다시 보내기가 이걸로 그린다(11-12, 다른 탭 · 다시 로그인해도 보이게)."""
+    from src.services import collab_service
+
     return {
         **serialize_mine(req),
         "brandId": str(req.brand_id) if req.brand_id else None,
@@ -387,7 +389,8 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
                 "targetStores": req.collab.target_stores,
                 "recruitStart": req.collab.recruit_start.isoformat(),
                 "recruitEnd": req.collab.recruit_end.isoformat(),
-                "confirmDue": _iso(req.collab.confirm_due),
+                # 확정을 마감했으면(121) 마감한 때까지.
+                "confirmDue": _iso(collab_service.confirm_due_of(req.collab)),
                 "recruitClosedAt": _iso(req.collab.recruit_closed_at),
                 # 진행 일정 — 어드민이 콜라보에서 날짜를 고치면 광고주 일정 · 목록도 이 값을 따른다(매장 화면과 같은 값).
                 **_collab_period(req.collab),
@@ -757,7 +760,10 @@ def admin_list(
     M = AdvertiserCollabRequest
     # 이은 콜라보를 취소한 의뢰 — 상태는 확정이어도 "취소" 칸에 센다(12-01).
     collab_cancelled = M.collab.has(Collab.status == "cancelled")
-    if status == "new":
+    if status == "active":
+        # 의뢰 목록 기본 — 아직 의뢰 단계인 것만(확정은 매장 모집으로 넘어가고, 취소는 끝난 것).
+        q = q.filter(M.status.in_(("submitted", "proposed", "revised")))
+    elif status == "new":
         q = q.filter(M.admin_viewed_at.is_(None), M.status != "cancelled")
     elif status == "viewed":
         q = q.filter(M.admin_viewed_at.isnot(None), M.status != "cancelled")
@@ -1441,9 +1447,12 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
     if p is None:
         raise HTTPException(status_code=404, detail="신청 매장을 찾을 수 없어요.")
     today = _today_kst()
-    due = (collab.confirm_due or collab_service._default_confirm_due(collab)).astimezone(collab_service.KST).date()
+    due = collab_service.confirm_due_of(collab).astimezone(collab_service.KST).date()
     if not (collab.recruit_start <= today <= due):
         raise HTTPException(status_code=409, detail="매장 확정 기한이 지나 바꿀 수 없어요. 담당자에게 알려 주세요.")
+    # 확정 마감(121) — 새 확정 요청(고르기)만 막는다. 이미 보낸 요청은 마감 때 미참여로 닫혔다.
+    if action == "pick" and collab_service.confirm_closed(collab):
+        raise HTTPException(status_code=409, detail="확정을 마감해서 매장을 더 고를 수 없어요. 담당자에게 알려 주세요.")
     now = datetime.now(timezone.utc)
     if action == "exclude":
         if p.status != "requested":
@@ -1691,6 +1700,8 @@ def admin_recruit_board(db: Session) -> dict:
         rid, code = linked.get(c.id, (None, None))
         row["requestId"] = rid
         row["requestCode"] = code
+        # 목록은 실제로 받는 기한 — 확정을 마감했으면(121) 마감한 때까지.
+        row["confirmDue"] = _iso(collab_service.confirm_due_of(c))
         collabs.append(row)
     return {
         "ready": [{**_admin_row(r, u), "content": _latest_content(r)} for r, u in ready],

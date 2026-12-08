@@ -305,7 +305,8 @@ def list_collab_requests(
     _: Admin = Perm,
     db: Session = Depends(get_db),
 ) -> dict:
-    """최근 보낸 순. status=new(아직 안 연 것) · viewed(연 것) · cancelled · 기획안 상태(submitted · proposed · revised · confirmed)."""
+    """최근 보낸 순. status=active(접수 · 광고주 확인 중 · 광고주 수정) · new(아직 안 연 것) · viewed(연 것) · cancelled ·
+    기획안 상태(submitted · proposed · revised · confirmed)."""
     total, items = collab_request_service.admin_list(
         db, keyword=keyword, status=status_, page=page, page_size=page_size
     )
@@ -492,6 +493,8 @@ class CollabIn(BaseModel):
     confirm_due: str | None = None
     # 모집 마감 · 다시 열기(111) — true 면 지금 마감, false 면 다시 연다(모집 마감일이 오늘 이후여야).
     recruit_closed: bool | None = None
+    # 확정 마감 · 다시 받기(121) — true 면 지금 마감(답하지 않은 확정 요청은 미참여), false 면 다시 받는다(기한이 오늘 이후여야).
+    confirm_closed: bool | None = None
     install_date: str | None = None
     start_date: str | None = None
     end_date: str | None = None
@@ -672,6 +675,17 @@ class VisitRowIn(BaseModel):
 class VisitsIn(BaseModel):
     kind: str
     rows: list[VisitRowIn] = Field(max_length=500)
+
+
+class RemovalsIn(BaseModel):
+    participant_ids: list[str] = Field(min_length=1, max_length=500)
+    done: bool = True
+
+
+@router.post("/collabs/{collab_id}/removals")
+def record_removals(collab_id: str, body: RemovalsIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """철수 완료 기록(119) — 고른 확정 매장을 철수 완료로(done=false 면 되돌림). 매장 화면은 완료로 본다."""
+    return collab_service.admin_record_removal(db, collab_id, body.participant_ids, body.done)
 
 
 @router.post("/collabs/{collab_id}/visits")

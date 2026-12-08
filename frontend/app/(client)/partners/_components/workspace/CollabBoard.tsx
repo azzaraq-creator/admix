@@ -9,11 +9,13 @@ import { MaskIcon } from "@/components/common/MaskIcon";
 import {
   categoryOf,
   diffDays,
-  installLabelOf,
-  installSpanOf,
+  heldSpanOf,
   md,
   recruitBadgeOf,
   recruitKindOf,
+  removalDayOf,
+  storeInstallLabelOf,
+  storeInstallSpanOf,
   todayKst,
   type PreviewCollab,
 } from "@/lib/partnersPreview";
@@ -85,18 +87,20 @@ export function PeriodBar({
   today?: string;
 }) {
   const from = c.recruitStart;
-  const total = Math.max(1, diffDays(c.removalDate, from) + 1);
+  // 설치 · 철수는 이 매장이 받은 방문 안내(철수 기록)를 따라간다.
+  const removal = removalDayOf(c);
+  const total = Math.max(1, diffDays(removal, from) + 1);
   const pct = (d: string) =>
     Math.min(100, Math.max(0, (diffDays(d, from) / total) * 100));
-  // 설치는 목표 매장 5곳당 하루, 진행 시작 전날까지(11-26 사용자 "5개당 하루씩 추가야" — 상세와 같은 installSpanOf).
-  const { start: installStart, end: installEnd } = installSpanOf(c);
-  const installLabel = installLabelOf(c);
+  // 설치는 목표 매장 5곳당 하루, 진행 시작 전날까지(11-26 사용자 "5개당 하루씩 추가야" — 상세와 같은 storeInstallSpanOf).
+  const { start: installStart, end: installEnd } = storeInstallSpanOf(c);
+  const installLabel = storeInstallLabelOf(c);
   const segs = (
     [
       ["recruit", c.recruitStart, c.recruitEnd],
       ["install", installStart, installEnd],
       ["run", c.startDate, c.endDate],
-      ["removal", c.removalDate, c.removalDate],
+      ["removal", removal, removal],
     ] as const
   ).map(([key, a, b]) => {
     const left = pct(a);
@@ -106,11 +110,11 @@ export function PeriodBar({
   // 0.01% 안쪽이면 맞닿은 것으로 본다(날짜를 % 로 바꿀 때 생기는 소수 오차).
   const touches = (x?: { right: number }, y?: { left: number }) =>
     !!x && !!y && y.left <= x.right + 0.01;
-  const todayIn = today >= from && today <= c.removalDate;
+  const todayIn = today >= from && today <= removal;
   return (
     <div
       className="flex flex-col gap-[8px]"
-      aria-label={`모집 ${md(c.recruitStart)}~${md(c.recruitEnd)}, 설치 ${installLabel}, 진행 ${md(c.startDate)}~${md(c.endDate)}, 철수 ${md(c.removalDate)}`}
+      aria-label={`모집 ${md(c.recruitStart)}~${md(c.recruitEnd)}, 설치 ${installLabel}, 진행 ${md(c.startDate)}~${md(c.endDate)}, 철수 ${md(removal)}`}
     >
       {/* "오늘"은 표시 위에 글자로 단다 — 그 자리(14px)를 위에 비워 둔다. */}
       <div
@@ -176,7 +180,7 @@ export function PeriodBar({
           {md(c.startDate)} ~ {md(c.endDate)}
         </LegendItem>
         <LegendItem color={BAR.removal.color} label="철수">
-          {md(c.removalDate)}
+          {md(removal)}
         </LegendItem>
       </ul>
     </div>
@@ -426,14 +430,15 @@ function Board() {
         Number(answered(a)) - Number(answered(b)) ||
         a.recruitEnd.localeCompare(b.recruitEnd),
     );
-  // 지금 잡힌 콜라보 — 확정 요청 · 확정했고 아직 철수 전.
+  // 지금 잡힌 콜라보 — 확정 요청 · 확정했고 아직 철수 전(방문 안내 · 철수 기록으로 바뀐 날 기준).
   const held = state.collabs
     .filter(
       (c) =>
         (c.standing === "confirmed" || c.standing === "requested") &&
-        today <= c.removalDate,
+        today <= heldSpanOf(c).end,
     )
-    .sort((a, b) => a.installDate.localeCompare(b.installDate))[0];
+    .sort((a, b) => heldSpanOf(a).start.localeCompare(heldSpanOf(b).start))[0];
+  const heldSpan = held ? heldSpanOf(held) : null;
 
   return (
     <div className="flex flex-col gap-[12px] sm:gap-[16px]">
@@ -458,10 +463,10 @@ function Board() {
           {/* 11-26 사용자: 이렇게 간략하게 — 예전 "매장 한 곳은 … 진행해요(…). 참여 여부를 알려 주실 콜라보 N개." */}
           한 번에 1건만 진행 가능 (기간이 겹치면 신청 불가)
         </span>
-        {held && (
+        {held && heldSpan && (
           <Link
             href={collabHref(held.id)}
-            aria-label={`지금 잡힌 콜라보 ${held.brand}, ${md(held.installDate)} ~ ${md(held.removalDate)}`}
+            aria-label={`지금 잡힌 콜라보 ${held.brand}, ${md(heldSpan.start)} ~ ${md(heldSpan.end)}`}
             className="flex max-w-full items-center gap-[6px] rounded-full bg-primary-50 py-[3px] pr-[10px] pl-[4px] text-[12px] font-medium whitespace-nowrap text-primary-700 no-underline transition-colors hover:bg-primary-100 hover:no-underline"
           >
             <BrandAvatar
@@ -482,7 +487,7 @@ function Board() {
                 src="/icons/calendar.svg"
                 className="size-[12px] text-gray-500 max-sm:hidden"
               />
-              {md(held.installDate)} ~ {md(held.removalDate)}
+              {md(heldSpan.start)} ~ {md(heldSpan.end)}
             </span>
           </Link>
         )}

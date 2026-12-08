@@ -346,6 +346,23 @@ export const useSendCollabVisits = () => {
   });
 };
 
+/** 철수 완료 기록 · 되돌리기(119) — 상세 · 진행 목록 · 달력이 다시 받는다. */
+export const useRecordCollabRemovals = () => {
+  const onSaved = useCollabSaved();
+  return useMutation({
+    mutationFn: ({
+      collabId,
+      participantIds,
+      done,
+    }: {
+      collabId: string;
+      participantIds: string[];
+      done: boolean;
+    }) => adminCollabApi.recordRemovals(collabId, participantIds, done),
+    onSuccess: onSaved,
+  });
+};
+
 /** 결과 보고서 파일 올리기(086) — 하나씩. 여러 개는 차례로 부른다. */
 export const useUploadCollabReport = () => {
   const onSaved = useCollabSaved();

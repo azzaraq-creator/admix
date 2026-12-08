@@ -9,7 +9,7 @@ import { AdminPanel } from "@/components/admin/AdminPanel";
 import { useCollabCalendar } from "@/hooks/adminCollab";
 import { useCanHover } from "@/hooks/useCanHover";
 import { shortDate, type CollabCalendarItem } from "@/lib/adminCollab";
-import { visitParts } from "@/lib/collabVisit";
+import { visitDaysOf } from "@/lib/collabVisit";
 import { holidayName } from "@/lib/krHolidays";
 import { addDays } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
@@ -76,8 +76,6 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
-type Visit = { date: string; time: string; storeName: string | null };
-
 /** 콜라보 하나를 달력에 그리기 위한 날짜들 — 한 번 계산해 주마다 쓴다. */
 type Model = {
   c: CollabCalendarItem;
@@ -92,20 +90,12 @@ type Model = {
 };
 
 /** 설치 · 철수 날 — 확정 매장 모두 방문 안내를 받았으면 방문일만, 아니면 콜라보 날짜에 방문일을 더한다. */
-function eventDays(
-  c: CollabCalendarItem,
-  kind: "install" | "removal",
-  fallback: string[],
-): Map<string, string[]> {
-  const visits: Visit[] = (c.visits ?? [])
-    .filter((v) => v.kind === kind)
-    .map((v) => ({ ...visitParts(v.at), storeName: v.storeName }));
-  const all = (c.confirmedStores ?? 0) > 0 && visits.length >= (c.confirmedStores ?? 0);
-  const out = new Map<string, string[]>();
-  if (!all) for (const d of fallback) out.set(d, []);
-  for (const v of visits) out.set(v.date, [...(out.get(v.date) ?? []), v.time].sort());
-  return out;
-}
+const eventDays = (c: CollabCalendarItem, kind: "install" | "removal", fallback: string[]) =>
+  visitDaysOf(
+    (c.visits ?? []).filter((v) => v.kind === kind).map((v) => v.at),
+    c.confirmedStores ?? 0,
+    fallback,
+  );
 
 function modelOf(c: CollabCalendarItem): Model {
   const installDays = eventDays(

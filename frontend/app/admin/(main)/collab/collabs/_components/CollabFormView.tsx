@@ -53,7 +53,7 @@ import { addDays, diffDays, periodDays } from "@/lib/partnersPreview";
 import { shrinkImage } from "@/lib/shrinkImage";
 import { cn } from "@/lib/utils";
 
-import { CollabDateInput, CollabTimeInput } from "../../_components/CollabDateInput";
+import { CollabDateInput } from "../../_components/CollabDateInput";
 import { DateRange, DayText } from "../../_components/collabUi";
 import { defaultDueDate } from "./RecruitControl";
 
@@ -155,7 +155,8 @@ const toForm = (c: AdminCollabDetail): FormState => ({
   minStores: c.minStores ?? 0,
   recruitStart: c.recruitStart,
   recruitEnd: c.recruitEnd,
-  confirmDue: toLocalInput(c.confirmDue),
+  // 확정 기한은 날짜만(그날 밤 12시까지 — 서버가 시각을 맞춘다).
+  confirmDue: toLocalInput(c.confirmDue).slice(0, 10),
   installDate: c.installDate,
   startDate: c.startDate,
   endDate: c.endDate,
@@ -709,33 +710,13 @@ function CollabForm({
           <Section step={4} title="콜라보 기간 및 모집 일정">
             <div className="grid gap-[14px] sm:grid-cols-2">
               {/* 모집 시작 · 마감 칸은 뺐다(11-30 사용자 "위에 진행 기간에서 선택하니까") — 값은 그대로 보내고 달력 · 오른쪽 일정에만 보인다. */}
-              <Field label="최종 확정 기한" hint="비우면 모집 마감 4일 뒤 18시">
-                <div className="flex gap-[8px]">
-                  <DateInput
-                    label="최종 확정 기한 날짜"
-                    value={form.confirmDue.slice(0, 10)}
-                    min={form.recruitEnd || undefined}
-                    onChange={(d) =>
-                      set(
-                        "confirmDue",
-                        d ? `${d}T${form.confirmDue.slice(11, 16) || "18:00"}` : "",
-                      )
-                    }
-                    className="min-w-0 flex-1"
-                  />
-                  {/* 날짜를 고른 뒤에만 — 비우면 서버 기본값(날짜 · 시각 모두). */}
-                  <CollabTimeInput
-                    label="최종 확정 기한 시각"
-                    value={form.confirmDue.slice(11, 16)}
-                    onChange={(t) =>
-                      set("confirmDue", `${form.confirmDue.slice(0, 10)}T${t || "18:00"}`)
-                    }
-                    isDisabled={!form.confirmDue}
-                    variant="primary"
-                    groupClassName={INPUT}
-                    className="w-[112px] shrink-0"
-                  />
-                </div>
+              <Field label="최종 확정 기한" hint="밤 12시까지 · 비우면 마감 4일 뒤">
+                <DateInput
+                  label="최종 확정 기한"
+                  value={form.confirmDue.slice(0, 10)}
+                  min={form.recruitEnd || undefined}
+                  onChange={(d) => set("confirmDue", d || "")}
+                />
               </Field>
               <Field label="매장 수" required error={errors.targetStores}>
                 {/* 최소 매장 수(12-01 사용자 "최소 매장 수도 만들어 줘") — 의뢰서와 같은 "최소 □곳 · 목표 □곳". 최소는 비워도 된다. */}
@@ -844,14 +825,14 @@ function CollabForm({
                   {
                     label: "최종 확정 기한",
                     value: form.confirmDue ? (
-                      <>
-                        <DayText d={form.confirmDue.slice(0, 10)} />{" "}
-                        {form.confirmDue.slice(11, 16)}
-                      </>
+                      <DayText d={form.confirmDue.slice(0, 10)} />
                     ) : form.recruitEnd ? (
-                      <>
-                        <DayText d={addDays(form.recruitEnd, 1)} /> 18:00
-                      </>
+                      <DayText
+                        d={defaultDueDate(
+                          form.recruitEnd,
+                          form.installDate || addDays(form.startDate, -1),
+                        )}
+                      />
                     ) : null,
                   },
                 ],

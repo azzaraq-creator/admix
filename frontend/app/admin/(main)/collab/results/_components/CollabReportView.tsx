@@ -35,7 +35,8 @@ import type {
   CollabPhotoStep,
   CollabReportFile,
 } from "@/lib/partners";
-import { todayKst } from "@/lib/partnersPreview";
+import { visitDaysOf, visitParts } from "@/lib/collabVisit";
+import { addDays, todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import {
@@ -93,11 +94,47 @@ function Report({ c }: { c: AdminCollabDetail }) {
     0,
   );
   const restock = confirmed.filter((p) => p.restockRequestedAt).length;
+  // 설치 · 철수는 바뀐 날을 따라간다 — 방문 안내(개요 일정 · 달력과 같은 기준), 철수는 모두 기록했으면 마지막 기록 시점.
+  const plannedInstall: string[] = [];
+  const installLast = c.startDate > c.installDate ? addDays(c.startDate, -1) : c.installDate;
+  for (let d = c.installDate; d <= installLast; d = addDays(d, 1)) plannedInstall.push(d);
+  const daysOf = (ats: (string | null | undefined)[], planned: string[]) => [
+    ...visitDaysOf(
+      ats.filter((at): at is string => !!at),
+      confirmed.length,
+      planned,
+    ).keys(),
+  ].sort();
+  const daysText = (days: string[]) =>
+    days.length > 1
+      ? `${dotDate(days[0])} ~ ${shortDate(days[days.length - 1])}`
+      : dotDate(days[0]);
+  const installDays = daysOf(confirmed.map((p) => p.installVisit?.at), plannedInstall);
+  const removalDays = daysOf(confirmed.map((p) => p.removalVisit?.at), [c.removalDate]);
+  const removedAts = confirmed.map((p) => p.removedAt).filter((at): at is string => !!at);
+  const lastRemoved =
+    confirmed.length > 0 && removedAts.length === confirmed.length
+      ? removedAts.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
+      : null;
+  const removalText = lastRemoved ? dotDateTime(lastRemoved) : daysText(removalDays);
+  const removalShort = lastRemoved
+    ? dotDateTime(lastRemoved).slice(5, 10)
+    : shortDate(removalDays[removalDays.length - 1]);
   const cancelled = c.phase === "cancelled";
   const brandSrc = c.brandImageUrl ? mediaSrc(c.brandImageUrl) : null;
-  const dateOf = (step: CollabPhotoStep) =>
+  // 사진 칸 — 설치 + 이 콜라보에 있는 점검만. 예전 콜라보에 사진이 남은 단계는 그대로 보인다.
+  const steps = PHOTO_STEPS.filter(
+    (step) =>
+      step === "install" ||
+      c.checks.some((k) => k.step === step) ||
+      confirmed.some((p) => photoOf(p, step)),
+  );
+  // 설치 사진 날짜는 그 매장 설치 방문일(없으면 콜라보 설치일).
+  const dateOf = (step: CollabPhotoStep, p: AdminCollabParticipant) =>
     step === "install"
-      ? c.installDate
+      ? p.installVisit
+        ? visitParts(p.installVisit.at).date
+        : c.installDate
       : (c.checks.find((k) => k.step === step)?.date ?? null);
 
   const savePdf = () => {
@@ -134,6 +171,7 @@ function Report({ c }: { c: AdminCollabDetail }) {
             PDF로 저장
           </Button>
         </CollabPageHead>
+        <ReportWritePanel />
         <ReportFilesPanel c={c} />
       </div>
 
@@ -176,8 +214,8 @@ function Report({ c }: { c: AdminCollabDetail }) {
               ({dayCount(c.startDate, c.endDate)}일)
             </span>
           </Box>
-          <Box label="설치">{dotDate(c.installDate)}</Box>
-          <Box label="철수">{dotDate(c.removalDate)}</Box>
+          <Box label="설치">{daysText(installDays)}</Box>
+          <Box label="철수">{removalText}</Box>
           <Box label="유형">{COLLAB_TYPE_LABEL[c.type] ?? c.type}</Box>
           <Box label="진행 매장">
             {confirmed.length}곳
@@ -198,7 +236,7 @@ function Report({ c }: { c: AdminCollabDetail }) {
         <p className="text-sm leading-[1.6] text-black">
           {cancelled
             ? "취소된 콜라보예요. 진행하지 않았어요."
-            : `${dotDate(c.startDate)} ~ ${shortDate(c.endDate)} 동안 ${confirmed.length}곳에서 진행했고, ${shortDate(c.removalDate)}에 철수했어요.`}
+            : `${dotDate(c.startDate)} ~ ${shortDate(c.endDate)} 동안 ${confirmed.length}곳에서 진행했고, ${removalShort}에 철수했어요.`}
           {!cancelled && c.task ? ` 매장이 한 일: ${c.task}` : ""}
         </p>
 
@@ -249,11 +287,11 @@ function Report({ c }: { c: AdminCollabDetail }) {
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-4 print:grid-cols-4">
-                  {PHOTO_STEPS.map((step) => (
+                  {steps.map((step) => (
                     <ReportPhoto
                       key={step}
                       label={PHOTO_STEP_LABEL[step]}
-                      date={dateOf(step)}
+                      date={dateOf(step, p)}
                       url={photoOf(p, step)?.url ?? null}
                     />
                   ))}
@@ -325,6 +363,17 @@ const REPORT_ACCEPT =
  * 여러 개를 한 번에 고르거나 끌어 놓으면 차례로 올린다. 이름을 누르면 PDF · 이미지는 새 탭, 나머지는 내려받기.
  * 인쇄(PDF로 저장)에서는 빠진다 — 위 머리와 같은 print:hidden 묶음 안.
  */
+/** 보고서 쓰기 — admix가 따로 쓰는 보고서 자리. 양식이 정해지면 이 안에 쓰는 칸을 넣는다. */
+function ReportWritePanel() {
+  return (
+    <AdminPanel title="보고서 쓰기" desc="양식 준비 중">
+      <div className="flex min-h-[140px] items-center justify-center rounded-[16px] border border-dashed border-gray-200 px-[20px] py-[28px] text-center">
+        <p className="text-sm text-disabled">보고서 양식을 정하면 여기에서 써요.</p>
+      </div>
+    </AdminPanel>
+  );
+}
+
 function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadCollabReport();
@@ -475,15 +524,19 @@ function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
             ))}
           </ul>
         )}
+        {/* 올리기 전엔 점선 칸, 올린 뒤엔 목록 아래 한 줄. */}
         <p
           className={cn(
-            "rounded-[12px] bg-gray-50 px-[14px] py-[12px] text-xs text-disabled",
-            dragging && "bg-transparent",
+            "rounded-[12px] px-[14px] text-xs text-disabled",
+            files.length
+              ? "bg-gray-50 py-[12px]"
+              : "border border-dashed border-gray-200 py-[28px] text-center text-sm",
+            dragging && "border-primary-300 bg-transparent",
           )}
         >
           {progress
             ? `올리는 중… (${progress.done + 1}/${progress.total})`
-            : "파일을 여기에 끌어 놓거나 '파일 올리기'를 눌러요. PDF · PPT · 문서 · 엑셀 · 이미지 · ZIP, 한 개 50MB까지 여러 개 올릴 수 있어요."}
+            : "파일을 끌어 놓거나 '파일 올리기'를 눌러요. 한 개 50MB까지예요."}
         </p>
       </div>
       {confirmDialog}

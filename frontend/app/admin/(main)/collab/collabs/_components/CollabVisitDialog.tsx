@@ -188,7 +188,7 @@ function VisitForm({
                     label={`${name} 방문 시간`}
                     value={d.time}
                     onChange={(time) => edit(p, { time, on: true })}
-                    className="w-[96px]"
+                    className="w-[124px]"
                   />
                   {kind === "install" && (
                     <div className="flex items-center gap-[6px]">

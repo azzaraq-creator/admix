@@ -16,6 +16,24 @@ export function visitParts(at: string): { date: string; time: string } {
   return { date: k.slice(0, 10), time: k.slice(11, 16) };
 }
 
+/**
+ * 설치 · 철수 날 → 그날 방문 시각들. 확정 매장이 모두 방문 안내를 받았으면 방문일만, 아니면 콜라보에 정한 날
+ * (planned, 시각 없이 빈 목록)에 방문일을 더한다. 방문일이 바뀌면 일정도 따라 바뀐다 — 어드민 달력 · 콜라보 개요가 같이 쓴다.
+ */
+export function visitDaysOf(
+  visitAts: string[],
+  confirmed: number,
+  planned: string[],
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (!(confirmed > 0 && visitAts.length >= confirmed)) for (const d of planned) out.set(d, []);
+  for (const at of visitAts) {
+    const { date, time } = visitParts(at);
+    out.set(date, [...(out.get(date) ?? []), time].sort());
+  }
+  return out;
+}
+
 /** 매장에 보이는 안내 한 줄. 설치는 예상 소요 시간을 덧붙인다. */
 export function visitMessage(
   kind: VisitKind,

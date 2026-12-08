@@ -35,6 +35,8 @@ class Collab(Base):
     confirm_due = Column(DateTime(timezone=True), nullable=True)
     # 모집 마감 시각(111) — 비면 모집 기간대로, 차 있으면 기간이 남아도 마감. 진행 확정 때 채우고 어드민이 열고 닫는다.
     recruit_closed_at = Column(DateTime(timezone=True), nullable=True)
+    # 확정 마감 시각(121) — 비면 매장 확정 기한까지 받고, 차 있으면 기한이 남아도 더 받지 않는다. 어드민이 마감 · 다시 받기.
+    confirm_closed_at = Column(DateTime(timezone=True), nullable=True)
     install_date = Column(Date, nullable=False)
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
@@ -125,6 +127,8 @@ class CollabParticipant(Base):
     install_visit_sent_at = Column(DateTime(timezone=True), nullable=True)
     removal_visit_at = Column(DateTime(timezone=True), nullable=True)
     removal_visit_sent_at = Column(DateTime(timezone=True), nullable=True)
+    # 철수 완료(119) — admix가 이 매장에서 철수를 마쳤다고 기록한 때. 매장 화면은 이게 있어야 완료로 본다.
+    removed_at = Column(DateTime(timezone=True), nullable=True)
 
     collab = relationship("Collab", back_populates="participants")
     store = relationship("PartnersStore")

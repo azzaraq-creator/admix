@@ -481,6 +481,14 @@ export const adminCollabApi = {
         })),
       })
       .then((r) => r.data),
+  /** 철수 완료 기록(119) — 고른 확정 매장을 철수 완료로, done=false 면 되돌린다. */
+  recordRemovals: (collabId: string, participantIds: string[], done: boolean) =>
+    api
+      .post<AdminCollabDetail>(`/admin/collab/collabs/${enc(collabId)}/removals`, {
+        participant_ids: participantIds,
+        done,
+      })
+      .then((r) => r.data),
   deletePhoto: (photoId: string) =>
     api
       .delete<AdminCollabDetail>(`/admin/collab/photos/${enc(photoId)}`)

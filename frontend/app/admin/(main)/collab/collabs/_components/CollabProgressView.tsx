@@ -204,9 +204,10 @@ function AdmixMakes({
   // 입금 · 제작 상태(110, 12-01 사용자 "admix 제작 있으면 제작 시작") — 입금 확인 뒤에만 시작한다.
   const { data: deals } = useAdminDeals();
   const dealOf = new Map((deals?.items ?? []).map((d) => [d.collabId, d]));
+  // 제작을 마친 콜라보는 뺀다 — 남은 것만.
   const groups = rows
     .map((c) => ({ c, items: c.items.filter((it) => it.prep === "admix") }))
-    .filter((g) => g.items.length > 0)
+    .filter((g) => g.items.length > 0 && !dealOf.get(g.c.id)?.production?.doneAt)
     .sort((a, b) => a.c.installDate.localeCompare(b.c.installDate));
   const total = groups.reduce((n, g) => n + g.items.length, 0);
   const COLS =
@@ -412,14 +413,15 @@ function ProgressCard({
             </span>
           </span>
         </Row>
-        {/* 매장 응답 — 모집 중엔 아직 답 안 한 수, 끝나면 무응답. */}
+        {/* 매장 응답 — 무응답은 모집 중엔 아직 답 안 한 수, 끝나면 끝내 답하지 않은 수. */}
         {showResponses && (
           <Row label="응답">
             <span className="text-tone-4a5565">
               참여 {p.responses.joined} · 미참여 {p.responses.passed} ·{" "}
+              무응답{" "}
               {c.phase === "recruiting"
-                ? `아직 ${p.responses.waiting}`
-                : `무응답 ${p.responses.silent}`}
+                ? p.responses.waiting
+                : p.responses.silent}
             </span>
           </Row>
         )}

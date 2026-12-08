@@ -174,6 +174,8 @@ const searchOptionList: SearchOption[] = [
     type: "select",
     name: "status",
     label: "상태",
+    // 고르지 않으면 진행 중인 의뢰만(확정 · 취소는 골라야 보인다).
+    placeholder: "진행 중",
     row: 1,
     optionList: [
       { value: "new", label: "새 의뢰" },
@@ -207,11 +209,12 @@ export function CollabRequestsListView() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const status = STATUS_FILTERS.find((v) => v === search.status);
+  // 상태를 고르지 않으면 아직 의뢰 단계인 것만 — 확정은 매장 모집으로 넘어가고 취소는 끝난 것이라, 상태에서 골라야 보인다.
   const { data, isFetching } = useAdvCollabRequests({
     page,
     page_size: pageSize,
     keyword: search.keyword || undefined,
-    status,
+    status: status ?? "active",
   });
 
   const rows = useMemo<Row[]>(
@@ -259,7 +262,7 @@ export function CollabRequestsListView() {
             setPageSize(n);
             setPage(1);
           }}
-          emptyMessage="받은 의뢰가 없습니다."
+          emptyMessage={status ? "받은 의뢰가 없습니다." : "진행 중인 의뢰가 없습니다."}
           onRowClick={(r) => router.push(advRequestHref(r.id))}
         />
       </div>
@@ -308,7 +311,7 @@ export function CollabRequestsListView() {
             }}
             className="h-auto self-start p-0 text-xs font-medium text-primary-800 underline data-[hovered=true]:bg-transparent"
           >
-            조건 풀고 전체 보기
+            조건 풀기
           </Button>
         )}
         <p className="text-xs text-disabled">
@@ -317,7 +320,7 @@ export function CollabRequestsListView() {
         <ul className="flex flex-col gap-[10px]">
           {data && rows.length === 0 && (
             <li className="rounded-[16px] bg-surface py-[40px] text-center shadow-surface text-sm text-disabled">
-              받은 의뢰가 없습니다.
+              {status ? "받은 의뢰가 없습니다." : "진행 중인 의뢰가 없습니다."}
             </li>
           )}
           {rows.map((r) => (

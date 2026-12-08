@@ -299,7 +299,7 @@ def test_local_prefix(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(get_settings(), "slack_test", False)
     sn.send(sn.PARTNER, "운영 알림")
     assert [sn._queue.get_nowait()[1] for _ in range(2)] == [
-        "[테스트] 성수점에서 매장 정보 수정을 요청하였습니다.",
+        "*[테스트]* 성수점에서 매장 정보 수정을 요청하였습니다.",
         "운영 알림",
     ]
 

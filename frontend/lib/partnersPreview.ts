@@ -150,6 +150,8 @@ export interface PreviewCollab {
   /** admix 설치 · 철수 방문 안내(118) — 확정 매장에 보냈을 때만. */
   installVisit?: PreviewVisit | null;
   removalVisit?: PreviewVisit | null;
+  /** admix가 이 매장 철수를 마쳤다고 기록한 때(ISO, 119) — 있으면 이 콜라보는 완료. 확정 매장만. */
+  removedAt?: string | null;
 }
 
 /** 서명할 매장 계약서의 서명 링크 token — 확정 매장 · 광고주 진행 확정 뒤 · 서명 전에만. */
@@ -244,6 +246,19 @@ export function installLabelOf(
   return s.start === s.end ? md(s.start) : `${md(s.start)} ~ ${md(s.end)}`;
 }
 
+/** 이 매장의 설치 날 — 확정 매장이 설치 방문 안내를 받았으면 그 날, 아니면 콜라보 설치 기간. */
+export function storeInstallSpanOf(c: PreviewCollab) {
+  if (c.standing !== "confirmed" || !c.installVisit) return installSpanOf(c);
+  const d = visitParts(c.installVisit.at).date;
+  return { start: d, end: d };
+}
+
+/** "12.30 ~ 12.31"(하루면 "12.30") — 이 매장 기준(방문 안내를 따라감). */
+export function storeInstallLabelOf(c: PreviewCollab) {
+  const s = storeInstallSpanOf(c);
+  return s.start === s.end ? md(s.start) : `${md(s.start)} ~ ${md(s.end)}`;
+}
+
 /** 목록 칸 — 미참여·취소, 마감했는데 신청 안 한 콜라보는 목록에 없다(참여 이력에만). */
 export function categoryOf(
   c: PreviewCollab,
@@ -251,7 +266,8 @@ export function categoryOf(
 ): CollabCategory | null {
   if (c.standing === "declined" || c.standing === "cancelled") return null;
   if (c.standing === "confirmed") {
-    if (today > c.removalDate) return "done";
+    // 완료는 날짜가 아니라 admix 철수 기록으로 — 철수일이 지나도 기록 전엔 진행 중.
+    if (c.removedAt) return "done";
     if (today >= c.installDate) return "ongoing";
     return "upcoming";
   }
@@ -320,7 +336,7 @@ export function chipOf(
     case "confirmed":
       if (cat === "done") return { label: "완료", tone: "green" };
       if (cat === "ongoing") return { label: "진행 중", tone: "purple" };
-      return { label: `설치 ${installLabelOf(c)}`, tone: "green" };
+      return { label: `설치 ${storeInstallLabelOf(c)}`, tone: "green" };
     default: {
       const left = diffDays(c.recruitEnd, today);
       return {
@@ -331,9 +347,21 @@ export function chipOf(
   }
 }
 
-/** 이 매장의 철수 날 — admix가 철수 방문 일시를 보냈으면 그 날, 아니면 콜라보 철수일. */
-export const removalDayOf = (c: PreviewCollab) =>
-  c.removalVisit ? visitParts(c.removalVisit.at).date : c.removalDate;
+/** 이 매장의 철수 날 — 철수 방문일(없으면 콜라보 철수일). 그보다 먼저 철수를 기록했으면 기록한 날. */
+export function removalDayOf(c: PreviewCollab) {
+  const planned = c.removalVisit ? visitParts(c.removalVisit.at).date : c.removalDate;
+  const done = c.removedAt ? visitParts(c.removedAt).date : null;
+  return done && done < planned ? done : planned;
+}
+
+/**
+ * 매장이 이 콜라보에 잡혀 있는 기간 — 설치 방문일(없으면 설치일) ~ 철수 날(removalDayOf). 서버 기간 겹침(_held_span)과 같은 기준.
+ */
+export function heldSpanOf(c: PreviewCollab) {
+  const start = c.installVisit ? visitParts(c.installVisit.at).date : c.installDate;
+  const end = removalDayOf(c);
+  return { start: start < end ? start : end, end };
+}
 
 /** 단계 끝남 — admix가 올린 사진이 있거나, 매장이 올린 사진을 admix가 확인했을 때. 올리기만 한 건 아직. */
 export const stepDoneOf = (c: PreviewCollab, step: PhotoStep) =>
@@ -372,7 +400,7 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
       if (c.cancelKind === "store") return "admix가 참여를 취소했어요. 궁금한 점은 담당자에게 문의해 주세요";
       return "광고주 사정으로 취소됐어요. 매장 책임은 없어요";
     case "confirmed":
-      if (cat === "done") return "결과 보고서를 브랜드에 전달했어요";
+      if (cat === "done") return "admix가 철수를 마쳤어요. 콜라보가 끝났어요";
       if (cat === "ongoing") {
         const next = c.checks.find((k) => k.date > today);
         if (next) return `다음 점검 ${md(next.date)} · ${next.day}일차 사진`;

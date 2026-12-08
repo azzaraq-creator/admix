@@ -814,6 +814,8 @@ export interface AdminCollab {
   /** 진행 확정한 때 — 진행 확정 전이거나 모집을 다시 열어 되돌렸으면 null. */
   proceededAt?: string | null;
   confirmDue: string | null;
+  /** 확정 마감 시각(121) — 어드민 마감. 비면 매장 확정 기한까지 받는다. */
+  confirmClosedAt?: string | null;
   installDate: string;
   startDate: string;
   endDate: string;
@@ -897,6 +899,8 @@ export interface AdminCollabParticipant {
   /** 보낸 방문 안내(118) — 없으면 null. */
   installVisit?: CollabVisit | null;
   removalVisit?: CollabVisit | null;
+  /** 철수 완료를 기록한 때(119) — 없으면 아직. 매장 화면은 있으면 완료로 본다. */
+  removedAt?: string | null;
 }
 
 /** 방문 안내(118) — 방문 일시(ISO) · 마지막으로 보낸 때 · 설치는 예상 소요 분. */
@@ -984,7 +988,10 @@ export interface AdminCollabAdvertiserLog {
     | "paid"
     // 어드민 모집 관리(113) — detail 은 "모집 12.01 ~ 12.08"(진행 확정이 지워졌으면 " · 진행 확정 취소")
     | "recruit_reopened"
-    | "recruit_closed";
+    | "recruit_closed"
+    // 확정 마감 · 다시 받기(121) — detail 은 "2곳 미참여" · "기한 12.09"
+    | "confirm_closed"
+    | "confirm_reopened";
   actor: "brand" | "admix";
   detail?: string | null;
   storeCode?: string | null;
@@ -1012,6 +1019,8 @@ export interface AdminCollabPayload {
   confirm_due?: string | null;
   /** 모집 마감 · 다시 열기(111) — true 면 지금 마감, false 면 다시 연다(모집 마감일이 오늘 이후여야). */
   recruit_closed?: boolean;
+  /** 확정 마감 · 다시 받기(121) — true 면 지금 마감(답하지 않은 확정 요청은 미참여), false 면 다시 받는다(기한이 오늘 이후여야). */
+  confirm_closed?: boolean;
   install_date?: string | null;
   start_date?: string;
   end_date?: string;

@@ -66,6 +66,7 @@ import type {
   CollabPhotoStep,
   ParticipantStatus,
 } from "@/lib/partners";
+import { visitDaysOf } from "@/lib/collabVisit";
 import { addDays, periodDays, todayKst } from "@/lib/partnersPreview";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
@@ -83,9 +84,10 @@ import { dealTodoCount } from "../../_components/dealTurns";
 import { PhotoGrid } from "../../_components/PhotoGrid";
 import { CollabContractsSection } from "./CollabContractsSection";
 import { CollabProductionSection } from "./CollabProductionSection";
+import { CollabRemovalButton } from "./CollabRemovalDialog";
 import { CollabVisitButton } from "./CollabVisitDialog";
 import { ProceedControl } from "./ProceedControl";
-import { RecruitControl, recruitStateOf } from "./RecruitControl";
+import { RecruitControl, confirmStateOf, defaultDueDate, recruitStateOf } from "./RecruitControl";
 
 /**
  * 상세 탭(12-01 사용자 "이것저것 다 모아둔 거 같아. 탭으로 분리를 하던 정리해 줘") — 주소 ?tab= 로 남겨
@@ -245,6 +247,16 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
       >
         {/* 모집 기간 · 열림/마감 — 끝난 콜라보엔 없다. */}
         {!ended && <RecruitControl c={c} />}
+        {/* 완료(확정 매장이 모두 철수)면 결과 보고서로 — 보고서 쓰기 · 파일 · 자동 보고서. */}
+        {c.phase === "done" && (
+          <Button
+            size="sm"
+            variant="primary"
+            onPress={() => router.push(`/admin/collab/results/${c.id}`)}
+          >
+            결과 보고서
+          </Button>
+        )}
         {/* 수정은 흰 바탕 · 테두리 없이 — 바로 옆 모집 관리(회색 칸)와 구분. */}
         <Button
           size="sm"
@@ -381,14 +393,41 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
   const today = todayKst();
   const due = c.confirmDue
     ? dotDateTime(c.confirmDue).slice(0, 10).replaceAll(".", "-")
-    : addDays(c.recruitEnd, 1);
-  const dueTime = c.confirmDue ? dotDateTime(c.confirmDue).slice(11, 16) : "18:00";
+    : defaultDueDate(c.recruitEnd, c.installDate);
   const kstDay = (iso: string) => dotDateTime(iso).slice(0, 10).replaceAll(".", "-");
   // 실제로 일어난 날이 먼저 — 일찍 마감했으면 모집은 그날 끝나고, 진행을 확정했으면 확정 기한 대신 확정한 때.
   const closedOn = c.recruitClosedAt ? kstDay(c.recruitClosedAt) : null;
   const recruitEnd = closedOn && closedOn < c.recruitEnd ? closedOn : c.recruitEnd;
   const proceedOn = c.proceededAt ? kstDay(c.proceededAt) : null;
+  // 확정을 기한 전에 마감했으면(121) 그날까지.
+  const confirmClosedOn = c.confirmClosedAt ? kstDay(c.confirmClosedAt) : null;
+  const confirmEnd = confirmClosedOn && confirmClosedOn < due ? confirmClosedOn : due;
   const len = periodDays(c.startDate, c.endDate);
+  // 설치 · 철수는 방문 안내를 따라간다(어드민 달력과 같은 기준) — 확정 매장이 모두 방문일을 받았으면 그 날들만.
+  const confirmed = c.participants.filter((p) => p.status === "confirmed");
+  const visitDays = (ats: (string | undefined)[], planned: string[]) => [
+    ...visitDaysOf(
+      ats.filter((at): at is string => !!at),
+      confirmed.length,
+      planned,
+    ).keys(),
+  ].sort();
+  const plannedInstall: string[] = [];
+  for (
+    let d = c.installDate;
+    d <= (c.startDate > c.installDate ? addDays(c.startDate, -1) : c.installDate);
+    d = addDays(d, 1)
+  )
+    plannedInstall.push(d);
+  const installDays = visitDays(
+    confirmed.map((p) => p.installVisit?.at),
+    plannedInstall,
+  );
+  const removalDays = visitDays(
+    confirmed.map((p) => p.removalVisit?.at),
+    [c.removalDate],
+  );
+  const removed = confirmed.filter((p) => p.removedAt).length;
   // at 시작일 · end 끝날 — 끝난 단계는 옅게, 지금 단계는 진하게 + "지금"(11-30 사용자 "UI가 너무 다 똑같으니까 보기 안 좋아").
   const steps: { label: string; at: string; end: string; value: ReactNode }[] = [
     {
@@ -420,19 +459,25 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
         }
       : {
           label: "최종 확정 기한",
-          at: due,
-          end: due,
+          at: confirmEnd,
+          end: confirmEnd,
+          // 날짜만 — 그날 밤 12시까지. 마감했으면 마감 시각을 옆에.
           value: (
             <>
-              <DayText d={due} /> {dueTime}
+              <DayText d={due} />
+              {c.confirmClosedAt && (
+                <span className="ml-[6px] font-medium text-tone-4a5565">
+                  {confirmStateOf(c)}
+                </span>
+              )}
             </>
           ),
         },
     {
       label: "설치",
-      at: c.installDate,
-      end: addDays(c.startDate, -1),
-      value: <DayText d={c.installDate} />,
+      at: installDays[0],
+      end: installDays[installDays.length - 1],
+      value: <DaysText days={installDays} />,
     },
     {
       label: "콜라보 진행",
@@ -462,9 +507,21 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
       : []),
     {
       label: "철수",
-      at: c.removalDate,
-      end: c.removalDate,
-      value: <DayText d={c.removalDate} />,
+      at: removalDays[0],
+      end: removalDays[removalDays.length - 1],
+      // 철수를 기록한 매장이 있으면 몇 곳 끝났는지 옆에.
+      value: (
+        <>
+          <DaysText days={removalDays} />
+          {removed > 0 && (
+            <span className="ml-[6px] font-medium text-tone-4a5565">
+              {removed === confirmed.length
+                ? "모두 완료"
+                : `${removed}/${confirmed.length}곳 완료`}
+            </span>
+          )}
+        </>
+      ),
     },
   ];
   // 지금 단계 — 시작일이 지난(오늘 포함) 마지막 단계. 이름만 진하게(강조는 은은하게).
@@ -668,6 +725,23 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
   );
 }
 
+/** 날짜 여럿 — 이어진 날이면 첫날 ~ 끝날, 떨어진 날은 셋까지 하나씩(넘으면 첫날 ~ 끝날). */
+function DaysText({ days }: { days: string[] }) {
+  const joined = days.every((d, i) => i === 0 || addDays(days[i - 1], 1) === d);
+  if (days.length > 1 && (joined || days.length > 3))
+    return <DateRange a={days[0]} b={days[days.length - 1]} />;
+  return (
+    <>
+      {days.map((d, i) => (
+        <span key={d}>
+          {i > 0 && <span className="text-gray-500"> · </span>}
+          <DayText d={d} />
+        </span>
+      ))}
+    </>
+  );
+}
+
 type Row = AdminCollabParticipant;
 
 /** 표 칸이 좁아도 들어가게 날짜 · 시각을 두 줄로. */
@@ -753,8 +827,19 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
         label: "상태",
         className: "whitespace-nowrap",
         // 매장이 최종 확정 요청을 거절했으면(105) 칩 아래 "매장 거절" — 사유는 마우스를 올리면 · 참여 매장 창에서.
+        // 철수를 기록했으면(119) 칩 아래 "철수 완료" — 일시는 마우스를 올리면.
         renderer: (p) =>
-          p.declinedByStore ? (
+          p.removedAt ? (
+            <span
+              className="flex flex-col items-start gap-[2px]"
+              title={`철수 완료 ${dotDateTime(p.removedAt)}`}
+            >
+              <ParticipantChip status={p.status} />
+              <span className="text-xs whitespace-nowrap text-disabled">
+                철수 완료
+              </span>
+            </span>
+          ) : p.declinedByStore ? (
             <span
               className="flex flex-col items-start gap-[2px]"
               title={p.declineReason ? `거절 사유: ${p.declineReason}` : undefined}
@@ -839,6 +924,7 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
       right={
         <div className="flex items-center gap-[8px]">
           <CollabVisitButton c={c} />
+          <CollabRemovalButton c={c} />
           <AddStorePicker c={c} />
         </div>
       }
@@ -1463,6 +1549,10 @@ function logLabel(kind: string, actor: string | null): string {
       return "설치 방문 안내";
     case "removal_visit":
       return "철수 방문 안내";
+    case "removed":
+      return "철수 완료";
+    case "removal_undone":
+      return "철수 기록 되돌림";
     case "passed":
       return "미참여 답";
     case "withdrawn":
@@ -2087,6 +2177,8 @@ const ADV_LOG_LABEL: Record<AdvLog["kind"], string> = {
   paid: "입금 확인",
   recruit_reopened: "모집 다시 열기",
   recruit_closed: "모집 마감",
+  confirm_closed: "확정 마감",
+  confirm_reopened: "확정 다시 받기",
 };
 /** 처음엔 최근 몇 줄만 — 나머지는 "전체 보기". */
 const ADV_LOG_PREVIEW = 6;

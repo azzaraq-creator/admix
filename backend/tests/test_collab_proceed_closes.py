@@ -16,6 +16,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from src.models.collab import Collab, CollabParticipant
 from src.models.user import User
 from src.services import collab_contract_service as ccs
 from src.services import collab_request_service as crs
@@ -154,6 +155,81 @@ def test_admin_reopen_and_extend(db: Session, partner: User):  # noqa: F811
         cs.admin_update(db, cid, {"confirm_due": f"{today.isoformat()}T18:00"})
     assert e.value.status_code == 400
     db.rollback()
+
+    # 매장 확정 기한은 날짜만 — 시각을 보내도, 날짜만 보내도 그날 밤 12시(23:59:59 KST)까지.
+    day = today + timedelta(days=2)
+    for v in (f"{day.isoformat()}T15:20", day.isoformat()):
+        out = cs.admin_update(db, cid, {"confirm_due": v})
+        assert datetime.fromisoformat(out["confirmDue"]).astimezone(cs.KST) == cs.confirm_due_at(day)
+    assert cs.confirm_due_at(day).astimezone(cs.KST).strftime("%H:%M:%S") == "23:59:59"
+    # 비워 두면 기본값(모집 마감 4일 뒤, 설치 전날까지)도 그날 밤 12시.
+    out = cs.admin_update(db, cid, {"confirm_due": None})
+    assert out["confirmDue"] is None
+    db.expire_all()
+    assert cs._default_confirm_due(db.get(Collab, uuid.UUID(cid))).astimezone(cs.KST).strftime("%H:%M:%S") == "23:59:59"
+
+
+def test_close_confirm(db: Session, partner: User):  # noqa: F811
+    """확정 마감 · 다시 받기(121) — 모집과 따로. 마감하면 답하지 않은 확정 요청은 미참여, 새 확정 요청 · 확정은 막고,
+    매장 확정 기한은 마감한 때까지로 보인다. 다시 받으려면 기한이 오늘 이후여야 한다."""
+    from src.models.collab_contract import CollabEvent
+
+    ps.ensure_partner_code(db, partner)
+    ps.admin_biz_action(db, str(partner.id), "verify")
+    db.refresh(partner)
+    _agree(db, partner)
+    win, slow, late = _store(db, partner), _store(db, partner), _store(db, partner)
+    win, slow, late = str(win.id), str(slow.id), str(late.id)
+    c = _collab(db, target=3)
+    cid = c["id"]
+    for s in (win, slow, late):
+        cs.apply(db, partner, cid, s)
+    cs.admin_update_participant(db, _pid(db, cid, win), {"status": "confirmed"})
+    cs.admin_update_participant(db, _pid(db, cid, slow), {"status": "requested"})
+
+    # 모집이 열려 있어도 확정만 마감할 수 있다 — 기다리던 매장은 미참여, 이력 · 콜라보 기록이 남는다.
+    out = cs.admin_update(db, cid, {"confirm_closed": True})
+    assert out["confirmClosedAt"] is not None and out["recruitClosedAt"] is None
+    assert next(p for p in out["participants"] if p["storeId"] == slow)["status"] == "declined"
+    log = [g for g in db.get(CollabParticipant, uuid.UUID(_pid(db, cid, slow))).logs if g.kind == "declined"]
+    assert log and log[-1].detail == "확정 마감" and log[-1].actor == "admix"
+    ev = db.query(CollabEvent).filter(CollabEvent.collab_id == uuid.UUID(cid), CollabEvent.kind == "confirm_closed").all()
+    assert len(ev) == 1 and ev[0].detail == "1곳 미참여"
+    # 마감한 동안엔 새 확정 요청 · 확정을 막는다. 신청(모집)은 그대로 받는다.
+    for status in ("requested", "confirmed"):
+        with pytest.raises(HTTPException) as e:
+            cs.admin_update_participant(db, _pid(db, cid, late), {"status": status})
+        assert e.value.status_code == 409
+        db.rollback()
+    # 확정 기한은 마감한 때까지로 보인다.
+    db.expire_all()
+    collab = db.get(Collab, uuid.UUID(cid))
+    assert cs.confirm_due_of(collab) == collab.confirm_closed_at
+
+    # 기다리는 매장이 없어도 마감 · 다시 받기를 할 수 있다. 다시 받으면 확정 요청을 다시 보낼 수 있다.
+    out = cs.admin_update(db, cid, {"confirm_closed": False})
+    assert out["confirmClosedAt"] is None
+    cs.admin_update_participant(db, _pid(db, cid, late), {"status": "requested"})
+    cs.admin_update_participant(db, _pid(db, cid, late), {"status": "declined"})
+    cs.admin_update(db, cid, {"confirm_closed": True})
+    kinds = [e.kind for e in db.query(CollabEvent).filter(CollabEvent.collab_id == uuid.UUID(cid)).all()]
+    assert kinds.count("confirm_closed") == 2 and kinds.count("confirm_reopened") == 1
+
+    # 기한이 지났으면 기한을 늘려야 다시 받는다.
+    collab = db.get(Collab, uuid.UUID(cid))
+    collab.confirm_due = datetime.now(timezone.utc) - timedelta(days=1)
+    collab.recruit_end = collab.recruit_start
+    db.commit()
+    with pytest.raises(HTTPException) as e:
+        cs.admin_update(db, cid, {"confirm_closed": False})
+    assert e.value.status_code == 400
+    db.rollback()
+    later = (datetime.now(cs.KST).date() + timedelta(days=1)).isoformat()
+    out = cs.admin_update(db, cid, {"confirm_due": later, "confirm_closed": False})
+    assert out["confirmClosedAt"] is None
+
+    # 진행 확정은 그대로 된다.
+    ccs.admin_proceed(db, cid)
 
 
 def test_proceed_again_after_reopen(db: Session, partner: User):  # noqa: F811

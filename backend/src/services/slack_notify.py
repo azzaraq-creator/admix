@@ -44,7 +44,7 @@ _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
 _POST_TIMEOUT_S = 10
 _RETRY_PAUSE_S = 3
-TEST_PREFIX = "[테스트] "
+TEST_PREFIX = "*[테스트]* "  # 슬랙 mrkdwn 굵게
 
 
 def _webhook(channel: str) -> str:

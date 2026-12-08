@@ -333,7 +333,7 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
         "brandName": collab.brand_name,
         "title": collab.title,
         "installDate": collab.install_date.isoformat(),
-        "confirmDue": _iso(collab.confirm_due or cs._default_confirm_due(collab)),
+        "confirmDue": _iso(cs.confirm_due_of(collab)),
         "stage": _stage(collab, brand, deal),
         "participants": stats,
         "decision": {"option": deal.decision, "at": _iso(deal.decided_at)} if deal and deal.decision else None,
@@ -682,16 +682,18 @@ def _public_view(db: Session, row: CollabContract) -> dict:
     collab = db.get(Collab, row.collab_id)
     p = db.get(CollabParticipant, row.participant_id) if row.participant_id else None
     store = p.store if p else None
+    # 설치 · 철수는 이 매장에 보낸 방문 안내(철수 기록)를 따라간다 — 매장 화면 날짜와 같게.
+    install, removal = cs._held_span(collab, p) if collab else (None, None)
     return {
         "status": row.status,
         # 콜라보가 취소됐거나 매장 참여가 닫혔으면 서명하지 않는다.
         "closed": bool(collab is None or collab.status == "cancelled" or p is None or p.status != "confirmed"),
         "brandName": collab.brand_name if collab else "",
         "collabTitle": collab.title if collab else "",
-        "installDate": collab.install_date.isoformat() if collab else None,
+        "installDate": install.isoformat() if install else None,
         "startDate": collab.start_date.isoformat() if collab else None,
         "endDate": collab.end_date.isoformat() if collab else None,
-        "removalDate": collab.removal_date.isoformat() if collab else None,
+        "removalDate": removal.isoformat() if removal else None,
         "storeName": store.name if store else "",
         "storeAddress": " ".join(x for x in [store.address if store else "", store.address_detail if store else ""] if x),
         "signerName": row.signer_name,

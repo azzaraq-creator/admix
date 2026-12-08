@@ -59,9 +59,10 @@ export function ProceedControl({ c }: { c: AdminCollabDetail }) {
     <>
       {/* 앞(모집 관리 · 수정)과 나눠 보이게 — 버튼이 없을 땐 선도 없다. */}
       <Separator orientation="vertical" className="h-[20px] self-center" />
+      {/* 늘 보라 — 아직 확정할 수 없으면 눌렀을 때 이유를 알려 준다. */}
       <Button
         size="sm"
-        variant={ready ? "primary" : "secondary"}
+        variant="primary"
         onPress={() => void press()}
         isDisabled={actions.proceed.isPending}
       >

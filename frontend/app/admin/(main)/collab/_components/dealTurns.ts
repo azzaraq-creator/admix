@@ -72,9 +72,10 @@ export function dealTurnsOf(d: CollabDeal): DealTurn[] {
   // 보낸 뒤 매장이 바뀜 — 입금 확인 전이면 금액을 고쳐 다시 보낸다(서버 contractResend 와 같은 기준).
   if (d.stage !== "cancelled" && d.payment.storesChanged && !d.payment.paidAt)
     out.push({ who: "admix", text: "매장 바뀜 · 계약서 다시 보내기", todo: true });
-  const left = d.storeCount.total - d.storeCount.signed;
-  if (d.brand && d.stage !== "cancelled" && left > 0)
-    out.push({ who: "store", text: `매장 계약서 서명 ${left}곳`, todo: false });
+  // 서명한 매장 / 계약서를 받을 매장.
+  const { signed, total } = d.storeCount;
+  if (d.brand && d.stage !== "cancelled" && signed < total)
+    out.push({ who: "store", text: `매장 계약서 서명 ${signed}/${total}`, todo: false });
   return out;
 }
 
@@ -88,7 +89,7 @@ export const dealTodoCount = (d: CollabDeal | undefined) =>
 export type TodoTab = "stores" | "deal" | "production";
 
 /**
- * admix 할 일 — 계약 · 입금 차례 + 대체 매장 · 점검 사진 검토 · 설치 사진 · 늦은 점검 사진 · 재입고. 줄마다 처리할 상세 탭.
+ * admix 할 일 — 계약 · 입금 차례 + 대체 매장 · 점검 사진 검토 · 설치 사진 · 늦은 점검 사진 · 재입고 · 철수 기록. 줄마다 처리할 상세 탭.
  * 콜라보 진행 카드의 "admix 할 일"과 메뉴 숫자(줄 수 합)가 같이 쓴다.
  */
 export function admixTodosOf(
@@ -111,6 +112,7 @@ export function admixTodosOf(
     out.push({ text: `설치 사진 없음 ${confirmed - p.installed}곳`, tab: "stores" });
   if (p.photoDue > 0) out.push({ text: `점검 사진 늦음 ${p.photoDue}곳`, tab: "stores" });
   if (p.restock > 0) out.push({ text: `재입고 요청 ${p.restock}곳`, tab: "stores" });
+  if (p.removalDue) out.push({ text: `철수 기록 ${p.removalDue}곳`, tab: "stores" });
   return out;
 }
 

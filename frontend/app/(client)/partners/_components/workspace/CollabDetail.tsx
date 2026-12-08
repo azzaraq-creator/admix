@@ -50,6 +50,7 @@ import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   STEP_LABEL,
   activityOf,
+  addDays,
   benefitWhenOf,
   categoryOf,
   checkPhotoOf,
@@ -59,6 +60,7 @@ import {
   dow,
   dueStepOf,
   installSpanOf,
+  storeInstallSpanOf,
   kstStamp,
   md,
   nextActionOf,
@@ -516,6 +518,30 @@ function FlowTaskLine({
   /** 점 색 — admix 줄은 보라. */
   dot?: string;
 }) {
+  // 단계 안의 하루 일(점검) — 테두리 칸으로 묶어 위 줄들과 가른다. 이름 · 날짜가 머리, 할 일은 그 아래.
+  if (t.title) {
+    return (
+      <li
+        className={cn(
+          "mt-[4px] flex w-fit max-w-full min-w-0 flex-col gap-[8px] rounded-[12px] border border-gray-200 px-[14px] py-[12px] sm:min-w-[280px]",
+          tone,
+        )}
+      >
+        <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px] text-[14px] leading-[1.5]">
+          <b className="font-bold">{t.title}</b>
+          <span className="font-medium">{t.when}</span>
+        </span>
+        <span className="flex min-w-0 flex-col gap-[2px]">
+          {t.head && (
+            <span className="text-[13px] leading-[1.5] font-medium text-gray-500">
+              {t.head}
+            </span>
+          )}
+          <span className="min-w-0">{t.body}</span>
+        </span>
+      </li>
+    );
+  }
   return (
     <li className={cn("relative flex min-w-0 flex-col gap-[2px] pl-[13px]", tone)}>
       <span
@@ -538,7 +564,7 @@ function FlowTaskLine({
 }
 
 /**
- * 진행 순서 — 모집부터 끝난 뒤까지 위에서 아래로. 넓으면 표처럼 세 칸: 단계(이름 · 날짜) | 매장이 할 일 | admix가 해 줘요.
+ * 진행 순서 — 모집부터 완료까지 위에서 아래로. 넓으면 표처럼 세 칸: 단계(이름 · 날짜) | 매장이 할 일 | admix가 해 줘요.
  * admix 칸은 위아래로 이어진 옅은 회색 띠라 "누가 하는지"가 칸으로 갈린다. 단계 사이는 가는 선.
  * 좁으면 단계마다 매장 줄(흰 바탕) 아래 admix 줄을 옅은 회색 상자에 — 넓을 때와 같은 규칙(admix = 회색).
  * 지난 단계는 옅게, 지금(또는 다음) 단계는 진한 점 + "지금" · "다음". 색은 회색만(11-30 사용자 "화려하지 않게").
@@ -546,9 +572,15 @@ function FlowTaskLine({
  * 매장 · admix 이름표 → "UI가 너무 같아 · 구분이 잘 안 돼 · 보기 어려워" → 지금 모양(누가를 칸 · 바탕으로 가름).
  */
 function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
-  const steps = flowStepsOf(c);
-  // 지금 단계 — 끝나지 않은 첫 단계(날짜 없는 "끝난 뒤"는 마지막에 걸린다).
-  const cur = steps.findIndex((st) => !st.end || st.end >= today);
+  const steps = flowStepsOf(c, today);
+  // 지금 단계 — 끝나지 않은 첫 단계. 완료(날짜 없음)는 admix가 철수를 기록해야 — 철수 날이 지나도 기록 전엔 철수 단계.
+  const open = steps.findIndex((st) => st.end && st.end >= today);
+  const cur =
+    categoryOf(c, today) === "done"
+      ? steps.length - 1
+      : open >= 0
+        ? open
+        : steps.length - 2;
   const COLS = "md:grid md:grid-cols-[200px_minmax(0,1.3fr)_minmax(0,1fr)]";
   return (
     <PanelCard className="gap-[14px] p-[18px] sm:p-[24px]">
@@ -790,14 +822,20 @@ function StatusIcon({ c }: { c: PreviewCollab }) {
   return <Icon className="size-[22px]" />;
 }
 
-type LifeStep = { label: string; date: ReactNode };
+type LifeStep = {
+  label: string;
+  date: ReactNode;
+  /** 좁은 화면(sm 미만)에서 대신 쓰는 짧은 이름 — 칸이 좁아 옆 칸 이름과 붙을 때. */
+  short?: string;
+};
 
 /**
- * 이 매장 기준 콜라보 흐름 — 신청 → 최종 확정 → 설치 → 진행 → 완료와 지금 단계(at — 앞은 끝남, 5면 모두 끝남).
+ * 이 매장 기준 콜라보 흐름 — 신청 → 최종 확정 → 준비 중 → 설치 → 진행 → 완료와 지금 단계(at — 앞은 끝남, 6이면 모두 끝남).
  * 기간 겹침 · 미참여 · 광고주 취소는 흐름 밖이라 그리지 않는다(null).
  */
 function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
   const t = todayKst();
+  const inst = storeInstallSpanOf(c);
   let at: number;
   switch (c.standing) {
     case "none":
@@ -809,8 +847,9 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
       break;
     case "confirmed": {
       // 설치는 날짜가 아니라 admix 설치 사진으로 끝난다(설치 기간 안엔 그날이 와도 아직 설치 단계). 시작일이 지나면 끝난 셈.
+      // 완료는 admix 철수 기록으로 — 기록 전엔 철수일이 지나도 철수 단계.
       const installed = t >= c.startDate || c.photos.some((p) => p.step === "install");
-      at = !installed ? 2 : t <= c.endDate ? 3 : t <= c.removalDate ? 4 : 5;
+      at = c.removedAt ? 6 : installed ? (t <= c.endDate ? 4 : 5) : t >= inst.start ? 3 : 2;
       break;
     }
     default:
@@ -829,6 +868,10 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
         },
       ]
     : [];
+  // 준비 중 — 최종 확정 다음 날부터 설치 전날까지(제작은 admix · 광고주 쪽 일이라 매장엔 준비로만).
+  const confirmDay = kstDate(c.confirmedAt ?? c.confirmDue);
+  const prepStart = addDays(confirmDay, 1);
+  const prepEnd = addDays(inst.start, -1);
   const steps: LifeStep[] = [
     { label: "신청", date: `~${md(c.recruitEnd)}` },
     {
@@ -837,10 +880,26 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
     },
     ...contractStep,
     {
+      label: "준비 중",
+      // 좁은 화면은 첫날만(설치 · 진행 칸처럼).
+      // 확정과 설치 사이에 비는 날이 없으면(같은 날 확정 · 설치 등) 확정한 날 하루 — 설치일보다 늦게 적히지 않게.
+      date:
+        prepStart < prepEnd ? (
+          <>
+            {md(prepStart)}
+            <span className="max-sm:hidden">~{md(prepEnd)}</span>
+          </>
+        ) : prepStart === prepEnd ? (
+          md(prepEnd)
+        ) : (
+          md(confirmDay < inst.start ? confirmDay : inst.start)
+        ),
+    },
+    {
       label: "설치",
-      // 설치 기간(5곳당 하루, 11-26 사용자 "설치일이 달라") — 좁은 화면은 첫날만(진행 칸처럼).
+      // 설치 기간(5곳당 하루, 11-26 사용자 "설치일이 달라") — 좁은 화면은 첫날만(진행 칸처럼). 설치 방문 안내를 받았으면 그 날.
       date: (() => {
-        const s = installSpanOf(c);
+        const s = inst;
         return s.start === s.end ? (
           md(s.start)
         ) : (
@@ -853,7 +912,7 @@ function lifeOf(c: PreviewCollab): { steps: LifeStep[]; at: number } | null {
     },
     {
       label: "진행",
-      // 좁은 화면은 시작일만(다섯 칸 — 계약서가 있으면 여섯 칸이 한 줄에 들어가게).
+      // 좁은 화면은 시작일만(여섯 칸 — 계약서가 있으면 일곱 칸이 한 줄에 들어가게).
       date: (
         <>
           {md(c.startDate)}
@@ -929,7 +988,14 @@ export function LifeSteps({
                     : "text-gray-500",
               )}
             >
-              {s.label}
+              {s.short ? (
+                <>
+                  <span className="max-sm:hidden">{s.label}</span>
+                  <span className="sm:hidden">{s.short}</span>
+                </>
+              ) : (
+                s.label
+              )}
             </span>
             <span
               className={cn(
@@ -980,7 +1046,7 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
         : null;
   const sub =
     cat === "done"
-      ? "남은 물품은 admix가 회수했고, 결과 보고서를 브랜드에 전달했어요"
+      ? "남은 물품은 admix가 회수했어요"
       : nextActionOf(c);
   return (
     <section
@@ -1615,7 +1681,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
           {confirmed && <SectionGap />}
 
           {/*
-           * 콜라보 내용 — 한눈에(진행 기간 · 설치 자리 · 받는 것) → 진행 순서(모집부터 끝난 뒤까지 한 줄 흐름,
+           * 콜라보 내용 — 한눈에(진행 기간 · 설치 자리 · 받는 것) → 진행 순서(모집부터 완료까지 한 줄 흐름,
            * 줄마다 "매장" · "admix" 이름표) → 참여 안내(회색 상자).
            * 11-30 사용자 "콜라보 내용을 보기 쉽게, 읽히기 쉽게 … 구조도 바뀌어도 돼" — 예전: 매장이 할 일 | admix가 해 줘요 | 받는 것
            * 세 칸 + 따로 일정 카드. "누가 무엇을"(11-08 사용자 선택)은 이름표로 남겼다.

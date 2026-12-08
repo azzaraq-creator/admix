@@ -16,7 +16,8 @@ import { say } from "./advUi";
  * 의뢰 상세 "추가 기획" 첨부 미리보기(11-17 사용자: "미리보기 기능을 만들어 줘").
  * 줄: 사진이면 작은 썸네일, 아니면 파일 아이콘 · 이름 · 종류 · 크기 · 오른쪽 "미리보기". 누르면 창이 뜬다 —
  * 사진은 크게, PDF는 창 안에서 바로 넘겨 보고, 그 밖(PPT · 한글 · 엑셀 · 압축 · HEIC)은 "미리 볼 수 없어요" + 내려받기.
- * 파일은 내 의뢰서 첨부("request", GET /partners/me/collab-requests/{id}/plan-files/request)를 한 번 받아 썸네일 · 창이 같이 쓴다.
+ * 파일은 GET /partners/me/collab-requests/{id}/plan-files/{fileId}를 한 번 받아 썸네일 · 창이 같이 쓴다 — fileId 는 의뢰서 첨부("request")
+ * 또는 admix가 기획안에 붙인 파일 id.
  * 예시 데이터처럼 의뢰 번호(requestId)가 없으면 누를 수 없는 이름표로만 보인다.
  */
 
@@ -42,7 +43,7 @@ function sizeText(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 }
 
-function metaText(file: { name: string; size: number }) {
+function metaText(file: { name: string; size: number | null }) {
   const ext = extOf(file.name).toUpperCase();
   return [ext, file.size ? sizeText(file.size) : ""].filter(Boolean).join(" · ");
 }
@@ -86,17 +87,20 @@ function saveBlob(blob: Blob, name: string) {
 export function PlanFilePreview({
   requestId,
   file,
+  fileId = REQUEST_FILE_ID,
 }: {
   requestId?: string;
-  file: { name: string; size: number };
+  file: { name: string; size: number | null };
+  /** 받을 첨부 — 없으면 의뢰서 첨부. */
+  fileId?: string;
 }) {
   const kind = kindOf(file.name);
   const [open, setOpen] = useState(false);
   // 사진은 썸네일로 바로 받고, PDF · 그 밖은 창을 열 때(또는 내려받을 때) 받는다. 첨부를 바꾸면 이름 · 크기가 달라져 새로 받는다.
   const [wanted, setWanted] = useState(false);
   const fileQuery = useQuery({
-    queryKey: [...partnersKeys.all, "requestFile", requestId, file.name, file.size],
-    queryFn: () => partnersApi.collabRequestPlanFile(requestId!, REQUEST_FILE_ID),
+    queryKey: [...partnersKeys.all, "requestFile", requestId, fileId, file.name, file.size],
+    queryFn: () => partnersApi.collabRequestPlanFile(requestId!, fileId),
     enabled: !!requestId && (kind === "image" || wanted),
     staleTime: Infinity,
     retry: false,

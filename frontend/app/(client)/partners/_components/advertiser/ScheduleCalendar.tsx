@@ -2,7 +2,7 @@
 
 import { Button, Tooltip } from "@heroui/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { PREVIEW_TODAY, isOffDay, mdw, type Schedule } from "@/lib/advertiserPreview";
 import { holidayName } from "@/lib/krHolidays";
@@ -24,7 +24,10 @@ import { cn } from "@/lib/utils";
  * - 영업일에만 하는 단계(admix 검토 · 신청 매장 검토 · 매장 확정 · 제작 · 준비)는 주말 · 공휴일 칸을 비운다(11-12 사용자
  *   "영업일 기준이라는 건 주말엔 진행을 안 한단 소리야"). 매장 모집 · 설치 · 진행 · 철수는 주말에도 칠한다.
  * - 한국 공휴일(krHolidays)과 일요일 날짜는 빨간 글자, 공휴일은 마우스를 올리면 이름(11-11 사용자: "한국 기준으로 공휴일은 빨간색").
- * - 중간 보고 날(s.checks)은 진행 막대 사이에 옅은 보라 하루 칸 "보고"(11-18 사용자: "달력에 넣어줘").
+ * - 중간 보고 날(s.checks)은 진행 막대 아랫줄에 옅은 보라 하루 칸 "보고" — 진행 막대는 끊지 않는다.
+ * - 매장 검토 · 확정은 모집 마감 다음 날부터 확정 마감까지(지금 상황 칸과 같은 날). 다른 단계와 같은 날이면
+ *   그 주 아랫줄에 따로 그린다 — 모집 마감날 바로 확정하는 콜라보는 모집 막대 아래 하루 칸.
+ * - 아랫줄은 그 주에 필요한 만큼(같은 날 확정 · 보고가 겹치면 두 줄), 나란히 놓인 달끼리 주 줄 높이를 맞춘다.
  */
 
 type Phase = "request" | "admix" | "recruit" | "review" | "prep" | "install" | "run" | "report" | "removal";
@@ -58,8 +61,8 @@ const PHASE_TONE: Record<Phase, string> = {
   prep: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200",
   install: "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200",
   run: "bg-primary-500 text-white",
-  // 진행 막대 사이 하루 — 진행보다 옅은 보라로 끊어 보이게.
-  report: "bg-primary-100 text-primary-700 dark:bg-primary-400/20 dark:text-primary-200",
+  // 진행 막대 아래 하루 — 진행보다 옅은 보라. primary 글자색은 다크에서 밝게 뒤집혀 따로 주지 않는다.
+  report: "bg-primary-100 text-primary-700 dark:bg-primary-400/20",
   removal: "bg-rose-100 text-rose-800 dark:bg-rose-400/15 dark:text-rose-200",
 };
 /** 영업일에만 하는 단계 — 주말 · 공휴일엔 칠하지 않는다. */
@@ -127,22 +130,36 @@ export function ScheduleCalendar({
   className?: string;
 }) {
   const lg = size === "lg";
-  const labelOf = (p: Phase) => (p === "prep" ? prepLabel : PHASE_LABEL[p]);
+  // 크게(상세 일정 탭)는 지금 상황 칸과 같은 "매장 검토 · 확정", 의뢰서 작은 달력은 칸이 좁아 그대로.
+  const labelOf = (p: Phase) => (p === "prep" ? prepLabel : p === "review" && lg ? "매장 검토 · 확정" : PHASE_LABEL[p]);
   const rawPhaseOf = (day: string): Phase | null => {
     if (!s) return null;
     if (day === s.removalDate) return "removal";
-    if (day >= s.startDate && day <= s.endDate) return s.checks.some((k) => k.date === day) ? "report" : "run";
+    if (day >= s.startDate && day <= s.endDate) return "run";
     if (day >= s.installStart && day < s.startDate) return "install";
     if (day > s.confirmDue && day < s.installStart) return "prep";
-    if (day > s.recruitEnd && day <= s.confirmDue) return "review";
     if (day >= s.noticeDate && day <= s.recruitEnd) return "recruit";
     if (day === requestDate) return "request";
     if (requestDate && day > requestDate && day < s.noticeDate) return "admix";
     return null;
   };
-  const phaseOf = (day: string): Phase | null => {
+  const basePhaseOf = (day: string): Phase | null => {
     const p = rawPhaseOf(day);
     return p && BUSINESS_ONLY.has(p) && isOffDay(day) ? null : p;
+  };
+  // 확정 마감날은 주말 · 공휴일이어도 칠한다(그날까지 확정해야 해서).
+  const reviewFrom = s ? (addDays(s.recruitEnd, 1) <= s.confirmDue ? addDays(s.recruitEnd, 1) : s.confirmDue) : "";
+  const inReview = (day: string) =>
+    !!s && day >= reviewFrom && day <= s.confirmDue && (day === s.confirmDue || !isOffDay(day));
+  /** 그날 윗줄 단계 — 다른 단계가 없는 검토 · 확정 날도 여기. */
+  const phaseOf = (day: string): Phase | null => basePhaseOf(day) ?? (inReview(day) ? "review" : null);
+  /** 그날 아랫줄들 — 다른 단계와 겹친 검토 · 확정, 진행 중 중간 보고 순. */
+  const undersOf = (day: string): Phase[] => {
+    const base = basePhaseOf(day);
+    const out: Phase[] = [];
+    if (inReview(day) && base) out.push("review");
+    if (base === "run" && s?.checks.some((k) => k.date === day)) out.push("report");
+    return out;
   };
 
   // 단계별 기간 — 화면 읽기 도구용 목록과 막대 툴팁에 쓴다.
@@ -150,11 +167,12 @@ export function ScheduleCalendar({
   const first = s ? firstDayOf(s, requestDate) : PREVIEW_TODAY;
   if (s) {
     for (let d = first; d <= s.removalDate; d = addDays(d, 1)) {
-      const p = phaseOf(d);
-      if (!p) continue;
-      const r = ranges.get(p);
-      if (r) r.to = d;
-      else ranges.set(p, { from: d, to: d });
+      for (const p of [phaseOf(d), ...undersOf(d)]) {
+        if (!p) continue;
+        const r = ranges.get(p);
+        if (r) r.to = d;
+        else ranges.set(p, { from: d, to: d });
+      }
     }
   }
   const rangeText = (p: Phase) => {
@@ -277,12 +295,22 @@ export function ScheduleCalendar({
   // 함께 보이는 달의 주 수를 맞춘다 — 5주 달 옆에 6주 달이 있으면 높이가 어긋나서(12-01 사용자 "달력이 서로 높이가 안 맞아!").
   // 모자란 주는 날짜 없는 빈 줄로 채운다.
   const weekRows = Math.max(...shown.map((m) => weekStartsOf(m).length));
+  const weeksOf = (month: string) => {
+    const starts = weekStartsOf(month);
+    while (starts.length < weekRows) starts.push(addDays(starts[starts.length - 1], 7));
+    return starts.map((w) => Array.from({ length: 7 }, (_, k) => addDays(w, k)));
+  };
+  /** 그 주 아랫줄에 놓일 단계 — 한 단계는 주 안에서 늘 같은 줄(확정 → 보고 순). */
+  const underPhasesOf = (days: string[], month: string) =>
+    ORDER.filter((p) => days.some((d) => monthOf(d) === month && undersOf(d).includes(p)));
+  // 주마다 아랫줄 수 — 나란히 놓인 달 중 가장 많은 만큼, 모자란 달은 빈 아랫줄로 주 줄 높이를 맞춘다.
+  const underRows = Array.from({ length: weekRows }, (_, wi) =>
+    Math.max(0, ...shown.map((m) => underPhasesOf(weeksOf(m)[wi], m).length)),
+  );
 
   const monthView = (month: string, i: number) => {
     const [y, mo] = month.split("-").map(Number);
-    const starts = weekStartsOf(month);
-    while (starts.length < weekRows) starts.push(addDays(starts[starts.length - 1], 7));
-    const weeks = starts.map((w) => Array.from({ length: 7 }, (_, k) => addDays(w, k)));
+    const weeks = weeksOf(month);
     return (
       <div key={month} className={cn("flex min-w-0 flex-col", lg ? "gap-[12px]" : "gap-[8px]")}>
         {/* 달 머리 — 맨 앞 달에만 이전, 맨 뒤 달에만 다음(한 달이면 한 줄에 둘 다). 다 펼쳐 보이면 달 이름만. */}
@@ -304,21 +332,71 @@ export function ScheduleCalendar({
           </div>
           {/* lg — 주마다 가는 윗줄 + 같은 높이 칸(달력 한 달 보기처럼), 남는 높이는 주 칸들이 나눠 갖는다. */}
           <div className={cn("flex flex-col", lg ? "flex-1" : "gap-[6px]")}>
-            {weeks.map((days) => {
-              // 이 달 날짜 중 같은 단계가 이어지는 칸을 막대 하나로.
-              const bars: { phase: Phase; col: number; len: number }[] = [];
-              days.forEach((day, col) => {
-                const p = monthOf(day) === month ? phaseOf(day) : null;
-                const last = bars[bars.length - 1];
-                if (p && last && last.phase === p && last.col + last.len === col) last.len += 1;
-                else if (p) bars.push({ phase: p, col, len: 1 });
-              });
+            {weeks.map((days, wi) => {
+              // 이 달 날짜 중 같은 단계가 이어지는 칸을 막대 하나로 — 윗줄 · 아랫줄 따로.
+              const barsOf = (of: (day: string) => Phase | null) => {
+                const bars: { phase: Phase; col: number; len: number }[] = [];
+                days.forEach((day, col) => {
+                  const p = monthOf(day) === month ? of(day) : null;
+                  const last = bars[bars.length - 1];
+                  // 중간 보고는 날마다 따로라 이어 붙이지 않는다.
+                  if (p && p !== "report" && last && last.phase === p && last.col + last.len === col) last.len += 1;
+                  else if (p) bars.push({ phase: p, col, len: 1 });
+                });
+                return bars;
+              };
+              const phases = underPhasesOf(days, month);
+              const lanes = Array.from({ length: underRows[wi] }, (_, k) =>
+                k < phases.length ? barsOf((d) => (undersOf(d).includes(phases[k]) ? phases[k] : null)) : [],
+              );
+              const barRow = (bars: { phase: Phase; col: number; len: number }[], className?: string) => (
+                <div
+                  aria-hidden
+                  className={cn(
+                    "grid shrink-0 grid-cols-7 transition-opacity",
+                    lg ? "h-[26px]" : "h-[20px]",
+                    className,
+                    // 새 기간을 고르는 동안엔 지금 일정 막대를 흐리게 — 고르고 나면 새 일정으로 다시 그린다.
+                    preview && "opacity-35",
+                  )}
+                >
+                  {bars.map((b) => (
+                    <span
+                      key={b.col}
+                      title={`${labelOf(b.phase)} · ${rangeText(b.phase)}`}
+                      style={{ gridColumn: `${b.col + 1} / span ${b.len}` }}
+                      className={cn(
+                        "flex min-w-0 items-center justify-center font-semibold",
+                        lg ? "mx-[2px] rounded-[8px] text-[12px]" : "mx-[1px] rounded-[6px] text-[10.5px]",
+                        // 석 달을 나란히 두면 칸이 좁아(27px 안팎) 하루짜리 "설치" · "철수"가 잘린다 — 안쪽 여백을 줄인다.
+                        // 크게(lg)도 여러 달을 나란히 두면 하루 칸이 45px 안팎이라 "admix"가 잘리지 않게 줄인다.
+                        lg ? (count > 1 ? "px-[2px]" : "px-[6px]") : count > 1 ? "px-[1px]" : "px-[4px]",
+                        PHASE_TONE[b.phase],
+                      )}
+                    >
+                      <span className="truncate">
+                        {b.len > 1
+                          ? labelOf(b.phase)
+                          : // 하루짜리 검토 · 확정 막대가 매장 확정일이면 "확정"(상세 일정의 "매장 확정"과 맞춤, 11-12).
+                            s && b.phase === "review" && days[b.col] === s.confirmDue
+                            ? "확정"
+                            : // 중간 보고 — 한 달만 크게 볼 땐 칸이 넓어 "중간 보고" 그대로.
+                              b.phase === "report" && lg && count === 1
+                              ? labelOf(b.phase)
+                              : (SHORT_LABEL[b.phase] ?? labelOf(b.phase))}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              );
               return (
                 <div
                   key={days[0]}
                   className={cn(
                     "flex flex-col",
-                    lg ? "min-h-[66px] flex-1 gap-[4px] border-t border-gray-100 pt-[6px] pb-[4px]" : "gap-[2px]",
+                    lg ? "flex-1 gap-[4px] border-t border-gray-100 pt-[6px] pb-[4px]" : "gap-[2px]",
+                    // 아랫줄이 있는 주는 막대 한 줄만큼 더 높게.
+                    lg && (lanes.length ? "min-h-min" : "min-h-[66px]"),
                   )}
                 >
                   <div className="grid grid-cols-7 text-center">
@@ -390,43 +468,13 @@ export function ScheduleCalendar({
                       );
                     })}
                   </div>
-                  <div
-                    aria-hidden
-                    className={cn(
-                      "grid grid-cols-7 transition-opacity",
-                      lg ? "h-[26px]" : "h-[20px]",
-                      // 새 기간을 고르는 동안엔 지금 일정 막대를 흐리게 — 고르고 나면 새 일정으로 다시 그린다.
-                      preview && "opacity-35",
-                    )}
-                  >
-                    {bars.map((b) => (
-                      <span
-                        key={b.col}
-                        title={`${labelOf(b.phase)} · ${rangeText(b.phase)}`}
-                        style={{ gridColumn: `${b.col + 1} / span ${b.len}` }}
-                        className={cn(
-                          "flex min-w-0 items-center justify-center font-semibold",
-                          lg ? "mx-[2px] rounded-[8px] text-[12px]" : "mx-[1px] rounded-[6px] text-[10.5px]",
-                          // 석 달을 나란히 두면 칸이 좁아(27px 안팎) 하루짜리 "설치" · "철수"가 잘린다 — 안쪽 여백을 줄인다.
-                          // 크게(lg)도 여러 달을 나란히 두면 하루 칸이 45px 안팎이라 "admix"가 잘리지 않게 줄인다.
-                          lg ? (count > 1 ? "px-[2px]" : "px-[6px]") : count > 1 ? "px-[1px]" : "px-[4px]",
-                          PHASE_TONE[b.phase],
-                        )}
-                      >
-                        <span className="truncate">
-                          {b.len > 1
-                            ? labelOf(b.phase)
-                            : // 하루짜리 검토 · 확정 막대가 매장 확정일이면 "확정"(상세 일정의 "매장 확정"과 맞춤, 11-12).
-                              s && b.phase === "review" && days[b.col] === s.confirmDue
-                              ? "확정"
-                              : // 중간 보고 — 한 달만 크게 볼 땐 칸이 넓어 "중간 보고" 그대로.
-                                b.phase === "report" && lg && count === 1
-                                ? labelOf(b.phase)
-                                : (SHORT_LABEL[b.phase] ?? labelOf(b.phase))}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
+                  {barRow(barsOf(phaseOf))}
+                  {/* 이 달엔 아랫줄이 없으면 빈 줄 — 달이 나란히 놓일 때만(세로로 쌓이면 필요 없다). */}
+                  {lanes.map((bars, k) => (
+                    <Fragment key={k}>
+                      {barRow(bars, bars.length ? undefined : lg ? "hidden @[540px]:grid" : "hidden sm:grid")}
+                    </Fragment>
+                  ))}
                 </div>
               );
             })}

@@ -212,7 +212,7 @@ export const BAR_BUTTON =
 export const BAR_GHOST =
   "h-[46px] shrink-0 rounded-[20px] bg-white/10 px-[16px] text-[14px] font-semibold text-white data-[hovered=true]:bg-white/20 max-sm:h-[40px] max-sm:rounded-[17px] max-sm:px-[12px] max-sm:text-[13px] dark:bg-black/10 dark:text-gray-900";
 
-/** 확인 창 — 제목 · 본문 · [돌아가기 | 확인]. danger 면 확인 버튼이 빨강. */
+/** 확인 창 — 제목 · 본문 · [닫기 | 확인]. danger 면 확인 버튼이 빨강. */
 export function ConfirmModal({
   isOpen,
   onOpenChange,
@@ -258,7 +258,7 @@ export function ConfirmModal({
               onPress={() => onOpenChange(false)}
               className="h-[48px] shrink-0 rounded-[21px] px-[20px] text-[15px] font-semibold"
             >
-              돌아가기
+              닫기
             </Button>
             <Button
               variant={danger ? "danger" : "primary"}

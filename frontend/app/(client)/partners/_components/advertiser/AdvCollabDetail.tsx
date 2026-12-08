@@ -16,7 +16,6 @@ import {
   ArrowRight,
   CalendarClock,
   ChevronDown,
-  CheckCircle2,
   CircleAlert,
   CircleX,
   FileText,
@@ -97,7 +96,7 @@ import {
 import { extractApiError } from "@/lib/apiError";
 import { mediaSrc } from "@/lib/media";
 import { brandContractLabel, PAYMENT_NOTICE_DAYS, type AdvertiserContract } from "@/lib/collabContract";
-import { latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
+import { filesOf, latestContent, latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
 import { COLLAB_GRADE_LABEL } from "@/lib/partners";
 import {
   addDays,
@@ -284,7 +283,10 @@ function lifeOf(c: AdvCollab) {
         label: "매장 검토 · 확정",
         date: reviewFrom <= s.confirmDue ? spanDate(reviewFrom, s.confirmDue) : md(s.confirmDue),
       },
-      { label: "준비", date: spanDate(prepFrom, addDays(c.startDate, -1)) },
+      // admix가 만드는 항목이 있으면 준비 및 제작 — 휴대폰은 칸이 좁아 줄인 이름.
+      makeItems(c).length
+        ? { label: "준비 및 제작", short: "준비·제작", date: spanDate(prepFrom, addDays(c.startDate, -1)) }
+        : { label: "준비", date: spanDate(prepFrom, addDays(c.startDate, -1)) },
       { label: "진행", date: spanDate(c.startDate, c.endDate) },
       { label: "완료", date: md(s.removalDate) },
     ],
@@ -447,6 +449,12 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
   ];
 
   const contact = c.contact?.name ? c.contact : null;
+  // 추가 기획 첨부 — 마지막 기획안 차수의 파일(의뢰서 첨부 "request" + admix가 붙인 파일), 기획안이 없으면 의뢰서 첨부.
+  const planFiles = c.plan
+    ? filesOf(latestContent(c.plan))
+    : c.extraPlanFile
+      ? [{ id: "request", name: c.extraPlanFile.name, size: c.extraPlanFile.size }]
+      : [];
   return (
     <PanelCard className="gap-[24px] p-[18px] sm:p-[24px]">
       {/* 의뢰 일시는 11-17 사용자 "오른쪽에 배치해 줘" — 제목 아래에서 오른쪽 문서 번호 옆으로. */}
@@ -515,11 +523,13 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
             </p>
           )}
         </SheetRow>
-        {(c.extraPlan || c.extraPlanFile) && (
+        {(c.extraPlan || planFiles.length > 0) && (
           <SheetRow label="추가 기획" hint="협의 후 결정해요">
             {c.extraPlan && <p className="whitespace-pre-wrap">{c.extraPlan}</p>}
-            {/* 첨부는 눌러서 미리보기(11-17 사용자) — 사진 썸네일 · 창에서 크게 · PDF는 바로, 그 밖은 내려받기. */}
-            {c.extraPlanFile && <PlanFilePreview requestId={c.requestId} file={c.extraPlanFile} />}
+            {/* 첨부는 눌러서 미리보기 — 사진 썸네일 · 창에서 크게 · PDF는 바로, 그 밖은 내려받기. */}
+            {planFiles.map((f) => (
+              <PlanFilePreview key={f.id} requestId={c.requestId} file={f} fileId={f.id} />
+            ))}
           </SheetRow>
         )}
         {/* 매장 운영 값(할 일 · 공간 · 수량 · 혜택 · 멘트)은 11-11부터 의뢰서에서 받지 않는다 — 옛 의뢰에 적힌 것만. */}
@@ -1262,12 +1272,12 @@ function ProceedCard({
       {canProceed &&
         (locked ? (
           <LockedButton className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
-            <CheckCircle2 className="size-[16px]" />
+            <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
             진행 확정 · 계산서 발행
           </LockedButton>
         ) : (
           <Button onPress={onProceed} className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
-            <CheckCircle2 className="size-[16px]" />
+            <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
             진행 확정 · 계산서 발행
           </Button>
         ))}
@@ -1589,6 +1599,19 @@ function Documents({
 }) {
   const reports = reportsOf(c);
   const b = c.billing;
+  // 서버 콜라보의 설치 · 중간 보고는 보고서 대신 확정 매장 사진(admix가 올렸거나 확인한 것)을 설치 순서대로 모아 본다.
+  const confirmed = c.entries
+    .filter((e) => e.status === "confirmed")
+    .sort((x, y) => installOrder(c.entries, x.storeId) - installOrder(c.entries, y.storeId));
+  const photoStepOf = (k: ReportKind): PhotoStep | null =>
+    !c.requestId ? null : k === "install" ? "install" : k.startsWith("mid") ? (`check${k.slice(3)}` as PhotoStep) : null;
+  const shotsOf = (step: PhotoStep) =>
+    confirmed.flatMap((e) =>
+      (e.photos ?? [])
+        .filter((p) => p.step === step)
+        .map((p) => ({ p, store: storeOf(c, e.storeId)?.name ?? "매장", storeId: e.storeId })),
+    );
+  const [zoom, setZoom] = useState<ReturnType<typeof shotsOf> | null>(null);
   return (
     <PanelCard className="gap-[8px] p-[14px] sm:p-[22px]">
       {/* 설명 "열어서 인쇄하거나 PDF로 저장할 수 있어요"는 뺐다(11-26 사용자 "이 문구 없애줘"). */}
@@ -1610,18 +1633,41 @@ function Documents({
           pending="예정"
           onOpen={onInvoice}
         />
-        {reports.map((r) => (
-          <DocRow
-            key={r.kind}
-            icon={<FileText className="size-[17px]" />}
-            title={r.label}
-            sub={`${mdw(r.date)} 기준`}
-            ready={r.ready}
-            pending={r.date < PREVIEW_TODAY ? "정리 중" : "예정"}
-            onOpen={() => onReport(r.kind)}
-          />
-        ))}
+        {reports.map((r) => {
+          const step = photoStepOf(r.kind);
+          const shots = step ? shotsOf(step) : [];
+          const stores = new Set(shots.map((x) => x.storeId)).size;
+          return (
+            <DocRow
+              key={r.kind}
+              icon={step ? <Images className="size-[17px]" /> : <FileText className="size-[17px]" />}
+              title={r.kind === "install" ? "설치" : r.label}
+              sub={shots.length ? `${mdw(r.date)} · 매장 ${stores}곳 · 사진 ${shots.length}장` : `${mdw(r.date)} 기준`}
+              ready={step ? shots.length > 0 : r.ready}
+              pending={r.date < PREVIEW_TODAY ? "정리 중" : "예정"}
+              onOpen={() => (step ? setZoom(shots) : onReport(r.kind))}
+            />
+          );
+        })}
       </ul>
+      {zoom && (
+        <ImageLightbox
+          images={zoom.map((x) => x.p.url)}
+          initialIndex={0}
+          captions={zoom.map((x) => (
+            <div key={x.p.id} className="flex flex-wrap items-center gap-[8px]">
+              <span className="shrink-0 rounded-[7px] bg-white/15 px-[8px] text-[13px] leading-[24px] font-semibold text-white">
+                {photoStepLabel(x.p.step)}
+              </span>
+              <span className="text-[14px] leading-[24px] font-medium text-white/90">
+                {x.store}
+                {x.p.at ? ` · ${kstStamp(x.p.at)}` : ""}
+              </span>
+            </div>
+          ))}
+          onClose={() => setZoom(null)}
+        />
+      )}
     </PanelCard>
   );
 }
@@ -2506,7 +2552,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요." : "진행을 확정하면 계산서가 발행돼요"}
       >
         <Button onPress={() => setDialog("proceed")} className={BAR_BUTTON}>
-          <CheckCircle2 className="size-[16px]" />
+          <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
           진행 확정
         </Button>
       </ActionBar>
@@ -2868,13 +2914,31 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
             {confirmedCount}곳 · {wonText(cost.confirmed)}
           </b>
         </p>
-        {c.requestId && <p className="text-[15px] text-gray-900">확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요.</p>}
-        <p>
-          {c.requestId
-            ? "입금 기한은 계약서를 보낸 날부터 일주일 안이에요. 서명한 계약서를 보내고 기한까지 입금하면 준비가 시작되고, 기한을 넘기면 위약금이 생겨요."
-            : "확정과 함께 계산서가 발행되고, admix와 정한 기한까지 입금하면 준비가 시작돼요. 기한을 넘기면 위약금이 생겨요."}{" "}
-          진행 확정은 매장들과의 약속이에요 — 확정 뒤 취소는 {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불이고, 그 뒤는 admix와 협의해요.
-        </p>
+        {/* 확정 뒤 흐름 · 취소 기준 — 줄마다 이름 | 짧은 문장. */}
+        <dl className="mt-[4px] grid grid-cols-[auto_minmax(0,1fr)] gap-x-[14px] gap-y-[8px] rounded-[14px] bg-gray-50 px-[16px] py-[14px] text-[13px] leading-[1.55] dark:bg-gray-100">
+          {[
+            ...(c.requestId
+              ? [
+                  ["계약서", "admix가 금액 · 입금 기한을 적어 보내요."],
+                  ["입금", `계약서를 받은 날부터 ${PAYMENT_NOTICE_DAYS}일 안이에요. 넘기면 위약금이 생겨요.`],
+                  ["준비", "서명한 계약서를 보내고 입금하면 시작해요."],
+                ]
+              : [
+                  ["계산서", "확정과 함께 발행돼요."],
+                  ["입금", "admix와 정한 기한까지예요. 넘기면 위약금이 생겨요."],
+                  ["준비", "입금하면 시작해요."],
+                ]),
+            [
+              "취소",
+              `매장들과의 약속이라 ${CANCEL_HALF_REFUND_DAYS}일 안엔 50%를 빼고 환불해요. 그 뒤엔 admix와 협의해요.`,
+            ],
+          ].map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="font-semibold text-gray-500">{k}</dt>
+              <dd className="text-gray-800">{v}</dd>
+            </div>
+          ))}
+        </dl>
       </ConfirmModal>
 
       {/* 진행 확정 뒤 콜라보 취소 창 — 지금은 여는 버튼이 없다(취소는 어드민에서). */}

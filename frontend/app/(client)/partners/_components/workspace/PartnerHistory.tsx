@@ -82,8 +82,11 @@ function History({ initial }: { initial?: Filter }) {
       (x): x is { c: typeof x.c; status: HistoryStatus } => x.status !== null,
     );
   const years = [...new Set(records.map((x) => x.c.startDate.slice(0, 4)))];
-  // 처음 보는 해 = 기록이 있는 가장 늦은 해(없으면 올해) — 시작이 다음 해인 신청 · 예정도 바로 보이게.
-  const year = pickedYear ?? [...years].sort().at(-1) ?? today.slice(0, 4);
+  // 처음 보는 해 = 올해(올해 기록이 없으면 기록이 있는 가장 늦은 해). 다음 해 신청 · 예정은 목록 끝 버튼으로.
+  const thisYear = today.slice(0, 4);
+  const year =
+    pickedYear ??
+    (years.includes(thisYear) ? thisYear : [...years].sort().at(-1) ?? thisYear);
   const prevYear = years
     .filter((y) => y < year)
     .sort()

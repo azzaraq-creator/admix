@@ -113,12 +113,13 @@ export interface CollabRequestListParams extends PageParams {
 export type StoreRequestKind = "link" | "add" | "field" | "inquiry";
 
 /**
- * 광고주 콜라보 의뢰(081) 목록 조건 — status: new(아직 안 연 것) · viewed(연 것) · cancelled(광고주가 취소, 084) ·
- * 기획안 상태(085: submitted · proposed · revised · confirmed).
+ * 광고주 콜라보 의뢰(081) 목록 조건 — status: active(아직 의뢰 단계 — 접수 · 광고주 확인 중 · 광고주 수정) ·
+ * new(아직 안 연 것) · viewed(연 것) · cancelled(광고주가 취소, 084) · 기획안 상태(085: submitted · proposed · revised · confirmed).
  */
 export interface AdvCollabRequestListParams extends PageParams {
   keyword?: string;
   status?:
+    | "active"
     | "new"
     | "viewed"
     | "cancelled"
@@ -367,6 +368,8 @@ export interface AdminCollabProgress extends AdminCollab {
     photoDue: number;
     /** 재입고를 누른 확정 매장 수 */
     restock: number;
+    /** 철수 방문일(없으면 철수일)이 됐는데 철수 완료를 안 적은 확정 매장 수(119) */
+    removalDue?: number;
   };
 }
 
