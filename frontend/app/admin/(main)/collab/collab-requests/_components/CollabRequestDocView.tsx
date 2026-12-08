@@ -11,7 +11,7 @@ import {
   Tabs,
 } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -97,8 +97,15 @@ const PREP_DOC: Record<Doc["items"][number]["prep"], string> = {
  * 광고주 콜라보 의뢰서(081, 11-11 사용자 "정말 기획안처럼 서류가 보일 수 있게") — 회색 바탕 위 흰 종이 한 장.
  * 번호 붙은 칸(의뢰 개요 → 회사 · 담당자 → 기본안 → 추가 기획 → 희망 매장 → 예상 비용 → 예상 일정 → 남길 말)과
  * 끝맺음(날짜 · 의뢰 회사 · 담당자)으로 읽는다. 예상 비용 · 일정은 광고주가 보낼 때 화면이 보여 준 값이다.
+ * embedded = 콜라보 상세 "의뢰서" 탭 안 — 목록으로 가는 길 · 모집 시작 없이, 의뢰 화면으로 가는 링크만.
  */
-export function CollabRequestDocView({ id }: { id: string }) {
+export function CollabRequestDocView({
+  id,
+  embedded = false,
+}: {
+  id: string;
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const { data: doc, isLoading, isError } = useAdvCollabRequest(id);
 
@@ -116,15 +123,17 @@ export function CollabRequestDocView({ id }: { id: string }) {
     return (
       <div className="flex flex-col items-center gap-[12px] py-[80px]">
         <p className="text-sm text-disabled">의뢰를 찾을 수 없습니다.</p>
-        <Button
-          variant="tertiary"
-          onPress={() => router.push("/admin/collab/collab-requests")}
-        >
-          목록
-        </Button>
+        {!embedded && (
+          <Button
+            variant="tertiary"
+            onPress={() => router.push("/admin/collab/collab-requests")}
+          >
+            목록
+          </Button>
+        )}
       </div>
     );
-  return <RequestDoc doc={doc} />;
+  return <RequestDoc doc={doc} embedded={embedded} />;
 }
 
 /**
@@ -218,7 +227,7 @@ function UnconfirmButton({ doc, onDone }: { doc: Doc; onDone: () => void }) {
   );
 }
 
-function RequestDoc({ doc }: { doc: Doc }) {
+function RequestDoc({ doc, embedded }: { doc: Doc; embedded: boolean }) {
   const [memberOpen, setMemberOpen] = useState(false);
   // 확정 기획안 탭(2026-11-26 사용자: "확정은 확정 전용으로 의뢰서처럼 보이게 따로 탭으로 분리해 줘") — 맨 앞.
   // 광고주는 마지막(admix) 차수를 확정하니 확정 내용 = 마지막 차수 내용.
@@ -260,23 +269,34 @@ function RequestDoc({ doc }: { doc: Doc }) {
     <div className="flex flex-col gap-[16px] md:gap-[20px]">
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         {/* 기획안을 고치는 중엔 목록 대신 이 의뢰 화면으로 돌아온다(11-27 사용자: "수정 페이지에서 뒤로 버튼을 눌렀을 때
-            해당 콜라보 페이지로") — 취소와 같다(고친 게 있으면 버릴지 묻는다). 이 화면 주소라 나가기 확인은 뜨지 않는다. */}
-        <Link
-          href={
-            editingPlan
-              ? advRequestHref(doc.id)
-              : "/admin/collab/collab-requests"
-          }
-          onClick={(e) => {
-            if (!editingPlan) return;
-            e.preventDefault();
-            void planStop.current?.();
-          }}
-          className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
-        >
-          <ChevronLeft className="size-[16px]" />
-          콜라보 의뢰
-        </Link>
+            해당 콜라보 페이지로") — 취소와 같다(고친 게 있으면 버릴지 묻는다). 이 화면 주소라 나가기 확인은 뜨지 않는다.
+            콜라보 상세 의뢰서 탭 안에선 의뢰 화면으로 가는 링크만. */}
+        {embedded ? (
+          <Link
+            href={advRequestHref(doc.id)}
+            className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
+          >
+            {doc.code} · 의뢰 화면 열기
+            <ChevronRight className="size-[16px]" />
+          </Link>
+        ) : (
+          <Link
+            href={
+              editingPlan
+                ? advRequestHref(doc.id)
+                : "/admin/collab/collab-requests"
+            }
+            onClick={(e) => {
+              if (!editingPlan) return;
+              e.preventDefault();
+              void planStop.current?.();
+            }}
+            className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
+          >
+            <ChevronLeft className="size-[16px]" />
+            콜라보 의뢰
+          </Link>
+        )}
         {/* 첨부 기획서 버튼은 뺐다 — 서류 "추가 기획" 칸에서 연다(11-12 사용자). */}
         <span className="flex flex-wrap items-center gap-[8px]">
           {advertiser && (
@@ -295,8 +315,8 @@ function RequestDoc({ doc }: { doc: Doc }) {
           {doc.status !== "cancelled" && !doc.collabId && (
             <CancelRequestButton doc={doc} />
           )}
-          {/* 확정했으면 바로 매장 모집 시작(101, 11-26 사용자) — 열었으면 콜라보 진행 보기. */}
-          {confirmed && (
+          {/* 확정했으면 바로 매장 모집 시작(101) — 열었으면 콜라보 지금 단계 + 보기. */}
+          {confirmed && !embedded && (
             <StartRecruiting
               doc={doc}
               content={confirmed.v.content}

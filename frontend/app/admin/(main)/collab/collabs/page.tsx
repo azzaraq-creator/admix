@@ -1,12 +1,12 @@
 import { AdminCard } from "@/components/admin/AdminCard";
 
-import { CollabProgressView } from "./_components/CollabProgressView";
+import { CollabsBoardView } from "./_components/CollabsBoardView";
 
-/** 콜라보 진행 — 끝나지 않은 콜라보(11-12 사용자, 예전 "콜라보 관리" 목록). 끝난 것은 /admin/collab/results. */
+/** 콜라보 — 매장 모집을 연 콜라보 전부(전체 · 매장 모집 · 계약 · 준비 · 진행 · 결과 탭). 상세는 /admin/collab/collabs/[id]. */
 export default function AdminCollabsPage() {
   return (
     <AdminCard>
-      <CollabProgressView />
+      <CollabsBoardView />
     </AdminCard>
   );
 }

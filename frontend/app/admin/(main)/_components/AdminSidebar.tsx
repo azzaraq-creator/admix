@@ -38,7 +38,7 @@ import {
   useAdminCollabProgress,
   useCollabAdminSummary,
 } from "@/hooks/adminCollab";
-import { useAdminDeals } from "@/hooks/collabContract";
+import { useAdminDeals, useAdminProductionList } from "@/hooks/collabContract";
 import {
   adminAuthApi,
   adminAuthKeys,
@@ -50,6 +50,7 @@ import { todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { admixTodoTotal } from "../collab/_components/dealTurns";
+import { makeTodoCount } from "../collab/production/_components/makeState";
 
 const MASTER_ACCOUNT_TYPE = "마스터 계정";
 
@@ -102,14 +103,14 @@ function ShieldIcon({ className }: { className?: string }) {
 
 // permKey = admin_permission menu_key. "account"(계정 관리)는 마스터 전용.
 // badge = 메뉴 옆 숫자 — 콜라보 "수정 요청" 대기 수 · "제휴사 회원" · "광고주 회원" 사업자등록증 검토 대기 수
-// · "콜라보 의뢰" 접수된 의뢰 수. 묶음(제휴사 관리 · 콜라보 관리) 이름 옆에는 안 숫자를 합쳐 보인다.
+// · "콜라보 의뢰" 기획안 차례 + 모집 시작 전 의뢰 수 · "콜라보 진행" admix 할 일 수 · "admix 제작" 시작할 제작 수. 묶음(제휴사 관리 · 콜라보 관리) 이름 옆에는 안 숫자를 합쳐 보인다.
 type NavBadge =
   | "requestsPending"
   | "partnerBizReviewing"
   | "advertiserBizReviewing"
-  | "collabRequestsSubmitted"
-  | "recruitReady"
-  | "dealsTodo";
+  | "requestTodo"
+  | "collabTodo"
+  | "makeTodo";
 type NavLink = {
   label: string;
   href: string;
@@ -244,33 +245,27 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
     label: "콜라보 관리",
     Icon: ClapIcon,
     links: [
-      // 광고주가 보낸 콜라보 의뢰서(081, 11-11 사용자) — 접수된 수(11-12 사용자, 예전엔 안 연 수만).
+      // 의뢰 → 기획안 → 확정 → 매장 모집 시작까지. 숫자 = 기획안 차례(접수 · 광고주 수정) + 모집 시작 전 확정 의뢰.
       {
         label: "콜라보 의뢰",
         href: "/admin/collab/collab-requests",
         permKey: "collab",
-        badge: "collabRequestsSubmitted",
+        badge: "requestTodo",
       },
-      // 확정한 의뢰를 바로 모집 시작 + 콜라보별 모집 현황(11-26 사용자). 숫자 = 모집 시작을 기다리는 확정 의뢰.
-      {
-        label: "매장 모집",
-        href: "/admin/collab/recruiting",
-        permKey: "collab",
-        badge: "recruitReady",
-      },
-      // 끝나지 않은 콜라보 — 준비할 것(admix 제작물 포함) · 지금 하는 일. 상세도 여기(collabs).
-      // 숫자 = 계약 · 입금에서 admix가 지금 할 일(계약서 보내기 · 계약서 확인 · 입금 지연 · 제작 시작). 처리는 상세 "계약 · 입금" 탭.
+      // 모집을 연 콜라보 전부 — 목록은 단계 탭(매장 모집 · 계약 · 준비 · 진행 · 결과), 상세는 콜라보 하나의 처음부터 끝까지.
+      // 숫자 = 끝나지 않은 콜라보의 admix 할 일 줄 수.
       {
         label: "콜라보 진행",
         href: "/admin/collab/collabs",
         permKey: "collab",
-        badge: "dealsTodo",
+        badge: "collabTodo",
       },
-      // 끝난(완료 · 취소) 콜라보 — 결과 보고서를 보고 PDF로 받는다.
+      // 콜라보마다 admix 제작 — 목록 할 일 · 진행 중 · 완료 → 제작 과정 상세. 숫자 = 입금 뒤 아직 시작하지 않은 항목이 있는 콜라보.
       {
-        label: "콜라보 결과",
-        href: "/admin/collab/results",
+        label: "admix 제작",
+        href: "/admin/collab/production",
         permKey: "collab",
+        badge: "makeTodo",
       },
     ],
   },
@@ -279,9 +274,9 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
 /** 메뉴 옆 숫자 칩의 읽어 주는 글. */
 const BADGE_LABEL: Record<NavBadge, (count: number) => string> = {
   requestsPending: (n) => `대기 ${n}건`,
-  collabRequestsSubmitted: (n) => `접수된 의뢰 ${n}건`,
-  recruitReady: (n) => `모집 시작 전 ${n}건`,
-  dealsTodo: (n) => `콜라보 진행 할 일 ${n}건`,
+  requestTodo: (n) => `처리할 의뢰 ${n}건`,
+  collabTodo: (n) => `admix 할 일 ${n}건`,
+  makeTodo: (n) => `시작할 제작 ${n}건`,
   partnerBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
   advertiserBizReviewing: (n) => `사업자등록증 검토 대기 ${n}명`,
 };
@@ -545,24 +540,27 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   // 콜라보 진행 "admix 할 일" 수 — 카드마다 할 일 줄 수를 더한다(계약 · 입금 + 사진 · 재입고). 1분마다.
   const { data: deals } = useAdminDeals(canCollab, 60 * 1000);
   const { data: progress } = useAdminCollabProgress(canCollab, 60 * 1000);
+  const { data: makes } = useAdminProductionList(canCollab, 60 * 1000);
   const pending = summary?.requestsPending;
   const counts: Record<NavBadge, number | undefined> = {
     requestsPending: pending,
     partnerBizReviewing: summary?.members?.bizReviewing,
     advertiserBizReviewing: summary?.advertisers?.bizReviewing,
-    collabRequestsSubmitted: summary?.collabRequestsSubmitted,
-    recruitReady: summary?.recruitReady,
-    dealsTodo: admixTodoTotal(progress, deals?.items, todayKst()),
+    requestTodo:
+      summary &&
+      (summary.collabRequestsSubmitted ?? 0) + (summary.recruitReady ?? 0),
+    collabTodo: admixTodoTotal(progress, deals?.items, todayKst()),
+    makeTodo: makeTodoCount(makes),
   };
   // 대기 수가 바뀌면(새로 오거나 처리되면) 그 목록도 다시 불러온다 — 숫자와 목록이 어긋나지 않게.
   useRefetchListOnChange(counts.requestsPending, "requests");
   useRefetchListOnChange(counts.partnerBizReviewing, "members");
   useRefetchListOnChange(counts.advertiserBizReviewing, "advertisers");
   // 의뢰 목록은 안 연 수가 바뀔 때도(열어 봐서 "새" 표시가 빠질 때) 다시 불러온다.
-  useRefetchListOnChange(counts.collabRequestsSubmitted, "advRequests");
+  useRefetchListOnChange(summary?.collabRequestsSubmitted, "advRequests");
   useRefetchListOnChange(summary?.collabRequestsNew, "advRequests");
-  // 광고주가 새로 확정하면 매장 모집 화면(collabs 아래)도 다시 불러온다.
-  useRefetchListOnChange(counts.recruitReady, "collabs");
+  // 광고주가 새로 확정하면 모집 시작 전 목록(collabs 아래)도 다시 불러온다.
+  useRefetchListOnChange(summary?.recruitReady, "collabs");
   const badgeOf = (link: NavLink) => (link.badge ? (counts[link.badge] ?? 0) : 0);
   const handleLogout = () => {
     const refreshToken = getAdminRefreshToken();

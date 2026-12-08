@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -680,12 +680,14 @@ class VisitsIn(BaseModel):
 class RemovalsIn(BaseModel):
     participant_ids: list[str] = Field(min_length=1, max_length=500)
     done: bool = True
+    # 철수한 때 — 비면 지금. 이미 적은 매장은 이 때로 고친다.
+    at: datetime | None = None
 
 
 @router.post("/collabs/{collab_id}/removals")
 def record_removals(collab_id: str, body: RemovalsIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """철수 완료 기록(119) — 고른 확정 매장을 철수 완료로(done=false 면 되돌림). 매장 화면은 완료로 본다."""
-    return collab_service.admin_record_removal(db, collab_id, body.participant_ids, body.done)
+    return collab_service.admin_record_removal(db, collab_id, body.participant_ids, body.done, body.at)
 
 
 @router.post("/collabs/{collab_id}/visits")

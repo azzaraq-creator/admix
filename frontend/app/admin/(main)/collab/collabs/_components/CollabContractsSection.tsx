@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 
 import { CollabDateInput } from "../../_components/CollabDateInput";
 import { CollabSection } from "../../_components/collabUi";
+import { DateEditButton, useDateDialog } from "../../_components/useDateDialog";
 
 /*
  * 어드민 콜라보 상세 — 계약서(2026-12-01 사용자: "어드민에서 둘 다 확인 가능하게 해줘 … 매장은 전자서명이니까 매장에게 url을
@@ -49,7 +50,7 @@ import { CollabSection } from "../../_components/collabUi";
  * admix 제작 있으면 제작 시작" — 이름을 "계약 · 입금"으로 넓혔다.
  * - 진행 확정 전: 광고주 진행 답(목표 미달 "이대로 진행") · 광고주 대신 진행 확정(가입 안 한 광고주 · 전화로 받은 확정).
  * - 입금: 광고주 계약서를 확인하면 입금 기한 · 금액을 알린다(기본값 확인일 + 7일 · 확정 매장 금액 합계) → 입금 확인.
- * - admix 제작은 상세의 "admix 제작" 탭(CollabProductionSection)에서 항목마다.
+ * - admix 제작은 "admix 제작" 메뉴의 제작 과정 상세(ProductionItems)에서 항목마다.
  */
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -368,7 +369,7 @@ function StoreChangeName({ name, kind }: { name: string; kind: "dropped" | "adde
   );
 }
 
-/** 보낸 계약서 내용 — 기한 · 계좌, 아래에 매장 금액 · 제작비 묶음과 합계(금액은 오른쪽 끝을 맞춘다). */
+/** 보낸 계약서 금액 — 매장 금액 · 제작비 묶음과 합계(금액은 오른쪽 끝을 맞춘다). 입금 기한 · 받을 계좌는 아래 입금 칸에만. */
 function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: number }) {
   const p = k.payment;
   const costSum = p.productionCosts.reduce((a, c) => a + c.amount, 0);
@@ -381,12 +382,6 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
     : [];
   return (
     <div className="flex w-full flex-col gap-[12px] text-[13px]">
-      <InfoRows
-        rows={[
-          { label: "입금 기한", value: dotDate(p.dueDate), strong: true },
-          { label: "받을 계좌", value: accountText(p.account) },
-        ]}
-      />
       <dl className="grid w-full max-w-[440px] grid-cols-[minmax(0,1fr)_auto] gap-x-[16px] gap-y-[6px]">
         <dt className="font-semibold text-black">매장 금액</dt>
         <dd className="text-right font-semibold text-black">{won(p.storesAmount ?? 0)}</dd>
@@ -462,21 +457,45 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
 function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
   const actions = useAdminContractActions(collabId);
   const { confirm, confirmDialog } = useAdminConfirm();
+  const { ask, dateDialog } = useDateDialog();
   const run = useRun();
   const p = k.payment;
   const contractDone = k.brand?.status === "confirmed";
-  const busy = actions.paid.isPending;
+  const busy = actions.paid.isPending || actions.paymentDue.isPending;
   const resendFirst = Boolean(p.noticedAt && p.storesChanged && !p.paidAt);
-  const markPaid = async (paid: boolean) => {
+  // 입금 확인 — 입금이 실제로 들어온 때를 고른다(처음엔 지금). 이미 확인했으면 그 때만 고친다.
+  const markPaid = async () => {
+    const v = await ask({
+      title: p.paidAt ? "입금된 때 고치기" : "입금을 확인했나요?",
+      description: p.paidAt
+        ? undefined
+        : `${won(p.amount ?? 0)} 입금을 확인하면 광고주 화면이 준비 단계로 넘어가요.`,
+      fields: [{ key: "at", label: "입금된 때", value: p.paidAt, withTime: true, noFuture: true }],
+      confirmText: p.paidAt ? "저장" : "입금 확인",
+    });
+    if (v)
+      void run(
+        actions.paid.mutateAsync({ paid: true, at: v.at }),
+        p.paidAt ? "입금된 때를 고쳤어요." : "입금을 확인했어요.",
+      );
+  };
+  const unpay = async () => {
     const ok = await confirm({
-      title: paid ? "입금을 확인했나요?" : "입금 확인을 되돌릴까요?",
-      description: paid
-        ? `${won(p.amount ?? 0)} 입금을 확인하면 광고주 화면이 준비 단계로 넘어가요.`
-        : "광고주 화면이 다시 입금 대기로 돌아가요.",
-      confirmText: paid ? "입금 확인" : "되돌리기",
+      title: "입금 확인을 되돌릴까요?",
+      description: "광고주 화면이 다시 입금 대기로 돌아가요.",
+      confirmText: "되돌리기",
       cancelText: "닫기",
     });
-    if (ok) void run(actions.paid.mutateAsync(paid), paid ? "입금을 확인했어요." : "입금 확인을 되돌렸어요.");
+    if (ok) void run(actions.paid.mutateAsync({ paid: false }), "입금 확인을 되돌렸어요.");
+  };
+  // 입금 기한만 고치기 — 계약서를 다시 보내지 않고. 광고주 화면에도 바로 보인다.
+  const changeDue = async () => {
+    const v = await ask({
+      title: "입금 기한 고치기",
+      description: "계약서를 다시 보내지 않고 기한만 바꿔요. 광고주 화면에도 바로 보여요.",
+      fields: [{ key: "due", label: "입금 기한", value: p.dueDate, min: todayKst() }],
+    });
+    if (v) void run(actions.paymentDue.mutateAsync(v.due), "입금 기한을 바꿨어요.");
   };
 
   const chip = p.paidAt ? (
@@ -516,11 +535,22 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
                         {dueLeft(p.dueDate)}
                       </span>
                     )}
+                    {!p.paidAt && (
+                      <DateEditButton label="입금 기한" onPress={() => void changeDue()} isDisabled={busy} />
+                    )}
                   </>
                 ),
               },
               { label: "받을 계좌", value: accountText(p.account) },
-              !!p.paidAt && { label: "입금 확인", value: dotDateTime(p.paidAt) },
+              !!p.paidAt && {
+                label: "입금 확인",
+                value: (
+                  <>
+                    {dotDateTime(p.paidAt)}
+                    <DateEditButton label="입금된 때" onPress={() => void markPaid()} isDisabled={busy} />
+                  </>
+                ),
+              },
             ]}
           />
         )
@@ -532,17 +562,18 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
         </p>
       )}
       {contractDone && !p.paidAt && (
-        <Button size="sm" onPress={() => void markPaid(true)} isDisabled={busy || resendFirst}>
+        <Button size="sm" onPress={() => void markPaid()} isDisabled={busy || resendFirst}>
           <Check className="size-[14px]" />
           입금 확인
         </Button>
       )}
       {p.paidAt && (
-        <Button size="sm" variant="tertiary" onPress={() => void markPaid(false)} isDisabled={busy}>
+        <Button size="sm" variant="tertiary" onPress={() => void unpay()} isDisabled={busy}>
           입금 확인 되돌리기
         </Button>
       )}
       {confirmDialog}
+      {dateDialog}
     </StepBox>
   );
 }
@@ -555,7 +586,7 @@ const BRAND_COLOR: Record<BrandContract["status"], "default" | "warning" | "succ
 
 function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; sent: boolean }) {
   const actions = useAdminContractActions(collabId);
-  const { confirm, confirmDialog } = useAdminConfirm();
+  const { ask, dateDialog } = useDateDialog();
   const { success, error } = useSonner();
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = actions.upload.isPending || actions.confirm.isPending || actions.reopen.isPending;
@@ -585,17 +616,34 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
       error("파일을 받지 못했어요", extractApiError(err));
     }
   };
+  // 확인한 때를 고른다(처음엔 지금) — 광고주가 보낸 스캔본은 받은 날보다 앞설 수 없다. 이미 확인했으면 그 때만 고친다.
   const confirmBrand = async () => {
     const direct = b.receivedVia === "direct" || !b.hasFile;
-    const ok = await confirm({
-      title: direct ? "원본을 받았나요?" : "스캔본을 확인했나요?",
-      description: direct
-        ? "원본 계약서를 받았으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요."
-        : "서명 · 날인을 확인했으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요.",
-      confirmText: "확인 완료",
-      cancelText: "닫기",
+    const done = b.status === "confirmed";
+    const v = await ask({
+      title: done ? "확인한 때 고치기" : direct ? "원본을 받았나요?" : "스캔본을 확인했나요?",
+      description: done
+        ? undefined
+        : direct
+          ? "원본 계약서를 받았으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요."
+          : "서명 · 날인을 확인했으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요.",
+      fields: [
+        {
+          key: "at",
+          label: direct ? "원본을 받은 때" : "확인한 때",
+          value: b.confirmedAt,
+          withTime: true,
+          noFuture: true,
+          min: !direct && b.submittedAt ? dotDateTime(b.submittedAt).slice(0, 10).replaceAll(".", "-") : undefined,
+        },
+      ],
+      confirmText: done ? "저장" : "확인 완료",
     });
-    if (ok) void run(actions.confirm.mutateAsync(), "광고주 계약서를 확인 완료로 바꿨어요.");
+    if (v)
+      void run(
+        actions.confirm.mutateAsync(v.at),
+        done ? "확인한 때를 고쳤어요." : "광고주 계약서를 확인 완료로 바꿨어요.",
+      );
   };
 
   const via =
@@ -622,7 +670,15 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
           },
           !!via && { label: "받은 방법", value: via },
           !!b.submittedAt && { label: "받은 때", value: dotDateTime(b.submittedAt) },
-          !!b.confirmedAt && { label: "확인한 때", value: dotDateTime(b.confirmedAt) },
+          !!b.confirmedAt && {
+            label: "확인한 때",
+            value: (
+              <>
+                {dotDateTime(b.confirmedAt)}
+                <DateEditButton label="확인한 때" onPress={() => void confirmBrand()} isDisabled={busy} />
+              </>
+            ),
+          },
         ]}
       />
       {!sent && <p className="text-[13px] text-tone-4a5565">계약서를 보내면 광고주가 서명해 보내요.</p>}
@@ -652,7 +708,7 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
           </Button>
         </div>
       )}
-      {confirmDialog}
+      {dateDialog}
     </div>
   );
 }

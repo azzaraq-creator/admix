@@ -212,15 +212,36 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     assert adm["brand"]["status"] == "submitted" and adm["brand"]["confirmedAt"] is None
     adm = cc.admin_upload_brand(db, cid, _file("admix.pdf"))
     assert adm["brand"]["status"] == "confirmed" and adm["brand"]["receivedVia"] == "admin"
+    # 확인한 때 고치기 — 받은 때보다 앞설 수 없다.
+    with pytest.raises(HTTPException) as e:
+        cc.admin_confirm_brand(db, cid, datetime.now(timezone.utc) - timedelta(days=30))
+    assert e.value.status_code == 400
     path, name = cc.admin_brand_file(db, cid)
     assert name == "admix.pdf"
     listed = cc.admin_list(db)
     mine = next(v for v in listed["items"] if v["collabId"] == str(cid))
     assert mine["stage"] == "payment" and listed["counts"]["paymentWait"] >= 1
 
+    # 입금 기한만 고치기 — 계약서를 다시 보내지 않고. 지난 날은 막는다.
+    adm = cc.admin_set_payment_due(db, cid, due + timedelta(days=3))
+    assert adm["payment"]["dueDate"] == (due + timedelta(days=3)).isoformat()
+    with pytest.raises(HTTPException) as e:
+        cc.admin_set_payment_due(db, cid, today - timedelta(days=1))
+    assert e.value.status_code == 400
+
     # 입금 확인 → admix 제작(입금 뒤에만) 시작 · 완료 → 준비 끝. 입금 확인 뒤엔 기한을 못 바꾼다.
     adm = cc.admin_mark_paid(db, cid, True)
     assert adm["stage"] == "production" and adm["payment"]["paidAt"]
+    # 입금이 실제로 들어온 때로 고치기 — 앞으로의 때는 막는다. 확인 뒤엔 기한도 못 고친다.
+    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    adm = cc.admin_mark_paid(db, cid, True, yesterday)
+    assert abs(datetime.fromisoformat(adm["payment"]["paidAt"]) - yesterday) < timedelta(seconds=1)
+    with pytest.raises(HTTPException) as e:
+        cc.admin_mark_paid(db, cid, True, datetime.now(timezone.utc) + timedelta(days=1))
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        cc.admin_set_payment_due(db, cid, due)
+    assert e.value.status_code == 409
     # 입금 확인 뒤엔 계약서 확인도 되돌릴 수 없다.
     with pytest.raises(HTTPException) as e:
         cc.admin_reopen_brand(db, cid)

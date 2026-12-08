@@ -9,11 +9,11 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from src.config import get_settings
 from src.models.collab import Collab
@@ -29,7 +29,8 @@ from src.services import partners_service as ps
 PRODUCTION_STEPS = ("draft", "process", "done")
 PRODUCTION_PHOTO_MAX_PER_STEP = 20
 PRODUCTION_PHOTO_FOLDER = "collab-production"
-PRODUCTION_ACTIONS = ("start", "note", "done", "undone", "reset")
+# start_at · done_at — 이미 남은 시작 · 완료 때만 고친다(실제로 한 때).
+PRODUCTION_ACTIONS = ("start", "note", "done", "undone", "reset", "start_at", "done_at")
 START_NOTE_MAX = 1000
 
 
@@ -111,6 +112,73 @@ def admin_get(db: Session, collab_id: str) -> dict:
     return _view(db, collab)
 
 
+def admin_list(db: Session) -> dict:
+    """어드민 "admix 제작" 메뉴 — 취소하지 않은 콜라보마다 한 줄, 그 안에 admix 제작 항목(지금 진행 항목만), 설치일 순.
+    할 일 · 진행 중 · 완료와 상태(진행 확정 전 · 입금 대기 · 시작 전 · 제작 중 · 제작 완료)는 화면이 시각으로 정한다."""
+    collabs = [
+        c
+        for c in db.query(Collab).filter(Collab.status != "cancelled").order_by(Collab.install_date).all()
+        if cc.production_entries(c)
+    ]
+    if not collabs:
+        return {"items": []}
+    ids = [c.id for c in collabs]
+    counts = cs._counts(db, ids)
+    deals = {d.collab_id: d for d in db.query(CollabDeal).filter(CollabDeal.collab_id.in_(ids))}
+    rows = {
+        (r.collab_id, r.label): r
+        for r in db.query(CollabProductionItem)
+        .options(selectinload(CollabProductionItem.photos))
+        .filter(CollabProductionItem.collab_id.in_(ids))
+    }
+    out: list[dict] = []
+    for c in collabs:
+        deal = deals.get(c.id)
+        if deal is not None and deal.cancelled_at:
+            continue
+        info = cs.admin_serialize(c, counts.get(c.id))
+        costs = {x["label"]: x["amount"] for x in cc._costs(deal)}
+        makes = []
+        for name, kind in cc.production_entries(c):
+            row = rows.get((c.id, name))
+            makes.append(
+                {
+                    "label": name,
+                    "kind": kind if kind and kind != name else None,
+                    "cost": costs.get(name),
+                    "startedAt": _iso(row.started_at) if row else None,
+                    "doneAt": _iso(row.done_at) if row else None,
+                    "photos": len(row.photos) if row else 0,
+                }
+            )
+        out.append(
+            {
+                "collab": {
+                    k: info[k]
+                    for k in (
+                        "id",
+                        "title",
+                        "brandName",
+                        "brandImageUrl",
+                        "phase",
+                        "proceededAt",
+                        "installDate",
+                        "startDate",
+                        "endDate",
+                        "targetStores",
+                        "counts",
+                        "quantity",
+                    )
+                },
+                "paidAt": _iso(deal.paid_at) if deal else None,
+                # 입금 기한 — 계약서를 보낼 때 정한다(입금을 기다리는 콜라보 카드).
+                "payDue": deal.payment_due.isoformat() if deal and deal.payment_due else None,
+                "makes": makes,
+            }
+        )
+    return {"items": out}
+
+
 def advertiser_get(db: Session, user: User, request_id: str) -> dict:
     """광고주 콜라보 상세 — 내 의뢰의 admix 제작 진행 · 사진. 어드민 화면에서 시작 메모(업체 · 수량 등 admix 내부 기록) ·
     올린 관리자 · 사진 한도와 진행 항목에서 빠진 기록은 뺀다. 입금 전에도 항목은 보인다(진행 없이)."""
@@ -168,25 +236,42 @@ def _row(db: Session, collab: Collab, label: str) -> CollabProductionItem:
     return row
 
 
-def admin_act(db: Session, collab_id: str, label: str, action: str, note: str | None = None) -> dict:
-    """항목 하나 — start(어떻게 시작했는지와 함께) · note(시작 메모 고치기) · done · undone(완료 되돌리기) · reset(시작 되돌리기)."""
+def admin_act(
+    db: Session, collab_id: str, label: str, action: str, note: str | None = None, at: datetime | None = None
+) -> dict:
+    """항목 하나 — start(어떻게 시작했는지와 함께) · note(시작 메모 고치기) · done · undone(완료 되돌리기) · reset(시작 되돌리기)
+    · start_at · done_at(남은 시작 · 완료 때 고치기). at 은 실제로 한 때 — start · done 에서 비면 지금."""
     if action not in PRODUCTION_ACTIONS:
         raise HTTPException(status_code=400, detail="알 수 없는 요청이에요.")
     collab = cs._get_collab(db, collab_id)
     deal = _editable(db, collab)
     row = _row(db, collab, label)
-    now = datetime.now(timezone.utc)
     text = (note or "").strip()[:START_NOTE_MAX] or None
     if action == "start":
         row.start_note = text
-        row.started_at = row.started_at or now
+        row.started_at = row.started_at or cs.chosen_at(at, "제작 시작")
     elif action == "note":
         if not row.started_at:
             raise HTTPException(status_code=409, detail="제작을 시작한 뒤에 고칠 수 있어요.")
         row.start_note = text
     elif action == "done":
-        row.started_at = row.started_at or now
-        row.done_at = row.done_at or now
+        when = cs.chosen_at(at, "제작 완료")
+        row.started_at = row.started_at or when
+        row.done_at = row.done_at or when
+    elif action == "start_at":
+        if not row.started_at or at is None:
+            raise HTTPException(status_code=409, detail="제작을 시작한 뒤에 고칠 수 있어요.")
+        when = cs.chosen_at(at, "제작 시작")
+        if row.done_at and when > row.done_at:
+            raise HTTPException(status_code=400, detail="시작한 때는 완료한 때보다 뒤일 수 없어요.")
+        row.started_at = when
+    elif action == "done_at":
+        if not row.done_at or at is None:
+            raise HTTPException(status_code=409, detail="제작을 마친 뒤에 고칠 수 있어요.")
+        when = cs.chosen_at(at, "제작 완료")
+        if row.started_at and when < row.started_at:
+            raise HTTPException(status_code=400, detail="완료한 때는 시작한 때보다 앞설 수 없어요.")
+        row.done_at = when
     elif action == "undone":
         row.done_at = None
     else:

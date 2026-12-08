@@ -73,6 +73,19 @@ def today_kst() -> date:
     return datetime.now(KST).date()
 
 
+def chosen_at(at: datetime | None, label: str) -> datetime:
+    """실제로 한 때 — 어드민이 고른 시각(입금 확인 · 계약서 확인 · 제작 · 철수 기록). 비면 지금.
+    앞으로의 시각은 막는다(기기 시계 차이로 몇 분은 봐준다). 시간대가 없으면 한국 시각으로 본다."""
+    now = datetime.now(timezone.utc)
+    if at is None:
+        return now
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=KST)
+    if at > now + timedelta(minutes=5):
+        raise HTTPException(status_code=400, detail=f"{label} 때는 지금보다 뒤일 수 없어요.")
+    return at
+
+
 def _d(v: date | None) -> str | None:
     return v.isoformat() if v else None
 
@@ -1341,6 +1354,16 @@ def _detail(db: Session, c: Collab) -> dict:
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
     out["advertiserLog"] = _advertiser_log(db, c, parts)
     out["storeChanges"] = _store_changes(db, c)
+    # 이 콜라보를 연 의뢰 — 상세 "의뢰서" 탭이 그 의뢰서 · 기획안 차수를 읽는다(어드민이 바로 만든 콜라보는 없음).
+    from src.models.advertiser_collab_request import AdvertiserCollabRequest
+
+    req = (
+        db.query(AdvertiserCollabRequest.id, AdvertiserCollabRequest.code)
+        .filter(AdvertiserCollabRequest.collab_id == c.id)
+        .first()
+    )
+    out["requestId"] = str(req.id) if req else None
+    out["requestCode"] = req.code if req else None
     # 검토 대기 점검 사진 수(118) — 참여 매장 탭 숫자.
     out["photoReview"] = collab_photo_review_count(c)
     return out
@@ -2003,23 +2026,28 @@ def admin_send_visits(db: Session, collab_id: str, kind: str, rows: list[dict]) 
     return _detail(db, c)
 
 
-def admin_record_removal(db: Session, collab_id: str, participant_ids: list[str], done: bool) -> dict:
-    """철수 완료 기록(119) — 고른 확정 매장마다 지금 시각으로 적고(done), 잘못 적었으면 되돌린다.
-    매장 화면은 기록이 있으면 완료로, 어드민은 확정 매장이 모두 철수하면 콜라보를 완료로 본다. 참여 이력에 한 줄씩."""
+def admin_record_removal(
+    db: Session, collab_id: str, participant_ids: list[str], done: bool, at: datetime | None = None
+) -> dict:
+    """철수 완료 기록(119) — 고른 확정 매장마다 철수한 때(at, 비면 지금)로 적고(done), 잘못 적었으면 되돌린다.
+    이미 적은 매장에 at 을 주면 그 때로 고친다. 매장 화면은 기록이 있으면 완료로,
+    어드민은 확정 매장이 모두 철수하면 콜라보를 완료로 본다. 참여 이력에 한 줄씩(때 고치기는 이력 없이)."""
     c = _get_collab(db, collab_id)
     if c.status == "cancelled":
         raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
     if not participant_ids:
         raise HTTPException(status_code=400, detail="매장을 골라 주세요.")
-    now = datetime.now(timezone.utc)
+    when = chosen_at(at, "철수한")
     for pid in participant_ids:
         p = _get_participant(db, str(pid))
         name = p.store.name if p.store else "매장"
         if p.collab_id != c.id or p.status != "confirmed":
             raise HTTPException(status_code=400, detail=f"{name}: 확정한 매장만 철수를 기록할 수 있어요.")
         if done and p.removed_at is None:
-            p.removed_at = now
+            p.removed_at = when
             _log(p, "removed", "admix")
+        elif done and at is not None:
+            p.removed_at = when
         elif not done and p.removed_at is not None:
             p.removed_at = None
             _log(p, "removal_undone", "admix")

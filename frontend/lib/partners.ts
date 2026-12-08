@@ -477,6 +477,8 @@ export interface AdminPartnersStore extends PartnersStore {
   gradeScores?: GradeScores;
   /** 상세 조회 때만 — 처리 전 수정 요청 수. */
   requestsPending?: number;
+  /** 등록 응답만 — 회원 없이 등록하면 영업 기록에 남은 줄 id, 회원이 있으면 null. */
+  leadId?: string | null;
   /** 목록 조회 때만 — 콜라보 응답 수. participated 는 매장 상세와 같은 기준. */
   collabResponses?: StoreCollabCounts & {
     /** 참여 — 확정까지 된 것(확정 뒤 콜라보가 취소돼도 센다). */
@@ -927,8 +929,11 @@ export interface AdminCollabDetail extends AdminCollab {
   advertiserLog?: AdminCollabAdvertiserLog[];
   /** 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장(대리 확정), 남긴 순. */
   storeChanges?: AdminStoreChange[];
-  /** 검토 대기 사진 수(118) — 참여 매장 탭 숫자. 취소한 콜라보는 0. */
+  /** 검토 대기 사진 수(118) — 진행 탭 숫자. 취소한 콜라보는 0. */
   photoReview?: number;
+  /** 이 콜라보를 연 의뢰(id · 문서 번호) — 상세 "의뢰서" 탭. 어드민이 바로 만든 콜라보는 null. */
+  requestId?: string | null;
+  requestCode?: string | null;
 }
 
 /** 매장 변동 진행 — 찾는 중 · 광고주 답 기다림 · 광고주 거절 · 매장 확정 기다림 · 확정 안 됨(매장 거절 · 기한 지남) · 대체 완료. */

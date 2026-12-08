@@ -92,6 +92,10 @@ export interface CollabLead {
   storeCode: string;
   /** 그 매장의 지금 공개 상태 — 확정 전이면 "". 확정 뒤 업체 정보 탭 "공개 상태"가 이 값을 보여 준다(11-19). */
   storeStatus: "active" | "hidden" | "";
+  /** 그 매장에 연결 회원이 있는지 — 있으면 협업 확정 매장 탭에도 보인다(매장 관리는 연결 회원으로 나뉜다). */
+  storeLinked: boolean;
+  /** 매장 등록에서 생긴 줄 — 매장 값을 따라가는 거울이라 지우면 매장도 지워진다. */
+  fromStore: boolean;
   /** 광고주 지도 위치(090) — 주소(없으면 지번주소)를 화면이 카카오 지도로 찾아 저장한다. 없으면 지도에 안 뜬다. */
   latitude: number | null;
   longitude: number | null;
@@ -138,6 +142,8 @@ export type CollabLeadPayload = Partial<
     | "storeId"
     | "storeCode"
     | "storeStatus"
+    | "storeLinked"
+    | "fromStore"
     | "latitude"
     | "longitude"
     | "mediaId"

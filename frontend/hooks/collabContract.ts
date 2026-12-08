@@ -8,6 +8,7 @@ import type {
   AdminCollabContracts,
   AdminCollabDeals,
   AdminCollabProduction,
+  AdminProductionCollab,
   AdvertiserContract,
   CollabDeal,
   ProductionAction,
@@ -66,9 +67,10 @@ export const contractApi = {
       .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/file`, form)
       .then((r) => r.data);
   },
-  adminConfirm: (collabId: string) =>
+  /** 확인한 때(at, ISO)를 주면 그 때로 — 이미 확인했으면 때만 고친다. */
+  adminConfirm: (collabId: string, at?: string) =>
     api
-      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/confirm`)
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/contracts/brand/confirm`, { at: at ?? null })
       .then((r) => r.data),
   adminReopen: (collabId: string) =>
     api
@@ -93,11 +95,24 @@ export const contractApi = {
     },
   ) =>
     api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment`, body).then((r) => r.data),
-  adminPaid: (collabId: string, paid: boolean) =>
-    api.post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/paid`, { paid }).then((r) => r.data),
+  /** 입금이 실제로 들어온 때(at, ISO)를 주면 그 때로 — 이미 확인했으면 때만 고친다. */
+  adminPaid: (collabId: string, paid: boolean, at?: string) =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/paid`, { paid, at: at ?? null })
+      .then((r) => r.data),
+  /** 입금 기한만 고치기 — 계약서를 보낸 뒤 · 입금 확인 전. */
+  adminPaymentDue: (collabId: string, dueDate: string) =>
+    api
+      .post<AdminCollabContracts>(`/admin/collab/collabs/${enc(collabId)}/payment/due`, { due_date: dueDate })
+      .then((r) => r.data),
   adminProduction: (collabId: string) =>
     api.get<AdminCollabProduction>(`/admin/collab/collabs/${enc(collabId)}/production`).then((r) => r.data),
-  adminProductionAct: (collabId: string, body: { label: string; action: ProductionAction; note?: string }) =>
+  adminProductionList: () =>
+    api.get<{ items: AdminProductionCollab[] }>("/admin/collab/production").then((r) => r.data.items),
+  adminProductionAct: (
+    collabId: string,
+    body: { label: string; action: ProductionAction; note?: string; at?: string },
+  ) =>
     api
       .post<AdminCollabProduction>(`/admin/collab/collabs/${enc(collabId)}/production/item`, body)
       .then((r) => r.data),
@@ -126,6 +141,7 @@ export const contractKeys = {
   public: (token: string) => ["collab-contract", "public", token] as const,
   admin: (collabId: string) => ["collab-contract", "admin", collabId] as const,
   adminProduction: (collabId: string) => ["collab-contract", "admin-production", collabId] as const,
+  adminProductionList: () => ["collab-contract", "admin-production-list"] as const,
   adminStore: (contractId: string) => ["collab-contract", "admin-store", contractId] as const,
 };
 
@@ -211,12 +227,13 @@ export function useAdminContractActions(collabId: string) {
   const put = (data: AdminCollabContracts) => {
     qc.setQueryData(contractKeys.admin(collabId), data);
     void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
-    // 입금 확인 · 되돌리기로 admix 제작 탭의 잠금이 바뀐다.
+    // 입금 확인 · 되돌리기로 admix 제작 탭의 잠금 · 제작 메뉴 상태가 바뀐다.
     void qc.invalidateQueries({ queryKey: contractKeys.adminProduction(collabId) });
+    void qc.invalidateQueries({ queryKey: contractKeys.adminProductionList() });
   };
   return {
     upload: useMutation({ mutationFn: (file: File) => contractApi.adminUpload(collabId, file), onSuccess: put }),
-    confirm: useMutation({ mutationFn: () => contractApi.adminConfirm(collabId), onSuccess: put }),
+    confirm: useMutation({ mutationFn: (at?: string) => contractApi.adminConfirm(collabId, at), onSuccess: put }),
     reopen: useMutation({ mutationFn: () => contractApi.adminReopen(collabId), onSuccess: put }),
     proceed: useMutation({ mutationFn: () => contractApi.adminProceed(collabId), onSuccess: put }),
     notice: useMutation({
@@ -228,7 +245,14 @@ export function useAdminContractActions(collabId: string) {
       }) => contractApi.adminNotice(collabId, body),
       onSuccess: put,
     }),
-    paid: useMutation({ mutationFn: (paid: boolean) => contractApi.adminPaid(collabId, paid), onSuccess: put }),
+    paid: useMutation({
+      mutationFn: (v: { paid: boolean; at?: string }) => contractApi.adminPaid(collabId, v.paid, v.at),
+      onSuccess: put,
+    }),
+    paymentDue: useMutation({
+      mutationFn: (dueDate: string) => contractApi.adminPaymentDue(collabId, dueDate),
+      onSuccess: put,
+    }),
   };
 }
 
@@ -240,17 +264,28 @@ export function useAdminProduction(collabId: string) {
   });
 }
 
-/** 제작 항목 동작 · 사진 — 받은 값으로 탭을 바로 고치고, 전체 제작 시작 · 완료가 바뀌니 거래도 다시 읽는다. */
+/** 어드민 "admix 제작" 메뉴 — 콜라보마다 한 줄(그 안에 admix 제작 항목), 설치일 순. 사이드 메뉴 숫자도 이 목록. */
+export function useAdminProductionList(enabled = true, refetchInterval?: number) {
+  return useQuery({
+    queryKey: contractKeys.adminProductionList(),
+    queryFn: contractApi.adminProductionList,
+    enabled,
+    refetchInterval,
+  });
+}
+
+/** 제작 항목 동작 · 사진 — 받은 값으로 탭을 바로 고치고, 전체 제작 시작 · 완료가 바뀌니 거래 · 제작 메뉴도 다시 읽는다. */
 export function useAdminProductionActions(collabId: string) {
   const qc = useQueryClient();
   const put = (data: AdminCollabProduction) => {
     qc.setQueryData(contractKeys.adminProduction(collabId), data);
     void qc.invalidateQueries({ queryKey: contractKeys.admin(collabId) });
     void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
+    void qc.invalidateQueries({ queryKey: contractKeys.adminProductionList() });
   };
   return {
     act: useMutation({
-      mutationFn: (body: { label: string; action: ProductionAction; note?: string }) =>
+      mutationFn: (body: { label: string; action: ProductionAction; note?: string; at?: string }) =>
         contractApi.adminProductionAct(collabId, body),
       onSuccess: put,
     }),

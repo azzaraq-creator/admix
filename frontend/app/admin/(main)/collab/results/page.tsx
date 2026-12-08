@@ -1,12 +1,8 @@
-import { AdminCard } from "@/components/admin/AdminCard";
+import { redirect } from "next/navigation";
 
-import { ResultListView } from "./_components/ResultListView";
+import { collabsHref } from "../_components/collabStage";
 
-/** 콜라보 결과 — 끝난(완료 · 취소) 콜라보와 결과 보고서(11-12 사용자). */
-export default function AdminCollabResultsPage() {
-  return (
-    <AdminCard>
-      <ResultListView />
-    </AdminCard>
-  );
+/** 예전 메뉴 주소 — "콜라보 진행" 목록 결과 탭으로 보낸다. */
+export default function Page() {
+  redirect(collabsHref("result"));
 }

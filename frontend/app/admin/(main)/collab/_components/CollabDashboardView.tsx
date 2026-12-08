@@ -3,15 +3,21 @@
 import Link from "next/link";
 
 import { LoadingState } from "@/components/common/RouteStates";
-import { useCollabAdminSummary } from "@/hooks/adminCollab";
-import { useAdminDeals } from "@/hooks/collabContract";
+import {
+  useAdminCollabProgress,
+  useCollabAdminSummary,
+} from "@/hooks/adminCollab";
+import { useAdminDeals, useAdminProductionList } from "@/hooks/collabContract";
 import { dotDateTime } from "@/lib/adminCollab";
-import type { AdminCollabDeals } from "@/lib/collabContract";
 import type { CollabAdminSummary } from "@/lib/partners";
+import { todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { CollabCalendar } from "./CollabCalendar";
+import { COLLAB_REQUESTS_HREF, collabsHref } from "./collabStage";
 import { CollabPageHead } from "./collabUi";
+import { admixTodoKinds, type TodoKind } from "./dealTurns";
+import { PRODUCTION_HREF, makeTodoCount } from "../production/_components/makeState";
 
 type Stat = {
   label: string;
@@ -26,12 +32,108 @@ type Stat = {
 
 type Group = { title: string; stats: Stat[]; className: string };
 
+const PREP = collabsHref("prepare");
+const RUN = collabsHref("run");
+
 /**
- * 대시보드 숫자 묶음 — 제휴사 가입 · 회원 · 매장 · 콜라보(11-30 사용자 "분류해서 보여줘" · "제휴사 신규(오늘) 가입자와 누적 가입자").
- * 임시 승인은 11-18에 없앴으니 칸도 뺐다(11-30 사용자 "이거 없어졌으니까 대시보드에서도 빼줘").
- * xl 은 8칸 격자에 3 · 2 · 3칸 — 묶음이 달라도 숫자 칸 폭이 같다.
+ * 대시보드 숫자 묶음 — 위 두 줄은 콜라보 흐름 순서(의뢰 → 매장 모집 → 계약 · 준비 → 콜라보 진행), 그 아래 회원 · 매장 · 제휴사 가입.
+ * 의뢰 숫자는 "콜라보 의뢰" 메뉴, 나머지는 "콜라보 진행" 목록의 그 단계 탭으로 간다.
+ * 계약 · 준비 · 콜라보 진행 숫자는 사이드 메뉴 숫자와 같은 할 일 줄을 종류별로 센다("건" = 그 일이 있는 콜라보 수).
+ * xl 은 8칸 격자 — 2 · 1 · 5 / 5 · 3 / 3, 묶음이 달라도 숫자 칸 폭이 같다.
  */
-const groupsOf = (s: CollabAdminSummary): Group[] => [
+const groupsOf = (
+  s: CollabAdminSummary,
+  k: Partial<Record<TodoKind, number>>,
+  makeTodo: number | undefined,
+): Group[] => [
+  {
+    title: "의뢰",
+    className: "xl:col-span-2",
+    stats: [
+      {
+        label: "기획안 차례",
+        unit: "건",
+        hint: "접수됐거나 광고주가 고쳐 보낸 의뢰 — 기획안을 보낼 차례",
+        value: s.collabRequestsSubmitted ?? 0,
+        href: COLLAB_REQUESTS_HREF,
+        todo: true,
+      },
+      {
+        label: "모집 시작 전",
+        unit: "건",
+        hint: "광고주가 확정했는데 아직 매장 모집을 열지 않은 의뢰",
+        value: s.recruitReady ?? 0,
+        href: COLLAB_REQUESTS_HREF,
+        todo: true,
+      },
+    ],
+  },
+  {
+    title: "매장 모집",
+    className: "xl:col-span-1",
+    stats: [
+      {
+        label: "매장 확정 대기",
+        unit: "곳",
+        hint: "확정 요청을 받고 아직 확정 전인 매장",
+        value: s.confirmWaiting,
+        href: collabsHref("recruit"),
+        todo: true,
+      },
+    ],
+  },
+  {
+    title: "계약 · 준비",
+    className: "md:col-span-2 xl:col-span-5",
+    stats: [
+      { label: "계약서 보내기", unit: "건", hint: "진행을 확정했거나 매장이 바뀌어 금액 · 입금 기한을 정해 계약서를 보낼 콜라보", value: (k.notice ?? 0) + (k.resend ?? 0), href: PREP, todo: true },
+      { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인할 콜라보", value: k.brandReview ?? 0, href: PREP, todo: true },
+      { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전인 콜라보", value: k.overdue ?? 0, href: PREP, todo: true },
+      { label: "제작 시작", unit: "건", hint: "입금을 확인했는데 아직 시작하지 않은 admix 제작 항목이 있는 콜라보", value: makeTodo ?? 0, href: PRODUCTION_HREF, todo: true },
+      { label: "대체 매장 제안", unit: "건", hint: "진행 불가 매장의 대체 매장을 다시 제안할 콜라보", value: k.storeChange ?? 0, href: PREP, todo: true },
+    ],
+  },
+  {
+    title: "설치 · 진행",
+    className: "md:col-span-2 xl:col-span-5",
+    stats: [
+      { label: "설치 사진 없음", unit: "건", hint: "설치일이 지났는데 설치 사진이 없는 매장이 있는 콜라보", value: k.install ?? 0, href: RUN, todo: true },
+      { label: "점검 사진 검토", unit: "건", hint: "매장이 올린 점검 사진을 검토해 광고주에게 공개할 콜라보", value: k.photoReview ?? 0, href: RUN, todo: true },
+      { label: "점검 사진 늦음", unit: "건", hint: "점검일이 지났는데 사진이 없는 매장이 있는 콜라보", value: k.photoDue ?? 0, href: RUN, todo: true },
+      { label: "재입고 요청", unit: "건", hint: "매장이 재입고를 누른 콜라보", value: k.restock ?? 0, href: RUN, todo: true },
+      { label: "철수 기록", unit: "건", hint: "철수일이 됐는데 철수 완료를 적지 않은 매장이 있는 콜라보", value: k.removal ?? 0, href: RUN, todo: true },
+    ],
+  },
+  {
+    title: "회원 · 매장",
+    className: "xl:col-span-3",
+    stats: [
+      {
+        label: "제휴사 등록증",
+        unit: "명",
+        hint: "제휴사 회원이 올린 사업자등록증 — 보고 인증 완료 · 반려",
+        value: s.members.bizReviewing,
+        href: "/admin/collab/members?biz=reviewing",
+        todo: true,
+      },
+      {
+        label: "광고주 등록증",
+        unit: "명",
+        hint: "광고주 회원이 올린 사업자등록증 — 보고 인증 완료 · 반려",
+        value: s.advertisers.bizReviewing,
+        href: "/admin/collab/advertisers?biz=reviewing",
+        todo: true,
+      },
+      {
+        label: "매장 수정 요청",
+        unit: "건",
+        hint: "제휴사가 보낸 매장 수정 요청",
+        value: s.requestsPending,
+        href: "/admin/collab/requests",
+        todo: true,
+      },
+    ],
+  },
   {
     title: "제휴사 가입",
     className: "xl:col-span-3",
@@ -59,79 +161,7 @@ const groupsOf = (s: CollabAdminSummary): Group[] => [
       },
     ],
   },
-  {
-    title: "회원 · 매장",
-    className: "xl:col-span-2",
-    stats: [
-      {
-        label: "사업자 확인 대기",
-        unit: "명",
-        hint: "올린 등록증을 보고 인증 완료 · 반려",
-        value: s.members.bizReviewing,
-        href: "/admin/collab/members?biz=reviewing",
-        todo: true,
-      },
-      {
-        label: "수정 요청",
-        unit: "건",
-        hint: "제휴사가 보낸 매장 수정 요청",
-        value: s.requestsPending,
-        href: "/admin/collab/requests",
-        todo: true,
-      },
-    ],
-  },
-  {
-    title: "콜라보",
-    className: "md:col-span-2 xl:col-span-3",
-    stats: [
-      {
-        label: "매장 확정 대기",
-        unit: "곳",
-        hint: "확정 요청을 받고 아직 확정 전",
-        value: s.confirmWaiting,
-        href: "/admin/collab/collabs?phase=selecting",
-        todo: true,
-      },
-      {
-        label: "재입고 요청",
-        unit: "곳",
-        hint: "진행 중 매장이 누른 재입고",
-        value: s.restockOpen,
-        href: "/admin/collab/collabs?phase=running",
-        todo: true,
-      },
-      {
-        label: "점검 사진 늦음",
-        unit: "곳",
-        hint: "점검일이 지났는데 사진이 없는 매장",
-        value: s.photoDue,
-        href: "/admin/collab/collabs?phase=running",
-        todo: true,
-      },
-    ],
-  },
 ];
-
-/**
- * 계약 · 입금(110) — 진행 확정 → 계약서 보내기(금액 · 입금 기한 함께) → 계약서 확인 → 입금 → admix 제작. admix가 처리할 일만, 네 칸.
- * 숫자를 누르면 콜라보 진행으로 — 콜라보마다 할 일 칩이 붙어 있다(처리는 상세 "계약 · 입금" 탭).
- */
-const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
-  k
-    ? [
-        {
-          title: "계약 · 입금",
-          className: "md:col-span-2 xl:col-span-4",
-          stats: [
-            { label: "계약서 보내기", unit: "건", hint: "진행을 확정했는데 금액 · 입금 기한을 정해 계약서를 보내지 않은 콜라보", value: k.noticeTodo, href: "/admin/collab/collabs", todo: true },
-            { label: "계약서 확인", unit: "건", hint: "광고주가 보낸 계약서(스캔본 · 원본)를 확인", value: k.brandReview, href: "/admin/collab/collabs", todo: true },
-            { label: "입금 지연", unit: "건", hint: "입금 기한이 지났는데 입금 확인 전", value: k.paymentOverdue, href: "/admin/collab/collabs", todo: true },
-            { label: "제작 시작", unit: "개", hint: "입금을 확인했는데 아직 시작하지 않은 admix 제작 항목", value: k.productionTodo, href: "/admin/collab/collabs", todo: true },
-          ],
-        },
-      ]
-    : [];
 
 /**
  * 콜라보 어드민 첫 화면 — 묶음별 숫자, 그 밑에 콜라보 일정 달력(2026-11-12 사용자, 예전 회원 · 매장 · 콜라보 현황 숫자를 바꿈).
@@ -142,6 +172,10 @@ const dealGroupOf = (k: AdminCollabDeals["counts"] | undefined): Group[] =>
 export function CollabDashboardView() {
   const { data: s, isLoading, dataUpdatedAt } = useCollabAdminSummary();
   const { data: deals } = useAdminDeals();
+  const { data: progress } = useAdminCollabProgress();
+  const kinds = admixTodoKinds(progress, deals?.items, todayKst()) ?? {};
+  // 제작 시작 — 사이드 메뉴 "admix 제작" 숫자와 같은 콜라보 수.
+  const { data: makes } = useAdminProductionList();
   if (isLoading || !s) return <LoadingState />;
 
   return (
@@ -156,7 +190,7 @@ export function CollabDashboardView() {
       </CollabPageHead>
 
       <div className="grid grid-cols-1 gap-[12px] md:grid-cols-2 xl:grid-cols-8">
-        {[...groupsOf(s), ...dealGroupOf(deals?.counts)].map((g) => (
+        {groupsOf(s, kinds, makeTodoCount(makes)).map((g) => (
           /*
            * 묶음 하나 = 테두리 없는 흰 칸(회색 바탕 위). 11-30 "더 보기 편하게": 묶음 이름을 가장 진하게(예전엔 이름이 13px 회색이라
            * 칸 이름보다 흐렸다) → 칸 이름은 회색 → 숫자 + 단위. 숫자 칸 사이는 옅은 세로선 하나로만 가른다.

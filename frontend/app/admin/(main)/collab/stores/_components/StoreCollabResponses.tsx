@@ -123,7 +123,7 @@ function Row({ it }: { it: Item }) {
     <Link
       href={
         ended
-          ? `/admin/collab/results/${it.collabId}`
+          ? `/admin/collab/collabs/${it.collabId}?tab=result`
           : `/admin/collab/collabs/${it.collabId}`
       }
       className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[4px] py-[12px] no-underline"

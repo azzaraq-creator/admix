@@ -9,6 +9,8 @@
  * → 광고주가 그 계약서에 서명해 보냄 → admix 확인 → 입금 → 제작.
  */
 
+import type { CollabPhase } from "./partners";
+
 export type BrandContractStatus = "pending" | "submitted" | "confirmed";
 export type StoreContractStatus = "pending" | "signed";
 export type ContractReceivedVia = "upload" | "direct" | "admin";
@@ -111,7 +113,8 @@ export const PRODUCTION_PHOTO_STEP_LABEL: Record<ProductionPhotoStep, string> = 
 };
 
 /** 제작 항목 동작 — 시작(어떻게 시작했는지와 함께) · 시작 메모 고치기 · 완료 · 완료 되돌리기 · 시작 되돌리기. */
-export type ProductionAction = "start" | "note" | "done" | "undone" | "reset";
+/** start_at · done_at — 이미 남은 시작 · 완료 때만 고친다(실제로 한 때). */
+export type ProductionAction = "start" | "note" | "done" | "undone" | "reset" | "start_at" | "done_at";
 
 export interface ProductionPhoto {
   id: string;
@@ -146,6 +149,40 @@ export interface AdminCollabProduction {
   doneAt: string | null;
   maxPerStep: number;
   items: ProductionItem[];
+}
+
+/** 어드민 "admix 제작" 메뉴 한 줄 — 콜라보 하나와 그 admix 제작 항목(지금 진행 항목만, 취소한 콜라보는 빠짐). */
+export interface AdminProductionCollab {
+  collab: {
+    id: string;
+    title: string;
+    brandName: string;
+    brandImageUrl: string | null;
+    phase: CollabPhase;
+    /** 진행 확정한 때 — 전이면 null(입금 · 제작 전). */
+    proceededAt: string | null;
+    installDate: string;
+    startDate: string;
+    endDate: string;
+    targetStores: number;
+    counts: { confirmed?: number };
+    quantity: number | null;
+  };
+  paidAt: string | null;
+  /** 입금 기한 — 계약서를 보낼 때 정한다. 보내기 전이면 null. */
+  payDue: string | null;
+  makes: AdminProductionMake[];
+}
+
+export interface AdminProductionMake {
+  /** 제작 항목 이름(조건이 있으면 조건) · 진행 항목 이름(이름과 다를 때만). */
+  label: string;
+  kind: string | null;
+  cost: number | null;
+  startedAt: string | null;
+  doneAt: string | null;
+  /** 시안 · 과정 · 완료 사진 수 */
+  photos: number;
 }
 
 /** 광고주 화면(예전 이름) — 거래 한 장과 같다. */

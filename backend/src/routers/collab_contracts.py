@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -151,13 +151,26 @@ class PaymentNoticeIn(BaseModel):
 
 class PaidIn(BaseModel):
     paid: bool = True
+    # 입금이 실제로 들어온 때 — 비면 지금.
+    at: datetime | None = None
+
+
+class PaymentDueIn(BaseModel):
+    due_date: date
+
+
+class BrandConfirmIn(BaseModel):
+    # 확인한 때 — 비면 지금.
+    at: datetime | None = None
 
 
 class ProductionItemIn(BaseModel):
     label: str = Field(..., min_length=1, max_length=60)
-    action: str = Field(..., pattern="^(start|note|done|undone|reset)$")
+    action: str = Field(..., pattern="^(start|note|done|undone|reset|start_at|done_at)$")
     # 어떻게 시작했는지 — start · note 때.
     note: str | None = Field(default=None, max_length=1000)
+    # 실제로 한 때 — start · done(비면 지금) · start_at · done_at(필수).
+    at: datetime | None = None
 
 
 @admin_router.get("/deals")
@@ -189,7 +202,19 @@ def admin_notice_payment(
 
 @admin_router.post("/collabs/{collab_id}/payment/paid")
 def admin_mark_paid(collab_id: str, body: PaidIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    return cc.admin_mark_paid(db, collab_id, body.paid)
+    return cc.admin_mark_paid(db, collab_id, body.paid, body.at)
+
+
+@admin_router.post("/collabs/{collab_id}/payment/due")
+def admin_payment_due(collab_id: str, body: PaymentDueIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """입금 기한만 고치기 — 계약서를 보낸 뒤 · 입금 확인 전."""
+    return cc.admin_set_payment_due(db, collab_id, body.due_date)
+
+
+@admin_router.get("/production")
+def admin_production_list(_: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """admix 제작 메뉴 — 콜라보마다 흩어진 admix 제작 항목을 한 줄씩(설치일 순)."""
+    return cp.admin_list(db)
 
 
 @admin_router.get("/collabs/{collab_id}/production")
@@ -203,7 +228,7 @@ def admin_production_item(
     collab_id: str, body: ProductionItemIn, _: Admin = Perm, db: Session = Depends(get_db)
 ) -> dict:
     """제작 항목 하나 시작 · 시작 메모 고치기 · 완료 · 되돌리기 — 입금 확인 뒤에만."""
-    return cp.admin_act(db, collab_id, body.label, body.action, body.note)
+    return cp.admin_act(db, collab_id, body.label, body.action, body.note, body.at)
 
 
 @admin_router.post("/collabs/{collab_id}/production/photos")
@@ -244,8 +269,10 @@ def admin_brand_contract_file(collab_id: str, _: Admin = Perm, db: Session = Dep
 
 
 @admin_router.post("/collabs/{collab_id}/contracts/brand/confirm")
-def admin_confirm_brand_contract(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    return cc.admin_confirm_brand(db, collab_id)
+def admin_confirm_brand_contract(
+    collab_id: str, body: BrandConfirmIn | None = None, _: Admin = Perm, db: Session = Depends(get_db)
+) -> dict:
+    return cc.admin_confirm_brand(db, collab_id, body.at if body else None)
 
 
 @admin_router.post("/collabs/{collab_id}/contracts/brand/reopen")

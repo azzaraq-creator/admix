@@ -11,7 +11,14 @@ import {
   Tabs,
   TextArea,
 } from "@heroui/react";
-import { ChevronDown, ChevronLeft, Phone, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Phone,
+  Trash2,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +26,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ConfirmDocDialog } from "@/app/(client)/partners/_components/workspace/ConfirmDocModal";
 import { HeroSelect } from "@/app/admin/(main)/media/_components/heroFields";
+import { AdminPanel } from "@/components/admin/AdminPanel";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { LoadingState } from "@/components/common/RouteStates";
 import {
@@ -29,6 +37,7 @@ import {
   useAddCollabNotice,
   useAddParticipant,
   useAdminCollab,
+  useAdminCollabProgress,
   useAdminConfirmDoc,
   useDeleteCollab,
   useDeleteCollabNotice,
@@ -41,7 +50,7 @@ import {
   useUploadParticipantPhoto,
 } from "@/hooks/adminCollab";
 import { useAdminPartnersStores } from "@/hooks/adminPartners";
-import { useAdminContracts } from "@/hooks/collabContract";
+import { useAdminContracts, useAdminDeals } from "@/hooks/collabContract";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useLinkedParam } from "@/hooks/useLinkedParam";
 import { useSonner } from "@/hooks/useSonner";
@@ -80,21 +89,53 @@ import {
   ParticipantChip,
   PhaseChip,
 } from "../../_components/collabUi";
-import { dealTodoCount } from "../../_components/dealTurns";
+import {
+  COLLAB_STAGES,
+  STAGE_OF_PHASE,
+  collabsHref,
+} from "../../_components/collabStage";
+import {
+  DEAL_WHO_LABEL,
+  TODO_TAB_LABEL,
+  admixTodosOf,
+  dealTodoCount,
+  dealTurnsOf,
+  type TodoKind,
+  type TodoTab,
+} from "../../_components/dealTurns";
+import { productionHref } from "../../production/_components/makeState";
 import { PhotoGrid } from "../../_components/PhotoGrid";
+import { CollabRequestDocView } from "../../collab-requests/_components/CollabRequestDocView";
+import { CollabReportPanel } from "../../results/_components/CollabReportView";
 import { CollabContractsSection } from "./CollabContractsSection";
-import { CollabProductionSection } from "./CollabProductionSection";
 import { CollabRemovalButton } from "./CollabRemovalDialog";
 import { CollabVisitButton } from "./CollabVisitDialog";
 import { ProceedControl } from "./ProceedControl";
 import { RecruitControl, confirmStateOf, defaultDueDate, recruitStateOf } from "./RecruitControl";
+import { useCollabDateEdit } from "./useCollabDateEdit";
 
 /**
- * 상세 탭(12-01 사용자 "이것저것 다 모아둔 거 같아. 탭으로 분리를 하던 정리해 줘") — 주소 ?tab= 로 남겨
- * 수정 화면 · 다른 메뉴에서 돌아와도 보던 탭이 열린다(계약 · 입금 화면은 ?tab=deal 로 바로 보낸다).
+ * 상세 탭 — 개요 | 다섯 단계(의뢰서 → 매장 모집 → 계약 · 준비 → 진행 → 결과) | 광고주 기록.
+ * 콜라보 하나의 처음부터 끝까지를 이 화면에서 본다. 처음엔 지금 단계 탭, 주소 ?tab= 로 남겨 돌아와도 보던 탭이 열린다.
  */
-const DETAIL_TABS = ["overview", "stores", "deal", "production", "notices", "log"] as const;
+const DETAIL_TABS = [
+  "overview",
+  "request",
+  "recruit",
+  "prepare",
+  "run",
+  "result",
+  "log",
+] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
+/** 예전 탭 주소(슬랙 알림 · 북마크) — 그 일이 있는 단계 탭으로. */
+const LEGACY_TAB: Record<string, DetailTab> = {
+  stores: "recruit",
+  deal: "prepare",
+  production: "prepare",
+  field: "run",
+  notices: "run",
+};
 
 /** 콜라보 상세 — 일정 · 참여 매장(확정 요청 · 대리 확정 · 사진 · 재입고) · 공지. */
 export function CollabDetailView({ id }: { id: string }) {
@@ -121,46 +162,66 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const q = searchParams.get("tab");
-  // admix 제작 탭은 진행 항목에 admix가 만드는 것이 있을 때만.
-  const hasProduction = c.items.some((it) => it.prep === "admix");
-  const tab: DetailTab =
-    DETAIL_TABS.includes(q as DetailTab) && (q !== "production" || hasProduction)
-      ? (q as DetailTab)
-      : "overview";
+  // 설치 · 진행 표는 확정 매장이 있을 때만.
+  const hasField = c.participants.some((p) => p.status === "confirmed");
+  const ended = c.phase === "done" || c.phase === "cancelled";
+  const cancelled = c.status === "cancelled";
+  const nowStage = STAGE_OF_PHASE[c.phase];
+  const asked = q ? (LEGACY_TAB[q] ?? q) : null;
+  const tab: DetailTab = DETAIL_TABS.includes(asked as DetailTab)
+    ? (asked as DetailTab)
+    : nowStage;
   const setTab = (next: DetailTab) => {
     const sp = new URLSearchParams(searchParams.toString());
-    if (next === "overview") sp.delete("tab");
+    if (next === nowStage) sp.delete("tab");
     else sp.set("tab", next);
     const qs = sp.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
-  // 계약 · 입금 탭 숫자 = admix가 처리할 일(메뉴 "콜라보 진행" 숫자와 같은 기준).
+  // 지금 할 일 — 목록 "admix 할 일"과 같은 줄(끝나지 않은 콜라보만). 단계 탭 숫자도 이 줄 수.
   const { data: contracts } = useAdminContracts(c.id);
-  // 제작 시작(시작하지 않은 항목마다 하나)은 admix 제작 탭의 할 일 — 계약 · 입금 숫자에서 뺀다.
-  const productionTodo =
-    contracts?.stage === "production" ? contracts.production.todo : 0;
-  const tabs: { id: DetailTab; label: string; n?: number; todo?: number }[] = [
+  const { data: progress } = useAdminCollabProgress();
+  const { data: deals } = useAdminDeals();
+  const progressRow = progress?.find((x) => x.id === c.id);
+  const deal = deals?.items.find((d) => d.collabId === c.id);
+  const todos =
+    progressRow && !cancelled ? admixTodosOf(progressRow, todayKst(), deal) : [];
+  const waiting =
+    deal && !ended
+      ? dealTurnsOf(deal)
+          .filter((t) => !t.todo)
+          .map((t) => `${DEAL_WHO_LABEL[t.who]} · ${t.text}`)
+      : [];
+  // 끝난 콜라보는 진행 목록에 없어 탭 숫자를 콜라보 값으로 센다.
+  const todoOf = (t: TodoTab) => {
+    if (cancelled) return 0;
+    if (progressRow) return todos.filter((x) => x.tab === t).length;
+    if (t === "recruit") return (c.storeChanges ?? []).filter(needsReproposal).length;
+    if (t === "prepare") return dealTodoCount(contracts);
+    return c.photoReview ? 1 : 0;
+  };
+  const nowIndex = COLLAB_STAGES.findIndex((s) => s.key === nowStage);
+  const tabs: {
+    id: DetailTab;
+    label: string;
+    todo?: number;
+    now?: boolean;
+    future?: boolean;
+    sep?: boolean;
+  }[] = [
     { id: "overview", label: "개요" },
-    {
-      id: "stores",
-      label: "참여 매장",
-      n: c.participants.filter((p) => p.status !== "passed").length,
+    ...COLLAB_STAGES.map((s, i) => ({
+      id: s.key,
+      label: s.label,
       todo:
-        c.status === "cancelled"
-          ? 0
-          : (c.storeChanges ?? []).filter(needsReproposal).length +
-            (c.photoReview ?? 0),
-    },
-    {
-      id: "deal",
-      label: "계약 · 입금",
-      todo: dealTodoCount(contracts) - productionTodo,
-    },
-    ...(hasProduction
-      ? [{ id: "production" as const, label: "admix 제작", todo: productionTodo }]
-      : []),
-    { id: "notices", label: "공지", n: c.notices.length },
-    { id: "log", label: "광고주 기록" },
+        s.key === "recruit" || s.key === "prepare" || s.key === "run"
+          ? todoOf(s.key)
+          : 0,
+      now: s.key === nowStage,
+      future: i > nowIndex,
+      sep: i === 0,
+    })),
+    { id: "log", label: "광고주 기록", sep: true },
   ];
   const remove = useDeleteCollab();
   const { confirm, alert, confirmDialog } = useAdminConfirm();
@@ -193,7 +254,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     try {
       await remove.mutateAsync(c.id);
       success("콜라보를 취소했어요.");
-      router.push("/admin/collab/collabs");
+      router.push(collabsHref(nowStage));
     } catch (err) {
       await alert({
         title: "취소하지 못했어요",
@@ -203,17 +264,22 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     }
   };
 
-  // 끝난(완료 · 취소) 콜라보는 콜라보 결과에서 들어오므로 그쪽으로 돌아간다(11-12 메뉴 나눔).
-  const ended = c.phase === "done" || c.phase === "cancelled";
+  // 모집 관리 · 진행 확정은 설치 전까지 — 설치를 시작한 뒤엔 모집을 바꿀 일이 없다.
+  const beforeInstall = !ended && c.phase !== "running";
+  const panelClass =
+    "flex flex-col gap-[20px] px-0 pt-[16px] pb-0 md:gap-[24px] md:pt-[20px]";
 
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
+      {/* 머리 · 탭 · 지금 할 일은 결과 보고서 인쇄(PDF로 저장)에서 빠진다. */}
+      <div className="flex flex-col gap-[20px] md:gap-[24px] print:hidden">
+      {/* 뒤로가기는 "콜라보 진행" 목록의 이 콜라보 단계 탭. */}
       <Link
-        href={ended ? "/admin/collab/results" : "/admin/collab/collabs"}
+        href={collabsHref(nowStage)}
         className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
       >
         <ChevronLeft className="size-[16px]" />
-        {ended ? "콜라보 결과" : "콜라보 진행"}
+        콜라보 진행
       </Link>
 
       <CollabPageHead
@@ -245,19 +311,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           </span>
         }
       >
-        {/* 모집 기간 · 열림/마감 — 끝난 콜라보엔 없다. */}
-        {!ended && <RecruitControl c={c} />}
-        {/* 완료(확정 매장이 모두 철수)면 결과 보고서로 — 보고서 쓰기 · 파일 · 자동 보고서. */}
-        {c.phase === "done" && (
-          <Button
-            size="sm"
-            variant="primary"
-            onPress={() => router.push(`/admin/collab/results/${c.id}`)}
-          >
-            결과 보고서
-          </Button>
-        )}
-        {/* 수정은 흰 바탕 · 테두리 없이 — 바로 옆 모집 관리(회색 칸)와 구분. */}
+        {/* 수정은 흰 바탕 · 테두리 없이. 모집 관리 · 진행 확정은 매장 모집 탭에. */}
         <Button
           size="sm"
           variant="outline"
@@ -266,8 +320,6 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
         >
           수정
         </Button>
-        {/* 진행 확정(광고주 대신 · 모집을 다시 연 뒤 다시) — 어느 탭에서든. */}
-        {!ended && <ProceedControl c={c} />}
         <Button
           size="sm"
           variant="danger-soft"
@@ -278,24 +330,43 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
         </Button>
       </CollabPageHead>
 
+      {/* 지금 할 일 · 기다리는 중 — 탭 위, 어느 탭을 보든 먼저 보이게. */}
+      {(todos.length > 0 || waiting.length > 0) && (
+        <TodoStrip
+          todos={todos}
+          waiting={waiting}
+          // 제작 시작은 제작 과정 상세에서 — 나머지는 그 단계 탭으로.
+          onTodo={(t) =>
+            t.kind === "production" ? router.push(productionHref(c.id)) : setTab(t.tab)
+          }
+        />
+      )}
+      </div>
+
       <Tabs
         selectedKey={tab}
         onSelectionChange={(key) => setTab(String(key) as DetailTab)}
       >
-        <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px]">
+        <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px] print:hidden">
           <Tabs.List aria-label="콜라보 상세">
             {tabs.map((t) => (
               <Tabs.Tab
                 key={t.id}
                 id={t.id}
-                className="gap-[4px] whitespace-nowrap rounded-[13px]"
-              >
-                {t.label}
-                {!!t.n && (
-                  <span className="text-xs font-medium text-disabled">
-                    {t.n}
-                  </span>
+                className={cn(
+                  "gap-[4px] whitespace-nowrap rounded-[13px]",
+                  // 아직 오지 않은 단계는 옅게 — 눌러 볼 수는 있다.
+                  t.future && tab !== t.id && "text-disabled",
                 )}
+              >
+                {/* 개요 | 단계 | 광고주 기록 사이에만 세로선. */}
+                {t.sep && <Tabs.Separator />}
+                {/* 지금 단계 — 이름 앞 작은 점(강조는 은은하게). */}
+                {t.now && (
+                  <span aria-hidden className="size-[6px] shrink-0 rounded-full bg-primary-500" />
+                )}
+                {t.label}
+                {t.now && <span className="sr-only">(지금 단계)</span>}
                 {!!t.todo && (
                   <Chip
                     size="sm"
@@ -310,31 +381,40 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
             ))}
           </Tabs.List>
         </Tabs.ListContainer>
-        <Tabs.Panel id="overview" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+        <Tabs.Panel id="overview" className={panelClass}>
           <InfoSection c={c} />
         </Tabs.Panel>
-        <Tabs.Panel id="stores" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+        <Tabs.Panel id="request" className={panelClass}>
+          {c.requestId ? (
+            <CollabRequestDocView id={c.requestId} embedded />
+          ) : (
+            <StageNote>의뢰서 없이 만든 콜라보예요.</StageNote>
+          )}
+        </Tabs.Panel>
+        <Tabs.Panel id="recruit" className={panelClass}>
+          <RecruitSection c={c} canControl={beforeInstall} />
           <ParticipantsSection c={c} />
         </Tabs.Panel>
-        <Tabs.Panel
-          id="deal"
-          className="flex flex-col gap-[20px] px-0 pt-[16px] pb-0 md:gap-[24px] md:pt-[20px]"
-        >
-          {/* 계약서(12-01) — 광고주 계약서 확인 · 매장 서명 링크 복사. */}
+        <Tabs.Panel id="prepare" className={panelClass}>
+          {/* 계약서 · 입금만 — admix 제작은 "admix 제작" 메뉴의 제작 과정에서 본다(지금 할 일 "제작 시작"도 그리로). */}
           <CollabContractsSection c={c} />
         </Tabs.Panel>
-        {hasProduction && (
-          <Tabs.Panel
-            id="production"
-            className="px-0 pt-[16px] pb-0 md:pt-[20px]"
-          >
-            <CollabProductionSection collabId={c.id} />
-          </Tabs.Panel>
-        )}
-        <Tabs.Panel id="notices" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+        <Tabs.Panel id="run" className={panelClass}>
+          {hasField ? (
+            <FieldSection c={c} />
+          ) : (
+            <StageNote>매장을 확정하면 여기서 설치 · 점검 사진 · 철수를 챙겨요.</StageNote>
+          )}
           <NoticesSection c={c} />
         </Tabs.Panel>
-        <Tabs.Panel id="log" className="px-0 pt-[16px] pb-0 md:pt-[20px]">
+        <Tabs.Panel id="result" className={panelClass}>
+          {ended ? (
+            <CollabReportPanel c={c} />
+          ) : (
+            <StageNote>콜라보가 끝나면 여기서 결과 보고서를 보고 PDF로 저장해요.</StageNote>
+          )}
+        </Tabs.Panel>
+        <Tabs.Panel id="log" className={panelClass}>
           <AdvertiserLogSection c={c} />
         </Tabs.Panel>
       </Tabs>
@@ -345,6 +425,68 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
 
 /** 작은 이름표 — 13~14px 짙은 회색(11-30 사용자 "글씨가 작고 흐려" — 예전 옅은 회색). */
 const LABEL = "text-[14px] font-medium text-tone-4a5565";
+
+/** 아직 오지 않은 단계 · 없는 내용 안내 — 흰 카드 한 장에 글 한 줄. */
+function StageNote({ children }: { children: ReactNode }) {
+  return (
+    <AdminPanel>
+      <p className="py-[32px] text-center text-sm text-disabled">{children}</p>
+    </AdminPanel>
+  );
+}
+
+/** 지금 할 일 · 기다리는 중 — 탭 바로 아래. 할 일을 누르면 처리할 단계 탭으로. */
+function TodoStrip({
+  todos,
+  waiting,
+  onTodo,
+}: {
+  todos: { text: string; tab: TodoTab; kind: TodoKind }[];
+  waiting: string[];
+  onTodo: (todo: { tab: TodoTab; kind: TodoKind }) => void;
+}) {
+  return (
+    <AdminPanel contentClassName="gap-0">
+      <dl className="flex flex-col gap-[8px]">
+        {todos.length > 0 && (
+          <div className="flex flex-col gap-[6px] sm:flex-row sm:items-start sm:gap-[12px]">
+            {/* 눈에 살짝 띄게 — 이름만 보라 글자 · 굵게, 할 일 글자는 한 단계 크게(색 띠 · 아이콘 없이). */}
+            <dt className="shrink-0 text-[14px] font-bold text-primary-800 sm:w-[84px] sm:pt-[6px]">
+              지금 할 일
+            </dt>
+            <dd className="flex min-w-0 flex-wrap gap-[6px]">
+              {todos.map((t) => (
+                <Button
+                  key={t.text}
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => onTodo(t)}
+                  className="text-[14px] font-semibold text-black"
+                >
+                  {t.text}
+                  <span className="font-medium text-tone-4a5565">
+                    {t.kind === "production" ? "admix 제작" : TODO_TAB_LABEL[t.tab]}
+                  </span>
+                  <ChevronRight className="size-[14px] text-tone-4a5565" />
+                </Button>
+              ))}
+            </dd>
+          </div>
+        )}
+        {waiting.length > 0 && (
+          <div className="flex flex-col gap-[2px] sm:flex-row sm:gap-[12px]">
+            <dt className={cn(LABEL, "shrink-0 sm:w-[84px]")}>기다리는 중</dt>
+            <dd className="flex min-w-0 flex-col gap-[2px] text-[14px] text-tone-4a5565">
+              {waiting.map((w) => (
+                <span key={w}>{w}</span>
+              ))}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </AdminPanel>
+  );
+}
 
 /** 이름 | 값 한 줄 — 선 · 칸 없이 간격만. */
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
@@ -382,7 +524,7 @@ function InfoGroup({
 }
 
 /**
- * 일정 · 내용 — 왼쪽에 콜라보 내용 카드 하나(콜라보 기본안 → 매장 운영 → 기본 정보, 콜라보 수정 화면 칸 이름 그대로),
+ * 일정 · 내용 — 왼쪽에 콜라보 내용 카드 하나(기본 정보 → 콜라보 기본안 → 매장 운영, 칸 이름은 콜라보 수정 화면 그대로),
  * 오른쪽 좁은 칸에 한눈에 볼 것(매장 현황 숫자 · 일정 목록). 휴대폰은 오른쪽 칸이 먼저.
  * (2026-11-30 사용자 "분류별로 나눠서 보기 쉽게" → 같은 날 "보기 어려워 · 글씨가 작고 흐려 · 칸이 많아 복잡해 · 배치가 헷갈려":
  * 카드 다섯 개 · 테두리 숫자 칸 · 가로 단계 줄 대신 카드 셋, 칸 · 테두리 없이 글자를 크고 진하게.
@@ -391,6 +533,7 @@ function InfoGroup({
 function InfoSection({ c }: { c: AdminCollabDetail }) {
   const n = c.counts;
   const today = todayKst();
+  const { pencil, dateDialog } = useCollabDateEdit(c);
   const due = c.confirmDue
     ? dotDateTime(c.confirmDue).slice(0, 10).replaceAll(".", "-")
     : defaultDueDate(c.recruitEnd, c.installDate);
@@ -443,6 +586,7 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
               {recruitStateOf(c)}
             </span>
           )}
+          {pencil("recruit", "모집 기간")}
         </>
       ),
     },
@@ -470,6 +614,7 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
                   {confirmStateOf(c)}
                 </span>
               )}
+              {pencil("confirmDue", "최종 확정 기한")}
             </>
           ),
         },
@@ -477,7 +622,12 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
       label: "설치",
       at: installDays[0],
       end: installDays[installDays.length - 1],
-      value: <DaysText days={installDays} />,
+      value: (
+        <>
+          <DaysText days={installDays} />
+          {pencil("install", "설치일")}
+        </>
+      ),
     },
     {
       label: "콜라보 진행",
@@ -487,6 +637,7 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
         <>
           <DateRange a={c.startDate} b={c.endDate} />
           <span className="ml-[6px] font-medium text-tone-4a5565">{len}일</span>
+          {pencil("period", "콜라보 기간")}
         </>
       ),
     },
@@ -520,6 +671,7 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
                 : `${removed}/${confirmed.length}곳 완료`}
             </span>
           )}
+          {pencil("removal", "철수일")}
         </>
       ),
     },
@@ -537,11 +689,18 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
     <div className="grid grid-cols-1 items-start gap-[20px] md:gap-[24px] xl:grid-cols-[minmax(0,1fr)_380px] xl:items-stretch">
       {/*
        * 왼쪽 — "콜라보 내용" 카드 하나(11-30 사용자 "카드로 분리하지 말고, 보기 쉽게" — 바로 전엔 카드 셋).
-       * 묶음(기본안 · 매장 운영 · 기본 정보) 이름은 왼쪽 세로 칸에, 묶음 사이엔 가로선 하나 — 소제목만 있던 첫 안보다 또렷하게.
+       * 묶음(기본 정보 · 기본안 · 매장 운영) 이름은 왼쪽 세로 칸에, 묶음 사이엔 가로선 하나 — 소제목만 있던 첫 안보다 또렷하게.
        * 값은 모두 같은 세로줄에서 시작한다. 카드가 칸 높이를 채워 오른쪽 일정 카드와 끝선을 맞춘다.
        */}
       <CollabSection title="콜라보 내용" className="max-xl:order-2">
         <div className="flex flex-col divide-y divide-gray-100">
+          <InfoGroup title="기본 정보">
+            <InfoRow label="브랜드">{c.brandName}</InfoRow>
+            <InfoRow label="캠페인명">{c.title}</InfoRow>
+            <InfoRow label="한 줄 소개">{c.summary || "-"}</InfoRow>
+            <InfoRow label="공개 상태">{COLLAB_STATUS_LABEL[c.status]}</InfoRow>
+            <InfoRow label="관리자 메모">{c.adminMemo || "-"}</InfoRow>
+          </InfoGroup>
           <InfoGroup
             title="콜라보 기본안"
             desc={COLLAB_TYPE_LABEL[c.type] ?? c.type}
@@ -577,13 +736,6 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
                 {value}
               </InfoRow>
             ))}
-          </InfoGroup>
-          <InfoGroup title="기본 정보">
-            <InfoRow label="브랜드">{c.brandName}</InfoRow>
-            <InfoRow label="캠페인명">{c.title}</InfoRow>
-            <InfoRow label="한 줄 소개">{c.summary || "-"}</InfoRow>
-            <InfoRow label="공개 상태">{COLLAB_STATUS_LABEL[c.status]}</InfoRow>
-            <InfoRow label="관리자 메모">{c.adminMemo || "-"}</InfoRow>
           </InfoGroup>
         </div>
       </CollabSection>
@@ -721,6 +873,7 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
           </ol>
         </CollabSection>
       </div>
+      {dateDialog}
     </div>
   );
 }
@@ -756,6 +909,214 @@ function DateTimeLines({ at }: { at: string | null | undefined }) {
   );
 }
 
+const memoColumn: TableColumn<Row> = {
+  name: "memo",
+  label: "메모",
+  renderer: (p) =>
+    p.adminMemo ? (
+      <span className="block max-w-[140px] truncate" title={p.adminMemo}>
+        {p.adminMemo}
+      </span>
+    ) : (
+      "-"
+    ),
+};
+
+/** 매장 이름(누르면 매장 상세 새 탭) + 검토 대기 사진 N + 주소 — 참여 매장 · 설치 · 진행 표가 같이 쓴다. */
+function StoreCell({ p }: { p: Row }) {
+  return (
+    <span className="flex flex-col text-left">
+      {/* HeroUI Link 라 표 줄 열기로 번지지 않는다. */}
+      <span className="flex items-center gap-[6px]">
+        <HeroLink
+          href={`/admin/collab/stores/${p.storeId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="whitespace-nowrap font-semibold text-black underline underline-offset-2"
+        >
+          {p.storeName ?? p.storeCode}
+        </HeroLink>
+        {/* 검토 대기 점검 사진이 있으면 빨간 N — 줄을 눌러 여는 창에서 공개한다. */}
+        {!!p.photoReview && <NewMark label={`검토 대기 사진 ${p.photoReview}장`} />}
+      </span>
+      {/* 주소는 자르지 않고 칸 폭에 맞춰 줄바꿈. */}
+      {p.storeAddress && (
+        <span className="max-w-[220px] text-xs text-pretty break-keep whitespace-normal text-disabled">
+          {p.storeAddress}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * 설치 · 진행 — 확정 매장의 현장 일만: 방문 안내 · 설치 사진 · 점검 사진(검토) · 재입고 · 철수 기록.
+ * 줄을 누르면 참여 매장과 같은 매장 창(사진 검토 · 올리기 · 메모). 슬랙 바로가기(?participant=)로 오면 그 창을 연 채로.
+ */
+function FieldSection({ c }: { c: AdminCollabDetail }) {
+  const [linked, clearLinked] = useLinkedParam("participant");
+  const [openId, setOpenId] = useState<string | null>(linked);
+  const open = c.participants.find((p) => p.id === openId) ?? null;
+  const rows = c.participants.filter((p) => p.status === "confirmed");
+  const today = todayKst();
+  const checkSteps = new Set(c.checks.map((k) => k.step));
+
+  const columns: TableColumn<Row>[] = [
+    { name: "store", label: "매장", renderer: (p) => <StoreCell p={p} /> },
+    {
+      name: "installVisit",
+      label: "설치 방문",
+      className: "whitespace-nowrap",
+      renderer: (p) => <DateTimeLines at={p.installVisit?.at} />,
+    },
+    {
+      name: "installPhoto",
+      label: "설치 사진",
+      className: "whitespace-nowrap",
+      renderer: (p) =>
+        p.photos.some((ph) => ph.step === "install") ? (
+          "올림"
+        ) : today >= c.installDate ? (
+          <span className="font-semibold text-black">없음</span>
+        ) : (
+          "-"
+        ),
+    },
+    {
+      name: "checkPhoto",
+      label: "점검 사진",
+      className: "whitespace-nowrap",
+      renderer: (p) =>
+        c.checks.length
+          ? `${new Set(p.photos.filter((ph) => checkSteps.has(ph.step)).map((ph) => ph.step)).size}/${c.checks.length}`
+          : "-",
+    },
+    {
+      name: "restock",
+      label: "재입고",
+      renderer: (p) =>
+        p.restockRequestedAt ? (
+          <Chip size="sm" variant="soft" color="warning">
+            요청 {dotDate(p.restockRequestedAt)}
+          </Chip>
+        ) : (
+          "-"
+        ),
+    },
+    {
+      name: "removal",
+      label: "철수",
+      className: "whitespace-nowrap",
+      // 철수를 기록했으면(119) 완료, 아니면 철수 방문 안내 일시.
+      renderer: (p) =>
+        p.removedAt ? (
+          <span className="flex flex-col text-left" title={dotDateTime(p.removedAt)}>
+            <span className="font-semibold text-black">완료</span>
+            <span className="text-xs text-disabled">{dotDate(p.removedAt)}</span>
+          </span>
+        ) : (
+          <DateTimeLines at={p.removalVisit?.at} />
+        ),
+    },
+    memoColumn,
+  ];
+
+  return (
+    <CollabSection
+      title={`설치 · 진행 ${rows.length}곳`}
+      right={
+        <div className="flex items-center gap-[8px]">
+          <CollabVisitButton c={c} />
+          <CollabRemovalButton c={c} />
+        </div>
+      }
+    >
+      <CommonTable<Row>
+        columnList={columns}
+        data={rows}
+        idKey="id"
+        useSearch={false}
+        pageSize={200}
+        framed={false}
+        emptyMessage="확정한 매장이 없어요."
+        onRowClick={(p) => setOpenId(p.id)}
+      />
+      <ParticipantModal
+        collab={c}
+        participant={open}
+        onClose={() => {
+          setOpenId(null);
+          clearLinked();
+        }}
+      />
+    </CollabSection>
+  );
+}
+
+/**
+ * 매장 모집 탭 맨 위 — 모집 기간 · 확정 기한(진행을 확정했으면 그때) · 매장 수.
+ * 오른쪽은 모집 관리 · 진행 확정(설치 전까지).
+ */
+function RecruitSection({
+  c,
+  canControl,
+}: {
+  c: AdminCollabDetail;
+  canControl: boolean;
+}) {
+  const due = c.confirmDue
+    ? dotDateTime(c.confirmDue).slice(0, 10).replaceAll(".", "-")
+    : defaultDueDate(c.recruitEnd, c.installDate);
+  const { pencil, dateDialog } = useCollabDateEdit(c);
+  return (
+    <CollabSection
+      title="모집"
+      right={
+        canControl ? (
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <RecruitControl c={c} />
+            <ProceedControl c={c} />
+          </div>
+        ) : undefined
+      }
+    >
+      <dl className="flex flex-col">
+        <InfoRow label="모집 기간">
+          <DateRange a={c.recruitStart} b={c.recruitEnd} />
+          {c.recruitClosedAt && (
+            <span className="ml-[6px] font-medium text-tone-4a5565">
+              {recruitStateOf(c)}
+            </span>
+          )}
+          {pencil("recruit", "모집 기간")}
+        </InfoRow>
+        {c.proceededAt ? (
+          <InfoRow label="진행 확정">{dotDateTime(c.proceededAt)}</InfoRow>
+        ) : (
+          <InfoRow label="최종 확정 기한">
+            <DayText d={due} />
+            {c.confirmClosedAt && (
+              <span className="ml-[6px] font-medium text-tone-4a5565">
+                {confirmStateOf(c)}
+              </span>
+            )}
+            {pencil("confirmDue", "최종 확정 기한")}
+          </InfoRow>
+        )}
+        <InfoRow label="매장">
+          확정 {c.counts.confirmed ?? 0}곳
+          <span className="text-tone-4a5565">
+            {" "}
+            / 목표 {c.targetStores}곳
+            {c.minStores != null && ` · 최소 ${c.minStores}곳`}
+          </span>
+        </InfoRow>
+      </dl>
+      {dateDialog}
+    </CollabSection>
+  );
+}
+
 function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
   // 슬랙 알림 바로가기(?participant=)로 들어오면 그 매장 창(점검 사진 검토)을 연 채로.
   const [linked, clearLinked] = useLinkedParam("participant");
@@ -776,33 +1137,7 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
         className: "text-disabled",
         renderer: (p) => p.rank ?? "-",
       },
-      {
-        name: "store",
-        label: "매장",
-        renderer: (p) => (
-          <span className="flex flex-col text-left">
-            {/* 누르면 매장 관리의 매장 상세를 새 탭으로(11-30 사용자) — 밑줄로 알린다. HeroUI Link 라 표 줄 열기로 번지지 않는다. */}
-            <span className="flex items-center gap-[6px]">
-              <HeroLink
-                href={`/admin/collab/stores/${p.storeId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="whitespace-nowrap font-semibold text-black underline underline-offset-2"
-              >
-                {p.storeName ?? p.storeCode}
-              </HeroLink>
-              {/* 검토 대기 점검 사진이 있으면 빨간 N — 줄을 눌러 여는 창에서 공개한다. */}
-              {!!p.photoReview && <NewMark label={`검토 대기 사진 ${p.photoReview}장`} />}
-            </span>
-            {/* 주소는 자르지 않고 칸 폭에 맞춰 줄바꿈. */}
-            {p.storeAddress && (
-              <span className="max-w-[220px] text-xs text-pretty break-keep whitespace-normal text-disabled">
-                {p.storeAddress}
-              </span>
-            )}
-          </span>
-        ),
-      },
+      { name: "store", label: "매장", renderer: (p) => <StoreCell p={p} /> },
       {
         name: "owner",
         label: "회원",
@@ -878,56 +1213,16 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
             "-"
           ),
       },
-      {
-        name: "photos",
-        label: "사진",
-        renderer: (p) =>
-          p.status === "confirmed" ? (
-            <span className="whitespace-nowrap">
-              {new Set(p.photos.map((ph) => ph.step)).size}/{1 + c.checks.length}
-            </span>
-          ) : (
-            "-"
-          ),
-      },
-      {
-        name: "restock",
-        label: "재입고",
-        renderer: (p) =>
-          p.restockRequestedAt ? (
-            <Chip size="sm" variant="soft" color="warning">
-              요청 {dotDate(p.restockRequestedAt)}
-            </Chip>
-          ) : (
-            "-"
-          ),
-      },
-      {
-        name: "memo",
-        label: "메모",
-        renderer: (p) =>
-          p.adminMemo ? (
-            <span className="block max-w-[140px] truncate" title={p.adminMemo}>
-              {p.adminMemo}
-            </span>
-          ) : (
-            "-"
-          ),
-      },
+      memoColumn,
     ],
-    [c.checks.length],
+    [],
   );
 
+  // 방문 안내 · 철수 기록 · 사진 · 재입고는 진행 탭으로 — 매장 모집 탭은 어느 매장이 참여하는지만.
   return (
     <CollabSection
       title={`참여 매장 ${rows.length}곳`}
-      right={
-        <div className="flex items-center gap-[8px]">
-          <CollabVisitButton c={c} />
-          <CollabRemovalButton c={c} />
-          <AddStorePicker c={c} />
-        </div>
-      }
+      right={<AddStorePicker c={c} />}
     >
       <CommonTable<Row>
         columnList={columns}

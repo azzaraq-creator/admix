@@ -23,6 +23,7 @@ import { COURSE, estimateText } from "@/lib/advertiserPreview";
 
 import { CollabPageHead, NewMark, SimplePager } from "../../_components/collabUi";
 import { BrandThumb } from "../../advertisers/_components/CollabAdvertisersListView";
+import { ReadyToRecruitPanel } from "./ReadyToRecruit";
 
 type Row = AdminAdvCollabRequest & { no: string };
 
@@ -199,6 +200,7 @@ const searchOptionList: SearchOption[] = [
 /**
  * 광고주 콜라보 의뢰(081, 11-11 사용자) — 광고주가 "새 콜라보 의뢰"에서 확인 체크 후 보낸 의뢰서.
  * 최근 보낸(고쳐 다시 보낸) 순. 눌러서 의뢰서를 서류처럼 읽는다. PC 는 표, 휴대폰은 카드.
+ * 맨 위는 확정했는데 아직 모집을 열지 않은 의뢰(모집 시작) — 의뢰 메뉴는 매장 모집을 열 때까지 맡는다.
  */
 export function CollabRequestsListView() {
   const router = useRouter();
@@ -240,6 +242,8 @@ export function CollabRequestsListView() {
           의뢰서 작성
         </Button>
       </CollabPageHead>
+
+      <ReadyToRecruitPanel />
 
       <div className="hidden md:block">
         <CommonTable<Row>

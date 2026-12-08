@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 
 import { HoursChip, PHONE } from "@/app/(client)/(main)/contact/_components/ContactChannels";
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { CopyLineIcon } from "@/components/icons";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
 /** 아래 고정 줄에 붙이는 표시 — 전화 문의 버튼이 그 줄 위로 비켜 선다. */
@@ -59,11 +61,29 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
   const [open, setOpen] = useState(false);
   const fabRef = useRef<HTMLDivElement>(null);
   const above = useAvoidHeight(fabRef);
+  // 복사하면 버튼이 3초 동안 연한 초록 바탕 + 체크로 바뀐다(따로 알림은 띄우지 않는다).
+  const [copied, setCopied] = useState(false);
+  // 마우스 · 터치로 누른 복사 — 사내망(http)에선 copyText 가 숨긴 입력칸을 거쳐 포커스를 되돌려
+  // 브라우저가 키보드 포커스로 보고 테두리를 그린다. 그때만 테두리를 지운다(키보드로 누르면 그대로).
+  const [pointerCopy, setPointerCopy] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
   if (hideOn.some((p) => pathname.startsWith(p))) return null;
 
   const call = () => {
     setOpen(false);
     window.location.href = `tel:${PHONE}`;
+  };
+  // PC 는 tel: 이 안 걸리는 경우가 많아 번호를 옮겨 적을 수 있게.
+  const copy = async () => {
+    try {
+      await copyText(PHONE);
+    } catch (error) {
+      void error;
+    }
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 3000);
   };
 
   return (
@@ -75,7 +95,10 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
       <Button
         isIconOnly
         aria-label="전화 문의"
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          setPointerCopy(false);
+          setOpen(true);
+        }}
         // 유리 — 뒤 화면이 비치는 흰 바탕(65%) + 흐림 · 채도, 옅은 테두리 · 윗변 빛, 아이콘만 보라. 다크 모드는 surface 가 뒤집힌다.
         className="size-[48px] min-w-0 rounded-full bg-surface/65 text-primary-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_8px_24px_-8px_rgba(22,19,31,0.28)] ring-1 ring-gray-900/10 backdrop-blur-[12px] backdrop-saturate-[1.6] ring-inset data-[hovered=true]:bg-surface/85 data-[pressed=true]:bg-surface/95 sm:size-[52px]"
       >
@@ -97,6 +120,48 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
             <AlertDialog.Footer>
               <Button slot="close" variant="tertiary" className="rounded-[15px] font-semibold">
                 취소
+              </Button>
+              <Button
+                variant="secondary"
+                onPressStart={(e) => setPointerCopy(e.pointerType !== "keyboard")}
+                onPress={copy}
+                aria-label={copied ? "전화번호를 복사했어요" : "전화번호 복사"}
+                className={cn(
+                  "relative rounded-[15px] font-semibold transition-colors duration-200 motion-reduce:transition-none",
+                  copied &&
+                    "bg-success/12 text-success data-[hovered=true]:bg-success/12 data-[pressed=true]:bg-success/12",
+                  pointerCopy && "[box-shadow:none]",
+                )}
+              >
+                {/* 체크일 때도 글자 자리를 남겨 버튼 너비가 그대로다. */}
+                <span
+                  className={cn(
+                    "flex items-center gap-[inherit] transition-opacity duration-200 motion-reduce:transition-none",
+                    copied && "opacity-0",
+                  )}
+                >
+                  <CopyLineIcon className="size-[15px]" />
+                  복사
+                </span>
+                {copied && (
+                  // 체크는 왼쪽 획부터 그려진다(@starting-style — 나타날 때 한 번).
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="absolute size-[17px]"
+                  >
+                    <path
+                      d="M4 12l5 5L20 6"
+                      pathLength={1}
+                      className="[stroke-dasharray:1] [stroke-dashoffset:0] transition-[stroke-dashoffset] delay-75 duration-300 ease-out motion-reduce:transition-none starting:[stroke-dashoffset:1]"
+                    />
+                  </svg>
+                )}
               </Button>
               <Button onPress={call} className="rounded-[15px] font-semibold">
                 <MaskIcon src="/icons/call.svg" className="size-[15px]" />

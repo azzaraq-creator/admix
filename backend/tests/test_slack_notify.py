@@ -116,7 +116,7 @@ def test_proceed_and_store_contract(db: Session, made, stores, sent):  # noqa: F
             (
                 "advertiser",
                 f"{collab.brand_name}에서 &lt;{collab.title}&gt; 콜라보를 함께할 매장을 모두 확정하였습니다."
-                f"{go(f'/admin/collab/collabs/{cid}?tab=deal')}",
+                f"{go(f'/admin/collab/collabs/{cid}?tab=prepare')}",
             )
         ]
         cc.proceed(db, adv, rid)  # 두 번 눌러도 한 번만
@@ -127,7 +127,7 @@ def test_proceed_and_store_contract(db: Session, made, stores, sent):  # noqa: F
         assert sent[-1] == (
             "partner",
             f"{owner.name}님이 {store.name}{sn.ro(store.name)} &lt;{collab.title}&gt; 콜라보의 계약서를 작성하였습니다."
-            f"{go(f'/admin/collab/collabs/{cid}?tab=deal&contract={row.id}')}",
+            f"{go(f'/admin/collab/collabs/{cid}?tab=prepare&contract={row.id}')}",
         )
     finally:
         db.rollback()
@@ -258,7 +258,7 @@ def test_check_photos_wait_five_quiet_minutes(db: Session, partner: User, sent, 
     upload(replace=True)  # 바꾸기
     assert sn.flush_batches(db, _last(key) + timedelta(minutes=4)) == 0
     assert sn.flush_batches(db, _last(key) + sn.QUIET) == 1
-    link = go(f"/admin/collab/collabs/{c['id']}?tab=stores&participant={p.id}")
+    link = go(f"/admin/collab/collabs/{c['id']}?tab=run&participant={p.id}")
     assert sent == [("partner", f"{store.name}에서 &lt;테스트 콜라보&gt; 콜라보의 1차 점검 사진을 업로드했습니다.{link}")]
 
     # 올렸다가 5분 안에 다 지우면 보내지 않는다.

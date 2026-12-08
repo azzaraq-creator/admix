@@ -1161,7 +1161,7 @@ function StoresSection({ member }: { member: AdminPartnerMember }) {
       desc={`${member.stores.length}곳`}
       right={
         <Link
-          href="/admin/collab/stores?linked=no"
+          href="/admin/collab/stores/leads"
           className="text-xs font-medium text-primary-800"
         >
           연결 전 매장 보기

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Chip, Input, ListBox, Select, Table } from "@heroui/react";
-import { CircleCheck, Plus, Search, Store } from "lucide-react";
+import { Plus, Search, Store } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
@@ -27,7 +27,6 @@ import {
   StoresTabs,
 } from "../../_components/StoresTabs";
 import { baseCell, columnsOf, customCell, labelOf } from "./leadCells";
-import { useLeadConfirm } from "./useLeadConfirm";
 
 type Row = CollabLead & { no: number };
 
@@ -74,9 +73,6 @@ export function LeadsListView() {
     ...filters,
     sort: sort === DEFAULT_SORT ? undefined : sort,
   });
-  // 줄마다 "확정" — 협업 확정 매장에 매장을 만든다(076, 공개 상태는 업체 정보 탭 — 기본 공개, 11-19). 확정한 줄도 이 목록에 그대로 남고(11-12 사용자 —
-  // 두 목록은 칸이 달라 따로 둔다), 버튼 자리에 만든 매장 번호가 떠 누르면 그 매장으로 간다.
-  const { run: confirmLead, pendingId, dialog } = useLeadConfirm();
 
   const columns = useMemo<LeadTableColumn[]>(() => {
     const base = columnsOf(meta).filter((c) => c.visible);
@@ -90,30 +86,26 @@ export function LeadsListView() {
         render: (lead) => <span className="text-disabled">{lead.no}</span>,
       },
       {
-        // 칸이 많아 옆으로 밀어 봐야 하니 맨 앞(No 다음)에 — 누르면 줄 상세로 가지 않고 확정만(버튼이 누르기를 잡는다).
-        id: "confirm",
-        label: "협업 확정",
+        // 매장 ID — 매장이 있으면(매장 등록 · 회원 연결로 생김) 누르면 그 매장으로(버튼이 누르기를 잡아 줄 상세로 안 감).
+        // 협업 확정은 회원 연결로만 — 회원이 연결된 매장만 협업 확정 매장 탭에 있고, 아니면 옆에 "연결 전".
+        id: "store",
+        label: "매장 ID",
         render: (lead) =>
           lead.storeId ? (
-            <Button
-              size="sm"
-              variant="tertiary"
-              aria-label={`협업 확정 매장 ${lead.storeCode} 보기`}
-              onPress={() => router.push(`${STORES_HREF}/${lead.storeId}`)}
-            >
-              <Store className="size-[14px]" />
-              {lead.storeCode || "확정됨"}
-            </Button>
+            <span className="inline-flex items-center gap-[6px]">
+              <Button
+                size="sm"
+                variant="tertiary"
+                aria-label={`매장 ${lead.storeCode} 보기`}
+                onPress={() => router.push(`${STORES_HREF}/${lead.storeId}`)}
+              >
+                <Store className="size-[14px]" />
+                {lead.storeCode || "매장"}
+              </Button>
+              {!lead.storeLinked && <span className="text-xs text-disabled">연결 전</span>}
+            </span>
           ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              isDisabled={!!pendingId}
-              onPress={() => void confirmLead(lead)}
-            >
-              <CircleCheck className="size-[14px]" />
-              {pendingId === lead.id ? "확정 중…" : "확정"}
-            </Button>
+            <span className="text-disabled">-</span>
           ),
       },
       ...base.map((c): LeadTableColumn => ({
@@ -142,7 +134,7 @@ export function LeadsListView() {
           ),
       })),
     ];
-  }, [meta, pendingId, confirmLead, router]);
+  }, [meta, router]);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -176,14 +168,15 @@ export function LeadsListView() {
 
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
+      {/* 두 탭 모두 "매장 등록" 하나 — 회원 없이 등록하면 영업 기록에, 연결 회원이 있으면 협업 확정 매장에 남는다. */}
       <CollabPageHead title="매장 관리">
         <Button
           variant="primary"
           size="sm"
-          onPress={() => router.push(`${LEADS_HREF}/new`)}
+          onPress={() => router.push(`${STORES_HREF}/new`)}
         >
           <Plus className="size-[16px]" />
-          영업 기록 추가
+          매장 등록
         </Button>
       </CollabPageHead>
       <StoresTabs current="leads" />
@@ -463,8 +456,8 @@ export function LeadsListView() {
                       </div>
                     )}
                   </Link>
-                  <div className="border-t border-gray-100 px-[16px] py-[10px]">
-                    {lead.storeId ? (
+                  {lead.storeId && (
+                    <div className="border-t border-gray-100 px-[16px] py-[10px]">
                       <Button
                         size="sm"
                         variant="tertiary"
@@ -474,22 +467,11 @@ export function LeadsListView() {
                         }
                       >
                         <Store className="size-[14px]" />
-                        협업 확정 매장 보기
+                        {lead.storeLinked ? "협업 확정 매장 보기" : "매장 보기"}
                         {lead.storeCode && ` · ${lead.storeCode}`}
                       </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        fullWidth
-                        isDisabled={!!pendingId}
-                        onPress={() => void confirmLead(lead)}
-                      >
-                        <CircleCheck className="size-[14px]" />
-                        {pendingId === lead.id ? "확정 중…" : "협업 확정"}
-                      </Button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -503,7 +485,6 @@ export function LeadsListView() {
           </div>
         </>
       )}
-      {dialog}
     </div>
   );
 }

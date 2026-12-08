@@ -204,7 +204,7 @@ def stores_all_confirmed(collab: Collab) -> None:
     send(
         ADVERTISER,
         f"{esc(collab.brand_name)}에서 {_campaign(collab.title)} 콜라보를 함께할 매장을 모두 확정하였습니다."
-        f"{_go(f'/admin/collab/collabs/{collab.id}?tab=deal')}",
+        f"{_go(f'/admin/collab/collabs/{collab.id}?tab=prepare')}",
     )
 
 
@@ -254,7 +254,7 @@ def store_contract_signed(user: User, collab: Collab, store: PartnersStore | Non
     """매장 계약서 서명 — 바로가기는 콜라보 상세 계약 · 입금 탭에서 그 매장 계약서 창을 연 채로."""
     name = (store.name if store else "").strip()
     where = f"{esc(name)}{ro(name)} " if name else ""
-    link = _go(f"/admin/collab/collabs/{collab.id}?tab=deal&contract={contract.id}")
+    link = _go(f"/admin/collab/collabs/{collab.id}?tab=prepare&contract={contract.id}")
     send(PARTNER, f"{esc(_who(user))}님이 {where}{_campaign(collab.title)} 콜라보의 계약서를 작성하였습니다.{link}")
 
 
@@ -353,7 +353,7 @@ def photo_digest_text(db: Session, participant_id: uuid.UUID, step: str, since: 
     )
     if fresh is None:
         return None
-    link = _go(f"/admin/collab/collabs/{p.collab_id}?tab=stores&participant={p.id}")
+    link = _go(f"/admin/collab/collabs/{p.collab_id}?tab=run&participant={p.id}")
     return (
         f"{esc(p.store.name)}에서 {_campaign(p.collab.title)} 콜라보의 {_CHECK_NO[step]}차 점검 사진을 업로드했습니다.{link}"
     )

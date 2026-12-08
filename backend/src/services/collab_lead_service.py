@@ -11,13 +11,13 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import String, cast, func, nulls_last, or_
+from sqlalchemy import String, cast, exists, func, nulls_last, or_, text
 from sqlalchemy.orm import Session
 
 from src.models.collab_lead import CollabLead, CollabLeadSetting
 from src.models.collab import CollabParticipant
 from src.models.media_master import Media
-from src.models.partners_store import PARTNERS_MEDIA_CATEGORY, PartnersStoreRequest, PartnersStoreType
+from src.models.partners_store import PARTNERS_MEDIA_CATEGORY, PartnersStore, PartnersStoreRequest, PartnersStoreType
 from src.services import media_service as ms
 from src.services import partners_service
 from src.services.partners_service import partner_by_code
@@ -76,6 +76,9 @@ def serialize(lead: CollabLead) -> dict:
     out["storeCode"] = (lead.store.store_code or "") if lead.store else ""
     # 협업 확정 매장의 지금 공개 상태(active · hidden) — 확정 전이면 "". 확정 뒤 업체 정보 탭 "공개 상태"가 이 값을 보여 준다.
     out["storeStatus"] = (lead.store.status or "") if lead.store else ""
+    # 매장 관리는 연결 회원으로 나뉜다(122) — 회원이 연결된 매장만 협업 확정 매장. fromStore 는 매장 등록에서 생긴 줄.
+    out["storeLinked"] = bool(lead.store is not None and lead.store.members)
+    out["fromStore"] = bool(lead.from_store)
     out["photos"] = photos_of(lead)
     # 협업 확정 매장 정보(092) — 업체 정보 탭 "매장 정보". 확정하면 이 값으로 매장을 만든다.
     out["storeInfo"] = store_info_of(lead)
@@ -139,6 +142,8 @@ def to_source(lead: CollabLead) -> dict:
     out.pop("storeId")  # 원본 앱에 없는 칸(076)
     out.pop("storeCode")
     out.pop("storeStatus")  # 원본 앱에 없는 칸(11-19)
+    out.pop("storeLinked")  # 원본 앱에 없는 칸(122)
+    out.pop("fromStore")
     out.pop("photos")  # 원본 앱에 없는 칸(088) — 원본 사진은 photoIds
     out.pop("storeInfo")  # 원본 앱에 없는 칸(092)
     for key in ("latitude", "longitude", "mediaId"):  # 원본 앱에 없는 칸(090)
@@ -350,6 +355,7 @@ def list_leads(
     page_size: int = 20,
 ) -> tuple[int, list[dict]]:
     # 협업 확정한 기록도 그대로 보인다(2026-11-12 사용자 — 영업 기록과 협업 확정 매장은 칸이 달라 따로 둔다). 확정 여부는 storeCode 로.
+    ensure_store_leads(db)
     q = db.query(CollabLead)
     kw = (keyword or "").strip()
     if kw:
@@ -620,10 +626,8 @@ def cancel_lead(db: Session, lead_id: str) -> dict:
     if not store:
         raise HTTPException(status_code=409, detail="협업 확정한 매장이 아니에요.")
     code = store.store_code or ""
-    joined = db.query(func.count(CollabParticipant.id)).filter(CollabParticipant.store_id == store.id).scalar() or 0
-    requests = db.query(func.count(PartnersStoreRequest.id)).filter(PartnersStoreRequest.store_id == store.id).scalar() or 0
-    if joined or requests:
-        what = " · ".join(t for t, n in (("콜라보 참여", joined), ("수정 요청", requests)) if n)
+    what = _store_history(db, store)
+    if what:
         raise HTTPException(
             status_code=409,
             detail=f"{code} 매장에 {what} 기록이 있어 협업을 취소할 수 없어요. 협업 확정 매장에서 비공개로 바꿔 주세요.",
@@ -632,6 +636,7 @@ def cancel_lead(db: Session, lead_id: str) -> dict:
         # 회원 연결 = 협업 확정이라(11-12) 취소하면 연결한 회원도 끊는다 — 남겨 두면 다음 저장 때 다시 확정된다.
         lead.partner_user_id = None
         lead.partner = None
+        lead.from_store = False  # 매장이 없어지면 여느 영업 기록 — _delete_store 가 이 줄을 같이 지우지 않게
         lead.updated_at = datetime.now(timezone.utc)
         db.flush()
         # 매장 수정의 "삭제"와 같은 지우기 — 영업 기록과의 연결도 끊고, 지도 자리(매체 ID)는 영업 기록이 이어받는다(090).
@@ -646,9 +651,78 @@ def cancel_lead(db: Session, lead_id: str) -> dict:
 
 def delete_lead(db: Session, lead_id: str) -> None:
     lead = _get(db, lead_id)
+    if lead.from_store and lead.store is not None:
+        # 매장 등록에서 생긴 줄은 매장의 거울 — 줄만 지우면 목록을 열 때 다시 생겨서 매장까지 지운다(줄은 _delete_store 가 같이 지운다).
+        store = lead.store
+        what = _store_history(db, store)
+        if what:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{store.store_code or ''} 매장에 {what} 기록이 있어 지울 수 없어요. 매장에서 비공개로 바꿔 주세요.",
+            )
+        partners_service._delete_store(db, store)
+        db.commit()
+        return
     _drop_media(db, lead)  # 지도 줄도(090) — 협업 확정 매장이 이어받은 줄은 매장 것이라 그대로
     db.delete(lead)
     db.commit()
+
+
+def _store_history(db: Session, store) -> str | None:
+    """매장을 지우면 함께 사라지는 기록 — 콜라보 참여 · 수정 요청. 없으면 None."""
+    joined = db.query(func.count(CollabParticipant.id)).filter(CollabParticipant.store_id == store.id).scalar() or 0
+    requests = db.query(func.count(PartnersStoreRequest.id)).filter(PartnersStoreRequest.store_id == store.id).scalar() or 0
+    return " · ".join(t for t, n in (("콜라보 참여", joined), ("수정 요청", requests)) if n) or None
+
+
+# ── 매장 등록 → 영업 기록(122) ─────────────────────────────────────────
+# 매장 관리는 연결 회원으로 나뉜다: 회원이 연결된 매장은 협업 확정 매장 탭, 아닌 매장은 영업 기록 탭.
+# 영업 기록 줄이 없는 매장(매장 등록으로 바로 만든 매장)은 매장 값으로 줄을 만든다. 이 줄은 매장을 따라가는 거울이라
+# 업체명 · 주소 · 매장 정보는 매장에서 고치고(follow_store), 지도엔 따로 뜨지 않으며(sync_lead_media), 매장을 지우면 같이 지운다.
+
+
+def lead_from_store(db: Session, store) -> CollabLead:
+    """매장 값으로 영업 기록 줄을 만든다(커밋은 부르는 쪽에서). 만든 때 · 고친 때는 매장 것."""
+    now = datetime.now(timezone.utc)
+    lead = CollabLead(
+        id=uuid.uuid4(),
+        name=store.name,
+        from_store=True,
+        biz_type=store.store_type.name if store.store_type else None,
+        store_type_id=store.store_type_id,
+        sort_order=(db.query(func.max(CollabLead.sort_order)).scalar() or 0) + 1,
+        created_at=store.created_at or now,
+    )
+    lead.store_id = store.id
+    lead.store = store
+    follow_store(lead, store)
+    lead.updated_at = store.updated_at or now
+    db.add(lead)
+    db.flush()
+    return lead
+
+
+def _stores_without_lead(db: Session) -> list:
+    return (
+        db.query(PartnersStore)
+        .filter(~PartnersStore.members.any(), ~exists().where(CollabLead.store_id == PartnersStore.id))
+        .order_by(PartnersStore.created_at)
+        .all()
+    )
+
+
+def ensure_store_leads(db: Session) -> int:
+    """회원 연결 전인데 영업 기록 줄이 없는 매장에 줄을 만든다 — 매장 등록으로 바로 만든 매장, 연결 회원을 모두 끊은 매장,
+    회원 탈퇴로 연결이 사라진 매장이 영업 기록 탭에 보이게. 만든 줄 수를 돌려준다(대개 0 — 그땐 아무것도 쓰지 않는다)."""
+    if not _stores_without_lead(db):
+        return 0
+    # 목록을 동시에 연 요청이 같은 매장에 줄을 두 번 만들지 않게 잠그고 다시 본다.
+    db.execute(text("SELECT pg_advisory_xact_lock(122)"))
+    stores = _stores_without_lead(db)
+    for store in stores:
+        lead_from_store(db, store)
+    db.commit()
+    return len(stores)
 
 
 # ── 협업 확정 매장 → 영업 기록(2026-11-25 사용자) ─────────────────────
@@ -799,6 +873,10 @@ def sync_lead_media(db: Session, lead: CollabLead) -> None:
     """
     lead.store_type_id = _lead_store_type(db, lead)
     store = lead.store
+    if lead.from_store and store is not None:
+        # 매장 등록에서 생긴 줄 — 지도엔 매장 공개 상태대로만(매장이 비공개면 영업 기록으로도 뜨지 않는다).
+        _drop_media(db, lead)
+        return
     if store is not None and partners_service.on_map(store):
         if store.media_id is None:
             partners_service.sync_media(db, store)  # 매장이 이 줄을 이어받는다

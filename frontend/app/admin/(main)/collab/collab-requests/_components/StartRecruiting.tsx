@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { useAdminCollab } from "@/hooks/adminCollab";
 import { useStartRecruiting } from "@/hooks/adminCollab/mutations";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
@@ -13,7 +14,7 @@ import type { AdminAdvCollabRequestDetail } from "@/lib/adminCollab";
 import { kstDate, mdw } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
 import { confirmedScheduleOf, type PlanContent } from "@/lib/collabPlan";
-import type { AdminCollabDetail } from "@/lib/partners";
+import { COLLAB_PHASE_LABEL, type AdminCollabDetail } from "@/lib/partners";
 import { todayKst } from "@/lib/partnersPreview";
 
 /**
@@ -157,7 +158,7 @@ export function useStartRecruitingFlow(
   };
 }
 
-/** 의뢰 상세 맨 위 줄 — 아직이면 "매장 모집 시작"(열면 그 콜라보로), 열었으면 "콜라보 진행 보기". */
+/** 의뢰 상세 맨 위 줄 — 아직이면 "매장 모집 시작"(열면 그 콜라보로), 열었으면 콜라보 지금 단계 + "콜라보 보기". */
 export function StartRecruiting({
   doc,
   content,
@@ -171,6 +172,7 @@ export function StartRecruiting({
   const flow = useStartRecruitingFlow((collab) =>
     router.push(`/admin/collab/collabs/${collab.id}`),
   );
+  const { data: collab } = useAdminCollab(doc.collabId ?? null);
 
   if (doc.collabId)
     return (
@@ -178,7 +180,7 @@ export function StartRecruiting({
         href={`/admin/collab/collabs/${doc.collabId}`}
         className="flex items-center gap-[4px] text-sm font-semibold text-primary no-underline hover:underline"
       >
-        매장 모집 중 · 콜라보 진행 보기
+        {collab ? `${COLLAB_PHASE_LABEL[collab.phase]} · 콜라보 보기` : "콜라보 보기"}
         <ArrowRight className="size-[14px]" />
       </Link>
     );

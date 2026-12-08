@@ -45,7 +45,7 @@ const minutesOf = (d: Draft) => {
   return Number.isInteger(n) && n > 0 && n <= MINUTES_MAX ? n : null;
 };
 
-/** 참여 매장 탭 머리 "방문 안내" — 확정 매장마다 설치 · 철수 방문 일시를 적어 보낸다(매장 콜라보 화면 · 대시보드에 보인다). */
+/** 진행 탭 머리 "방문 안내" — 확정 매장마다 설치 · 철수 방문 일시를 적어 보낸다(매장 콜라보 화면 · 대시보드에 보인다). */
 export function CollabVisitButton({ c }: { c: AdminCollabDetail }) {
   const [open, setOpen] = useState(false);
   const confirmed = c.participants.filter((p) => p.status === "confirmed");

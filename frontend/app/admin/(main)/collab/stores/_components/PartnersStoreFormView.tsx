@@ -88,6 +88,7 @@ import { shrinkImage } from "@/lib/shrinkImage";
 import { cn } from "@/lib/utils";
 
 import { PartnerMembersField } from "../../_components/PartnerMemberField";
+import { LEADS_HREF } from "./StoresTabs";
 
 type FormState = {
   name: string;
@@ -688,9 +689,12 @@ function PartnersStoreForm({
           .then(() => true)
           .catch(() => false);
       }
+      // 회원 없이 등록한 매장은 영업 기록에 남는다(협업 확정 매장 탭은 연결 회원이 있는 매장만).
+      const toLead = !isEdit && saved.leadId;
       success(
-        isEdit ? "매장을 저장했어요." : "매장을 등록했어요.",
+        isEdit ? "매장을 저장했어요." : toLead ? "매장을 등록하고 영업 기록에 남겼어요." : "매장을 등록했어요.",
         [
+          toLead && "회원을 연결하면 협업 확정 매장으로 옮겨져요.",
           saved.mediaId
             ? `매체 찾기 ${saved.mediaId}로 보여요.`
             : "비공개이거나 위치를 찾지 못해 매체 찾기에는 보이지 않아요.",
@@ -706,6 +710,7 @@ function PartnersStoreForm({
       // (수정 화면은 기록에서 바꿔 끼워, 상세에서 뒤로 가기가 다시 수정 화면으로 오지 않게).
       setBaseline(snapshot);
       if (isEdit && fromDetail) release(undefined, { back: true });
+      else if (toLead) release(`${LEADS_HREF}/${encodeURIComponent(toLead)}`, { replace: true });
       else
         release(`/admin/collab/stores/${encodeURIComponent(saved.id)}`, {
           replace: true,

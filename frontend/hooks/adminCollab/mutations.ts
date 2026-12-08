@@ -354,11 +354,13 @@ export const useRecordCollabRemovals = () => {
       collabId,
       participantIds,
       done,
+      at,
     }: {
       collabId: string;
       participantIds: string[];
       done: boolean;
-    }) => adminCollabApi.recordRemovals(collabId, participantIds, done),
+      at?: string;
+    }) => adminCollabApi.recordRemovals(collabId, participantIds, done, at),
     onSuccess: onSaved,
   });
 };

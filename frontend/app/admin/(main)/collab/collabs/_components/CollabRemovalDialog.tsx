@@ -13,6 +13,9 @@ import { visitParts, visitWhen } from "@/lib/collabVisit";
 import type { AdminCollabDetail, AdminCollabParticipant } from "@/lib/partners";
 import { todayKst } from "@/lib/partnersPreview";
 
+import { CollabDateInput, CollabTimeInput } from "../../_components/CollabDateInput";
+import { DateEditButton, kstParts, useDateDialog } from "../../_components/useDateDialog";
+
 const CHECKBOX_ACCENT =
   "[--app-accent:var(--accent)] [--app-accent-foreground:var(--accent-foreground)]";
 
@@ -23,7 +26,7 @@ const removalDayOf = (c: AdminCollabDetail, p: AdminCollabParticipant) =>
   p.removalVisit ? visitParts(p.removalVisit.at).date : c.removalDate;
 
 /**
- * 참여 매장 탭 머리 "철수 기록" — 철수를 마친 확정 매장을 골라 적는다. 적은 매장은 제휴사 화면에서 완료로 보이고,
+ * 진행 탭 머리 "철수 기록" — 철수를 마친 확정 매장을 골라 적는다. 적은 매장은 제휴사 화면에서 완료로 보이고,
  * 확정 매장이 모두 철수하면 콜라보도 완료(콜라보 결과)로 넘어간다. 잘못 적었으면 줄마다 되돌린다.
  */
 export function CollabRemovalButton({ c }: { c: AdminCollabDetail }) {
@@ -73,7 +76,17 @@ function RemovalForm({
   const record = useRecordCollabRemovals();
   const { success, error } = useSonner();
   const { confirm, confirmDialog } = useAdminConfirm();
+  const { ask, dateDialog } = useDateDialog();
   const today = todayKst();
+  // 철수한 때 — 처음엔 지금. 지난 날로 고를 수 있고, 앞으로의 때는 막는다.
+  const [opened] = useState(() => kstParts());
+  const [when, setWhen] = useState(opened);
+  const whenIso = when.date && when.time ? `${when.date}T${when.time}:00+09:00` : "";
+  const whenProblem = !whenIso
+    ? "철수한 때를 골라 주세요."
+    : `${when.date}T${when.time}` > `${opened.date}T${opened.time}`
+      ? "철수한 때는 지금보다 뒤일 수 없어요."
+      : null;
   // 철수 날이 된 매장은 처음부터 골라 둔다.
   const [picked, setPicked] = useState<Set<string>>(
     () => new Set(stores.filter((p) => !p.removedAt && removalDayOf(c, p) <= today).map((p) => p.id)),
@@ -91,7 +104,12 @@ function RemovalForm({
   const submit = async () => {
     if (!chosen.length) return;
     try {
-      await record.mutateAsync({ collabId: c.id, participantIds: chosen.map((p) => p.id), done: true });
+      await record.mutateAsync({
+        collabId: c.id,
+        participantIds: chosen.map((p) => p.id),
+        done: true,
+        at: whenIso,
+      });
       success(
         `${chosen.length}곳을 철수 완료로 기록했어요.`,
         chosen.length === left.length ? "확정 매장이 모두 철수해 콜라보가 완료됐어요." : undefined,
@@ -99,6 +117,21 @@ function RemovalForm({
       onDone();
     } catch (err) {
       error("기록하지 못했어요.", extractApiError(err));
+    }
+  };
+
+  /** 이미 적은 매장의 철수한 때만 고친다. */
+  const retime = async (p: AdminCollabParticipant) => {
+    const v = await ask({
+      title: `${nameOf(p)} 철수한 때`,
+      fields: [{ key: "at", label: "철수한 때", value: p.removedAt, withTime: true, noFuture: true }],
+    });
+    if (!v) return;
+    try {
+      await record.mutateAsync({ collabId: c.id, participantIds: [p.id], done: true, at: v.at });
+      success(`${nameOf(p)} 철수한 때를 고쳤어요.`);
+    } catch (err) {
+      error("고치지 못했어요.", extractApiError(err));
     }
   };
 
@@ -144,7 +177,14 @@ function RemovalForm({
                   <>
                     <span className="flex min-w-0 flex-1 flex-col py-[12px] pl-[30px]">
                       <span className="truncate text-sm font-semibold text-black">{name}</span>
-                      <span className="text-xs text-disabled">철수 완료 · {dotDateTime(p.removedAt).slice(5)}</span>
+                      <span className="flex items-center text-xs text-disabled">
+                        철수 완료 · {dotDateTime(p.removedAt).slice(5)}
+                        <DateEditButton
+                          label={`${name} 철수한 때`}
+                          onPress={() => void retime(p)}
+                          isDisabled={record.isPending}
+                        />
+                      </span>
                     </span>
                     <Button
                       size="sm"
@@ -181,13 +221,36 @@ function RemovalForm({
         </ul>
       </Modal.Body>
 
+      {/* 고른 매장을 철수한 때 — 늦게 기록할 때 실제 날로. */}
+      {left.length > 0 && (
+        <div className="flex flex-col gap-[6px] border-t border-gray-100 pt-[14px]">
+          <span className="text-[13px] font-semibold text-black">철수한 때</span>
+          <div className="flex gap-[8px]">
+            <CollabDateInput
+              label="철수한 날"
+              value={when.date}
+              onChange={(date) => setWhen((w) => ({ ...w, date }))}
+              max={today}
+              className="min-w-0 flex-1"
+            />
+            <CollabTimeInput
+              label="철수한 시각"
+              value={when.time}
+              onChange={(time) => setWhen((w) => ({ ...w, time }))}
+              className="w-[132px] shrink-0"
+            />
+          </div>
+          {whenProblem && <p className="text-[13px] text-error">{whenProblem}</p>}
+        </div>
+      )}
+
       <Modal.Footer className="flex items-center justify-end gap-[8px] p-0">
         <Button variant="secondary" onPress={onDone}>
           닫기
         </Button>
         <Button
           variant="primary"
-          isDisabled={!chosen.length || record.isPending}
+          isDisabled={!chosen.length || record.isPending || Boolean(whenProblem)}
           onPress={() => void submit()}
           className="font-semibold"
         >
@@ -199,6 +262,7 @@ function RemovalForm({
         </Button>
       </Modal.Footer>
       {confirmDialog}
+      {dateDialog}
     </>
   );
 }

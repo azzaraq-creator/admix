@@ -3,7 +3,6 @@
 import { Button, Input, Switch, Tabs, TextArea } from "@heroui/react";
 import {
   ChevronLeft,
-  CircleCheck,
   Search,
   Store,
   Trash2,
@@ -334,9 +333,9 @@ function LeadForm({
         (form.partnerCode.trim() && !lead?.storeId))
     )
       payload.location = await findLeadLocation(form);
-    /** 이 저장으로 협업 확정됐으면 알림 둘째 줄 — 매장 번호와 회원에게도 보인다는 것. */
+    /** 이 저장으로 협업 확정됐으면(회원이 처음 연결됨) 알림 둘째 줄 — 매장 번호와 회원에게도 보인다는 것. */
     const confirmedNote = (saved: CollabLead) =>
-      saved.storeCode && !lead?.storeCode
+      saved.storeCode && saved.storeLinked && !lead?.storeLinked
         ? `협업 확정 ${saved.storeCode}(${saved.storeStatus === "hidden" ? "비공개" : "공개"}) — 연결한 회원에게도 연결 매장으로 보여요.`
         : undefined;
     try {
@@ -371,9 +370,12 @@ function LeadForm({
     if (!lead) return;
     const ok = await confirm({
       title: `'${lead.name}' 영업 기록을 지울까요?`,
-      description: lead.hasSource
-        ? "원본 영업 앱에서 가져온 기록이에요. 원본 파일을 다시 가져오면 다시 생겨요."
-        : "지우면 되돌릴 수 없어요.",
+      description:
+        lead.fromStore && lead.storeId
+          ? `매장 등록으로 생긴 기록이라 매장(${lead.storeCode})도 같이 지워져요. 지우면 되돌릴 수 없어요.`
+          : lead.hasSource
+            ? "원본 영업 앱에서 가져온 기록이에요. 원본 파일을 다시 가져오면 다시 생겨요."
+            : "지우면 되돌릴 수 없어요.",
       confirmText: "삭제",
     });
     if (!ok) return;
@@ -388,20 +390,6 @@ function LeadForm({
         confirmText: "확인",
       });
     }
-  };
-
-  /** 협업 확정 — 저장한 값으로 만드니 고친 게 있으면 먼저 저장하게 한다. */
-  const confirmStore = async () => {
-    if (!lead) return;
-    if (dirty) {
-      await alert({
-        title: "저장한 뒤에 확정해 주세요",
-        description: "협업 확정 매장은 저장된 영업 기록 값으로 만들어요.",
-        confirmText: "확인",
-      });
-      return;
-    }
-    await leadConfirm.run(lead);
   };
 
   /** 협업 취소 — 끝나면 기록을 다시 불러와 화면이 새로 그려지니, 고친 게 있으면 먼저 저장하게 한다. */
@@ -476,7 +464,8 @@ function LeadForm({
         desc={
           lead
             ? [
-                lead.storeCode && `협업 확정 ${lead.storeCode}`,
+                lead.storeCode &&
+                  (lead.storeLinked ? `협업 확정 ${lead.storeCode}` : `매장 ${lead.storeCode} · 회원 연결 전`),
                 lead.sourceId && `원본 id ${lead.sourceId}`,
                 `마지막 수정 ${dotDateTime(lead.updatedAt)}`,
               ]
@@ -496,38 +485,29 @@ function LeadForm({
             삭제
           </Button>
         )}
-        {lead?.storeId ? (
+        {/* 협업 확정은 회원 연결로만(아래 "제휴사 회원 연결") — 따로 확정 버튼은 없다. 매장 등록으로 생긴 기록은 협업 취소 대신 삭제(매장도 같이). */}
+        {lead?.storeId && (
           <>
-            <Button
-              variant="tertiary"
-              size="sm"
-              onPress={cancelStore}
-              isDisabled={leadConfirm.cancelling || saving}
-            >
-              <Undo2 className="size-[15px]" />
-              {leadConfirm.cancelling ? "취소 중…" : "협업 취소"}
-            </Button>
+            {!lead.fromStore && (
+              <Button
+                variant="tertiary"
+                size="sm"
+                onPress={cancelStore}
+                isDisabled={leadConfirm.cancelling || saving}
+              >
+                <Undo2 className="size-[15px]" />
+                {leadConfirm.cancelling ? "취소 중…" : "협업 취소"}
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
               onPress={() => router.push(`${STORES_HREF}/${lead.storeId}`)}
             >
               <Store className="size-[15px]" />
-              협업 확정 매장 보기
+              {lead.storeLinked ? "협업 확정 매장 보기" : "매장 보기"}
             </Button>
           </>
-        ) : (
-          lead && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={confirmStore}
-              isDisabled={!!leadConfirm.pendingId || saving}
-            >
-              <CircleCheck className="size-[15px]" />
-              {leadConfirm.pendingId ? "확정 중…" : "협업 확정"}
-            </Button>
-          )
         )}
         <Button
           variant="primary"
@@ -547,7 +527,7 @@ function LeadForm({
         desc={
           // 회원 화면의 연결 매장은 협업 확정 매장 쪽 연결이라, 여기서 이으면 확정까지 같이 된다(11-12 사용자).
           // 확정한 기록의 "연결 회원을 바꾸면 매장 연결 회원도 같이" 안내는 뺐다(11-25 사용자: "이 문구 빼줘") — 동작은 그대로.
-          lead?.storeId
+          lead?.storeLinked
             ? undefined
             : "이 매장이 제휴사로 가입했으면 회원을 골라 연결해요. 연결하고 저장하면 협업 확정돼요."
         }
@@ -755,7 +735,7 @@ function LeadForm({
               note={
                 lead?.storeId ? (
                   <>
-                    협업 확정한 뒤로는 매장 사진을 협업 확정 매장(
+                    매장이 생긴 뒤로는 매장 사진을 매장(
                     {lead.storeCode})에서 고쳐요. 여기서 고쳐도 매장 사진은
                     바뀌지 않아요.{" "}
                     <Link
@@ -927,14 +907,24 @@ function StoreOwnedBanner({ lead }: { lead: CollabLead }) {
     <AdminPanel className="border border-primary-200 bg-primary-50">
       <div className="flex flex-col gap-[12px] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col">
-          <p className="text-[15px] font-bold leading-[22px] break-keep text-primary-800">
-            협업 확정된 매장은 협업 확정{" "}
-            {/* 휴대폰에서 매장 번호와 "에서만"이 갈라지지 않게 */}
-            <span className="whitespace-nowrap">
-              매장({lead.storeCode})에서만
-            </span>{" "}
-            수정 가능
-          </p>
+          {lead.storeLinked ? (
+            <p className="text-[15px] font-bold leading-[22px] break-keep text-primary-800">
+              협업 확정된 매장은 협업 확정{" "}
+              {/* 휴대폰에서 매장 번호와 "에서만"이 갈라지지 않게 */}
+              <span className="whitespace-nowrap">
+                매장({lead.storeCode})에서만
+              </span>{" "}
+              수정 가능
+            </p>
+          ) : (
+            <p className="text-[15px] font-bold leading-[22px] break-keep text-primary-800">
+              매장 정보는{" "}
+              <span className="whitespace-nowrap">
+                매장({lead.storeCode})에서만
+              </span>{" "}
+              수정 가능
+            </p>
+          )}
         </div>
         <Button
           variant="primary"

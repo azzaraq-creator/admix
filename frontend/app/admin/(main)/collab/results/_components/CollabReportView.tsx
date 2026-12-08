@@ -1,18 +1,14 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ChevronLeft, Download, Trash2, Upload } from "lucide-react";
+import { Download, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
 
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { MaskIcon } from "@/components/common/MaskIcon";
-import { LoadingState } from "@/components/common/RouteStates";
 import {
   adminCollabApi,
-  useAdminCollab,
   useDeleteCollabReport,
   useUploadCollabReport,
 } from "@/hooks/adminCollab";
@@ -39,33 +35,17 @@ import { visitDaysOf, visitParts } from "@/lib/collabVisit";
 import { addDays, todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
-import {
-  CollabPageHead,
-  openFileInNewTab,
-  PhaseChip,
-} from "../../_components/collabUi";
+import { openFileInNewTab } from "../../_components/collabUi";
 
 const dayCount = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
-/** 콜라보 결과 보고서 — 서버 값(확정 매장 · 설치 · 점검 사진)으로 만든다. */
-export function CollabReportView({ id }: { id: string }) {
-  const router = useRouter();
-  const { data, isLoading, isError } = useAdminCollab(id);
-  if (isLoading) return <LoadingState />;
-  if (isError || !data)
-    return (
-      <div className="flex flex-col items-center gap-[12px] py-[80px]">
-        <p className="text-sm text-disabled">콜라보를 찾을 수 없습니다.</p>
-        <Button
-          variant="tertiary"
-          onPress={() => router.push("/admin/collab/results")}
-        >
-          목록
-        </Button>
-      </div>
-    );
-  return <Report c={data} />;
+/**
+ * 콜라보 상세 "결과" 탭 — 보고서 쓰기 · 보고서 파일 · 서버 값(확정 매장 · 설치 · 점검 사진)으로 만든 결과 보고서.
+ * 아직 끝나지 않은 콜라보는 상세가 이 탭 대신 안내 글을 보인다.
+ */
+export function CollabReportPanel({ c }: { c: AdminCollabDetail }) {
+  return <Report c={c} />;
 }
 
 function Box({ label, children }: { label: string; children: ReactNode }) {
@@ -79,11 +59,10 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * 결과 보고서(2026-11-12 사용자 "콜라보 결과 — 끝난 콜라보의 보고서를 받거나 모아 둔다").
- * 화면에서 보고, "PDF로 저장"은 브라우저 인쇄 창 — 사이드 메뉴 · 위 버튼은 인쇄에서 빠진다(print:hidden).
+ * 화면에서 보고, "PDF로 저장"은 브라우저 인쇄 창 — 사이드 메뉴 · 상세 머리 · 탭 · 위 칸은 인쇄에서 빠진다(print:hidden).
  * 광고주 화면 보고서(advDocs, 예시 데이터)처럼 매출 · 영수증 수는 넣지 않는다. 소진 수량은 아직 서버에 없어 사진으로만.
  */
 function Report({ c }: { c: AdminCollabDetail }) {
-  const router = useRouter();
   const confirmed = c.participants.filter((p) => p.status === "confirmed");
   const photoOf = (p: AdminCollabParticipant, step: CollabPhotoStep) =>
     p.photos.find((ph) => ph.step === step) ?? null;
@@ -148,31 +127,16 @@ function Report({ c }: { c: AdminCollabDetail }) {
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px] print:gap-0">
       <div className="flex flex-col gap-[20px] md:gap-[24px] print:hidden">
-        <Link
-          href="/admin/collab/results"
-          className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 hover:text-black"
-        >
-          <ChevronLeft className="size-[16px]" />
-          콜라보 결과
-        </Link>
-        <CollabPageHead
-          title="결과 보고서"
-          extra={<PhaseChip phase={c.phase} />}
-          desc="올려 둔 보고서 파일과, 확정 매장의 설치 · 점검 사진으로 만든 보고서를 함께 봐요. 아래 보고서는 PDF로 저장할 수 있어요."
-        >
-          <Button
-            size="sm"
-            variant="secondary"
-            onPress={() => router.push(`/admin/collab/collabs/${c.id}`)}
-          >
-            콜라보 상세
-          </Button>
+        <ReportWritePanel />
+        <ReportFilesPanel c={c} />
+        <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <p className="text-sm text-tone-4a5565">
+            확정 매장의 설치 · 점검 사진으로 만든 보고서예요. PDF로 저장할 수 있어요.
+          </p>
           <Button size="sm" variant="primary" onPress={savePdf}>
             PDF로 저장
           </Button>
-        </CollabPageHead>
-        <ReportWritePanel />
-        <ReportFilesPanel c={c} />
+        </div>
       </div>
 
       <AdminPanel

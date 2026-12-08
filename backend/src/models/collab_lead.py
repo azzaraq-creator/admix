@@ -58,6 +58,8 @@ class CollabLead(Base):
     store_id = Column(
         UUID(as_uuid=True), ForeignKey("cafe_store.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # 매장 등록에서 생긴 줄(122) — 회원 연결 전 매장을 영업 기록에 보이려고 매장 값으로 만든 거울. 지도엔 따로 뜨지 않고, 매장을 지우면 같이 지운다.
+    from_store = Column(Boolean, nullable=False, default=False, server_default="false")
     # 광고주 지도(090, 2026-11-13 사용자 — 협업 확정 전 매장도 지도에) — 주소(없으면 지번주소)를 화면이 카카오 지도로 찾은 위치.
     latitude = Column(Numeric(10, 7), nullable=True)
     longitude = Column(Numeric(10, 7), nullable=True)

@@ -79,7 +79,7 @@ function chipOf(c: AdvCollab): { label: string; tone: Tone } {
   }
 }
 
-/** 지금 상황 칸의 단계 점 색 — 칩과 같은 톤. */
+/** 지금 상황 칸의 단계 점 색 — 왼쪽 칩 색을 따르되, 빨강 단계(입금 지연 등)는 빨강 그대로. */
 const STAGE_DOT: Record<Tone, string> = {
   purple: "bg-primary-500",
   blue: "bg-sky-500",
@@ -315,7 +315,7 @@ function Row({ c, updated }: { c: AdvCollab; updated: string }) {
     <span className="flex min-w-0 flex-col gap-[2px] rounded-[14px] bg-surface px-[12px] py-[8px] ring-1 ring-gray-200 ring-inset max-sm:rounded-[12px] max-sm:px-[10px] max-sm:py-[7px]">
       <span className="flex items-center gap-[6px]">
         <b className="flex min-w-0 items-center gap-[6px] text-[13px] leading-[1.4] font-bold text-gray-900">
-          <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", STAGE_DOT[stage.tone])} />
+          <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", STAGE_DOT[stage.tone === "red" ? "red" : chip.tone])} />
           {stage.label}
         </b>
         {/* 이 단계로 바뀐 날 — 목록이 이 순서로 놓인다(11-12 사용자 "업데이트순"). */}

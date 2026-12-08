@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -64,6 +64,14 @@ def test_removal_done(db: Session, partner: User):
     assert cs.serialize_for_store(db.get(Collab, c.id), db.get(CollabParticipant, waiting.id))["removedAt"] is None
     assert _phase(db, c) == "done"
     assert _progress(db, c) is None  # 완료는 진행 화면에서 빠진다
+
+    # 3. 철수한 때 고치기 — 이미 적은 매장은 고른 때로(이력은 늘지 않음), 앞으로의 때는 막는다.
+    earlier = datetime.now(timezone.utc) - timedelta(days=1)
+    cs.admin_record_removal(db, cid, [str(p.id)], True, earlier)
+    assert abs(datetime.fromisoformat(_admin_part(db, c, p)["removedAt"]) - earlier) < timedelta(seconds=1)
+    with pytest.raises(HTTPException) as e:
+        cs.admin_record_removal(db, cid, [str(p.id)], True, datetime.now(timezone.utc) + timedelta(days=1))
+    assert e.value.status_code == 400
 
     # 4. 되돌리면 다시 진행 중, 이력은 적기 · 되돌리기 한 줄씩.
     cs.admin_record_removal(db, cid, [str(p.id)], False)

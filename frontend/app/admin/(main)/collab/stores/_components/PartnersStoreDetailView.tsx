@@ -116,8 +116,9 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
   return (
     // 어드민 본문 바탕(옅은 회색, 레이아웃) 위에 흰 카드(AdminPanel)로 구역을 나눈다.
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
+      {/* 회원 연결 전 매장은 영업 기록 탭에 있어서 그리로 돌아간다. */}
       <Link
-        href={STORES_HREF}
+        href={store.members.length ? STORES_HREF : `${STORES_HREF}/leads`}
         className="flex w-fit items-center gap-[2px] text-sm font-medium text-tone-4a5565 no-underline hover:text-black"
       >
         <ChevronLeft className="size-[16px]" />

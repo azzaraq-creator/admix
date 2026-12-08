@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
-/** 계약 · 입금은 콜라보 진행 · 상세 "계약 · 입금" 탭에서 — 이 주소로 와도 콜라보 진행으로 보낸다. */
+import { collabsHref } from "../_components/collabStage";
+
+/** 예전 계약 · 입금 메뉴 주소 — "콜라보 진행" 목록 계약 · 준비 탭으로 보낸다. */
 export default function AdminCollabDealsPage() {
-  redirect("/admin/collab/collabs");
+  redirect(collabsHref("prepare"));
 }

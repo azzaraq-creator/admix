@@ -15,7 +15,8 @@ import { COLLAB_TYPE_LABEL, shortDate } from "@/lib/adminCollab";
 import { isOptimizable, mediaSrc } from "@/lib/media";
 import type { AdminCollab } from "@/lib/partners";
 
-import { CollabPageHead, PhaseChip } from "../../_components/collabUi";
+import { collabHref } from "../../_components/collabStage";
+import { PhaseChip } from "../../_components/collabUi";
 
 type Row = AdminCollab & { no: string };
 
@@ -113,8 +114,8 @@ const searchOptionList: SearchOption[] = [
 ];
 
 /**
- * 콜라보 결과(어드민 "콜라보 관리 → 콜라보 결과", 2026-11-12 사용자) — 끝난(완료 · 취소) 콜라보를 따로 모은다.
- * 줄을 누르면 결과 보고서(확정 매장 · 설치 · 점검 사진)를 보고 PDF로 받는다. 철수가 늦은 것부터(모집 시작 순과 같다).
+ * "콜라보 진행" 목록 결과 탭 — 끝난(완료 · 취소) 콜라보. 줄을 누르면 그 콜라보 상세 결과 탭(보고서 파일 · 결과 보고서 PDF).
+ * 철수가 늦은 것부터(모집 시작 순과 같다).
  */
 export function ResultListView() {
   const router = useRouter();
@@ -139,10 +140,6 @@ export function ResultListView() {
 
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
-      <CollabPageHead
-        title="콜라보 결과"
-        desc="끝난 콜라보예요. 줄을 누르면 보고서 파일을 올리거나 받고, 결과 보고서를 PDF로 저장할 수 있어요."
-      />
       <CommonTable<Row>
         columnList={columnList}
         data={rows}
@@ -164,7 +161,7 @@ export function ResultListView() {
           setPage(1);
         }}
         emptyMessage="끝난 콜라보가 없습니다."
-        onRowClick={(c) => router.push(`/admin/collab/results/${c.id}`)}
+        onRowClick={(c) => router.push(collabHref(c.id, "result"))}
       />
     </div>
   );

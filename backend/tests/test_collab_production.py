@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -170,3 +170,58 @@ def test_advertiser_view(db: Session, made, monkeypatch: pytest.MonkeyPatch):  #
     finally:
         db.delete(other)
         db.commit()
+
+
+def test_admin_list(db: Session, partner: User):  # noqa: ARG001 — 지우기는 partner 픽스처가
+    """admix 제작 메뉴 — 콜라보마다 한 줄, 그 안에 admix 항목과 시작 · 완료 · 사진 수. 취소한 콜라보는 뺀다."""
+    cid = _made(db)
+    mine = lambda: [r for r in cp.admin_list(db)["items"] if r["collab"]["id"] == cid]  # noqa: E731
+    (row,) = mine()
+    assert row["paidAt"] is None and row["payDue"] is None and row["collab"]["title"] and "phase" in row["collab"]
+    assert [(m["label"], m["kind"]) for m in row["makes"]] == [("컵홀더", "브랜딩 소모품"), ("브랜드 굿즈", None)]
+    assert all(m["startedAt"] is None and m["photos"] == 0 for m in row["makes"])
+
+    db.add(CollabDeal(collab_id=db.get(Collab, cid).id, paid_at=datetime.now(timezone.utc)))
+    db.commit()
+    cp.admin_act(db, cid, "컵홀더", "start", "발주")
+    (row,) = mine()
+    cup, goods = row["makes"]
+    assert row["paidAt"] and cup["startedAt"] and cup["doneAt"] is None and goods["startedAt"] is None
+
+    # 취소한 콜라보는 목록에서 빠진다.
+    db.get(Collab, cid).status = "cancelled"
+    db.commit()
+    assert mine() == []
+
+
+def test_chosen_times(db: Session, partner: User):  # noqa: ARG001 — 지우기는 partner 픽스처가
+    """실제로 한 때 — 시작 · 완료를 고른 때로 남기고, 남은 때를 고친다. 앞으로의 때 · 순서가 뒤집힌 때는 막는다."""
+    cid = _made(db)
+    db.add(CollabDeal(collab_id=db.get(Collab, cid).id, paid_at=datetime.now(timezone.utc)))
+    db.commit()
+    now = datetime.now(timezone.utc)
+    two_days, one_day = now - timedelta(days=2), now - timedelta(days=1)
+    near = lambda a, b: abs(datetime.fromisoformat(a) - b) < timedelta(seconds=1)  # noqa: E731
+
+    with pytest.raises(HTTPException) as e:
+        cp.admin_act(db, cid, "컵홀더", "start_at", at=two_days)  # 시작 전엔 고칠 때가 없다
+    assert e.value.status_code == 409
+    v = cp.admin_act(db, cid, "컵홀더", "start", "발주", at=two_days)
+    assert near(v["items"][0]["startedAt"], two_days)
+    with pytest.raises(HTTPException) as e:
+        cp.admin_act(db, cid, "컵홀더", "done", at=now + timedelta(days=1))
+    assert e.value.status_code == 400
+    v = cp.admin_act(db, cid, "컵홀더", "done", at=one_day)
+    assert near(v["items"][0]["doneAt"], one_day)
+
+    # 완료보다 늦은 시작 · 시작보다 이른 완료는 막는다.
+    with pytest.raises(HTTPException) as e:
+        cp.admin_act(db, cid, "컵홀더", "start_at", at=now)
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        cp.admin_act(db, cid, "컵홀더", "done_at", at=now - timedelta(days=3))
+    assert e.value.status_code == 400
+    v = cp.admin_act(db, cid, "컵홀더", "done_at", at=now)
+    assert near(v["items"][0]["doneAt"], now)
+    v = cp.admin_act(db, cid, "컵홀더", "start_at", at=one_day)
+    assert near(v["items"][0]["startedAt"], one_day)

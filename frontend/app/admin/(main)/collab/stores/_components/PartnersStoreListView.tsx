@@ -13,7 +13,7 @@ import {
 } from "@heroui/react";
 import { Plus, RotateCcw } from "lucide-react";
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { AdminPanel } from "@/components/admin/AdminPanel";
@@ -217,23 +217,17 @@ const GRADE_OPTIONS = [
   ...COLLAB_GRADES.map((g) => ({ value: g, label: g })),
   { value: "none", label: "미정" },
 ];
-const LINKED_OPTIONS = [
-  { value: "yes", label: "연결됨" },
-  { value: "no", label: "연결 전" },
-];
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 /**
- * 콜라보 어드민 "매장 관리" → 협업 확정 매장(11-12 "협업 확정 카페"에서 이름 바꿈) — 매장은 어드민에서만 등록한다(069). 제휴사는 가입만 하고,
- * 담당자가 매장 ID(S-0001)를 회원 고유번호(P-0001)와 잇는다. ?linked=no 로 들어오면 연결 전 매장만.
- * 위는 검색 + 고르기 칩(유형 · 등급 · 회원 연결 — admix 매체 찾기 필터 칩과 같은 모양, 2026-11-12 사용자: 상태 대신 등급 · 유형).
+ * 콜라보 어드민 "매장 관리" → 협업 확정 매장 — 연결 회원이 있는 매장만. 회원 연결 전 매장은 영업 기록 탭에 있다
+ * (매장 등록으로 만들면 영업 기록에 남고, 회원을 이으면 여기로 온다). 매장은 어드민에서만 등록한다(069).
+ * 위는 검색 + 고르기 칩(유형 · 등급 — admix 매체 찾기 필터 칩과 같은 모양).
  */
 export function PartnersStoreListView() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [storeType, setStoreType] = useState("");
   const [grade, setGrade] = useState("");
-  const [linked, setLinked] = useState(searchParams.get("linked") ?? "");
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
@@ -244,7 +238,7 @@ export function PartnersStoreListView() {
     keyword: keyword || undefined,
     store_type: storeType ? Number(storeType) : undefined,
     grade: grade || undefined,
-    linked: linked || undefined,
+    linked: "yes",
   });
   const { data: storeTypes = [] } = useStoreTypes();
 
@@ -258,7 +252,7 @@ export function PartnersStoreListView() {
   );
 
   const total = data?.total ?? 0;
-  const searching = !!(storeType || grade || linked || keyword);
+  const searching = !!(storeType || grade || keyword);
 
   const submitKeyword = () => {
     setKeyword(keywordInput.trim());
@@ -267,7 +261,6 @@ export function PartnersStoreListView() {
   const resetAll = () => {
     setStoreType("");
     setGrade("");
-    setLinked("");
     setKeywordInput("");
     setKeyword("");
     setPage(1);
@@ -287,13 +280,6 @@ export function PartnersStoreListView() {
       value: grade,
       set: setGrade,
       options: GRADE_OPTIONS,
-    },
-    {
-      key: "linked",
-      label: "회원 연결",
-      value: linked,
-      set: setLinked,
-      options: LINKED_OPTIONS,
     },
   ];
 
@@ -435,7 +421,7 @@ export function PartnersStoreListView() {
                       <p className="py-[48px] text-center text-sm font-medium text-disabled">
                         {searching
                           ? "조건에 맞는 매장이 없어요."
-                          : "등록된 매장이 없어요."}
+                          : "회원이 연결된 매장이 없어요."}
                       </p>
                     )}
                   >

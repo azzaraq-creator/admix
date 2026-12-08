@@ -1023,13 +1023,15 @@ def sync_media(db: Session, store: PartnersStore) -> None:
 
 
 def _delete_store(db: Session, store: PartnersStore) -> None:
-    """매장을 지운다(커밋은 부르는 쪽에서). 협업 확정으로 만든 매장이면 영업 기록은 확정 전으로 — 지도 자리도 영업 기록이 이어받는다(090)."""
+    """매장을 지운다(커밋은 부르는 쪽에서). 협업 확정으로 만든 매장이면 영업 기록은 확정 전으로 — 지도 자리도 영업 기록이 이어받는다(090).
+    매장 등록에서 생긴 영업 기록(122, 매장의 거울)은 같이 지운다."""
     lead = _lead_of(db, store)
+    mirror = lead is not None and lead.from_store
     m = db.get(Media, store.media_id) if store.media_id else None
     store.media_id = None
     db.flush()
     if m is not None:
-        if lead is not None and lead.media_id is None:
+        if lead is not None and lead.media_id is None and not mirror:
             lead.media_id = m.media_id
         else:
             db.delete(m)
@@ -1039,7 +1041,10 @@ def _delete_store(db: Session, store: PartnersStore) -> None:
     db.flush()
     db.delete(store)
     db.flush()
-    if lead is not None:
+    if mirror:
+        db.delete(lead)
+        db.flush()
+    elif lead is not None:
         from src.services import collab_lead_service
 
         collab_lead_service.sync_lead_media(db, lead)
@@ -1691,10 +1696,16 @@ def create_store(db: Session, data: dict) -> PartnersStore:
 
 
 def admin_create(db: Session, data: dict) -> dict:
+    """매장 등록 — 연결 회원이 없으면 영업 기록에 남는다(122, 그 줄 id 를 leadId 로), 있으면 협업 확정 매장."""
     store = create_store(db, data)
+    lead_id = None
+    if not store.members:
+        from src.services import collab_lead_service  # 그쪽이 이 모듈을 가져다 쓴다
+
+        lead_id = str(collab_lead_service.lead_from_store(db, store).id)
     db.commit()
     db.refresh(store)
-    return serialize(store, admin=True)
+    return {**serialize(store, admin=True), "leadId": lead_id}
 
 
 def admin_update(db: Session, store_id: str, data: dict) -> dict:

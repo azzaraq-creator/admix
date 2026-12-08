@@ -833,7 +833,7 @@ def admin_notice_payment(
     return admin_get(db, collab_id)
 
 
-def admin_mark_paid(db: Session, collab_id: str, paid: bool) -> dict:
+def admin_mark_paid(db: Session, collab_id: str, paid: bool, at: datetime | None = None) -> dict:
     """입금 확인 · 되돌리기 — 광고주 계약서를 확인한 뒤. 되돌리면 시작한 제작 기록은 둔다(잘못 누른 경우)."""
     collab = cs._get_collab(db, collab_id)
     deal = _ensure_sent(db, collab)
@@ -842,7 +842,24 @@ def admin_mark_paid(db: Session, collab_id: str, paid: bool) -> dict:
         raise HTTPException(status_code=409, detail="광고주 계약서를 확인한 뒤에 입금을 확인해요.")
     if paid and _stores_changed(collab, deal, _store_costs(deal))["changed"]:
         raise HTTPException(status_code=409, detail="매장이 바뀐 계약서를 다시 보낸 뒤에 입금을 확인해요.")
-    deal.paid_at = _now() if paid else None
+    # 입금이 실제로 들어온 때 — 고르지 않으면 지금. 이미 확인했으면 그 때만 고친다.
+    deal.paid_at = cs.chosen_at(at, "입금 확인") if paid else None
+    db.commit()
+    return admin_get(db, collab_id)
+
+
+def admin_set_payment_due(db: Session, collab_id: str, due: date) -> dict:
+    """입금 기한만 고치기 — 계약서를 다시 보내지 않고. 광고주 화면 · 입금 지연 할 일이 바로 따라간다.
+    계약서를 보낸 뒤 · 입금 확인 전에만, 오늘 이후로."""
+    collab = cs._get_collab(db, collab_id)
+    deal = _deal(db, collab)
+    if deal is None or not deal.payment_noticed_at:
+        raise HTTPException(status_code=409, detail="계약서를 보낸 뒤에 입금 기한을 고칠 수 있어요.")
+    if deal.paid_at:
+        raise HTTPException(status_code=409, detail="입금을 확인한 뒤엔 바꿀 수 없어요. 확인을 되돌린 뒤 바꿔 주세요.")
+    if due < cs.today_kst():
+        raise HTTPException(status_code=400, detail="입금 기한은 오늘 뒤로 정해 주세요.")
+    deal.payment_due = due
     db.commit()
     return admin_get(db, collab_id)
 
@@ -911,17 +928,21 @@ def admin_upload_brand(db: Session, collab_id: str, file: UploadFile) -> dict:
     return admin_get(db, str(collab.id))
 
 
-def admin_confirm_brand(db: Session, collab_id: str) -> dict:
+def admin_confirm_brand(db: Session, collab_id: str, at: datetime | None = None) -> dict:
     """광고주 계약서 확인 완료 — 스캔본을 보고 · 원본을 받고. 광고주가 아무것도 안 보냈어도 원본을 받았으면 확인한다.
-    계약서(금액 · 입금 기한)를 보낸 뒤에."""
+    확인한 때(at)는 고를 수 있다(비면 지금). 이미 확인했으면 그 때만 고친다. 계약서(금액 · 입금 기한)를 보낸 뒤에."""
     collab, row = _admin_brand(db, collab_id)
     _ensure_sent(db, collab)
-    now = _now()
-    if row.status != "submitted":
-        # 광고주가 알리기 전에 원본을 받은 경우.
+    when = cs.chosen_at(at, "계약서 확인")
+    if row.status == "pending":
+        # 광고주가 알리기 전에 원본을 받은 경우 — 받은 때도 확인한 때로.
         row.received_via = row.received_via or "direct"
-        row.submitted_at = row.submitted_at or now
-    row.status, row.confirmed_at = "confirmed", now
+        row.submitted_at = when
+    elif row.received_via == "direct":
+        row.submitted_at = when
+    elif row.submitted_at and when < row.submitted_at:
+        raise HTTPException(status_code=400, detail="확인한 때는 계약서를 받은 때보다 앞설 수 없어요.")
+    row.status, row.confirmed_at = "confirmed", when
     db.commit()
     return admin_get(db, str(collab.id))
 

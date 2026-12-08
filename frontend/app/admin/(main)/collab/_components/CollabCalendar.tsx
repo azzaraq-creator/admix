@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  * - 한 달씩 넘겨 본다(처음엔 오늘이 있는 달). 앞뒤 달 날짜도 회색으로 채워 주가 끊기지 않게 하고, 막대도 이어 그린다.
  * - 콜라보 하나 = 주마다 막대 하나(모집 시작 ~ 철수). 막대 안을 단계 색으로 나눈다 — 색은 광고주 의뢰서
  *   "예상 일정" 달력(ScheduleCalendar)과 같다. 진행만 진한 보라, 나머지는 옅은 파스텔.
- * - 칸마다 단계 이름 뒤에 브랜드 · 콜라보 이름 — 어느 칸만 봐도 어떤 콜라보인지 알게.
+ * - 막대 글자는 주마다 캠페인명 한 번 + 단계 이름만(브랜드는 툴팁에). 설치 · 철수 아랫줄은 단계 · 시각만 — 바로 위 막대와 같은 콜라보.
  *   단계별 기간은 PC에선 올리면 Tooltip(막대를 누르면 상세로), 터치 기기에선 누르면 Popover(그 안을 누르면 상세로).
  * - 먼저 시작한 콜라보가 위 줄, 날짜가 겹치지 않으면 한 줄에 같이 둔다. 개수 제한 없이 모두 보인다.
  * - 비공개(초안)는 옅게, 취소는 서버가 뺀다.
@@ -48,11 +48,13 @@ const SEG_ORDER: Seg[] = [
   "run",
   "removal",
 ];
-/** 단계 색 — 의뢰서 예상 일정 달력(ScheduleCalendar)과 같다. */
+/**
+ * 단계 색 — 의뢰서 예상 일정 달력(ScheduleCalendar)과 같되, 검토 · 확정만 회색(기다리는 기간).
+ * 하늘색 모집과 남보라 검토 · 확정이 나란히 붙으면 거의 같아 보여서.
+ */
 const SEG_TONE: Record<Seg, string> = {
   recruit: "bg-sky-100 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200",
-  review:
-    "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-200",
+  review: "bg-gray-100 text-gray-700",
   prep: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200",
   install:
     "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200",
@@ -424,7 +426,7 @@ function Week({
           />
         ))}
       </div>
-      <div className="relative flex min-h-[116px] flex-col gap-[4px] pb-[10px]">
+      <div className="relative flex min-h-[92px] flex-col gap-[4px] pb-[10px]">
         <div aria-hidden className="grid grid-cols-7">
           {days.map((day) => {
             const holiday = holidayName(day);
@@ -455,7 +457,7 @@ function Week({
           })}
         </div>
         {lanes.map((lane, i) => (
-          <div key={i} className="grid h-[24px] grid-cols-7">
+          <div key={i} className="grid h-[28px] grid-cols-7">
             {lane.map((bar) => (
               <CalendarBar key={`${bar.m.c.id}-${bar.row}`} bar={bar} />
             ))}
@@ -481,9 +483,13 @@ function CalendarBar({ bar }: { bar: Bar }) {
   const place = { gridColumn: `${first + 1} / span ${span}` };
   const inner = { gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` };
   const look = cn(
-    "grid min-w-0 text-[11px] leading-none font-semibold transition-[filter] hover:brightness-95",
+    "grid min-w-0 text-[12px] leading-none transition-[filter] hover:brightness-95",
     c.status === "draft" && "opacity-40",
   );
+  // 캠페인명은 주마다 한 번 — 큰 흐름 줄의 첫 조각(하루짜리면 이틀 넘는 첫 조각)에. 아랫줄(설치 · 철수)엔 이름 없이.
+  const filled = pieces.filter((p) => p.cell);
+  const namePiece =
+    bar.row === 0 ? (filled.find((p) => p.len > 1) ?? filled[0])?.col : undefined;
   const body = pieces.map((p, i) => (
     <span
       key={p.col}
@@ -499,9 +505,8 @@ function CalendarBar({ bar }: { bar: Bar }) {
     >
       {p.cell && (
         <span className="truncate">
-          {p.cell.label ?? SEG_LABEL[p.cell.seg]}
-          <span className="opacity-80"> · {c.brandName}</span>
-          <span className="font-medium opacity-80"> {c.title}</span>
+          {p.col === namePiece && <span className="font-bold">{c.title} · </span>}
+          <span className="font-medium">{p.cell.label ?? SEG_LABEL[p.cell.seg]}</span>
         </span>
       )}
     </span>
