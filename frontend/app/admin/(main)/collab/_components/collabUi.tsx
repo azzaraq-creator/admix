@@ -170,10 +170,13 @@ export function ParticipantChip({ status }: { status: ParticipantStatus }) {
  */
 export function MarketingValue({
   member,
+  emailOnly = false,
 }: {
   member: Parameters<typeof marketingStatus>[0];
+  /** 광고주 — 알림톡 없이 이메일만. */
+  emailOnly?: boolean;
 }) {
-  const status = marketingStatus(member);
+  const status = marketingStatus(member, { emailOnly });
   if (!status) return <span className="text-disabled">-</span>;
   if (!status.agreed) return <span className="text-disabled">비동의</span>;
   return (
@@ -197,22 +200,25 @@ const CHECKBOX_SCOPE =
  * 마케팅 정보 수신 — 회원 상세용 체크박스(11-24 사용자: "체크박스형식으로 보여줘").
  * 알림톡 · 이메일 — 동의하지 않았으면 둘 다 빈 칸. 목록 표는 글(MarketingValue) 그대로.
  * onChange 가 있으면 관리자가 눌러 바꾼다(11-25 제휴사 회원 상세), 없으면 읽기 전용(광고주 회원).
+ * emailOnly — 광고주는 알림톡이 없어 이메일 칸 하나만.
  */
 export function MarketingChecks({
   member,
   onChange,
   isDisabled = false,
+  emailOnly = false,
 }: {
   member: Parameters<typeof marketingStatus>[0];
   onChange?: (next: { sms: boolean; email: boolean }) => void;
   isDisabled?: boolean;
+  emailOnly?: boolean;
 }) {
-  const status = marketingStatus(member);
+  const status = marketingStatus(member, { emailOnly });
   if (!status) return <span className="text-disabled">-</span>;
   const items = [
     { key: "sms", label: "알림톡", on: status.sms },
     { key: "email", label: "이메일", on: status.email },
-  ];
+  ].filter((item) => !emailOnly || item.key === "email");
   return (
     <span
       role="group"

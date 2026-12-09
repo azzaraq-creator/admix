@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from src.models.admin import Admin
 from src.routers.partners import CollabRequestIn
 from src.services import (
     collab_advertiser_service,
+    collab_open_mail,
     collab_request_service,
     collab_service,
     member_service,
@@ -146,9 +147,15 @@ class BizActionIn(BaseModel):
 
 
 @router.post("/members/{member_id}/biz")
-def biz_action(member_id: str, body: BizActionIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    """사업자 인증 — 인증 완료 · 반려 · 되돌리기(임시 승인은 11-18에 없앴다)."""
-    return partners_service.admin_biz_action(db, member_id, body.action, body.reason, admin.id)
+def biz_action(
+    member_id: str,
+    body: BizActionIn,
+    background: BackgroundTasks,
+    admin: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """사업자 인증 — 인증 완료 · 반려 · 되돌리기(임시 승인은 11-18에 없앴다). 인증 완료 · 반려는 제휴사에게 메일."""
+    return partners_service.admin_biz_action(db, member_id, body.action, body.reason, admin.id, background)
 
 
 @router.get("/members/{member_id}/biz-file")
@@ -227,10 +234,16 @@ class AdvertiserBizActionIn(BaseModel):
 
 @router.post("/advertisers/{member_id}/biz")
 def advertiser_biz_action(
-    member_id: str, body: AdvertiserBizActionIn, admin: Admin = Perm, db: Session = Depends(get_db)
+    member_id: str,
+    body: AdvertiserBizActionIn,
+    background: BackgroundTasks,
+    admin: Admin = Perm,
+    db: Session = Depends(get_db),
 ) -> dict:
-    """광고주 사업자 인증 — 인증 완료 · 반려 · 되돌리기(임시 승인은 제휴사만)."""
-    return collab_advertiser_service.admin_biz_action(db, member_id, body.action, body.reason, admin.id)
+    """광고주 사업자 인증 — 인증 완료 · 반려 · 되돌리기(임시 승인은 제휴사만). 인증 완료 · 반려는 광고주에게 메일."""
+    return collab_advertiser_service.admin_biz_action(
+        db, member_id, body.action, body.reason, admin.id, background
+    )
 
 
 @router.get("/advertisers/{member_id}/biz-rejections/{rejection_id}/file")
@@ -389,10 +402,17 @@ def recruit_board(_: Admin = Perm, db: Session = Depends(get_db)) -> dict:
 
 @router.post("/collab-requests/{request_id}/start-recruiting", status_code=status.HTTP_201_CREATED)
 def start_recruiting(
-    request_id: str, body: StartRecruitingIn, _: Admin = Perm, db: Session = Depends(get_db)
+    request_id: str,
+    body: StartRecruitingIn,
+    background: BackgroundTasks,
+    _: Admin = Perm,
+    db: Session = Depends(get_db),
 ) -> dict:
-    """광고주가 기획안을 확정한 의뢰로 매장 모집 콜라보를 연다(11-26 사용자: "확정되면 어드민에서 바로 매장 모집 시작")."""
-    return collab_request_service.admin_start_recruiting(db, request_id, body.model_dump())
+    """광고주가 기획안을 확정한 의뢰로 매장 모집 콜라보를 연다(11-26 사용자: "확정되면 어드민에서 바로 매장 모집 시작").
+    열리면 제휴사에게 새 콜라보 소식 메일."""
+    collab = collab_request_service.admin_start_recruiting(db, request_id, body.model_dump())
+    collab_open_mail.queue_collab_open_email(background, db, collab)
+    return collab
 
 
 @router.post("/collab-requests/{request_id}/file")

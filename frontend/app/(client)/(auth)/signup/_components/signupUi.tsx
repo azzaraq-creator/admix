@@ -244,7 +244,7 @@ export function CategoryBadge({ children }: { children: ReactNode }) {
   );
 }
 
-/** 콜라보 마케팅 동의 안내 — 제휴사 가입 약관 단계 · 콜라보 내 정보가 같이 쓴다. 광고주는 받는 소식이 다르다. */
+/** 콜라보 마케팅 동의 안내 — 제휴사 가입 약관 단계 · 콜라보 내 정보가 같이 쓴다. 광고주는 받는 소식이 다르고, 알림톡 없이 이메일로만 받는다. */
 export function CollabMarketingNote({
   className,
   advertiser = false,
@@ -263,8 +263,7 @@ export function CollabMarketingNote({
       {advertiser ? (
         <>
           동의하면 <span className={em}>매체 광고 맞춤 기획안</span>과{" "}
-          <span className={em}>콜라보 일정</span>을 알림톡이나 이메일로 알려
-          드려요.
+          <span className={em}>콜라보 일정</span>을 이메일로 알려 드려요.
         </>
       ) : (
         <>

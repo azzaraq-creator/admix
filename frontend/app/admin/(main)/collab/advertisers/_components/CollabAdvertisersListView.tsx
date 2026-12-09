@@ -154,7 +154,7 @@ const columnList: TableColumn<Row>[] = [
     name: "marketingConsent",
     label: "마케팅 수신",
     className: NOWRAP,
-    renderer: (m) => <MarketingValue member={m} />,
+    renderer: (m) => <MarketingValue member={m} emailOnly />,
   },
   {
     name: "createdAt",

@@ -421,7 +421,7 @@ def send_custom_proposal_email(
     ]
     if my_url:
         text_lines.append(my_url)
-    text_lines += ["", "감사합니다.", "", "admix 드림"]
+    text_lines += ["", "감사합니다."]
     text = "\n".join(text_lines)
 
     safe_title = escape(title)
@@ -470,8 +470,7 @@ def send_custom_proposal_email(
           <tr>
             <td style="font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:16px;font-weight:500;line-height:24px">
               기획안은 서비스 내 {my_proposal}에서 확인할 수 있습니다.<br><br>
-              감사합니다.<br><br>
-              admix 드림{button_html}
+              감사합니다.{button_html}
             </td>
           </tr>
         </table>
@@ -513,7 +512,7 @@ def send_contract_completed_email(
     ]
     if my_url:
         text_lines.append(my_url)
-    text_lines += ["", "감사합니다.", "", "admix 드림"]
+    text_lines += ["", "감사합니다."]
     text = "\n".join(text_lines)
 
     safe_title = escape(title)
@@ -563,8 +562,7 @@ def send_contract_completed_email(
             <td style="font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:16px;font-weight:500;line-height:24px">
               아래 버튼을 통해 최종 기획안을 확인해 보세요.<br><br>
               기획안은 서비스 내 {my_proposal}에서 확인할 수 있습니다.<br><br>
-              감사합니다.<br><br>
-              admix 드림{button_html}
+              감사합니다.{button_html}
             </td>
           </tr>
         </table>

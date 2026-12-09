@@ -365,8 +365,15 @@ def log_biz_rejection(db: Session, reg: BusinessRegistration, admin_id: uuid.UUI
 
 
 def update_business_registration(
-    db: Session, user_id: uuid.UUID, data: BusinessRegistrationUpdate, admin_id: uuid.UUID | None = None
+    db: Session,
+    user_id: uuid.UUID,
+    data: BusinessRegistrationUpdate,
+    admin_id: uuid.UUID | None = None,
+    background=None,
 ) -> dict:
+    """사업자 정보 · 인증 상태 저장. 광고주 회원이 인증 완료 · 반려가 되면 결과 메일(background 가 있을 때)."""
+    from src.services.biz_license_mail import queue_biz_result_email
+
     user = _get_user(db, user_id)
     biz = user.business_registration
     if biz is None:
@@ -374,6 +381,7 @@ def update_business_registration(
         db.add(biz)
     fields = data.model_dump(exclude_unset=True)
     prev_status = biz.status
+    prev_reason = biz.reject_reason
     for field, value in fields.items():
         setattr(biz, field, value)
     if fields.get("status") == "verified" and biz.verified_at is None:
@@ -384,6 +392,7 @@ def update_business_registration(
         if fields["status"] == "rejected":
             log_biz_rejection(db, biz, admin_id)
     db.commit()
+    queue_biz_result_email(background, user, prev_status, prev_reason)
     return get_member(db, user_id)
 
 

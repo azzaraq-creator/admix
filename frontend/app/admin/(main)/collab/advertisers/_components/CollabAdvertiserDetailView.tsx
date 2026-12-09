@@ -222,9 +222,9 @@ function ContactSection({ member }: { member: AdminAdvertiserMember }) {
         <InfoRow label="업종">{member.industry}</InfoRow>
         <InfoRow label="연락처">{formatPhone(member.phone)}</InfoRow>
         <InfoRow label="이메일">{member.email}</InfoRow>
-        {/* 받을 방법(알림톡 · 이메일, 083)을 체크박스로(11-24 사용자). */}
+        {/* 받을 방법을 체크박스로 — 광고주는 알림톡이 없어 이메일만. */}
         <InfoRow label="마케팅 수신">
-          <MarketingChecks member={member} />
+          <MarketingChecks member={member} emailOnly />
         </InfoRow>
       </dl>
     </CollabSection>

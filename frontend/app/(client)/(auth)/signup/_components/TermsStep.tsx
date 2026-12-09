@@ -269,7 +269,7 @@ export function TermsStep({
               </span>
               {!partner && (
                 <span className="text-[12px] text-gray-400">
-                  신규 매체, 이벤트 및 서비스 소식을 받아보실 수 있어요
+                  신규 매체, 이벤트 및 서비스 소식을 이메일로 받아보실 수 있어요
                 </span>
               )}
             </span>

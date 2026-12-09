@@ -275,7 +275,7 @@ def send_inquiry_answered_email(email: str, subject: str) -> None:
     ]
     if my_url:
         text_lines.append(my_url)
-    text_lines += ["", "감사합니다.", "", "admix 드림"]
+    text_lines += ["", "감사합니다."]
     text = "\n".join(text_lines)
 
     safe_title = escape(title)
@@ -324,8 +324,7 @@ def send_inquiry_answered_email(email: str, subject: str) -> None:
           <tr>
             <td style="font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:16px;font-weight:500;line-height:24px">
               답변 내용은 서비스 내 {my_inquiry}에서 확인할 수 있습니다.<br><br>
-              감사합니다.<br><br>
-              admix 드림{button_html}
+              감사합니다.{button_html}
             </td>
           </tr>
         </table>

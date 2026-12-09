@@ -398,12 +398,16 @@ export const shortDate = (ymd: string | null | undefined) =>
 /**
  * 마케팅 정보 수신 — 제휴사 · 광고주 회원 목록 · 상세(11-24 사용자).
  * 받을 방법(알림톡 · 이메일, 083)은 동의했을 때만 켠다. channels는 목록 글("알림톡 · 이메일"). 예전 서버라 값이 없으면 null.
+ * emailOnly — 광고주는 알림톡이 없어 이메일만 본다.
  */
-export function marketingStatus(member: {
-  marketingConsent?: boolean;
-  marketingSms?: boolean;
-  marketingEmail?: boolean;
-}): {
+export function marketingStatus(
+  member: {
+    marketingConsent?: boolean;
+    marketingSms?: boolean;
+    marketingEmail?: boolean;
+  },
+  { emailOnly = false }: { emailOnly?: boolean } = {},
+): {
   agreed: boolean;
   sms: boolean;
   email: boolean;
@@ -411,7 +415,7 @@ export function marketingStatus(member: {
 } | null {
   if (member.marketingConsent == null) return null;
   const agreed = member.marketingConsent;
-  const sms = agreed && !!member.marketingSms;
+  const sms = !emailOnly && agreed && !!member.marketingSms;
   const email = agreed && !!member.marketingEmail;
   const channels = [sms && "알림톡", email && "이메일"]
     .filter(Boolean)

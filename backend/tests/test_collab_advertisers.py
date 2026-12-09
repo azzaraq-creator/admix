@@ -180,3 +180,59 @@ def test_list_collab_count_skips_cancelled(db: Session, people):
     db.add_all([req(1, "submitted"), req(2, "cancelled"), req(3, "confirmed")])
     db.commit()
     assert svc.admin_list(db, keyword=tag)[1][0]["collabCount"] == 2
+
+
+class _Tasks:
+    """BackgroundTasks 대신 — 줄 세운 메일만 모은다(실제로 보내지 않는다)."""
+
+    def __init__(self):
+        self.sent: list[tuple] = []
+
+    def add_task(self, fn, *args):
+        self.sent.append(args)
+
+
+def test_biz_result_mail(db: Session, people):
+    """광고주 인증 완료 · 반려 메일 — 상태가 바뀔 때만, 반려는 사유가 바뀌어도. 되돌리기 · 제휴사는 안 보낸다."""
+    from src.schemas.member import BusinessRegistrationUpdate
+    from src.services import member_service
+
+    _, adv, partner = people
+    t = _Tasks()
+    svc.admin_biz_action(db, str(adv.id), "verify", background=t)
+    svc.admin_biz_action(db, str(adv.id), "verify", background=t)  # 같은 상태 다시 — 안 보냄
+    assert t.sent == [("x@test.local", "verified", None, None, "advertiser")]
+    svc.admin_biz_action(db, str(adv.id), "reject", "사진이 흐려요", background=t)
+    svc.admin_biz_action(db, str(adv.id), "reject", "사진이 흐려요", background=t)  # 같은 사유 — 안 보냄
+    svc.admin_biz_action(db, str(adv.id), "reject", "번호가 달라요", background=t)
+    svc.admin_biz_action(db, str(adv.id), "reset", background=t)
+    assert [s[1:3] for s in t.sent[1:]] == [("rejected", "사진이 흐려요"), ("rejected", "번호가 달라요")]
+
+    # admix 회원 관리에서 바꿔도 같은 메일
+    t = _Tasks()
+    member_service.update_business_registration(
+        db, adv.id, BusinessRegistrationUpdate(status="verified", business_name="주식회사 테스트"), background=t
+    )
+    assert t.sent == [("x@test.local", "verified", None, "주식회사 테스트", "advertiser")]
+    # 제휴사도 결과 메일(제휴사 회원 상세 · admix 회원 관리 둘 다).
+    from src.services import partners_service
+
+    partners_service.admin_biz_action(db, str(partner.id), "reject", "흐려요", background=t)
+    member_service.update_business_registration(
+        db, partner.id, BusinessRegistrationUpdate(status="verified"), background=t
+    )
+    assert [(s[1], s[4]) for s in t.sent[1:]] == [("rejected", "partner"), ("verified", "partner")]
+    assert t.sent[1][2] == "흐려요"
+
+
+def test_biz_result_mail_body():
+    from src.services.biz_license_mail import build_biz_result_email
+
+    subject, text, html = build_biz_result_email("rejected", base="https://www.admix.co.kr", reason="<흐림>")
+    assert "반려" in subject and "&lt;흐림&gt;" in html and "<흐림>" in text
+    assert 'href="https://www.admix.co.kr"' in html and "www.admix.co.kr" in text
+    assert "profile-email.png" in html and "① 화면의 프로필 버튼" in text and "3영업일" in html
+    subject, _, html = build_biz_result_email("verified", base="", business_name="가게")
+    assert "완료" in subject and "admix 바로가기" not in html and "매장 콜라보 의뢰" in html
+    _, text, html = build_biz_result_email("verified", base="", category="partner")
+    assert "콜라보 참여" in html and "콜라보 상세 보기" in text and "AI 믹시" not in html

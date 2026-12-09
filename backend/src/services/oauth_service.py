@@ -197,6 +197,9 @@ def complete_sns_signup(
     # 연락받을 이메일은 수신 가능 여부만 확인하므로 이미 가입된 이메일이어도 허용.
     user.email = email
     user.verified = True
+    # 회원 유형을 먼저 — 마케팅 받을 방법이 유형에 따라 다르다(광고주는 이메일만).
+    if member_category is not None:
+        user.member_category = member_category
     auth_service.set_marketing(user, marketing_consent, marketing_sms, marketing_email)
     if phone:
         taken = (
@@ -206,8 +209,6 @@ def complete_sns_signup(
             raise HTTPException(status_code=409, detail="이미 가입된 전화번호입니다.")
         user.phone = phone
     # 보내지 않은 값은 건드리지 않는다(예전 클라이언트·소셜 프로필 이름 보존).
-    if member_category is not None:
-        user.member_category = member_category
     if name:
         user.name = name
     if company_name is not None:

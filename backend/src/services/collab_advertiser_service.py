@@ -227,15 +227,27 @@ ADVERTISER_BIZ_ACTIONS = ("verify", "reject", "reset")
 
 
 def admin_biz_action(
-    db: Session, member_id: str, action: str, reason: str | None = None, admin_id: uuid.UUID | None = None
+    db: Session,
+    member_id: str,
+    action: str,
+    reason: str | None = None,
+    admin_id: uuid.UUID | None = None,
+    background=None,
 ) -> dict:
-    """사업자 인증 — 인증 완료 · 반려 · 되돌리기(11-18 사용자: "승인, 반려는 어디서 해?"). 반려 사유는 광고주 내 정보에 보인다."""
+    """사업자 인증 — 인증 완료 · 반려 · 되돌리기(11-18 사용자: "승인, 반려는 어디서 해?"). 반려 사유는 광고주 내 정보에 보인다.
+
+    인증 완료 · 반려가 되면 광고주에게 결과 메일(background 가 있을 때).
+    """
+    from src.services.biz_license_mail import queue_biz_result_email
     from src.services.partners_service import apply_biz_action  # partners_service 가 이 모듈 쪽을 가져다 쓸 수 있어 함수 안에서
 
     if action not in ADVERTISER_BIZ_ACTIONS:
         raise HTTPException(status_code=400, detail="알 수 없는 처리예요.")
     user = _advertiser_or_404(db, member_id)
+    reg = user.business_registration
+    prev_status, prev_reason = (reg.status, reg.reject_reason) if reg else (None, None)
     apply_biz_action(db, user, action, reason, admin_id)
+    queue_biz_result_email(background, user, prev_status, prev_reason)
     return admin_get(db, member_id)
 
 

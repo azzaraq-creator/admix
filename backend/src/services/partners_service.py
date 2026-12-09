@@ -1866,6 +1866,7 @@ def admin_update_request(db: Session, request_id: str, data: dict) -> dict:
     if r is None:
         raise HTTPException(status_code=404, detail="요청을 찾을 수 없어요.")
     now = datetime.now(timezone.utc)
+    prev_status = r.status
     if "admin_reply" in data:
         r.admin_reply = (data["admin_reply"] or "").strip() or None
     status = data.get("status")
@@ -1899,6 +1900,10 @@ def admin_update_request(db: Session, request_id: str, data: dict) -> dict:
     r.updated_at = now
     db.commit()
     db.refresh(r)
+    if r.status == "done" and prev_status != "done":
+        from src.services import store_request_mail
+
+        store_request_mail.request_done(r)  # 반영 메일 — 5분 모아 한 통
     return serialize_request(r, admin=True)
 
 
@@ -2220,13 +2225,23 @@ def admin_agreement_action(db: Session, member_id: str, action: str) -> dict:
 
 
 def admin_biz_action(
-    db: Session, member_id: str, action: str, reason: str | None = None, admin_id: uuid.UUID | None = None
+    db: Session,
+    member_id: str,
+    action: str,
+    reason: str | None = None,
+    admin_id: uuid.UUID | None = None,
+    background=None,
 ) -> dict:
-    """제휴사 회원 사업자 인증 — 인증 완료 · 반려 · 되돌리기."""
+    """제휴사 회원 사업자 인증 — 인증 완료 · 반려 · 되돌리기. 인증 완료 · 반려는 결과 메일(background 가 있을 때)."""
+    from src.services.biz_license_mail import queue_biz_result_email
+
     if action not in BIZ_ACTIONS:
         raise HTTPException(status_code=400, detail="알 수 없는 처리예요.")
     user = _partner_or_404(db, member_id)
+    reg = user.business_registration
+    prev_status, prev_reason = (reg.status, reg.reject_reason) if reg else (None, None)
     apply_biz_action(db, user, action, reason, admin_id)
+    queue_biz_result_email(background, user, prev_status, prev_reason)
     return admin_get_member(db, member_id)
 
 

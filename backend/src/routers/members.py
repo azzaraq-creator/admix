@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -128,10 +128,11 @@ def update_member(
 def update_business_registration(
     member_id: uuid.UUID,
     body: BusinessRegistrationUpdate,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(require_permission("member")),
 ) -> MemberDetail:
-    return member_service.update_business_registration(db, member_id, body, admin.id)
+    return member_service.update_business_registration(db, member_id, body, admin.id, background)
 
 
 @router.post("/{member_id}/sanctions", response_model=MemberDetail)

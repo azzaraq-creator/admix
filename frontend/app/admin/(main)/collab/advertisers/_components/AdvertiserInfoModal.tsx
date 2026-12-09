@@ -99,7 +99,7 @@ function Body({ memberId, onClose }: { memberId: string; onClose: () => void }) 
             <InfoRow label="연락처">{formatPhone(member.phone)}</InfoRow>
             <InfoRow label="이메일">{member.email}</InfoRow>
             <InfoRow label="마케팅 수신">
-              <MarketingChecks member={member} />
+              <MarketingChecks member={member} emailOnly />
             </InfoRow>
           </dl>
         </Part>

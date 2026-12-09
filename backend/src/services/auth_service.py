@@ -161,7 +161,13 @@ def set_marketing(
 ) -> None:
     """마케팅 정보 수신 동의와 받을 방법(문자 · 이메일, 083) — 보낸 값만 바꾼다.
     방법을 안 보내고 동의만 켜면(가입 · admix 내 정보) 둘 다 받는 것으로 본다.
-    동의를 켠 채 방법을 모두 끄면 안 된다. 동의를 끄면 고른 방법은 그대로 두었다가 다시 켤 때 쓴다."""
+    동의를 켠 채 방법을 모두 끄면 안 된다. 동의를 끄면 고른 방법은 그대로 두었다가 다시 켤 때 쓴다.
+    알림톡은 제휴사만 — 다른 회원은 받을 방법이 이메일 하나(부르기 전에 member_category 를 먼저 정해 둔다)."""
+    if user.member_category != "partner":
+        sms = None
+        user.marketing_sms = False
+        if email is None and (consent or (consent is None and user.marketing_consent)):
+            email = True
     if consent is not None:
         user.marketing_consent = consent
     if sms is not None:
@@ -360,8 +366,7 @@ def send_password_reset_email(email: str, token: str) -> None:
         f"{link}\n\n"
         f"링크는 보안을 위해 {expiry} 후 만료됩니다.\n"
         "만약 비밀번호 재설정을 요청하지 않으셨다면 본 메일을 무시해 주세요.\n"
-        "감사합니다.\n\n"
-        "admix 드림"
+        "감사합니다."
     )
     html = f"""\
 <div style="margin:0;padding:0">
@@ -401,8 +406,7 @@ def send_password_reset_email(email: str, token: str) -> None:
             <td style="font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:16px;font-weight:500;line-height:24px">
               링크는 보안을 위해 {expiry} 후 만료됩니다.<br>
               만약 비밀번호 재설정을 요청하지 않으셨다면 본 메일을 무시해 주세요.<br>
-              감사합니다.<br><br>
-              admix 드림
+              감사합니다.
             </td>
           </tr>
         </table>
@@ -460,8 +464,7 @@ def send_email_verification_code(email: str, code: str) -> None:
         f"인증코드 : {code}\n\n"
         f"인증코드는 보안을 위해 {minutes}분 후 만료됩니다.\n"
         "만약 이메일 인증을 요청하지 않으셨다면 본 메일을 무시해 주세요.\n"
-        "감사합니다.\n\n"
-        "admix 드림"
+        "감사합니다."
     )
     html = f"""\
 <div style="margin:0;padding:0">
@@ -496,8 +499,7 @@ def send_email_verification_code(email: str, code: str) -> None:
             <td style="font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:16px;font-weight:500;line-height:24px">
               인증코드는 보안을 위해 {minutes}분 후 만료됩니다.<br>
               만약 이메일 인증을 요청하지 않으셨다면 본 메일을 무시해 주세요.<br>
-              감사합니다.<br><br>
-              admix 드림
+              감사합니다.
             </td>
           </tr>
         </table>

@@ -347,6 +347,8 @@ export function ProfileView() {
   // admix 내 정보(/profile)는 예전 그대로(방법 없이 동의만 켜면 서버가 둘 다로 본다).
   const pathname = usePathname();
   const collab = pathname?.startsWith("/partners") ?? false;
+  // 받을 방법 고르기는 제휴사만 — 알림톡은 제휴사에게만 보내고, 다른 회원은 이메일로만 받는다(서버도 이메일만 켠다).
+  const pickChannels = collab && me?.member_category === "partner";
   const savedChannels = {
     sms: me?.marketing_sms ?? false,
     email: me?.marketing_email ?? false,
@@ -354,7 +356,7 @@ export function ProfileView() {
   const channels = channelDraft ?? savedChannels;
   // 받을 방법은 동의가 켜져 있을 때만 저장한다.
   const channelsChanged =
-    collab &&
+    pickChannels &&
     marketing &&
     (channels.sms !== savedChannels.sms ||
       channels.email !== savedChannels.email);
@@ -398,7 +400,7 @@ export function ProfileView() {
   const toggleMarketing = (on: boolean) => {
     setMarketingDraft(on);
     setMarketingError(null);
-    if (collab && on && !channels.sms && !channels.email)
+    if (pickChannels && on && !channels.sms && !channels.email)
       setChannelDraft({ sms: true, email: true });
   };
   const toggleChannel = (key: "sms" | "email", on: boolean) => {
@@ -467,7 +469,7 @@ export function ProfileView() {
       setPhoneError(PHONE_ERROR_MESSAGE);
       return;
     }
-    if (collab && marketing && !channels.sms && !channels.email) {
+    if (pickChannels && marketing && !channels.sms && !channels.email) {
       setMarketingError("알림톡이나 이메일 중 하나는 골라 주세요.");
       return;
     }
@@ -948,7 +950,7 @@ export function ProfileView() {
               {/* 콜라보는 새 콜라보 알림 안내를 읽히게(진한 회색, 11-12 사용자) — 가입 약관 단계와 같은 모양. */}
               {collab ? (
                 <CollabMarketingNote
-                  advertiser={me?.member_category === "advertiser"}
+                  advertiser={me?.member_category !== "partner"}
                   className="w-fit"
                 />
               ) : (
@@ -957,7 +959,7 @@ export function ProfileView() {
                 </p>
               )}
               {/* 받을 방법 — 둘 다 고를 수 있다. 동의를 끄면 흐리게 막는다(고른 값은 다시 켤 때 쓴다). */}
-              {collab && (
+              {pickChannels && (
                 <div
                   role="group"
                   aria-label="마케팅 정보 받을 방법"
