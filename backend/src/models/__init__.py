@@ -37,6 +37,8 @@ from src.models.collab_contract import (
 )
 from src.models.collab_lead import CollabLead, CollabLeadSetting
 from src.models.partner_agreement_record import PartnerAgreementRecord
+from src.models.kakao_template import KakaoSetting, KakaoTemplate
+from src.models.mail_template import MailTemplate
 
 __all__ = [
     "AdMessage",

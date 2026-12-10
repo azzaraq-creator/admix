@@ -1263,7 +1263,7 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
         marketing_sms: next.sms,
         marketing_email: next.email,
       });
-      const channels = [next.sms && "알림톡", next.email && "이메일"]
+      const channels = [next.sms && "카카오톡", next.email && "이메일"]
         .filter(Boolean)
         .join(" · ");
       success(
@@ -1394,14 +1394,19 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
         <MetaItem label="마지막 업데이트">
           {dotDateTime(member.updatedAt)}
         </MetaItem>
-        {/* 받을 방법(알림톡 · 이메일, 083)을 체크박스로 — 새 콜라보 알림을 어디로 보낼지(11-24 사용자).
+        {/* 받을 방법(카카오톡 · 이메일, 083)을 체크박스로 — 새 콜라보 알림을 어디로 보낼지(11-24 사용자).
             누르면 바로 저장(11-25 사용자: "관리자가 직접 바꿀 수 있게") — 하나라도 켜면 동의, 둘 다 끄면 비동의. */}
         <MetaItem label="마케팅 수신">
-          <MarketingChecks
-            member={member}
-            onChange={saveMarketing}
-            isDisabled={update.isPending}
-          />
+          <span className="flex flex-col gap-[4px]">
+            <MarketingChecks
+              member={member}
+              onChange={saveMarketing}
+              isDisabled={update.isPending}
+            />
+            <span className="text-xs text-disabled">
+              카카오톡 알림은 admix 카카오톡 채널 친구에게만 가요.
+            </span>
+          </span>
         </MetaItem>
       </dl>
       <Separator />

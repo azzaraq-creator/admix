@@ -459,26 +459,16 @@ export const adminCollabApi = {
         published,
       })
       .then((r) => r.data),
-  /** 설치 · 철수 방문 안내를 매장마다 보낸다(118). 설치는 예상 소요 분이 꼭. */
+  /** 설치 · 철수 방문 안내를 매장마다 보낸다(118) — 오늘부터 days 일 이내 방문. */
   sendVisits: (
     collabId: string,
     kind: "install" | "removal",
-    rows: {
-      participantId: string;
-      date: string;
-      time: string;
-      minutes?: number | null;
-    }[],
+    rows: { participantId: string; days: number }[],
   ) =>
     api
       .post<AdminCollabDetail>(`/admin/collab/collabs/${enc(collabId)}/visits`, {
         kind,
-        rows: rows.map((r) => ({
-          participant_id: r.participantId,
-          date: r.date,
-          time: r.time,
-          minutes: r.minutes ?? null,
-        })),
+        rows: rows.map((r) => ({ participant_id: r.participantId, days: r.days })),
       })
       .then((r) => r.data),
   /** 철수 완료 기록(119) — 고른 확정 매장을 철수 완료로, done=false 면 되돌린다. at(ISO)은 철수한 때(비면 지금, 이미 적은 매장은 고침). */

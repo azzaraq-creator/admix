@@ -1,7 +1,7 @@
 import { Button, Card, Chip, Description, Label } from "@heroui/react";
 import type { ComponentProps, ReactNode } from "react";
 
-import { EyeIcon } from "@/components/icons";
+import { EyeIcon, KakaoBrandIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -244,7 +244,7 @@ export function CategoryBadge({ children }: { children: ReactNode }) {
   );
 }
 
-/** 콜라보 마케팅 동의 안내 — 제휴사 가입 약관 단계 · 콜라보 내 정보가 같이 쓴다. 광고주는 받는 소식이 다르고, 알림톡 없이 이메일로만 받는다. */
+/** 콜라보 마케팅 동의 안내 — 제휴사 가입 약관 단계 · 콜라보 내 정보가 같이 쓴다. 광고주는 받는 소식이 다르고, 카카오톡 없이 이메일로만 받는다. */
 export function CollabMarketingNote({
   className,
   advertiser = false,
@@ -252,7 +252,7 @@ export function CollabMarketingNote({
   className?: string;
   advertiser?: boolean;
 }) {
-  const em = "text-gray-900 underline decoration-gray-900 decoration-1 underline-offset-2";
+  const em = "whitespace-nowrap text-gray-900 underline decoration-gray-900 decoration-1 underline-offset-2";
   return (
     <p
       className={cn(
@@ -267,12 +267,45 @@ export function CollabMarketingNote({
         </>
       ) : (
         <>
-          동의하면 <span className={em}>새 콜라보 소식</span>과{" "}
-          <span className={em}>콜라보 공지</span>를 알림톡이나 이메일로 받을 수
-          있어요.
+          {/* 카카오톡은 브랜드메시지라 admix 채널 친구에게만 간다. */}
+          동의하면 <span className={em}>새 콜라보 소식</span> 등을 카카오톡이나
+          이메일로 받을 수 있어요. 카카오톡은{" "}
+          <a
+            href={KAKAO_CHANNEL_ADD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(em, "font-medium")}
+          >
+            admix 채널을 추가
+          </a>
+          해야 받을 수 있어요.
         </>
       )}
     </p>
+  );
+}
+
+/** admix 카카오톡 채널 친구 추가 주소 — 문의 화면 카카오톡 상담과 같은 채널. */
+export const KAKAO_CHANNEL_ADD_URL = "https://pf.kakao.com/_PaSXX/friend";
+
+/**
+ * admix 카카오톡 채널 추가 버튼 — 콜라보 빈 목록 · 공지 탭(가입 · 내 정보는 CollabMarketingNote 안에 한 줄로).
+ * 제휴사 카카오톡 알림은 모두 카카오 브랜드메시지라 채널 친구에게만 간다.
+ */
+export function KakaoChannelAdd({ className }: { className?: string }) {
+  return (
+    <a
+      href={KAKAO_CHANNEL_ADD_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "inline-flex h-[30px] items-center gap-[5px] rounded-full bg-surface px-[12px] text-[12px] font-medium text-gray-700 ring-1 ring-gray-200 transition-colors hover:bg-gray-50",
+        className,
+      )}
+    >
+      <KakaoBrandIcon className="size-[14px] shrink-0" />
+      카카오톡 알림 받기 · admix 채널 추가
+    </a>
   );
 }
 

@@ -272,8 +272,8 @@ def _flow(db, advertiser, rid, cid, s1, s2, s3, owner, stranger):  # noqa: PLR09
     assert pub["signature"] is None
     # 설치 · 철수는 이 매장에 보낸 방문 안내를 따라간다.
     assert (pub["installDate"], pub["removalDate"]) == (collab.install_date.isoformat(), collab.removal_date.isoformat())
-    late = collab.removal_date + timedelta(days=2)
-    visit = {"participant_id": str(p1.id), "date": late.isoformat(), "time": "10:00", "minutes": None}
+    late = today + timedelta(days=cs.VISIT_DAYS_MAX)
+    visit = {"participant_id": str(p1.id), "days": cs.VISIT_DAYS_MAX}
     cs.admin_send_visits(db, cid, "removal", [visit])
     assert cc.public_get(db, owner, token)["removalDate"] == late.isoformat()
     with pytest.raises(HTTPException) as e:

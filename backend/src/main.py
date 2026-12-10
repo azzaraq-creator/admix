@@ -20,6 +20,7 @@ from src.routers.chat_graph import router as chat_graph_router
 from src.routers.dashboard import router as dashboard_router
 from src.routers.faq import admin_router as faq_admin_router, router as faq_router
 from src.routers.admin_media import router as admin_media_router
+from src.routers.marketing import router as marketing_router
 from src.routers.media import router as media_router
 from src.routers.pop_grid import admin_router as pop_grid_admin_router, router as pop_grid_router
 from src.routers.inquiries import router as inquiries_router
@@ -84,6 +85,7 @@ app.include_router(admin_collab_router)
 app.include_router(admin_collab_leads_router)
 app.include_router(collab_contracts_router)
 app.include_router(collab_contracts_admin_router)
+app.include_router(marketing_router)
 
 os.makedirs(settings.upload_dir, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")

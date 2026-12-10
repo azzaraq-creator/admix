@@ -905,11 +905,12 @@ export interface AdminCollabParticipant {
   removedAt?: string | null;
 }
 
-/** 방문 안내(118) — 방문 일시(ISO) · 마지막으로 보낸 때 · 설치는 예상 소요 분. */
+/** 방문 안내(118) — 방문 일시(ISO) · 마지막으로 보낸 때 · 설치는 예상 소요 분 · 매장에 알린 "n일 이내"(없으면 보낸 날부터 방문일까지). */
 export interface CollabVisit {
   at: string;
   sentAt: string | null;
   minutes?: number | null;
+  days?: number | null;
 }
 
 export interface AdminCollabDetail extends AdminCollab {

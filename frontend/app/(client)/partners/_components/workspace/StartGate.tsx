@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { KakaoChannelAdd } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { LoadingState } from "@/components/common/RouteStates";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { useMe } from "@/hooks/auth";
@@ -117,7 +118,8 @@ export function StartGate({ agreed }: { agreed: boolean }) {
             }
           >
             <b className="text-gray-700">지금 모집 중인 콜라보가 없어요.</b>새
-            모집은 이메일 또는 알림톡으로 알려 드려요.
+            모집이 열리면 알려 드려요.
+            <KakaoChannelAdd className="mt-[2px]" />
           </EmptyBox>
         )}
       </section>

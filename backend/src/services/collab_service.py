@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 import uuid
@@ -34,10 +35,11 @@ from src.models.collab import (
 from src.models.member_profile import BusinessRegistration
 from src.models.partners_store import PartnersStore, PartnersStoreMember, PartnersStoreRequest
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
-from src.services import collab_request_service
+from src.services import collab_confirm_mail, collab_request_service
 from src.services import partners_service as ps
 from src.services import slack_notify
 
+logger = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
 PHOTO_STEPS = ("install", "check1", "check2", "check3")
 CHECK_STEPS = ("check1", "check2", "check3")
@@ -208,14 +210,19 @@ def _standing(c: Collab, p: CollabParticipant | None, rank: int | None, blocked:
 
 
 def _visit(p: CollabParticipant, kind: str) -> dict | None:
-    """방문 안내(118) — 보낸 적 없으면 None. 설치는 예상 소요 분도."""
+    """방문 안내(118) — 보낸 적 없으면 None. at 은 방문 기한, days 는 매장에 알린 "n일 이내"(보낸 날 ~ 기한)."""
     at = p.install_visit_at if kind == "install" else p.removal_visit_at
     if at is None:
         return None
-    out = dict(at=_iso(at), sentAt=_iso(p.install_visit_sent_at if kind == "install" else p.removal_visit_sent_at))
-    if kind == "install":
-        out["minutes"] = p.install_visit_minutes
-    return out
+    sent = p.install_visit_sent_at if kind == "install" else p.removal_visit_sent_at
+    return dict(at=_iso(at), sentAt=_iso(sent), days=visit_days(at, sent))
+
+
+def visit_days(at: datetime, sent: datetime | None) -> int:
+    """보낸 날부터 방문 기한까지 날 수(한국 날짜, 최소 1)."""
+    if sent is None:
+        return 1
+    return max(1, (at.astimezone(KST).date() - sent.astimezone(KST).date()).days)
 
 
 def _last_at(p: CollabParticipant) -> datetime | None:
@@ -934,7 +941,6 @@ def admin_calendar(db: Session, start: date, end: date) -> list[dict]:
                     kind=kind,
                     at=_iso(at),
                     storeName=p.store.name if p.store else None,
-                    minutes=p.install_visit_minutes if kind == "install" else None,
                 )
                 for p in c.participants
                 if p.status == "confirmed"
@@ -1671,6 +1677,7 @@ def _ensure_can_select(db: Session, p: CollabParticipant, status: str) -> None:
 def admin_update_participant(db: Session, participant_id: str, data: dict) -> dict:
     """확정 요청 보내기 · 대리 확정 · 미참여 · 취소 · 되돌리기, 재입고 처리 완료, 메모."""
     p = _get_participant(db, participant_id)
+    was = p.status
     if "status" in data and data["status"]:
         _ensure_can_select(db, p, data["status"])
         _set_status(db, p, data["status"], data.get("confirmer"))
@@ -1679,18 +1686,24 @@ def admin_update_participant(db: Session, participant_id: str, data: dict) -> di
     if "admin_memo" in data:
         p.admin_memo = _txt(data["admin_memo"])
     db.commit()
+    if p.status == "requested" and was != "requested":
+        collab_confirm_mail.notify_requested(db, [p])
     return _detail(db, p.collab)
 
 
 def admin_bulk_status(db: Session, collab_id: str, participant_ids: list[str], status: str) -> dict:
     """여러 매장에 한 번에 — 주로 광고주가 고른 매장 모두에게 확정 요청 보내기."""
     c = _get_collab(db, collab_id)
+    newly_requested: list[CollabParticipant] = []
     for pid in participant_ids:
         p = _get_participant(db, pid)
         if p.collab_id == c.id:
             _ensure_can_select(db, p, status)
+            if status == "requested" and p.status != "requested":
+                newly_requested.append(p)
             _set_status(db, p, status)
     db.commit()
+    collab_confirm_mail.notify_requested(db, newly_requested)
     return _detail(db, c)
 
 
@@ -1819,7 +1832,7 @@ def admin_propose_replacement(db: Session, change_id: str, store_code: str, admi
     return _detail(db, c)
 
 
-def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) -> None:
+def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) -> CollabParticipant | None:
     """광고주 답 — 수락하면 제안 매장에 확정 요청(오늘부터 REPLACEMENT_CONFIRM_DAYS일 끝까지), 거절하면 admix가 다시 찾는다.
     커밋은 부르는 쪽에서."""
     ch = _get_change(db, change_id)
@@ -1831,7 +1844,7 @@ def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) ->
     now = datetime.now(timezone.utc)
     ch.answer, ch.answered_at = ("accepted" if accept else "rejected"), now
     if not accept:
-        return
+        return None
     store = ch.proposed_store
     if store is None or not store.members:
         raise HTTPException(status_code=409, detail="제안한 매장에 확정 요청을 보낼 수 없어요. admix에 알려 주세요.")
@@ -1855,6 +1868,7 @@ def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) ->
     p.confirm_due = datetime.combine(day, time(23, 59, 59), tzinfo=KST)
     ch.replacement = p
     db.flush()
+    return p
 
 
 def undo_store_change_answer(db: Session, c: Collab, change_id: str) -> None:
@@ -1980,20 +1994,20 @@ def admin_publish_photo(db: Session, photo_id: str, publish: bool) -> dict:
 
 
 VISIT_KINDS = ("install", "removal")
-VISIT_MINUTES_MAX = 600
+VISIT_DAYS_MAX = 30
 _WEEKDAYS = "월화수목금토일"
 
 
-def _visit_text(at: datetime, minutes: int | None) -> str:
-    """방문 안내 이력 한 줄 — "12.04(목) 14:00 · 예상 30분"."""
+def _visit_text(at: datetime, days: int) -> str:
+    """방문 안내 이력 한 줄 — "3일 이내(12.13(일)까지)"."""
     k = at.astimezone(KST)
-    text = f"{k:%m.%d}({_WEEKDAYS[k.weekday()]}) {k:%H:%M}"
-    return f"{text} · 예상 {minutes}분" if minutes else text
+    return f"{days}일 이내({k:%m.%d}({_WEEKDAYS[k.weekday()]})까지)"
 
 
-def admin_send_visits(db: Session, collab_id: str, kind: str, rows: list[dict]) -> dict:
+def admin_send_visits(db: Session, collab_id: str, kind: str, rows: list[dict], *, notify: bool = False) -> dict:
     """설치 · 철수 방문 안내를 매장마다 보낸다(118). 다시 보내면 덮고, 참여 이력에 한 줄씩 남긴다.
-    rows: participant_id · date(YYYY-MM-DD) · time(HH:MM) · minutes(설치만, 꼭)."""
+    rows: participant_id · days(오늘부터 n일 이내). 방문 기한(보낸 날 + n일)을 설치 · 철수 날로 쓴다.
+    notify — 그 매장 회원에게 메일 · 카카오톡도(라우터만 켠다, 테스트가 실제로 보내지 않게)."""
     if kind not in VISIT_KINDS:
         raise HTTPException(status_code=400, detail="설치 · 철수 중에서 골라 주세요.")
     c = _get_collab(db, collab_id)
@@ -2002,27 +2016,28 @@ def admin_send_visits(db: Session, collab_id: str, kind: str, rows: list[dict]) 
     if not rows:
         raise HTTPException(status_code=400, detail="보낼 매장을 골라 주세요.")
     now = datetime.now(timezone.utc)
+    today = today_kst()
+    sent: list[tuple[CollabParticipant, int]] = []
     for r in rows:
         p = _get_participant(db, str(r.get("participant_id") or ""))
         name = p.store.name if p.store else "매장"
         if p.collab_id != c.id or p.status != "confirmed":
             raise HTTPException(status_code=400, detail=f"{name}: 확정한 매장에만 보낼 수 있어요.")
-        try:
-            day = date.fromisoformat(str(r.get("date") or ""))
-            hh, mm = (int(x) for x in str(r.get("time") or "").split(":"))
-            at = datetime.combine(day, time(hh, mm), tzinfo=KST)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"{name}: 방문 날짜와 시간을 확인해 주세요.") from None
+        days = r.get("days")
+        if not isinstance(days, int) or isinstance(days, bool) or not 0 < days <= VISIT_DAYS_MAX:
+            raise HTTPException(status_code=400, detail=f"{name}: 방문까지 날 수를 1~{VISIT_DAYS_MAX}일로 적어 주세요.")
+        at = datetime.combine(today + timedelta(days=days), time.min, tzinfo=KST)
         if kind == "install":
-            minutes = r.get("minutes")
-            if not isinstance(minutes, int) or not 0 < minutes <= VISIT_MINUTES_MAX:
-                raise HTTPException(status_code=400, detail=f"{name}: 예상 소요 시간을 분으로 적어 주세요.")
-            p.install_visit_at, p.install_visit_minutes, p.install_visit_sent_at = at, minutes, now
+            p.install_visit_at, p.install_visit_minutes, p.install_visit_sent_at = at, None, now
         else:
-            minutes = None
             p.removal_visit_at, p.removal_visit_sent_at = at, now
-        _log(p, f"{kind}_visit", "admix", _visit_text(at, minutes))
+        _log(p, f"{kind}_visit", "admix", _visit_text(at, days))
+        sent.append((p, days))
     db.commit()
+    if notify:
+        from src.services import collab_visit_mail
+
+        collab_visit_mail.notify(c, kind, sent)
     return _detail(db, c)
 
 
@@ -2138,10 +2153,22 @@ def admin_add_notice(db: Session, collab_id: str, data: dict) -> dict:
     title, body = _txt(data.get("title"), 200), _txt(data.get("body"))
     if not title or not body:
         raise HTTPException(status_code=400, detail="공지 제목과 내용을 적어 주세요.")
-    db.add(CollabNotice(collab_id=c.id, title=title, body=body, author=_txt(data.get("author"), 100) or "admix 운영팀"))
+    notice = CollabNotice(collab_id=c.id, title=title, body=body, author=_txt(data.get("author"), 100) or "admix 운영팀")
+    db.add(notice)
     db.commit()
+    _notify_notice(db, notice)
     db.refresh(c)
     return _detail(db, c)
+
+
+def _notify_notice(db: Session, notice: CollabNotice) -> None:
+    """공지 알림 메일 — 확정 매장 회원에게. 메일이 실패해도 공지는 그대로."""
+    from src.services import collab_notice_mail
+
+    try:
+        collab_notice_mail.notify_notice(db, notice)
+    except Exception:
+        logger.exception("콜라보 공지 메일을 줄 세우지 못했어요")
 
 
 def admin_delete_notice(db: Session, notice_id: str) -> dict:

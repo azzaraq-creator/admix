@@ -8,44 +8,50 @@ import { useSendCollabVisits } from "@/hooks/adminCollab";
 import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
-import { visitMessage, visitParts, type VisitKind } from "@/lib/collabVisit";
+import { visitMessageOf, visitWithinDays, type VisitKind } from "@/lib/collabVisit";
 import type { AdminCollabDetail, AdminCollabParticipant } from "@/lib/partners";
-
-import { CollabDateInput, CollabTimeInput } from "../../_components/CollabDateInput";
+import { addDays, todayKst } from "@/lib/partnersPreview";
 
 const CHECKBOX_ACCENT =
   "[--app-accent:var(--accent)] [--app-accent-foreground:var(--accent-foreground)]";
 
 const KIND_LABEL: Record<VisitKind, string> = { install: "설치 방문", removal: "철수 방문" };
-const DEFAULT_MINUTES = "30";
-const MINUTES_MAX = 600;
+const DEFAULT_DAYS = 3;
+const DAYS_MAX = 30;
+const WEEK = "일월화수목금토";
 
-type Draft = { on: boolean; date: string; time: string; minutes: string };
+type Draft = { on: boolean; days: string };
 
 const visitOf = (p: AdminCollabParticipant, kind: VisitKind) =>
   kind === "install" ? p.installVisit : p.removalVisit;
 
-/** 보낸 안내가 있으면 그 값(다시 보낼 땐 끔), 없으면 콜라보 설치일 · 철수일에 시간만 비워 켠다. */
-function draftOf(c: AdminCollabDetail, p: AdminCollabParticipant, kind: VisitKind): Draft {
-  const v = visitOf(p, kind);
-  if (v) {
-    const { date, time } = visitParts(v.at);
-    return { on: false, date, time, minutes: String(v.minutes ?? DEFAULT_MINUTES) };
-  }
-  return {
-    on: true,
-    date: kind === "install" ? c.installDate : c.removalDate,
-    time: "",
-    minutes: DEFAULT_MINUTES,
-  };
+/** 오늘 → 콜라보 설치일 · 철수일까지 날 수. 1~30일이 아니면 기본 3일. */
+function plannedDays(c: AdminCollabDetail, kind: VisitKind): number {
+  const planned = kind === "install" ? c.installDate : c.removalDate;
+  const n = Math.round((Date.parse(planned) - Date.parse(todayKst())) / 86_400_000);
+  return n >= 1 && n <= DAYS_MAX ? n : DEFAULT_DAYS;
 }
 
-const minutesOf = (d: Draft) => {
-  const n = Number(d.minutes);
-  return Number.isInteger(n) && n > 0 && n <= MINUTES_MAX ? n : null;
+/** 보낸 안내가 있으면 그 날 수(다시 보낼 땐 끔), 없으면 콜라보 설치일 · 철수일까지 남은 날로 켠다. */
+function draftOf(c: AdminCollabDetail, p: AdminCollabParticipant, kind: VisitKind): Draft {
+  const v = visitOf(p, kind);
+  if (v) return { on: false, days: String(visitWithinDays(v)) };
+  return { on: true, days: String(plannedDays(c, kind)) };
+}
+
+const daysOf = (d: Draft) => {
+  const n = Number(d.days);
+  return d.days !== "" && Number.isInteger(n) && n > 0 && n <= DAYS_MAX ? n : null;
 };
 
-/** 진행 탭 머리 "방문 안내" — 확정 매장마다 설치 · 철수 방문 일시를 적어 보낸다(매장 콜라보 화면 · 대시보드에 보인다). */
+/** 오늘 + n일 → "12.13(일)". */
+function dueText(days: number): string {
+  const ymd = addDays(todayKst(), days);
+  const [y, m, d] = ymd.split("-").map(Number);
+  return `${ymd.slice(5).replace("-", ".")}(${WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
+}
+
+/** 진행 탭 머리 "방문 안내" — 확정 매장마다 "n일 이내" 설치 · 철수 방문을 알린다(매장 콜라보 화면 · 대시보드에 보인다). */
 export function CollabVisitButton({ c }: { c: AdminCollabDetail }) {
   const [open, setOpen] = useState(false);
   const confirmed = c.participants.filter((p) => p.status === "confirmed");
@@ -94,11 +100,8 @@ function VisitForm({
     setDrafts((prev) => ({ ...prev, [keyOf(p)]: { ...draft(p), ...patch } }));
 
   const picked = stores.filter((p) => draft(p).on);
-  const incomplete = picked.some((p) => {
-    const d = draft(p);
-    return !d.date || !d.time || (kind === "install" && minutesOf(d) === null);
-  });
-  const sample = picked.find((p) => draft(p).date && draft(p).time);
+  const incomplete = picked.some((p) => daysOf(draft(p)) === null);
+  const sampleDays = picked.map((p) => daysOf(draft(p))).find((n) => n !== null) ?? null;
 
   const submit = async () => {
     if (!picked.length || incomplete) return;
@@ -106,15 +109,7 @@ function VisitForm({
       await send.mutateAsync({
         collabId: c.id,
         kind,
-        rows: picked.map((p) => {
-          const d = draft(p);
-          return {
-            participantId: p.id,
-            date: d.date,
-            time: d.time,
-            minutes: kind === "install" ? minutesOf(d) : null,
-          };
-        }),
+        rows: picked.map((p) => ({ participantId: p.id, days: daysOf(draft(p)) ?? DEFAULT_DAYS })),
       });
       success(`${picked.length}곳에 ${KIND_LABEL[kind]} 안내를 보냈어요.`);
       onDone();
@@ -130,7 +125,8 @@ function VisitForm({
           방문 안내 보내기
         </Modal.Heading>
         <p className="text-sm text-tone-4a5565">
-          매장 콜라보 화면과 대시보드 다음 일정에 보여요. 다시 보내면 바뀐 일시로 바뀌어요.
+          매장 콜라보 화면과 대시보드 다음 일정에 보이고, 매장 회원에게 메일 · 카카오톡도 가요. 다시
+          보내면 오늘부터 다시 세요.
         </p>
       </Modal.Header>
 
@@ -151,6 +147,7 @@ function VisitForm({
         <ul className="flex flex-col">
           {stores.map((p, i) => {
             const d = draft(p);
+            const n = daysOf(d);
             const sent = visitOf(p, kind);
             const name = `${p.storeCode ?? ""} ${p.storeName ?? ""}`.trim();
             return (
@@ -172,40 +169,29 @@ function VisitForm({
                         {name}
                       </Label>
                       <span className="text-xs text-disabled">
-                        {sent ? `${dotDateTime(sent.sentAt).slice(5)} 보냄` : "아직 안 보냄"}
+                        {sent
+                          ? `${dotDateTime(sent.sentAt).slice(5)} 보냄 · ${visitWithinDays(sent)}일 이내`
+                          : "아직 안 보냄"}
                       </span>
                     </span>
                   </Checkbox.Content>
                 </Checkbox>
-                <div className="flex items-center gap-[8px]">
-                  <CollabDateInput
-                    label={`${name} 방문 날짜`}
-                    value={d.date}
-                    onChange={(date) => edit(p, { date, on: true })}
-                    className="w-[150px]"
+                <div className="flex items-center gap-[6px]">
+                  <Input
+                    variant="secondary"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={DAYS_MAX}
+                    aria-label={`${name} 방문까지 날 수`}
+                    value={d.days}
+                    onChange={(e) => edit(p, { days: e.target.value, on: true })}
+                    className="w-[64px]"
                   />
-                  <CollabTimeInput
-                    label={`${name} 방문 시간`}
-                    value={d.time}
-                    onChange={(time) => edit(p, { time, on: true })}
-                    className="w-[124px]"
-                  />
-                  {kind === "install" && (
-                    <div className="flex items-center gap-[6px]">
-                      <Input
-                        variant="secondary"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={MINUTES_MAX}
-                        aria-label={`${name} 예상 소요 시간(분)`}
-                        value={d.minutes}
-                        onChange={(e) => edit(p, { minutes: e.target.value, on: true })}
-                        className="w-[72px]"
-                      />
-                      <span className="text-sm text-tone-4a5565">분</span>
-                    </div>
-                  )}
+                  <span className="text-sm text-tone-4a5565">일 이내</span>
+                  <span className="w-[86px] text-xs text-disabled">
+                    {n !== null ? `${dueText(n)}까지` : ""}
+                  </span>
                 </div>
               </li>
             );
@@ -213,24 +199,17 @@ function VisitForm({
         </ul>
       </Modal.Body>
 
-      {sample && (
+      {sampleDays !== null && (
         <p className="rounded-[12px] bg-gray-50 px-[14px] py-[10px] text-sm text-tone-4a5565">
           <span className="mr-[6px] font-semibold text-black">매장에 보이는 글</span>
-          {visitMessage(
-            kind,
-            draft(sample).date,
-            draft(sample).time,
-            kind === "install" ? minutesOf(draft(sample)) : null,
-          )}
+          {visitMessageOf(kind, { at: "", days: sampleDays })}
         </p>
       )}
 
       <Modal.Footer className="flex items-center justify-end gap-[8px] p-0">
         {incomplete && (
           <span className="mr-auto text-xs text-tone-4a5565">
-            {kind === "install"
-              ? "고른 매장의 날짜 · 시간 · 예상 소요 시간을 모두 적어 주세요."
-              : "고른 매장의 날짜 · 시간을 모두 적어 주세요."}
+            고른 매장의 날 수를 1~{DAYS_MAX}일로 적어 주세요.
           </span>
         )}
         <Button variant="secondary" onPress={onDone}>

@@ -43,7 +43,7 @@ def decide(request_id: str, user: User = Depends(get_current_user), db: Session 
 @router.post("/me/collab-requests/{request_id}/collab-cancel")
 def cancel_collab(request_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     """모집을 시작한 콜라보 취소(캠페인 취소 · 진행 확정 뒤 취소)."""
-    return cc.advertiser_cancel(db, user, request_id)
+    return cc.advertiser_cancel(db, user, request_id, notify=True)
 
 
 @router.get("/me/collab-requests/{request_id}/production")

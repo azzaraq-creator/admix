@@ -11,7 +11,7 @@ import {
   Tabs,
 } from "@heroui/react";
 import { useRouter } from "next/navigation";
-import { useEffect, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { LoadingState } from "@/components/common/RouteStates";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -20,6 +20,8 @@ import { useSelectedPartnerStore } from "@/hooks/partners";
 import type { RecruitKind, Tone } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 import { HEROUI_ACCENT_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
+import { openLoginModalTo } from "@/app/(client)/(main)/_components/useLoginModal";
+import { getUserToken } from "@/lib/userToken";
 
 import { AdvLockedState, useAdvBizLock } from "./ProvisionalGate";
 
@@ -101,19 +103,42 @@ export function PressCard({
 /** 매장이 이만큼 많으면 Tabs 대신 Select. */
 const PICKER_TABS_MAX = 4;
 
+/** 매장이 여러 곳일 때 지금 어느 매장 기준으로 보는지 — 매장 고르기 앞 · 콜라보 상세 위에 같은 말. */
+export const VIEWING_STORE_LABEL = "보는 매장";
+
 /**
  * 매장 고르기 — 한 회원이 매장 여러 곳(069). 대시보드 · 내 매장 · 콜라보 참여 · 참여 이력이 같은 매장을 본다.
- * 두~네 곳은 HeroUI Tabs, 그보다 많으면 Select. 한 곳이면 그리지 않는다.
+ * 두~네 곳은 HeroUI Tabs, 그보다 많으면 Select. 한 곳이면 그리지 않는다. 앞에 "보는 매장" 이름표.
  */
 export function StorePicker({ className }: { className?: string }) {
   const { stores, store, setStore } = useSelectedPartnerStore();
   if (stores.length < 2 || !store) return null;
+  return (
+    <div className={cn("flex max-w-full items-center gap-[10px]", className)}>
+      <span className="inline-flex shrink-0 items-center gap-[5px] text-[13px] font-semibold text-gray-500">
+        <MaskIcon src="/icons/store.svg" className="size-[14px] shrink-0" />
+        {VIEWING_STORE_LABEL}
+      </span>
+      <StoreChoices stores={stores} storeId={store.id} onPick={setStore} />
+    </div>
+  );
+}
+
+function StoreChoices({
+  stores,
+  storeId,
+  onPick,
+}: {
+  stores: { id: string; name: string }[];
+  storeId: string;
+  onPick: (id: string) => void;
+}) {
   if (stores.length <= PICKER_TABS_MAX) {
     return (
       <Tabs
-        selectedKey={store.id}
-        onSelectionChange={(key) => setStore(String(key))}
-        className={className}
+        selectedKey={storeId}
+        onSelectionChange={(key) => onPick(String(key))}
+        className="min-w-0 max-sm:flex-1"
       >
         <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px] max-sm:w-full">
           <Tabs.List aria-label="매장 고르기">
@@ -136,9 +161,9 @@ export function StorePicker({ className }: { className?: string }) {
     <Select
       variant="secondary"
       aria-label="매장 고르기"
-      selectedKey={store.id}
-      onSelectionChange={(key) => key != null && setStore(String(key))}
-      className={cn("w-[260px] max-w-full max-sm:w-full", className)}
+      selectedKey={storeId}
+      onSelectionChange={(key) => key != null && onPick(String(key))}
+      className="w-[260px] max-w-full max-sm:min-w-0 max-sm:flex-1"
     >
       <Select.Trigger className="rounded-[16px]">
         <MaskIcon
@@ -364,6 +389,7 @@ export function PageHead({
 /**
  * 회원 유형 가드 — 그 유형 회원만, 아니면 콜라보 첫 화면으로 안내. HeroUI 영역(accent) + 라우터.
  * 로그인이 풀리면(다른 탭에서 로그아웃 · 세션 만료로 로그인 쿠키가 사라지면) 비회원용 콜라보 소개(/partners)로 옮긴다(11-08 사용자).
+ * 처음부터 로그인하지 않고 들어온 주소(메일 · 카카오톡 바로가기 등)는 소개로 옮기면서 로그인 창을 띄우고, 로그인하면 그 주소로 돌아온다(useSignInGuard).
  * 쿠키가 없으면 회원 정보 요청이 꺼져 isPending 이 끝나지 않는다 — 예전엔 그걸 "불러오는 중"으로 보고 스피너가 끝없이 돌았다.
  */
 function MemberOnly({
@@ -376,12 +402,8 @@ function MemberOnly({
   children: ReactNode;
 }) {
   const router = useRouter();
-  // 서버 렌더 · 첫 하이드레이션은 쿠키가 있다고 보고(스피너), 그 뒤로는 렌더마다 실제 쿠키를 읽는다.
-  const hasToken = useHasUserToken(true);
+  const hasToken = useSignInGuard();
   const { data: me, isError } = useMe();
-  useEffect(() => {
-    if (!hasToken) router.replace("/partners");
-  }, [hasToken, router]);
   // 스피너 — 쿠키가 있는데 회원 정보를 아직 못 받았을 때, 또는 쿠키가 없어 소개로 옮기는 동안만.
   if (!hasToken || (!me && !isError)) {
     return <LoadingState />;
@@ -406,6 +428,38 @@ function MemberOnly({
       </div>
     </RouterProvider>
   );
+}
+
+/**
+ * 로그인 쿠키가 없으면 콜라보 소개(/partners)로 옮긴다. 처음부터 로그아웃으로 들어온 주소(메일 · 카카오톡 바로가기 등)는
+ * 로그인 창을 띄우고, 로그인하면 그 주소로(#칸 이름까지) 돌아온다. 쿠키가 있는지 돌려준다.
+ */
+function useSignInGuard(): boolean {
+  const router = useRouter();
+  // 서버 렌더 · 첫 하이드레이션은 쿠키가 있다고 보고(스피너), 그 뒤로는 렌더마다 실제 쿠키를 읽는다.
+  const hasToken = useHasUserToken(true);
+  // 이 화면을 처음 열 때 로그인 쿠키가 없었는지 — 있다가 없어진 것(로그아웃 · 만료)과 가른다.
+  const startedSignedOut = useRef<boolean | null>(null);
+  useEffect(() => {
+    startedSignedOut.current = !getUserToken();
+  }, []);
+  useEffect(() => {
+    if (hasToken) return;
+    if (startedSignedOut.current) {
+      const { pathname, search, hash } = window.location;
+      openLoginModalTo(`${pathname}${search}${hash}`);
+    }
+    router.replace("/partners");
+  }, [hasToken, router]);
+  return hasToken;
+}
+
+/** 로그인한 회원 누구나(유형 상관없이) — 콜라보 내 정보처럼 제휴사 · 광고주가 같이 쓰는 화면. */
+export function SignedInOnly({ children }: { children: ReactNode }) {
+  const hasToken = useSignInGuard();
+  const { data: me, isError } = useMe();
+  if (!hasToken || (!me && !isError)) return <LoadingState />;
+  return <>{children}</>;
 }
 
 /** 제휴사(콜라보) 회원만. */

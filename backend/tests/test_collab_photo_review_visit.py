@@ -172,40 +172,42 @@ def test_store_deletes_own_photo_before_review(db: Session, partner: User, monke
 def test_visits(db: Session, partner: User):
     c, p, _, waiting = _setup(db, partner)
     cid = str(c.id)
-    day = cs.today_kst().isoformat()
-    row = {"participant_id": str(p.id), "date": day, "time": "14:00", "minutes": 30}
+    from datetime import timedelta
 
-    with pytest.raises(HTTPException) as e:
-        cs.admin_send_visits(db, cid, "install", [{**row, "minutes": None}])
-    assert e.value.status_code == 400
+    today = cs.today_kst()
+    row = {"participant_id": str(p.id), "days": 3}
+
+    for bad in (None, 0, cs.VISIT_DAYS_MAX + 1, "3", True):
+        with pytest.raises(HTTPException) as e:
+            cs.admin_send_visits(db, cid, "install", [{**row, "days": bad}])
+        assert e.value.status_code == 400
     with pytest.raises(HTTPException) as e:
         cs.admin_send_visits(db, cid, "install", [{**row, "participant_id": str(waiting.id)}])
-    assert e.value.status_code == 400
-    with pytest.raises(HTTPException) as e:
-        cs.admin_send_visits(db, cid, "install", [{**row, "time": "25:00"}])
     assert e.value.status_code == 400
     db.rollback()
 
     cs.admin_send_visits(db, cid, "install", [row])
-    cs.admin_send_visits(db, cid, "install", [{**row, "time": "15:30", "minutes": 45}])
-    cs.admin_send_visits(db, cid, "removal", [{**row, "time": "10:00", "minutes": None}])
+    cs.admin_send_visits(db, cid, "install", [{**row, "days": 5}])
+    cs.admin_send_visits(db, cid, "removal", [{**row, "days": 2}])
     db.expire_all()
     view = cs.serialize_for_store(db.get(Collab, c.id), db.get(CollabParticipant, p.id))
-    assert view["installVisit"]["at"].endswith("06:30:00+00:00") and view["installVisit"]["minutes"] == 45
-    assert view["removalVisit"]["at"].endswith("01:00:00+00:00") and "minutes" not in view["removalVisit"]
+    # 방문 기한 = 보낸 날 + n일 00:00(KST), 매장엔 "n일 이내"로.
+    install_at = f"{today + timedelta(days=5)}T00:00:00+09:00"
+    assert view["installVisit"]["days"] == 5 and view["removalVisit"]["days"] == 2
+    assert cs.datetime.fromisoformat(view["installVisit"]["at"]) == cs.datetime.fromisoformat(install_at)
+    assert "minutes" not in view["installVisit"]
     part = _admin_part(db, c, p)
     visits = [(g["kind"], g["detail"]) for g in part["log"] if g["kind"].endswith("_visit")]
     assert [k for k, _ in visits] == ["install_visit", "install_visit", "removal_visit"]
-    assert visits[1][1].endswith("15:30 · 예상 45분") and visits[2][1].endswith("10:00")
+    assert visits[1][1].startswith("5일 이내(") and visits[1][1].endswith("까지)")
     # 확정 전 매장은 방문 안내가 없다.
     assert cs.serialize_for_store(db.get(Collab, c.id), db.get(CollabParticipant, waiting.id))["installVisit"] is None
 
     # 달력 — 확정 매장 수와 방문 안내. 철수일 뒤 방문도 그 날짜 범위에서 보인다.
-    from datetime import timedelta
-
-    item = next(x for x in cs.admin_calendar(db, cs.today_kst(), cs.today_kst()) if x["id"] == cid)
+    item = next(x for x in cs.admin_calendar(db, today, today) if x["id"] == cid)
     assert item["confirmedStores"] == 1
-    assert sorted((v["kind"], v["minutes"]) for v in item["visits"]) == [("install", 45), ("removal", None)]
-    late = c.removal_date + timedelta(days=3)
-    cs.admin_send_visits(db, cid, "removal", [{**row, "date": late.isoformat(), "time": "10:00", "minutes": None}])
+    assert sorted(v["kind"] for v in item["visits"]) == ["install", "removal"]
+    days = (c.removal_date - today).days + 3
+    late = today + timedelta(days=days)
+    cs.admin_send_visits(db, cid, "removal", [{**row, "days": days}])
     assert any(x["id"] == cid for x in cs.admin_calendar(db, late, late))

@@ -29,7 +29,7 @@ import {
   type PreviewCollab,
 } from "@/lib/partnersPreview";
 import { storeContractPath } from "@/lib/collabContract";
-import { visitParts, visitWhen } from "@/lib/collabVisit";
+import { visitParts, visitWithinDays } from "@/lib/collabVisit";
 import { cn } from "@/lib/utils";
 
 import { collabHref } from "./CollabBoard";
@@ -326,23 +326,15 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
                     variant="soft"
                     className="h-[26px] rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
                   >
-                    {/* 방문 안내를 받았으면 그 일시(예상 소요 시간은 칩 옆), 아니면 설치 기간. */}
+                    {/* 방문 안내를 받았으면 "n일 이내 방문", 아니면 설치 기간. */}
                     <span>
                       {c.installVisit ? (
-                        visitWhen(
-                          visitParts(c.installVisit.at).date,
-                          visitParts(c.installVisit.at).time,
-                        )
+                        `${visitWithinDays(c.installVisit)}일 이내 방문`
                       ) : (
                         <DaySpan a={installSpanOf(c).start} b={installSpanOf(c).end} />
                       )}
                     </span>
                   </Chip>
-                  {c.installVisit?.minutes ? (
-                    <span className="text-[12px] text-gray-500 sm:text-[13px]">
-                      예상 {c.installVisit.minutes}분
-                    </span>
-                  ) : null}
                 </div>
               </>
             ) : (

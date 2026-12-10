@@ -11,3 +11,14 @@ os.environ.setdefault("JWT_REFRESH_SECRET", "test-only-refresh-secret-do-not-use
 # 테스트가 실제 슬랙 채널에 글을 올리지 않게 — .env 에 웹훅이 있어도 비운다.
 os.environ["SLACK_WEBHOOK_ADVERTISER"] = ""
 os.environ["SLACK_WEBHOOK_PARTNER"] = ""
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _mail_template_defaults(monkeypatch):
+    """메일 글은 기본 문구로 — 로컬 DB 에서 어드민이 고친 글이 테스트에 섞이지 않게."""
+    from src.services import mail_template_service
+
+    monkeypatch.setattr(mail_template_service, "_stored", lambda key: None)

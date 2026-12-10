@@ -73,9 +73,10 @@ import type {
   AdminPartnersStore,
   AdminStoreChange,
   CollabPhotoStep,
+  CollabVisit,
   ParticipantStatus,
 } from "@/lib/partners";
-import { visitDaysOf } from "@/lib/collabVisit";
+import { visitDaysOf, visitParts, visitWithinDays } from "@/lib/collabVisit";
 import { addDays, periodDays, todayKst } from "@/lib/partnersPreview";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
@@ -546,14 +547,14 @@ function InfoSection({ c }: { c: AdminCollabDetail }) {
   const confirmClosedOn = c.confirmClosedAt ? kstDay(c.confirmClosedAt) : null;
   const confirmEnd = confirmClosedOn && confirmClosedOn < due ? confirmClosedOn : due;
   const len = periodDays(c.startDate, c.endDate);
-  // 설치 · 철수는 방문 안내를 따라간다(어드민 달력과 같은 기준) — 확정 매장이 모두 방문일을 받았으면 그 날들만.
+  // 설치 · 철수는 방문 안내를 따라간다(어드민 달력과 같은 기준) — 확정 매장이 모두 방문 안내를 받았으면 그 기한들만.
   const confirmed = c.participants.filter((p) => p.status === "confirmed");
   const visitDays = (ats: (string | undefined)[], planned: string[]) => [
     ...visitDaysOf(
       ats.filter((at): at is string => !!at),
       confirmed.length,
       planned,
-    ).keys(),
+    ),
   ].sort();
   const plannedInstall: string[] = [];
   for (
@@ -909,6 +910,17 @@ function DateTimeLines({ at }: { at: string | null | undefined }) {
   );
 }
 
+/** 방문 안내 — "3일 이내" + 기한 날짜. */
+function VisitLines({ v }: { v: CollabVisit | null | undefined }) {
+  if (!v) return <>-</>;
+  return (
+    <span className="flex flex-col text-left">
+      <span>{visitWithinDays(v)}일 이내</span>
+      <span className="text-xs">{dotDate(visitParts(v.at).date)}까지</span>
+    </span>
+  );
+}
+
 const memoColumn: TableColumn<Row> = {
   name: "memo",
   label: "메모",
@@ -967,7 +979,7 @@ function FieldSection({ c }: { c: AdminCollabDetail }) {
       name: "installVisit",
       label: "설치 방문",
       className: "whitespace-nowrap",
-      renderer: (p) => <DateTimeLines at={p.installVisit?.at} />,
+      renderer: (p) => <VisitLines v={p.installVisit} />,
     },
     {
       name: "installPhoto",
@@ -1007,7 +1019,7 @@ function FieldSection({ c }: { c: AdminCollabDetail }) {
       name: "removal",
       label: "철수",
       className: "whitespace-nowrap",
-      // 철수를 기록했으면(119) 완료, 아니면 철수 방문 안내 일시.
+      // 철수를 기록했으면(119) 완료, 아니면 철수 방문 안내.
       renderer: (p) =>
         p.removedAt ? (
           <span className="flex flex-col text-left" title={dotDateTime(p.removedAt)}>
@@ -1015,7 +1027,7 @@ function FieldSection({ c }: { c: AdminCollabDetail }) {
             <span className="text-xs text-disabled">{dotDate(p.removedAt)}</span>
           </span>
         ) : (
-          <DateTimeLines at={p.removalVisit?.at} />
+          <VisitLines v={p.removalVisit} />
         ),
     },
     memoColumn,

@@ -82,7 +82,7 @@ function Report({ c }: { c: AdminCollabDetail }) {
       ats.filter((at): at is string => !!at),
       confirmed.length,
       planned,
-    ).keys(),
+    ),
   ].sort();
   const daysText = (days: string[]) =>
     days.length > 1

@@ -4,7 +4,8 @@ import { ADMIN_TOKEN_COOKIE } from "@/lib/adminToken";
 import { USER_TOKEN_COOKIE } from "@/lib/userToken";
 
 const AUTH_ROUTES = ["/login", "/signup", "/find-account"];
-const PROTECTED_ROUTES = ["/profile", "/partners/profile"];
+// 콜라보 내 정보(/partners/profile)는 화면 가드(SignedInOnly)가 맡는다 — 로그인 창을 띄우고 로그인하면 그 주소(#칸)로 돌아오게.
+const PROTECTED_ROUTES = ["/profile"];
 // SNS 로그인 직후 거치는 이메일 인증/가입 완료 단계 — 이미 토큰이 발급된
 // 상태로 진입하므로 AUTH_ROUTES 리다이렉트에서 제외한다.
 const AUTH_ROUTE_EXCEPTIONS = ["/signup/sns", "/signup/complete"];
@@ -52,7 +53,6 @@ export const config = {
     "/find-account",
     "/profile",
     "/profile/:path*",
-    "/partners/profile",
     "/admin",
     "/admin/:path*",
   ],

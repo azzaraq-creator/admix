@@ -293,7 +293,6 @@ export interface CollabCalendarVisit {
   kind: "install" | "removal";
   at: string;
   storeName: string | null;
-  minutes: number | null;
 }
 
 /** 사업자 인증 처리 — 임시 승인(provisional)은 없앴다(11-18 사용자). 상태 "provisional"은 예전 회원 표시용으로 남는다. */
@@ -397,8 +396,8 @@ export const shortDate = (ymd: string | null | undefined) =>
 
 /**
  * 마케팅 정보 수신 — 제휴사 · 광고주 회원 목록 · 상세(11-24 사용자).
- * 받을 방법(알림톡 · 이메일, 083)은 동의했을 때만 켠다. channels는 목록 글("알림톡 · 이메일"). 예전 서버라 값이 없으면 null.
- * emailOnly — 광고주는 알림톡이 없어 이메일만 본다.
+ * 받을 방법(카카오톡 · 이메일, 083)은 동의했을 때만 켠다. channels는 목록 글("카카오톡 · 이메일"). 예전 서버라 값이 없으면 null.
+ * emailOnly — 광고주는 카카오톡이 없어 이메일만 본다.
  */
 export function marketingStatus(
   member: {
@@ -417,7 +416,7 @@ export function marketingStatus(
   const agreed = member.marketingConsent;
   const sms = !emailOnly && agreed && !!member.marketingSms;
   const email = agreed && !!member.marketingEmail;
-  const channels = [sms && "알림톡", email && "이메일"]
+  const channels = [sms && "카카오톡", email && "이메일"]
     .filter(Boolean)
     .join(" · ");
   return { agreed, sms, email, channels };

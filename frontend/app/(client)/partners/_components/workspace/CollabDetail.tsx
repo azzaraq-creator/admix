@@ -16,6 +16,7 @@ import {
 } from "@heroui/react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Ban,
   CheckCircle2,
@@ -29,6 +30,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -39,6 +41,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { KakaoChannelAdd } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { ImageLightbox } from "@/components/common/ImageLightbox";
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
@@ -46,6 +49,11 @@ import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { SquareCheck } from "@/components/common/SquareCheck";
 import { useMe } from "@/hooks/auth";
+import {
+  partnersApi,
+  partnersKeys,
+  useSelectedPartnerStore,
+} from "@/hooks/partners";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import {
   STEP_LABEL,
@@ -74,7 +82,7 @@ import {
   type Tone,
 } from "@/lib/partnersPreview";
 import { storeContractPath } from "@/lib/collabContract";
-import { visitParts, visitWhen } from "@/lib/collabVisit";
+import { visitWithinDays, type VisitNotice } from "@/lib/collabVisit";
 import { mediaSrc } from "@/lib/media";
 import { MARKETING_ANCHOR } from "@/lib/partners";
 import { cn } from "@/lib/utils";
@@ -99,7 +107,13 @@ import {
 } from "./ProvisionalGate";
 import { collabToast } from "./collabToast";
 import { markCollabSeen } from "./seenActivity";
-import { GLASS_CARD, PanelCard, PartnerOnly, SectionHead } from "./workspaceUi";
+import {
+  GLASS_CARD,
+  PanelCard,
+  PartnerOnly,
+  SectionHead,
+  VIEWING_STORE_LABEL,
+} from "./workspaceUi";
 
 /*
  * /partners/collabs/[id] — 콜라보 상세(프로토타입의 기획 보기 · 진행 안내함 흉내).
@@ -252,18 +266,12 @@ function RowChip({
   );
 }
 
-/** 설치 · 철수 방문 안내 — 제목 옆 "12.04(금) 21:00 방문 예정" 칩 + (예상 n분). */
-function VisitChip({ at, minutes }: { at: string; minutes?: number | null }) {
-  const { date, time } = visitParts(at);
-  // 휴대폰은 제목 아래 줄로(basis-full) — 칩과 예상 시간은 한 묶음이라 떨어지지 않는다.
+/** 설치 · 철수 방문 안내 — 제목 옆 "3일 이내 방문 예정" 칩. */
+function VisitChip({ v }: { v: VisitNotice }) {
+  // 휴대폰은 제목 아래 줄로(basis-full).
   return (
-    <span className="flex items-center gap-x-[6px] max-sm:basis-full max-sm:pt-[2px]">
-      <RowChip tone="primary">{visitWhen(date, time)} 방문 예정</RowChip>
-      {minutes ? (
-        <span className="text-[12px] whitespace-nowrap text-gray-500">
-          (예상 {minutes}분)
-        </span>
-      ) : null}
+    <span className="flex items-center max-sm:basis-full max-sm:pt-[2px]">
+      <RowChip tone="primary">{visitWithinDays(v)}일 이내 방문 예정</RowChip>
     </span>
   );
 }
@@ -1083,14 +1091,9 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
                 variant="soft"
                 className="h-[26px] shrink-0 rounded-[10px] border border-gray-200 bg-surface px-[8px] text-[13px] font-semibold whitespace-nowrap text-gray-800"
               >
-                {/* 방문 안내를 받았으면 그 일시, 아니면 설치 기간. */}
+                {/* 방문 안내를 받았으면 "n일 이내 방문", 아니면 설치 기간. */}
                 {c.installVisit ? (
-                  <span>
-                    {visitWhen(
-                      visitParts(c.installVisit.at).date,
-                      visitParts(c.installVisit.at).time,
-                    )}
-                  </span>
+                  <span>{visitWithinDays(c.installVisit)}일 이내 방문</span>
                 ) : (
                   <span>
                     <DaySpan a={install.start} b={install.end} />
@@ -1166,12 +1169,27 @@ export function openedHere() {
   return !nav || nav.name === window.location.href;
 }
 
-function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
+function Detail({
+  c,
+  from,
+  initialTab,
+}: {
+  c: PreviewCollab;
+  from?: CollabFrom;
+  initialTab?: InboxTab;
+}) {
   const router = useRouter();
   const { data: me } = useMe();
-  const { state, today, store } = usePartnerWorkspace();
+  const { state, today, store, stores } = usePartnerWorkspace();
+  const multiStore = stores.length > 1;
   const commands = useCollabCommands();
-  const [tab, setTab] = useState<InboxTab | null>(null);
+  const [tab, setTab] = useState<InboxTab | null>(initialTab ?? null);
+  // 바로가기(?tab=notices)로 왔으면 진행 안내함까지 내려간다.
+  const inboxRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (initialTab)
+      inboxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [initialTab]);
   // 상세를 보면 이 콜라보의 지금까지 활동은 본 것 — 대시보드 최근 활동 N이 사라진다(공지는 "확인했어요"로 따로).
   const lastActivityAt = useMemo(
     () =>
@@ -1365,6 +1383,14 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
           <ArrowLeft className="size-[16px]" />
           {from ? "뒤로가기" : "목록으로"}
         </Button>
+        {/* 매장이 여러 곳이면 어느 매장 기준으로 보는지(확정 · 사진 · 계약서가 모두 이 매장 것). */}
+        {multiStore && store && (
+          <span className="inline-flex min-w-0 items-center gap-[6px] rounded-full bg-surface px-[12px] py-[6px] text-[13px] text-gray-500 ring-1 ring-gray-200">
+            <MaskIcon src="/icons/store.svg" className="size-[14px] shrink-0" />
+            <span className="shrink-0 font-semibold">{VIEWING_STORE_LABEL}</span>
+            <span className="min-w-0 truncate font-semibold text-gray-900">{store.name}</span>
+          </span>
+        )}
       </div>
 
       {/* 브랜드 사진(없으면 기본 C) · 브랜드 · 제목 — 카드 없이 바탕 위에. */}
@@ -1410,7 +1436,10 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
           </div>
 
           {confirmed && (
-            <section className="flex flex-col gap-[14px]">
+            <section
+              ref={inboxRef}
+              className="flex scroll-mt-[16px] flex-col gap-[14px]"
+            >
               <SectionHead icon="/icons/open-folder.svg" title="진행 안내함" />
               <PanelCard
                 className="gap-[12px] p-[14px] sm:p-[20px]"
@@ -1503,7 +1532,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                               k.day ? (
                                 <RowChip>{k.day}일차</RowChip>
                               ) : visit ? (
-                                <VisitChip at={visit.at} minutes={visit.minutes} />
+                                <VisitChip v={visit} />
                               ) : undefined
                             }
                             who={k.who}
@@ -1564,7 +1593,7 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                         title="종료·철수"
                         chip={
                           c.removalVisit && cat !== "done" ? (
-                            <VisitChip at={c.removalVisit.at} />
+                            <VisitChip v={c.removalVisit} />
                           ) : undefined
                         }
                         who="admix 철수, 남은 물품 전량 회수"
@@ -1659,15 +1688,16 @@ function Detail({ c, from }: { c: PreviewCollab; from?: CollabFrom }) {
                           })}
                       </Accordion>
                     ) : (
-                      <div className="flex flex-col items-start gap-[6px] py-[12px] text-[13px]">
+                      <div className="flex flex-col items-start gap-[10px] py-[12px] text-[13px]">
                         <p className="text-gray-500">아직 공지가 없어요.</p>
-                        {me && !me.marketing_consent && (
+                        <KakaoChannelAdd />
+                        {/* 공지 메일은 확정 매장 회원 모두에게, 카카오톡은 마케팅 수신에서 카카오톡을 고른 채널 친구에게만 간다. */}
+                        {me && !(me.marketing_consent && me.marketing_sms) && (
                           <Link
                             href={`/partners/profile#${MARKETING_ANCHOR}`}
-                            className="inline-flex items-center gap-[2px] font-medium text-gray-700 underline decoration-gray-900 decoration-1 underline-offset-2"
+                            className="inline-flex items-center gap-[2px] text-[12px] font-medium text-gray-500 underline decoration-gray-400 decoration-1 underline-offset-2"
                           >
-                            마케팅 정보 수신에 동의하면 공지를 알림톡이나
-                            이메일로 받을 수 있어요
+                            [내 정보]에서 카카오톡 받기 켜기
                             <ChevronRight className="size-[12px] shrink-0" />
                           </Link>
                         )}
@@ -1926,7 +1956,55 @@ function ProvisionalLocked({ lock }: { lock: BizLock }) {
   );
 }
 
-function DetailById({ id, from }: { id: string; from?: CollabFrom }) {
+/**
+ * 고른 매장에서 볼 수 없는 콜라보 — 매장이 여러 곳이면 이 콜라보가 보이는 다른 매장으로 바꾸는 버튼.
+ * 메일 · 알림톡 바로가기 주소엔 매장 ID를 넣지 않아(주소에 드러나지 않게) 지금 고른 매장으로 열린다.
+ */
+function OtherStoreSwitch({ id }: { id: string }) {
+  const { stores, store, setStore } = useSelectedPartnerStore();
+  const others = stores.filter((s) => s.id !== store?.id);
+  const lists = useQueries({
+    queries: others.map((s) => ({
+      queryKey: partnersKeys.storeCollabs(s.id),
+      queryFn: () => partnersApi.storeCollabs(s.id),
+      staleTime: 0,
+    })),
+  });
+  const seen = others.filter((_, i) =>
+    lists[i]?.data?.items.some((c) => c.id === id),
+  );
+  if (seen.length === 0) return null;
+  return (
+    <div className="mt-[4px] flex flex-col items-center gap-[10px]">
+      <p className="text-[14px] break-keep text-gray-600">
+        다른 매장에서 볼 수 있어요. 매장을 바꿔 주세요.
+      </p>
+      <div className="flex flex-wrap justify-center gap-[8px]">
+        {seen.map((s) => (
+          <Button
+            key={s.id}
+            variant="tertiary"
+            onPress={() => setStore(s.id)}
+            className="h-[36px] rounded-[15px] border border-gray-300/60 bg-gray-200 px-[14px] text-[13px] font-semibold text-gray-800 data-[hovered=true]:bg-gray-300 data-[pressed=true]:bg-gray-300"
+          >
+            <ArrowLeftRight className="size-[14px]" aria-hidden />
+            {s.name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DetailById({
+  id,
+  from,
+  tab,
+}: {
+  id: string;
+  from?: CollabFrom;
+  tab?: InboxTab;
+}) {
   const { state, agreed, stores, store, isLoading } = usePartnerWorkspace();
   const bizLock = useBizLock();
   if (isLoading) return <LoadingState />;
@@ -1946,6 +2024,7 @@ function DetailById({ id, from }: { id: string; from?: CollabFrom }) {
               ? "매장을 연결하면 볼 수 있어요."
               : `${store?.name ?? "이 매장"}에서 볼 수 있는 콜라보가 아니에요.`}
         </p>
+        {agreed && stores.length > 1 && <OtherStoreSwitch id={id} />}
         <Link
           href={
             !agreed
@@ -1965,16 +2044,26 @@ function DetailById({ id, from }: { id: string; from?: CollabFrom }) {
       </div>
     );
   }
-  return <Detail key={c.id} c={c} from={from} />;
+  return <Detail key={c.id} c={c} from={from} initialTab={tab} />;
 }
 
-export function CollabDetail({ id, from }: { id: string; from?: string }) {
+export function CollabDetail({
+  id,
+  from,
+  tab,
+}: {
+  id: string;
+  from?: string;
+  tab?: string;
+}) {
   // 모르는 값(?from=abc)은 무시 — 콜라보 목록에서 온 것처럼 "목록으로".
   const known =
     from && Object.hasOwn(COLLAB_FROM, from) ? (from as CollabFrom) : undefined;
+  // ?tab=notices(공지 알림 바로가기)만 받는다.
+  const inbox: InboxTab | undefined = tab === "notices" ? "notices" : undefined;
   return (
     <PartnerOnly>
-      <DetailById id={id} from={known} />
+      <DetailById id={id} from={known} tab={inbox} />
     </PartnerOnly>
   );
 }

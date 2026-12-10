@@ -9,7 +9,7 @@ import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
-import { visitParts, visitWhen } from "@/lib/collabVisit";
+import { visitParts, visitWithinDays } from "@/lib/collabVisit";
 import type { AdminCollabDetail, AdminCollabParticipant } from "@/lib/partners";
 import { todayKst } from "@/lib/partnersPreview";
 
@@ -166,7 +166,7 @@ function RemovalForm({
           {stores.map((p, i) => {
             const name = nameOf(p);
             const plan = p.removalVisit
-              ? `철수 방문 ${visitWhen(visitParts(p.removalVisit.at).date, visitParts(p.removalVisit.at).time)}`
+              ? `철수 방문 ${visitWithinDays(p.removalVisit)}일 이내(${visitParts(p.removalVisit.at).date.slice(5).replace("-", ".")}까지)`
               : `철수일 ${c.removalDate.slice(5).replace("-", ".")}`;
             return (
               <li

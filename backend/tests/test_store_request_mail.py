@@ -66,8 +66,9 @@ def test_mail_body():
         base="https://admix.test",
     )
     assert subject == "[admix] 매장 정보 수정 요청이 반영되었습니다"
-    assert "- 매장명 : 카페 오늘" in text and "  · 운영 시간 : 매일 10:00 ~ 18:00" in text
-    assert "    답변 : 다음 주에 바꿔 드릴게요" in text
+    assert "- 매장명 : 카페 오늘" in text and "  1. 운영 시간 : 매일 10:00 ~ 18:00" in text
+    assert "  2. 추가 요청 : 사진 바꿔 주세요\n     답변 : 다음 주에 바꿔 드릴게요" in text
+    assert "<ol " in html and "list-style-type:circle" not in html
     assert "매장명 : 카페 오늘" in html and "답변 : 다음 주에<br>바꿔 드릴게요" in html
     assert "https://admix.test/partners/stores" in html
     _, _, html = sm.build_store_request_done_email("가게", [("주소", sm.EMPTY_VALUE, None)], base="")

@@ -62,11 +62,12 @@ export interface PreviewPhoto {
   published?: boolean;
 }
 
-/** admix 방문 안내(118) — 방문 일시(ISO) · 보낸 때 · 설치는 예상 소요 분. */
+/** admix 방문 안내(118) — 방문 일시(ISO) · 보낸 때 · 설치는 예상 소요 분 · 매장에 알린 "n일 이내". */
 export interface PreviewVisit {
   at: string;
   sentAt?: string | null;
   minutes?: number | null;
+  days?: number | null;
 }
 
 /**
@@ -246,11 +247,15 @@ export function installLabelOf(
   return s.start === s.end ? md(s.start) : `${md(s.start)} ~ ${md(s.end)}`;
 }
 
-/** 이 매장의 설치 날 — 확정 매장이 설치 방문 안내를 받았으면 그 날, 아니면 콜라보 설치 기간. */
+/**
+ * 이 매장의 설치 기간 — 확정 매장이 설치 방문 안내를 받았으면 보낸 날 ~ 방문 기한("n일 이내"), 아니면 콜라보 설치 기간.
+ * 기한보다 늦게 보낸 예전 안내는 기한 하루로.
+ */
 export function storeInstallSpanOf(c: PreviewCollab) {
   if (c.standing !== "confirmed" || !c.installVisit) return installSpanOf(c);
-  const d = visitParts(c.installVisit.at).date;
-  return { start: d, end: d };
+  const end = visitParts(c.installVisit.at).date;
+  const sent = c.installVisit.sentAt ? visitParts(c.installVisit.sentAt).date : end;
+  return { start: sent < end ? sent : end, end };
 }
 
 /** "12.30 ~ 12.31"(하루면 "12.30") — 이 매장 기준(방문 안내를 따라감). */

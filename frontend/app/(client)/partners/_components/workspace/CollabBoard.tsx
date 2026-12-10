@@ -3,6 +3,7 @@
 import { Button, Card, Link } from "@heroui/react";
 import { type ReactNode } from "react";
 
+import { KakaoChannelAdd } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { LoadingState } from "@/components/common/RouteStates";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -460,8 +461,7 @@ function Board() {
             src="/icons/info.svg"
             className="size-[13px] shrink-0 text-gray-400"
           />
-          {/* 11-26 사용자: 이렇게 간략하게 — 예전 "매장 한 곳은 … 진행해요(…). 참여 여부를 알려 주실 콜라보 N개." */}
-          한 번에 1건만 진행 가능 (기간이 겹치면 신청 불가)
+          진행 기간이 겹치는 콜라보는 한 건만 신청할 수 있습니다.
         </span>
         {held && heldSpan && (
           <Link
@@ -511,7 +511,8 @@ function Board() {
           }
         >
           <b className="text-gray-700">지금 모집 중인 콜라보가 없어요.</b>새
-          모집은 이메일 또는 알림톡으로 알려 드려요.
+          모집이 열리면 알려 드려요.
+          <KakaoChannelAdd className="mt-[2px]" />
         </EmptyBox>
       )}
     </div>

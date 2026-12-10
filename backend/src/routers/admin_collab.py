@@ -17,9 +17,12 @@ from src.models.admin import Admin
 from src.routers.partners import CollabRequestIn
 from src.services import (
     collab_advertiser_service,
+    collab_open_kakao,
     collab_open_mail,
     collab_request_service,
     collab_service,
+    kakao_template_service,
+    mail_template_service,
     member_service,
     partners_service,
 )
@@ -127,7 +130,7 @@ class MemberUpdateIn(BaseModel):
 
 @router.patch("/members/{member_id}")
 def update_member(member_id: str, body: MemberUpdateIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    """제휴사 회원 정보 바꾸기 — 연락처 · 마케팅 수신(알림톡 · 이메일)."""
+    """제휴사 회원 정보 바꾸기 — 연락처 · 마케팅 수신(카카오톡 · 이메일)."""
     return partners_service.admin_update_member(db, member_id, _data(body))
 
 
@@ -409,9 +412,10 @@ def start_recruiting(
     db: Session = Depends(get_db),
 ) -> dict:
     """광고주가 기획안을 확정한 의뢰로 매장 모집 콜라보를 연다(11-26 사용자: "확정되면 어드민에서 바로 매장 모집 시작").
-    열리면 제휴사에게 새 콜라보 소식 메일."""
+    열리면 제휴사에게 새 콜라보 소식 — 이메일을 고른 회원은 메일, 카카오톡을 고른 회원은 브랜드메시지."""
     collab = collab_request_service.admin_start_recruiting(db, request_id, body.model_dump())
     collab_open_mail.queue_collab_open_email(background, db, collab)
+    collab_open_kakao.queue_collab_open_kakao(background, db, collab)
     return collab
 
 
@@ -687,9 +691,8 @@ def publish_photo(photo_id: str, body: PhotoPublishIn, _: Admin = Perm, db: Sess
 
 class VisitRowIn(BaseModel):
     participant_id: str
-    date: str = Field(max_length=10)
-    time: str = Field(max_length=5)
-    minutes: int | None = None
+    # 오늘부터 n일 이내 방문
+    days: int
 
 
 class VisitsIn(BaseModel):
@@ -713,7 +716,7 @@ def record_removals(collab_id: str, body: RemovalsIn, _: Admin = Perm, db: Sessi
 @router.post("/collabs/{collab_id}/visits")
 def send_visits(collab_id: str, body: VisitsIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """설치 · 철수 방문 안내를 매장마다 보낸다(118)."""
-    return collab_service.admin_send_visits(db, collab_id, body.kind, [r.model_dump() for r in body.rows])
+    return collab_service.admin_send_visits(db, collab_id, body.kind, [r.model_dump() for r in body.rows], notify=True)
 
 
 @router.delete("/photos/{photo_id}")
@@ -759,3 +762,105 @@ def report_file(file_id: str, _: Admin = Perm, db: Session = Depends(get_db)) ->
 @router.delete("/reports/{file_id}")
 def delete_report(file_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     return collab_service.admin_delete_report(db, file_id)
+
+
+# ── 카카오톡 — 제휴사 브랜드메시지 상황별 템플릿 ─────────────────────────────────
+
+
+class KakaoTemplateIn(BaseModel):
+    enabled: bool = True
+    body: str = Field(default="", max_length=2000)
+    button: str = Field(default="", max_length=40)
+    imageMode: str = "none"
+    imageUrl: str | None = Field(default=None, max_length=500)
+    ad: bool = False
+
+
+class KakaoTestIn(KakaoTemplateIn):
+    phone: str = Field(default="", max_length=20)
+
+
+@router.get("/kakao/templates")
+def kakao_templates(_: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return kakao_template_service.admin_list(db)
+
+
+@router.put("/kakao/templates/{key}")
+def save_kakao_template(key: str, body: KakaoTemplateIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return kakao_template_service.admin_save(db, key, body.model_dump(), admin.id)
+
+
+class KakaoFrameIn(BaseModel):
+    head: str = Field(default="", max_length=100)
+    optOut: str = Field(default="", max_length=500)
+    contact: str = Field(default="", max_length=100)
+
+
+@router.put("/kakao/frame")
+def save_kakao_frame(body: KakaoFrameIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """모든 카카오톡에 붙는 공통 줄 — 첫 줄 · 수신거부(광고만) · 문의."""
+    return kakao_template_service.admin_save_frame(db, body.model_dump(), admin.id)
+
+
+@router.delete("/kakao/frame")
+def reset_kakao_frame(_: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return kakao_template_service.admin_reset_frame(db)
+
+
+@router.post("/kakao/images")
+def upload_kakao_image(file: UploadFile = File(...), _: Admin = Perm) -> dict:
+    """브랜드메시지 규격(2:1 ~ 3:4, 가로 800 이하)으로 맞춰 저장한 주소."""
+    return {"url": kakao_template_service.save_upload(file)}
+
+
+@router.post("/kakao/templates/{key}/test")
+def test_kakao_template(key: str, body: KakaoTestIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """화면에 적힌 문구를 예시 값으로 번호 하나에 보낸다."""
+    return kakao_template_service.admin_test_send(db, key, body.model_dump())
+
+
+# ── 메일 — 상황별 제목 · 첫 문장 · 끝 문장 · 버튼 이름 ─────────────────────────────
+
+
+class MailTemplateIn(BaseModel):
+    enabled: bool = True
+    subject: str = Field(default="", max_length=300)
+    # 에디터(Tiptap) 문서 JSON — 쓸 수 있는 형식은 mail_doc.clean 이 확인한다.
+    body: dict = Field(default_factory=dict)
+    button: str = Field(default="", max_length=60)
+    buttonStyle: dict = Field(default_factory=dict)
+    ad: bool = False
+    # 미리보기 · 시험 보내기 예시를 어느 회원 유형으로 만들지(광고주 · 제휴사가 같이 받는 메일만 뜻이 있다).
+    previewMember: str | None = Field(default=None, pattern="^(advertiser|partner)$")
+
+
+class MailTestIn(MailTemplateIn):
+    email: str = Field(default="", max_length=200)
+
+
+@router.post("/mail/images")
+def upload_mail_image(file: UploadFile = File(...), _: Admin = Perm) -> dict:
+    """메일 본문 사진 — 긴 변 1200px 로 줄여 저장하고 주소를 돌려준다."""
+    return {"url": partners_service.upload_image(file, folder="mail", max_side=1200)}
+
+
+@router.get("/mail/templates")
+def mail_templates(_: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return mail_template_service.admin_list(db)
+
+
+@router.put("/mail/templates/{key}")
+def save_mail_template(key: str, body: MailTemplateIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return mail_template_service.admin_save(db, key, body.model_dump(), admin.id)
+
+
+@router.post("/mail/templates/{key}/preview")
+def preview_mail_template(key: str, body: MailTemplateIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """화면에 적힌 글로 만든 메일(예시 값) — 실제 보내는 메일과 같은 HTML."""
+    return mail_template_service.admin_preview(db, key, body.model_dump())
+
+
+@router.post("/mail/templates/{key}/test")
+def test_mail_template(key: str, body: MailTestIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """화면에 적힌 글을 예시 값으로 주소 하나에 보낸다."""
+    return mail_template_service.admin_test_send(db, key, body.model_dump())

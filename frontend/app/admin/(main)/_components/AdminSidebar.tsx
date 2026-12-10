@@ -70,6 +70,7 @@ const BrandIcon = maskIcon("/icons/octogram.svg");
 const StoreIcon = maskIcon("/icons/store.svg");
 const ClapIcon = maskIcon("/icons/clap-duo.svg");
 const LicenseIcon = maskIcon("/icons/file-text.svg");
+const MessagesIcon = maskIcon("/icons/fill-mail.svg");
 /** 채운 폴더가 다른 아이콘보다 커 보여 그림만 줄인다(사용자 화면 "기획안"과 같다). */
 function FolderIcon({ className }: { className?: string }) {
   return <FolderFilledIcon className={cn("p-[1px]", className)} />;
@@ -269,6 +270,13 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
       },
     ],
   },
+  // 회원에게 가는 메일 · 카카오톡(브랜드메시지)의 상황별 문구.
+  {
+    label: "메일 · 카카오톡",
+    href: "/admin/collab/messages",
+    permKey: "collab",
+    Icon: MessagesIcon,
+  },
 ];
 
 /** 메뉴 옆 숫자 칩의 읽어 주는 글. */
@@ -317,7 +325,7 @@ function isActive(pathname: string | null, href: string) {
 /**
  * 어드민 사이드 메뉴(HeroUI) — 사용자 화면 admix 사이드바와 같은 모양(2026-11-12 사용자: "admix처럼 깔끔하게").
  * 색만 admix 와 다르게 어두운 남색(admin-nav) 바탕 · 흰 로고(11-12 사용자) — 모바일 위 띠 · Drawer 도 같은 색.
- * PC 는 왼쪽 고정(200px), 모바일은 위 띠 + 왼쪽 Drawer.
+ * PC 는 왼쪽 고정(216px — 윈도우 스크롤 막대가 생겨도 메뉴 이름이 잘리지 않게), 모바일은 위 띠 + 왼쪽 Drawer.
  * 메뉴 줄은 HeroUI Link, 접히는 묶음은 Disclosure, admix | 콜라보 전환은 Tabs.
  * RouterProvider 로 감싸 HeroUI Link 가 Next 라우터(router.push)로 이동한다.
  */
@@ -385,7 +393,7 @@ export function AdminSidebar() {
       </Drawer.Backdrop>
 
       {/* 데스크톱(lg+): 고정 사이드바 — 사용자 화면과 같은 모양에 남색 바탕, 로고는 왼쪽 정렬. */}
-      <aside className="sticky top-0 hidden h-dvh w-[200px] shrink-0 flex-col bg-admin-nav p-[10px] lg:flex print:hidden!">
+      <aside className="sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col bg-admin-nav p-[10px] lg:flex print:hidden!">
         {/* 로고 심볼(약 26px)의 가운데를 아이콘 열(x=39px)에 맞춘다 → 왼쪽 여백 16px(사용자 화면과 같다). */}
         <div className="mt-[15px] pl-[16px]">
           <AdminLogo collab={collabMode} />
@@ -448,7 +456,7 @@ function ModeSwitch({
   onNavigate,
 }: {
   collabMode: boolean;
-  /** 수정 요청 대기 수 — 콜라보 탭 옆에 숫자로(11-11 사용자, admix 쪽에 있어도 보이게). */
+  /** 콜라보 메뉴 숫자를 모두 더한 것 — 콜라보 탭 옆에(admix 쪽에 있어도 보이게). */
   pending?: number;
   onNavigate?: () => void;
 }) {
@@ -473,10 +481,7 @@ function ModeSwitch({
           <Tabs.Tab id="collab" className={cn(MODE_TAB, "flex-1 gap-[5px]")}>
             콜라보
             {pending > 0 && (
-              <NavCount
-                count={pending}
-                label={`수정 요청 대기 ${pending}건`}
-              />
+              <NavCount count={pending} label={`콜라보 할 일 ${pending}건`} />
             )}
             <Tabs.Indicator className={MODE_INDICATOR} />
           </Tabs.Tab>
@@ -562,6 +567,10 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
   // 광고주가 새로 확정하면 모집 시작 전 목록(collabs 아래)도 다시 불러온다.
   useRefetchListOnChange(summary?.recruitReady, "collabs");
   const badgeOf = (link: NavLink) => (link.badge ? (counts[link.badge] ?? 0) : 0);
+  // 콜라보 탭 숫자 — 볼 수 있는 콜라보 메뉴 숫자를 모두 더한다(묶음은 안 메뉴로 세어 두 번 세지 않게).
+  const collabTotal = COLLAB_NAV.flatMap((item) => ("href" in item ? [item] : item.links))
+    .filter((link) => canSee(link.permKey))
+    .reduce((sum, link) => sum + badgeOf(link), 0);
   const handleLogout = () => {
     const refreshToken = getAdminRefreshToken();
     if (refreshToken) {
@@ -621,13 +630,13 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
     <>
       <nav
         aria-label="어드민 메뉴"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-[24px]"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:thin] pt-[24px]"
       >
         {canCollab && !collabOnly && (
           <div className="mb-[16px] px-[4px]">
             <ModeSwitch
               collabMode={collabMode}
-              pending={pending}
+              pending={collabTotal}
               onNavigate={onNavigate}
             />
           </div>

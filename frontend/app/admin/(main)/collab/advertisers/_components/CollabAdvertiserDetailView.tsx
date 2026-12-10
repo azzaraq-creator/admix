@@ -222,7 +222,7 @@ function ContactSection({ member }: { member: AdminAdvertiserMember }) {
         <InfoRow label="업종">{member.industry}</InfoRow>
         <InfoRow label="연락처">{formatPhone(member.phone)}</InfoRow>
         <InfoRow label="이메일">{member.email}</InfoRow>
-        {/* 받을 방법을 체크박스로 — 광고주는 알림톡이 없어 이메일만. */}
+        {/* 받을 방법을 체크박스로 — 광고주는 카카오톡이 없어 이메일만. */}
         <InfoRow label="마케팅 수신">
           <MarketingChecks member={member} emailOnly />
         </InfoRow>

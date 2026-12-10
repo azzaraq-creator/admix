@@ -1,11 +1,11 @@
 """매장 정보 수정 요청 반영 메일 — 제휴사가 보낸 수정 요청 · 추가 요청을 admix가 처리 완료했을 때.
 
-모양은 사업자등록증 인증 결과 메일과 같다(바탕 · 글자색 없이 메일 앱 기본, 로고 PNG, 보라 강조).
-본문은 매장명 · 수정 내용 목록(항목마다 "이름 : 바뀐 값", 담당자 답이 있으면 그 아래 옅은 글씨로).
-알림톡 템플릿도 같은 문구(바꾸면 알림톡도 같이).
+제목 · 본문 · 버튼은 어드민 메일 템플릿(store_edit) — 기본은 아래 상수로 만든다.
+수정 내용 목록(항목마다 "이름 : 바뀐 값", 담당자 답이 있으면 그 아래 옅은 글씨로)은 #{수정내용} 묶음으로 넣는다.
+카카오톡(partner_kakao)은 기본 문구만 같고 어드민 메일 · 카카오톡 메뉴에서 따로 고친다 — 마케팅 정보를 카카오톡으로 받는 회원에게 더 간다.
 
 보내기: 어드민이 하나씩 처리하므로 같은 매장 · 같은 요청 회원의 처리 완료를 마지막 처리 뒤 5분 동안 모아 한 통으로
-(슬랙 매장 요청 알림과 같은 방식). 매장 추가 · 매장 연결 · 처리 불가는 보내지 않는다. SMTP 가 없으면 모으지 않는다.
+(슬랙 매장 요청 알림과 같은 방식). 매장 추가 · 매장 연결 · 처리 불가는 보내지 않는다. SMTP · 솔라피 키가 둘 다 없으면 모으지 않는다.
 기다리는 묶음은 메모리에만 있어, 서버가 다시 켜지면 최근 처리 기록을 DB에서 다시 읽어 채운다.
 """
 from __future__ import annotations
@@ -21,14 +21,14 @@ from sqlalchemy.orm import Session
 
 from src.models.partners_store import PartnersStore, PartnersStoreRequest
 from src.models.user import User
-from src.services.biz_license_mail import FONT, LINE, MUTED, PURPLE, _host, _logo
+from src.services import mail_template_service
+from src.services.biz_license_mail import MUTED
 
 logger = logging.getLogger(__name__)
 
 TITLE = "[admix] 매장 정보 수정 요청이 반영되었습니다"
 LEAD = "요청하신 매장 정보 수정이 반영되었습니다."
 AFTER = "바뀐 정보는 [내 매장]에서 확인하실 수 있습니다."
-STORES_PATH = "/partners/stores"
 INQUIRY_LABEL = "추가 요청"
 INQUIRY_MAX_LEN = 60
 EMPTY_VALUE = "(삭제)"
@@ -37,24 +37,14 @@ EMPTY_VALUE = "(삭제)"
 Change = tuple[str, str, "str | None"]
 
 
-def build_store_request_done_email(store_name: str, changes: list[Change], *, base: str) -> tuple[str, str, str]:
-    """(제목, 글 본문, HTML 본문). changes 는 (항목 이름, 바뀐 값, 담당자 답) 목록."""
-    link = f"{base}{STORES_PATH}" if base else ""
-
-    # 글 본문
-    text_lines = ["안녕하세요.", LEAD, "", f"- 매장명 : {store_name}", "- 수정 내용"]
-    for label, value, reply in changes:
-        text_lines.append(f"  · {label} : {value}")
+def _changes(changes: list[Change]) -> tuple[str, str]:
+    """수정 내용 묶음 — (글, HTML 번호 목록). 담당자 답은 그 아래 옅은 글씨."""
+    lines: list[str] = []
+    for i, (label, value, reply) in enumerate(changes, 1):
+        lines.append(f"  {i}. {label} : {value}")
         if reply:
-            text_lines.append(f"    답변 : {' '.join(reply.split())}")
-    text_lines += ["", AFTER, "", "감사합니다."]
-    if link:
-        text_lines += ["", f"내 매장 보기 : {link}"]
-    text = "\n".join(text_lines)
-
-    # HTML 본문
-    body_style = f"font-family:{FONT};font-size:16px;font-weight:500;line-height:24px"
-    change_items = "".join(
+            lines.append(f"     답변 : {' '.join(reply.split())}")
+    items = "".join(
         f'<li style="line-height:24px;margin-top:4px">{escape(label)} : {escape(value)}'
         + (
             f'<br><span style="font-size:13px;font-weight:400;line-height:20px;color:{MUTED}">'
@@ -65,76 +55,28 @@ def build_store_request_done_email(store_name: str, changes: list[Change], *, ba
         + "</li>"
         for label, value, reply in changes
     )
-    footer_html = (
-        f"""
-          <tr>
-            <td style="padding-top:32px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="border-top:1px solid {LINE};padding-top:20px;font-family:{FONT};font-size:14px;font-weight:500;line-height:20px">
-                    <a href="{link}" style="color:{PURPLE};text-decoration:none;font-weight:600">내 매장 보기 &rsaquo;</a>
-                    <span style="color:{MUTED}">&nbsp;&nbsp;{escape(_host(base))}</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>"""
-        if link
-        else ""
-    )
-    html = f"""\
-<div style="margin:0;padding:0">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-    <tr>
-      <td align="center" style="padding:24px">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
-          <tr>
-            <td style="padding:24px 0;font-family:{FONT};font-size:22px;font-weight:700;letter-spacing:0.5px">
-              {_logo(base)}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding-bottom:17px;font-family:{FONT};font-size:20px;font-weight:600;line-height:28px;letter-spacing:-0.08px">
-              {TITLE}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding-bottom:17px;{body_style}">
-              안녕하세요.<br>
-              {LEAD}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding-bottom:17px;{body_style}">
-              <ul style="margin:0;padding-left:24px">
-                <li style="line-height:24px">매장명 : {escape(store_name)}</li>
-                <li style="line-height:24px;margin-top:8px">수정 내용
-                  <ul style="margin:0;padding-left:20px;list-style-type:circle">{change_items}</ul>
-                </li>
-              </ul>
-            </td>
-          </tr>
-          <tr>
-            <td style="{body_style}">
-              {AFTER}<br><br>
-              감사합니다.
-            </td>
-          </tr>{footer_html}
-        </table>
-      </td>
-    </tr>
-  </table>
-</div>"""
-    return TITLE, text, html
+    return "\n".join(lines), f'<ol style="margin:0;padding-left:20px;list-style-type:decimal">{items}</ol>'
+
+
+def build_store_request_done_email(
+    store_name: str, changes: list[Change], *, base: str, to: str = ""
+) -> tuple[str, str, str]:
+    """(제목, 글 본문, HTML 본문). changes 는 (항목 이름, 바뀐 값, 담당자 답) 목록.
+    글 · 버튼 모양은 어드민 메일 템플릿(store_edit) — 수정 내용은 #{수정내용} 묶음으로 들어간다."""
+    from src.services.mail_doc import block_val
+
+    values = {"매장명": store_name, "수정내용": block_val(*_changes(changes))}
+    return mail_template_service.build("store_edit", values, base=base, to=to)
 
 
 def send_store_request_done_email(email: str, store_name: str, changes: list[Change]) -> None:
     """반영 메일 보내기. SMTP 가 없으면 mailer 가 건너뛴다."""
     from src.config import get_settings
-    from src.utils.mailer import send_email
 
-    subject, text, html = build_store_request_done_email(store_name, changes, base=get_settings().email_link_base)
-    send_email(email, subject, text, html)
+    subject, text, html = build_store_request_done_email(
+        store_name, changes, base=get_settings().email_link_base, to=email
+    )
+    mail_template_service.send("store_edit", email, subject, text, html)
 
 
 # ── 5분 묶음 ─────────────────────────────────────────────────────────────
@@ -151,9 +93,10 @@ _batches_lock = threading.Lock()
 
 def enabled() -> bool:
     from src.config import get_settings
+    from src.utils import solapi
 
     s = get_settings()
-    return bool(s.smtp_host and s.smtp_user)
+    return bool(s.smtp_host and s.smtp_user) or solapi.enabled()
 
 
 def _labels() -> dict[str, str]:
@@ -226,12 +169,20 @@ def flush_batches(db: Session, now: datetime | None = None) -> int:
     for (store_id, user_id), first in _take_due(now or _now()):
         user = db.get(User, user_id)
         store = db.get(PartnersStore, store_id)
-        if user is None or store is None or not user.email or user.status == "withdrawn":
+        if user is None or store is None or user.status == "withdrawn":
             continue
         changes = done_changes(db, store_id, user_id, first)
-        if changes:
+        if not changes:
+            continue
+        if user.email:
             send_store_request_done_email(user.email, store.name, changes)
             sent += 1
+        try:
+            from src.services import partner_kakao
+
+            partner_kakao.queue_store_request(user, store.name, changes)
+        except Exception:
+            logger.exception("매장 수정 반영 브랜드메시지를 줄 세우지 못했어요")
     return sent
 
 

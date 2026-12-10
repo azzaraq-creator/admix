@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     slack_webhook_partner: str = ""  # 제휴사 채널
     slack_test: bool = False  # 로컬 .env 에서 true — 운영 알림과 헷갈리지 않게 글 앞에 [테스트]
 
+    # 카카오 브랜드메시지 · 알림톡(솔라피) — 키가 비면 보내지 않는다.
+    solapi_api_key: str = ""
+    solapi_api_secret: str = ""
+    solapi_pfid: str = "KA01PF261119052050040qWJsARJMYST"  # admix 카카오톡 채널의 솔라피 연동 ID
+    solapi_test_to: str = ""  # 시험용 — 넣으면 받는 사람 대신 이 번호 하나로만 보낸다
+
     upload_dir: str = "/data/uploads"
 
     jwt_access_secret: str = "change-me-access-secret"

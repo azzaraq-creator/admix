@@ -343,11 +343,11 @@ export function ProfileView() {
   };
   const savedMarketing = me?.marketing_consent ?? false;
   const marketing = marketingDraft ?? savedMarketing;
-  // 콜라보 내 정보(/partners/profile)에서만 — 새 콜라보 알림 설명 + 받을 방법(알림톡 · 이메일, 둘 다 가능) 체크박스(11-12 사용자).
+  // 콜라보 내 정보(/partners/profile)에서만 — 새 콜라보 알림 설명 + 받을 방법(카카오톡 · 이메일, 둘 다 가능) 체크박스(11-12 사용자).
   // admix 내 정보(/profile)는 예전 그대로(방법 없이 동의만 켜면 서버가 둘 다로 본다).
   const pathname = usePathname();
   const collab = pathname?.startsWith("/partners") ?? false;
-  // 받을 방법 고르기는 제휴사만 — 알림톡은 제휴사에게만 보내고, 다른 회원은 이메일로만 받는다(서버도 이메일만 켠다).
+  // 받을 방법 고르기는 제휴사만 — 카카오톡은 제휴사에게만 보내고, 다른 회원은 이메일로만 받는다(서버도 이메일만 켠다).
   const pickChannels = collab && me?.member_category === "partner";
   const savedChannels = {
     sms: me?.marketing_sms ?? false,
@@ -470,7 +470,7 @@ export function ProfileView() {
       return;
     }
     if (pickChannels && marketing && !channels.sms && !channels.email) {
-      setMarketingError("알림톡이나 이메일 중 하나는 골라 주세요.");
+      setMarketingError("카카오톡이나 이메일 중 하나는 골라 주세요.");
       return;
     }
     if (marketingDraft !== null && marketingDraft !== savedMarketing)
@@ -967,7 +967,7 @@ export function ProfileView() {
                 >
                   {(
                     [
-                      ["sms", "알림톡"],
+                      ["sms", "카카오톡"],
                       ["email", "이메일"],
                     ] as const
                   ).map(([key, label]) => (

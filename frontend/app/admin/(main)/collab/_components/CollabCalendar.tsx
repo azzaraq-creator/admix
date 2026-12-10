@@ -83,9 +83,9 @@ type Model = {
   c: CollabCalendarItem;
   recruitEnd: string;
   reviewEnd: string;
-  /** 설치 · 철수 날 → 그날 방문 시각들(방문 안내가 없으면 빈 목록). */
-  installDays: Map<string, string[]>;
-  removalDays: Map<string, string[]>;
+  /** 설치 · 철수 날 — 방문 안내를 보냈으면 그 기한. */
+  installDays: Set<string>;
+  removalDays: Set<string>;
   installStart: string;
   /** 막대 마지막 날 — 철수(방문)일 · 종료일 중 늦은 날. */
   last: string;
@@ -133,25 +133,12 @@ function baseOn(m: Model, day: string): Seg | null {
   return null;
 }
 
-/** 같은 key 끼리 한 조각으로 잇는다 — 방문 시각이 있는 날은 하루씩 따로(시각을 적으려고). */
-type Cell = { seg: Seg; key: string; label?: string };
-
-const timesText = (times: string[]) => {
-  const t = [...new Set(times)];
-  return t.length > 2 ? `${t[0]} 외 ${t.length - 1}` : t.join(" · ");
-};
+/** 같은 key 끼리 한 조각으로 잇는다. */
+type Cell = { seg: Seg; key: string };
 
 function eventOn(m: Model, day: string): Cell | null {
-  for (const [seg, days] of [
-    ["removal", m.removalDays],
-    ["install", m.installDays],
-  ] as const) {
-    const times = days.get(day);
-    if (!times) continue;
-    return times.length
-      ? { seg, key: `${seg}:${day}`, label: `${SEG_LABEL[seg]} ${timesText(times)}` }
-      : { seg, key: seg };
-  }
+  if (m.removalDays.has(day)) return { seg: "removal", key: "removal" };
+  if (m.installDays.has(day)) return { seg: "install", key: "install" };
   return null;
 }
 
@@ -190,7 +177,7 @@ function scheduleText(m: Model): string {
   return [nameOf(m.c), ...scheduleOf(m).map((r) => `${SEG_LABEL[r.seg]} ${r.text}`)].join(", ");
 }
 
-/** 전체 일정 — PC Tooltip · 휴대폰 Popover 안. 단계마다 색 점 + 이름 + 기간(매장별 방문 시각은 막대에만). */
+/** 전체 일정 — PC Tooltip · 휴대폰 Popover 안. 단계마다 색 점 + 이름 + 기간. */
 function ScheduleCard({ m }: { m: Model }) {
   const { c } = m;
   return (
@@ -506,7 +493,7 @@ function CalendarBar({ bar }: { bar: Bar }) {
       {p.cell && (
         <span className="truncate">
           {p.col === namePiece && <span className="font-bold">{c.title} · </span>}
-          <span className="font-medium">{p.cell.label ?? SEG_LABEL[p.cell.seg]}</span>
+          <span className="font-medium">{SEG_LABEL[p.cell.seg]}</span>
         </span>
       )}
     </span>

@@ -162,7 +162,7 @@ def set_marketing(
     """마케팅 정보 수신 동의와 받을 방법(문자 · 이메일, 083) — 보낸 값만 바꾼다.
     방법을 안 보내고 동의만 켜면(가입 · admix 내 정보) 둘 다 받는 것으로 본다.
     동의를 켠 채 방법을 모두 끄면 안 된다. 동의를 끄면 고른 방법은 그대로 두었다가 다시 켤 때 쓴다.
-    알림톡은 제휴사만 — 다른 회원은 받을 방법이 이메일 하나(부르기 전에 member_category 를 먼저 정해 둔다)."""
+    카카오톡은 제휴사만 — 다른 회원은 받을 방법이 이메일 하나(부르기 전에 member_category 를 먼저 정해 둔다)."""
     if user.member_category != "partner":
         sms = None
         user.marketing_sms = False

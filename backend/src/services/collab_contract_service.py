@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 import re
 import secrets
 import uuid
@@ -42,6 +43,8 @@ from src.services import collab_request_service as rs
 from src.services import collab_service as cs
 from src.services import partners_service as ps
 from src.services import slack_notify
+
+logger = logging.getLogger(__name__)
 
 CONTRACT_FILE_DIR = "collab-contract"
 # 스캔본 — PDF · 이미지만(인쇄해 서명한 계약서를 찍거나 스캔한 것), 20MB.
@@ -91,19 +94,33 @@ def _store_rows(db: Session, collab: Collab) -> list[CollabContract]:
     )
 
 
-def _ensure_store_rows(db: Session, collab: Collab) -> bool:
-    """진행 확정한 콜라보의 확정 매장 중 계약서 줄이 없는 매장에 줄을 만든다. 만들었으면 True."""
+def _ensure_store_rows(db: Session, collab: Collab) -> list[CollabContract]:
+    """진행 확정한 콜라보의 확정 매장 중 계약서 줄이 없는 매장에 줄을 만든다. 만든 줄을 돌려준다(없으면 빈 목록).
+    부르는 쪽은 커밋한 뒤 _notify_new 로 서명 요청 메일을 보낸다."""
     if _brand_row(db, collab) is None:
-        return False
+        return []
     have = {r.participant_id for r in _store_rows(db, collab)}
-    added = False
+    added: list[CollabContract] = []
     for p in collab.participants:
         if p.status == "confirmed" and p.id not in have:
-            db.add(CollabContract(collab_id=collab.id, party="store", participant_id=p.id, token=_new_token()))
-            added = True
+            row = CollabContract(collab_id=collab.id, party="store", participant_id=p.id, token=_new_token())
+            db.add(row)
+            added.append(row)
     if added:
         db.flush()
     return added
+
+
+def _notify_new(db: Session, rows: list[CollabContract]) -> None:
+    """새 매장 계약서 서명 요청 메일 — 커밋한 뒤에 부른다. 메일이 실패해도 요청은 그대로."""
+    if not rows:
+        return
+    from src.services import collab_contract_mail
+
+    try:
+        collab_contract_mail.notify_created(db, rows)
+    except Exception:
+        logger.exception("매장 계약서 서명 요청 메일을 줄 세우지 못했어요")
 
 
 def _brand_view(row: CollabContract | None) -> dict | None:
@@ -390,9 +407,10 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
 def _refresh(db: Session, collab: Collab) -> None:
     """볼 때 맞추기 — 확정 기한 지난 확정 요청 닫기 · 빠진 매장 계약서 줄 채우기. 바뀌었으면 커밋."""
     changed = _expire_overdue(db, collab) > 0
-    changed = _ensure_store_rows(db, collab) or changed
-    if changed:
+    added = _ensure_store_rows(db, collab)
+    if changed or added:
         db.commit()
+    _notify_new(db, added)
 
 
 # ── 광고주 ───────────────────────────────────────────────────────────────
@@ -447,18 +465,25 @@ def advertiser_decide(db: Session, user: User, request_id: str) -> dict:
     return _advertiser_view(db, collab)
 
 
-def advertiser_cancel(db: Session, user: User, request_id: str) -> dict:
+def advertiser_cancel(db: Session, user: User, request_id: str, *, notify: bool = False) -> dict:
     """광고주 취소 — 진행 확정 전(캠페인 취소) · 뒤(콜라보 취소) 모두. 콜라보를 취소로 바꿔 매장 화면에도 취소로 보인다.
-    환불(진행 확정 뒤)은 admix가 기준에 따라 따로 처리한다."""
+    환불(진행 확정 뒤)은 admix가 기준에 따라 따로 처리한다.
+    notify — 확정했던 매장의 회원에게 메일 · 카카오톡(라우터만 켠다, 테스트가 실제로 보내지 않게)."""
     req, collab = _my_collab(db, user, request_id)
     deal = _deal(db, collab, create=True)
-    if collab.status != "cancelled":
+    newly = collab.status != "cancelled"
+    if newly:
         # 참여 중인 매장마다 "광고주가 콜라보 취소" 이력 — 매장 최근 활동 · 알림 · 참여 이력에 남는다(12-01).
         cs.log_collab_cancelled(collab, "brand")
         collab.status = "cancelled"
     if not deal.cancelled_at:
         deal.cancelled_at = _now()
     db.commit()
+    if newly and notify:
+        # 확정했던 매장의 회원에게 메일 · 카카오톡 — 처음 취소할 때 한 번만.
+        from src.services import collab_cancel_mail
+
+        collab_cancel_mail.notify_cancelled(collab, deal.cancelled_at)
     return _advertiser_view(db, collab)
 
 
@@ -492,8 +517,9 @@ def _open_contracts(db: Session, collab: Collab, *, by: str) -> None:
         _deal(db, collab, create=True).proceeded_by = by
     collab.recruit_closed_at = collab.recruit_closed_at or _now()
     db.flush()
-    _ensure_store_rows(db, collab)
+    added = _ensure_store_rows(db, collab)
     db.commit()
+    _notify_new(db, added)
 
 
 def _ensure_sent(db: Session, collab: Collab) -> CollabDeal:
@@ -657,8 +683,10 @@ def store_get(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     p = cs._participant(db, collab, store)
     if p is None or p.status != "confirmed":
         return {"contract": None}
-    if _ensure_store_rows(db, collab):
+    added = _ensure_store_rows(db, collab)
+    if added:
         db.commit()
+        _notify_new(db, added)
     row = db.query(CollabContract).filter(CollabContract.participant_id == p.id).first()
     if row is None:
         return {"contract": None}

@@ -490,8 +490,12 @@ def answer_change(db: Session, user: User, request_id: str, change_id: str, acce
     _not_cancelled(req)
     if req.collab is None:
         raise HTTPException(status_code=404, detail="매장 변동을 찾을 수 없어요.")
-    collab_service.answer_store_change(db, req.collab, change_id, accept)
+    requested = collab_service.answer_store_change(db, req.collab, change_id, accept)
     db.commit()
+    if requested is not None:
+        from src.services.collab_confirm_mail import notify_requested
+
+        notify_requested(db, [requested])
     db.refresh(req)
     return serialize_mine_full(req)
 
@@ -1471,6 +1475,10 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
             p.picked_at = p.picked_at or now
             collab_service._set_status(db, p, "requested", actor="brand")
     db.commit()
+    if action == "pick":
+        from src.services.collab_confirm_mail import notify_requested
+
+        notify_requested(db, [p])
     db.refresh(req)
     return serialize_mine_full(req)
 
