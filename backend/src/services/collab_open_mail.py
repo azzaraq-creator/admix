@@ -13,8 +13,10 @@
 from __future__ import annotations
 
 import logging
+import uuid
 
 from sqlalchemy import func
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
 from src.models.user import User
@@ -74,8 +76,15 @@ def build_collab_open_email(
     )
 
 
-def recipients(db: Session) -> list[str]:
-    """마케팅 정보를 이메일로 받는 활동 중 제휴사 회원의 주소(같은 주소는 한 번)."""
+def _ids(only: list[str]) -> list[uuid.UUID]:
+    """테스트 콜라보의 고른 회원 id — 비었으면 아무도 안 맞는 id 하나."""
+    return [uuid.UUID(str(x)) for x in only] or [uuid.uuid4()]
+
+
+def recipients(db: Session, only: list[str] | None = None) -> list[str]:
+    """마케팅 정보를 이메일로 받는 활동 중 제휴사 회원의 주소(같은 주소는 한 번).
+    only(테스트 콜라보의 고른 회원 id)가 있으면 그 회원들 중에서만.
+    """
     rows = (
         db.query(User.email)
         .filter(
@@ -85,6 +94,7 @@ def recipients(db: Session) -> list[str]:
             User.marketing_email.is_(True),
             func.coalesce(User.email, "") != "",
         )
+        .filter(User.id.in_(_ids(only)) if only is not None else sa_true())
         .order_by(User.created_at)
         .all()
     )
@@ -103,7 +113,7 @@ def queue_collab_open_email(background, db: Session, collab: dict) -> None:
     (백그라운드 작업이 돌 때는 요청의 DB 세션이 닫혀 있다)."""
     if background is None:
         return
-    emails = recipients(db)
+    emails = recipients(db, collab.get("testUserIds"))  # 테스트 콜라보면 고른 회원만
     if not emails:
         return
     from src.services.collab_open_kakao import period

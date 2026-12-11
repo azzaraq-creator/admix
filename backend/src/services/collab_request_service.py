@@ -1584,6 +1584,23 @@ ITEM_LABELS = {
 RECRUIT_DATE_KEYS = ("recruit_start", "recruit_end", "confirm_due", "install_date", "removal_date")
 
 
+def _test_user_ids(db: Session, codes: list[str]) -> list[str]:
+    """테스트 콜라보에 고른 제휴사 회원 고유번호 → 회원 id. 하나라도 못 찾으면(활동 중 제휴사가 아니면) 막는다."""
+    wanted = list(dict.fromkeys(str(c).strip().upper() for c in codes if str(c).strip()))
+    if not wanted:
+        raise _bad("테스트로 열 때는 받을 회원을 한 명 이상 골라 주세요.")
+    users = (
+        db.query(User)
+        .filter(User.partner_code.in_(wanted), User.member_category == "partner", User.status == "active")
+        .all()
+    )
+    found = {u.partner_code: u for u in users}
+    missing = [c for c in wanted if c not in found]
+    if missing:
+        raise _bad(f"활동 중인 제휴사 회원을 찾지 못했어요: {', '.join(missing)}")
+    return [str(found[c].id) for c in wanted]
+
+
 def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
     """확정한 의뢰의 마지막 차수(= 광고주가 확정한 기획안)로 매장 모집 콜라보를 만들고 의뢰에 잇는다.
 
@@ -1633,6 +1650,10 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
         if not (data or {}).get(k):
             raise _bad("모집 일정을 다시 확인해 주세요.")
         payload[k] = data[k]
+    codes = (data or {}).get("test_partner_codes")
+    if codes is not None:
+        payload["test_user_ids"] = _test_user_ids(db, codes)
+        payload["admin_memo"] = f"광고주 의뢰 {req.code}에서 테스트로 매장 모집을 시작했어요."
     # 누른 그날 바로 모집 시작(2026-11-26 사용자: "시작 누른 순간 바로 모집 시작되게") — 화면이 오늘부터 센 일정만 받는다.
     if str(payload["recruit_start"])[:10] != _today_kst().isoformat():
         raise _bad("모집은 오늘부터 시작해요. 새로고침한 뒤 다시 눌러 주세요.")

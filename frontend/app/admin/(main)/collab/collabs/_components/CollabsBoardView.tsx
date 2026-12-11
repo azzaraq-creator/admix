@@ -24,6 +24,7 @@ import {
 import {
   CollabPageHead,
   PhaseChip,
+  TestChip,
   dLabel,
   dayDiff,
 } from "../../_components/collabUi";
@@ -197,8 +198,11 @@ function AllCollabs({
         <span className="flex max-w-[320px] items-center gap-[10px]">
           <BrandThumb brand={{ name: c.brandName, imageUrl: c.brandImageUrl }} size={32} />
           <span className="flex min-w-0 flex-col">
-            <span className="truncate font-semibold text-black" title={c.title}>
-              {c.title}
+            <span className="flex min-w-0 items-center gap-[6px]">
+              <span className="truncate font-semibold text-black" title={c.title}>
+                {c.title}
+              </span>
+              {c.testUserIds && <TestChip />}
             </span>
             <span className="truncate text-xs text-disabled">{c.brandName}</span>
           </span>

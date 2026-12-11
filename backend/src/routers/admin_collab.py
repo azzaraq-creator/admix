@@ -395,6 +395,8 @@ class StartRecruitingIn(BaseModel):
     confirm_due: str
     install_date: str
     removal_date: str
+    # 테스트로 열기(125) — 제휴사 회원 고유번호(P-…). 있으면 이 회원들에게만 보이고 알림도 이들에게만 간다.
+    test_partner_codes: list[str] | None = None
 
 
 @router.get("/recruiting")

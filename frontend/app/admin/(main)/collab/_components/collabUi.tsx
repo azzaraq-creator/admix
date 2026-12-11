@@ -122,6 +122,19 @@ const PHASE_COLOR: Record<
   cancelled: "danger",
 };
 
+/** 테스트 콜라보(125) — 고른 회원에게만 보이는 콜라보. 단계 칩과 섞이지 않게 점선 테두리 회색. */
+export function TestChip() {
+  return (
+    <Chip
+      size="sm"
+      variant="soft"
+      className="border border-dashed border-gray-300"
+    >
+      테스트
+    </Chip>
+  );
+}
+
 export function PhaseChip({ phase }: { phase: CollabPhase }) {
   return (
     <Chip size="sm" variant="soft" color={PHASE_COLOR[phase]}>

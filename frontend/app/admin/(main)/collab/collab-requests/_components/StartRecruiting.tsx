@@ -1,9 +1,10 @@
 "use client";
 
-import { Button, Chip } from "@heroui/react";
-import { ArrowRight } from "lucide-react";
+import { Button, Chip, Modal } from "@heroui/react";
+import { ArrowRight, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { useAdminCollab } from "@/hooks/adminCollab";
@@ -16,6 +17,8 @@ import { extractApiError } from "@/lib/apiError";
 import { confirmedScheduleOf, type PlanContent } from "@/lib/collabPlan";
 import { COLLAB_PHASE_LABEL, type AdminCollabDetail } from "@/lib/partners";
 import { todayKst } from "@/lib/partnersPreview";
+
+import { PartnerMembersField } from "../../_components/PartnerMemberField";
 
 /**
  * 확정 → 매장 모집 시작(101, 2026-11-26 사용자: "광고주랑 기획안 확정되면 어드민에서 바로 매장 모집 시작할 수 있게").
@@ -70,7 +73,9 @@ export function useStartRecruitingFlow(
   const { confirm, alert, confirmDialog } = useAdminConfirm();
   const { success } = useSonner();
 
-  const run = async (src: RecruitSource) => {
+  /** testCodes 가 있으면 테스트 콜라보(125) — 고른 회원에게만 보이고 알림도 이 회원들에게만 간다. */
+  const run = async (src: RecruitSource, testCodes?: string[]) => {
+    const test = !!testCodes?.length;
     const plan = recruitPlanOf(src);
     if (plan.late) {
       await alert({
@@ -81,12 +86,16 @@ export function useStartRecruitingFlow(
       return;
     }
     const ok = await confirm({
-      title: "매장 모집을 시작할까요?",
+      title: test ? "테스트로 매장 모집을 시작할까요?" : "매장 모집을 시작할까요?",
       // 안내는 한 줄, 일정 · 매장은 이름표와 값을 줄 맞춘 회색 상자(11-26 사용자: "제휴사 매장에 바로 보여요" 빼기 ·
       // "좀 더 깔끔하게 한 눈에 보기 쉽게").
       description: (
         <span className="flex flex-col gap-[12px]">
-          <span>확정한 기획안으로 모집 공고를 열어요.</span>
+          <span>
+            {test
+              ? `고른 회원(${testCodes.join(", ")})에게만 보이고, 새 콜라보 소식도 이 회원에게만 가요.`
+              : "확정한 기획안으로 모집 공고를 열어요."}
+          </span>
           <span className="grid grid-cols-[auto_1fr] gap-x-[16px] gap-y-[8px] rounded-[10px] bg-gray-50 px-[14px] py-[12px]">
             {[
               {
@@ -126,7 +135,7 @@ export function useStartRecruitingFlow(
         </span>
       ),
       cancelText: "취소",
-      confirmText: "모집 시작",
+      confirmText: test ? "테스트로 시작" : "모집 시작",
     });
     if (!ok) return;
     try {
@@ -138,9 +147,12 @@ export function useStartRecruitingFlow(
           confirm_due: plan.confirmDue,
           install_date: plan.installStart,
           removal_date: plan.removalDate,
+          ...(test ? { test_partner_codes: testCodes } : {}),
         },
       });
-      success("매장 모집을 시작했어요.");
+      success(
+        test ? "테스트로 매장 모집을 시작했어요." : "매장 모집을 시작했어요.",
+      );
       onStarted?.(collab);
     } catch (err) {
       await alert({
@@ -173,6 +185,13 @@ export function StartRecruiting({
     router.push(`/admin/collab/collabs/${collab.id}`),
   );
   const { data: collab } = useAdminCollab(doc.collabId ?? null);
+  const [testOpen, setTestOpen] = useState(false);
+  const src: RecruitSource = {
+    id: doc.id,
+    createdAt: doc.createdAt,
+    confirmedAt,
+    content,
+  };
 
   if (doc.collabId)
     return (
@@ -187,24 +206,95 @@ export function StartRecruiting({
 
   return (
     <>
-      <Button
-        size="sm"
-        variant="primary"
-        isPending={flow.pendingId === doc.id}
-        onPress={() =>
-          void flow.run({
-            id: doc.id,
-            createdAt: doc.createdAt,
-            confirmedAt,
-            content,
-          })
-        }
-      >
-        {/* 모집 목록의 "모집 시작"과 같은 채운 확성기(11-26 사용자: "fill-megaphone.svg로"). */}
-        <MaskIcon src="/icons/fill-megaphone.svg" className="size-[16px]" />
-        매장 모집 시작
-      </Button>
+      <span className="flex items-center gap-[8px]">
+        <Button
+          size="sm"
+          variant="secondary"
+          isDisabled={flow.pendingId === doc.id}
+          onPress={() => setTestOpen(true)}
+        >
+          테스트로 시작
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          isPending={flow.pendingId === doc.id}
+          onPress={() => void flow.run(src)}
+        >
+          {/* 모집 목록의 "모집 시작"과 같은 채운 확성기(11-26 사용자: "fill-megaphone.svg로"). */}
+          <MaskIcon src="/icons/fill-megaphone.svg" className="size-[16px]" />
+          매장 모집 시작
+        </Button>
+      </span>
+      <TestStartModal
+        isOpen={testOpen}
+        onOpenChange={setTestOpen}
+        onNext={(codes) => {
+          setTestOpen(false);
+          void flow.run(src, codes);
+        }}
+      />
       {flow.dialog}
     </>
+  );
+}
+
+/**
+ * 테스트로 시작(125) — 받을 제휴사 회원을 고른다. 이 회원들에게만 콜라보가 보이고,
+ * 새 콜라보 소식 · 확정 요청 · 계약서 · 공지 같은 메일 · 카카오톡도 이 회원들에게만 간다.
+ */
+function TestStartModal({
+  isOpen,
+  onOpenChange,
+  onNext,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  onNext: (codes: string[]) => void;
+}) {
+  const [codes, setCodes] = useState<string[]>([]);
+  return (
+    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" className="px-[16px] sm:px-0">
+        <Modal.Dialog
+          aria-label="테스트로 시작"
+          className="flex w-full max-w-[480px] flex-col gap-[16px] rounded-[20px] bg-surface p-[20px] sm:p-[24px]"
+        >
+          <Modal.CloseTrigger
+            aria-label="닫기"
+            className="right-[16px] top-[16px] size-[32px] rounded-[13px] bg-transparent p-0 text-gray-400 data-[hovered=true]:bg-gray-50 data-[hovered=true]:text-black"
+          >
+            <X className="size-[18px]" />
+          </Modal.CloseTrigger>
+          <Modal.Header className="flex flex-col gap-[4px] p-0 pr-[36px]">
+            <Modal.Heading className="text-lg font-bold leading-[26px] text-black">
+              테스트로 시작
+            </Modal.Heading>
+            <p className="text-sm text-disabled">
+              고른 회원에게만 콜라보가 보이고, 메일 · 카카오톡도 이 회원에게만
+              가요.
+            </p>
+          </Modal.Header>
+          <PartnerMembersField
+            label="받는 회원"
+            value={codes}
+            onChange={setCodes}
+            searchHelp="테스트 콜라보를 받을 제휴사 회원을 골라 주세요."
+          />
+          <div className="flex justify-end gap-[8px]">
+            <Button variant="tertiary" onPress={() => onOpenChange(false)}>
+              취소
+            </Button>
+            <Button
+              variant="primary"
+              isDisabled={codes.length === 0}
+              onPress={() => onNext(codes)}
+            >
+              다음
+            </Button>
+          </div>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

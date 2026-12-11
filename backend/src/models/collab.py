@@ -20,6 +20,12 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def collab_open_to(collab, user) -> bool:
+    """이 회원에게 보이고 알림이 가는 콜라보인지 — 보통 콜라보(test_user_ids 없음)는 누구나, 테스트 콜라보는 고른 회원만."""
+    ids = getattr(collab, "test_user_ids", None)
+    return ids is None or (user is not None and str(user.id) in ids)
+
+
 class Collab(Base):
     __tablename__ = "collab"
 
@@ -56,6 +62,8 @@ class Collab(Base):
     # 최소 매장 수(109, 12-01) — 이만큼은 확정돼야 진행. 비면 정하지 않음. 의뢰에서 모집을 시작하면 기획안 값을 옮긴다.
     min_stores = Column(Integer, nullable=True)
     status = Column(String(20), nullable=False, default="draft", server_default="draft")  # draft/published/cancelled
+    # 테스트 콜라보(125) — 비면 보통 콜라보, 차 있으면 이 제휴사 회원(id 문자열)들에게만 보이고 알림도 이들에게만 간다.
+    test_user_ids = Column(JSONB, nullable=True)
     admin_memo = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
@@ -89,6 +97,19 @@ class Collab(Base):
     )
     # 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 대체 매장, 남긴 순. 읽기만.
     store_changes = relationship("CollabStoreChange", viewonly=True, order_by="CollabStoreChange.created_at")
+
+    @property
+    def is_test(self) -> bool:
+        return self.test_user_ids is not None
+
+    def open_to(self, user) -> bool:
+        return collab_open_to(self, user)
+
+    def open_to_store(self, store) -> bool:
+        """이 매장(연결 회원 중 누구라도)이 볼 수 있는 콜라보인지."""
+        if self.test_user_ids is None:
+            return True
+        return store is not None and any(str(m.user_id) in self.test_user_ids for m in store.members)
 
 
 class CollabParticipant(Base):

@@ -14,7 +14,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime
 
-from src.models.collab import Collab, CollabParticipant
+from src.models.collab import Collab, CollabParticipant, collab_open_to
 from src.services import mail_template_service
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ def members(kind: str, sent: list[tuple[CollabParticipant, int]]) -> list[tuple[
             continue
         for m in p.store.members:
             u = m.user
-            if u is None or u.member_category != "partner" or u.status != "active":
+            if u is None or u.member_category != "partner" or u.status != "active" :
                 continue
             _, names, _, _ = out.setdefault((u.id, days), (u, [], days, at))
             if p.store.name not in names:
@@ -102,7 +102,9 @@ def members(kind: str, sent: list[tuple[CollabParticipant, int]]) -> list[tuple[
 def notify(c: Collab, kind: str, sent: list[tuple[CollabParticipant, int]]) -> None:
     """보낸 방문 안내 — 받는 사람과 내용을 지금 DB에서 정해 백그라운드로 보낸다. 실패해도 안내는 그대로."""
     try:
-        jobs = [(u, values(names, c, days, at)) for u, names, days, at in members(kind, sent)]
+        jobs = [
+            (u, values(names, c, days, at)) for u, names, days, at in members(kind, sent) if collab_open_to(c, u)
+        ]
         if not jobs:
             return
         mails: dict[tuple, tuple[str, dict[str, str]]] = {}

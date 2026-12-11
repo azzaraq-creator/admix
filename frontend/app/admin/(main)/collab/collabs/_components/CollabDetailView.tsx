@@ -89,6 +89,7 @@ import {
   NewMark,
   ParticipantChip,
   PhaseChip,
+  TestChip,
 } from "../../_components/collabUi";
 import {
   COLLAB_STAGES,
@@ -307,7 +308,15 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
                 {c.title}
                 {/* 단계 칩 하나만 — 비공개 · 취소는 단계에도 같은 이름이라 공개 상태 칩을 따로 두면 두 번 뜬다(12-01 사용자 "취소 Chip이 2개가 떠"). */}
                 <PhaseChip phase={c.phase} />
+                {c.testUsers && <TestChip />}
               </span>
+              {c.testUsers && (
+                <span className="text-xs font-medium text-disabled">
+                  {`받는 회원 ${c.testUsers
+                    .map((u) => `${u.name ?? u.email}(${u.partnerCode ?? "-"})`)
+                    .join(", ")}에게만 보이고 알림이 가요.`}
+                </span>
+              )}
             </span>
           </span>
         }

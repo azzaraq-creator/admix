@@ -64,9 +64,13 @@ def build_contract_sign_email(
 
 
 def _users(p: CollabParticipant) -> list:
-    """그 매장에 연결된 활동 중 제휴사 회원."""
+    """그 매장에 연결된 활동 중 제휴사 회원(테스트 콜라보면 고른 회원만)."""
     users = [m.user for m in (p.store.members if p.store is not None else [])]
-    return [u for u in users if u is not None and u.member_category == "partner" and u.status == "active"]
+    return [
+        u
+        for u in users
+        if u is not None and u.member_category == "partner" and u.status == "active" and p.collab.open_to(u)
+    ]
 
 
 def _recipients(p: CollabParticipant) -> list[str]:

@@ -10,9 +10,11 @@ admix 채널 친구에게만 간다(targeting I). 친구가 아니면 솔라피 
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import func
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Session
 
 from src.models.user import User
@@ -55,8 +57,15 @@ def values(
     }
 
 
-def recipients(db: Session) -> list[str]:
-    """마케팅 정보를 카카오톡으로 받는 활동 중 제휴사 회원의 휴대폰 번호(숫자만, 같은 번호는 한 번)."""
+def _ids(only: list[str]) -> list[uuid.UUID]:
+    """테스트 콜라보의 고른 회원 id — 비었으면 아무도 안 맞는 id 하나."""
+    return [uuid.UUID(str(x)) for x in only] or [uuid.uuid4()]
+
+
+def recipients(db: Session, only: list[str] | None = None) -> list[str]:
+    """마케팅 정보를 카카오톡으로 받는 활동 중 제휴사 회원의 휴대폰 번호(숫자만, 같은 번호는 한 번).
+    only(테스트 콜라보의 고른 회원 id)가 있으면 그 회원들 중에서만.
+    """
     rows = (
         db.query(User.phone)
         .filter(
@@ -66,6 +75,7 @@ def recipients(db: Session) -> list[str]:
             User.marketing_sms.is_(True),
             func.coalesce(User.phone, "") != "",
         )
+        .filter(User.id.in_(_ids(only)) if only is not None else sa_true())
         .order_by(User.created_at)
         .all()
     )
@@ -107,7 +117,7 @@ def queue_collab_open_kakao(background, db: Session, collab: dict) -> None:
     if r is None:
         return
     test_to = solapi.phone_digits(get_settings().solapi_test_to)
-    phones = [test_to] if test_to else recipients(db)
+    phones = [test_to] if test_to else recipients(db, collab.get("testUserIds"))  # 테스트 콜라보면 고른 회원만
     if not phones:
         return
     background.add_task(send_collab_open_kakao, phones, r, collab["id"], collab.get("brandImageUrl"))

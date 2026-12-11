@@ -61,6 +61,8 @@ export interface StartRecruitingPayload {
   confirm_due: string;
   install_date: string;
   removal_date: string;
+  /** 테스트로 열기(125) — 제휴사 회원 고유번호. 이 회원들에게만 보이고 알림이 간다. */
+  test_partner_codes?: string[];
 }
 
 /** 매장 유형 저장 — 보낸 것만 바꾼다. */

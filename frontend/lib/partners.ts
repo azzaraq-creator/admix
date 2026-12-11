@@ -837,6 +837,8 @@ export interface AdminCollab {
   minStores: number | null;
   status: "draft" | "published" | "cancelled";
   phase: CollabPhase;
+  /** 테스트 콜라보(125) — 고른 제휴사 회원 id. 이 회원들에게만 보이고 알림이 간다. 보통 콜라보는 null. */
+  testUserIds?: string[] | null;
   adminMemo: string | null;
   counts: Record<ParticipantStatus, number>;
   /** 결과 보고서 파일 수(086) — 목록(GET /admin/collab/collabs)에만. */
@@ -915,6 +917,15 @@ export interface CollabVisit {
 
 export interface AdminCollabDetail extends AdminCollab {
   participants: AdminCollabParticipant[];
+  /** 테스트 콜라보의 고른 회원(125). 보통 콜라보는 null. */
+  testUsers?:
+    | {
+        id: string;
+        name: string | null;
+        partnerCode: string | null;
+        email: string;
+      }[]
+    | null;
   notices: {
     id: string;
     title: string;

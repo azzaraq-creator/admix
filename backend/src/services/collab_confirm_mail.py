@@ -59,7 +59,11 @@ def _users(db: Session, p: CollabParticipant) -> list[User]:
     users = [m.user for m in (p.store.members if p.store is not None else [])]
     if p.user_id is not None:
         users.append(db.get(User, p.user_id))
-    return [u for u in users if u is not None and u.member_category == "partner" and u.status == "active"]
+    return [
+        u
+        for u in users
+        if u is not None and u.member_category == "partner" and u.status == "active" and p.collab.open_to(u)
+    ]
 
 
 def _recipients(db: Session, p: CollabParticipant) -> list[str]:

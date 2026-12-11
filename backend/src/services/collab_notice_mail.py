@@ -71,7 +71,7 @@ def members(notice: CollabNotice) -> list[tuple[object, list[str]]]:
             continue
         for m in p.store.members:
             u = m.user
-            if u is None or u.member_category != "partner" or u.status != "active":
+            if u is None or u.member_category != "partner" or u.status != "active" or not notice.collab.open_to(u):
                 continue
             _, names = stores_of.setdefault(u.id, (u, []))
             if p.store.name not in names:

@@ -122,11 +122,14 @@ export function PartnerMembersField({
   onChange,
   label = "연결 회원",
   wide,
+  searchHelp,
 }: {
   value: string[];
   onChange: (v: string[]) => void;
   label?: string;
   wide?: boolean;
+  /** 회원 검색 창 제목 아래 안내 — 기본은 매장 연결 안내 */
+  searchHelp?: string;
 }) {
   const [searching, setSearching] = useState(false);
   return (
@@ -156,6 +159,7 @@ export function PartnerMembersField({
         isOpen={searching}
         onOpenChange={setSearching}
         selectedCode=""
+        help={searchHelp}
         onSelect={(m) => {
           if (m.partnerCode && !value.includes(m.partnerCode))
             onChange([...value, m.partnerCode]);
@@ -243,11 +247,13 @@ function MemberSearchModal({
   onOpenChange,
   selectedCode,
   onSelect,
+  help = "이 매장에 연결할 제휴사 회원을 골라 주세요.",
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   selectedCode: string;
   onSelect: (member: AdminPartnerMember) => void;
+  help?: string;
 }) {
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -266,9 +272,7 @@ function MemberSearchModal({
             <Modal.Heading className="text-lg font-bold leading-[26px] text-black">
               회원 검색
             </Modal.Heading>
-            <p className="text-sm text-disabled">
-              이 매장에 연결할 제휴사 회원을 골라 주세요.
-            </p>
+            <p className="text-sm text-disabled">{help}</p>
           </Modal.Header>
           {/* 창을 열 때마다 검색어를 비운다(안쪽을 열 때만 그린다). */}
           {isOpen && (

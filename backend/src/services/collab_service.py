@@ -178,6 +178,14 @@ def _get_collab(db: Session, collab_id: str) -> Collab:
     return c
 
 
+def _partner_collab(db: Session, user: User, collab_id: str) -> Collab:
+    """제휴사 화면에서 부르는 콜라보 — 테스트 콜라보는 고른 회원이 아니면 없는 것처럼(404)."""
+    c = _get_collab(db, collab_id)
+    if not c.open_to(user):
+        raise HTTPException(status_code=404, detail="콜라보를 찾을 수 없어요.")
+    return c
+
+
 def _ranks(db: Session, collab_ids: list) -> tuple[dict, dict]:
     """콜라보별 자리 차지 순번(참여 id → 순번)과 신청 매장 수."""
     rank: dict = {}
@@ -418,7 +426,7 @@ def list_for_store(db: Session, user: User, store_id: str) -> dict:
             ),
         )
     )
-    collabs = q.all()
+    collabs = [c for c in q.all() if c.open_to(user)]
     rank, count = _ranks(db, [c.id for c in collabs])
     closed = {c.id for c in collabs if recruit_closed(c)}
     holding = [
@@ -453,7 +461,7 @@ def list_recruiting(db: Session, user: User) -> dict:
         .order_by(Collab.recruit_end)
         .all()
     )
-    collabs = [c for c in collabs if not recruit_closed(c)]  # 마감한 모집(진행 확정 · 어드민 마감)
+    collabs = [c for c in collabs if not recruit_closed(c) and c.open_to(user)]  # 마감한 모집(진행 확정 · 어드민 마감)
     _, count = _ranks(db, [c.id for c in collabs])
     return {
         "today": today.isoformat(),
@@ -482,7 +490,7 @@ def apply(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     _ensure_agreed(user)
     _ensure_not_provisional(user, "신청")
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     today = today_kst()
     if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="지금은 신청할 수 없는 콜라보예요.")
@@ -519,7 +527,7 @@ def apply(db: Session, user: User, collab_id: str, store_id: str) -> dict:
 def withdraw(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     """참여(신청) 취소 — 확정 요청 전, 모집 기간 안에만. 11-12부터 줄을 지우지 않고 "미참여"(passed)로 남긴다."""
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     p = _participant(db, collab, store)
     if p is None or p.status != "applied":
         raise HTTPException(status_code=400, detail="취소할 신청이 없어요.")
@@ -537,7 +545,7 @@ def pass_collab(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     모집 기간 안에만, 참여(신청)해 둔 것도 확정 요청 전이면 미참여로 바꾼다. 모집이 끝날 때까지 답이 없으면 무응답."""
     _ensure_agreed(user)
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     today = today_kst()
     if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="지금은 답할 수 없는 콜라보예요.")
@@ -567,7 +575,7 @@ def unpass(db: Session, user: User, collab_id: str, store_id: str) -> dict:
     어드민이 취소했던 줄(이력에 "cancelled")은 지우지 않고 취소로 되돌린다 — 이력(106)은 이어서 남기고(사용자 "안 지워지고,
     로그로 이어서"), 모집 중이면 list_for_store 가 새 공고처럼 그려 매장 화면은 똑같이 "아직 답 안 함"이 된다."""
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     today = today_kst()
     if collab.status != "published" or not (collab.recruit_start <= today <= collab.recruit_end) or recruit_closed(collab):
         raise HTTPException(status_code=400, detail="모집이 끝나 미참여를 취소할 수 없어요.")
@@ -627,7 +635,7 @@ def confirm(
     """최종 확정 — 확정 요청을 받은 매장이 진행 항목을 모두 확인하고 확정한다(확정서 번호가 생긴다)."""
     _ensure_not_provisional(user, "확정")
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     p = _participant(db, collab, store)
     if p is None or p.status != "requested" or collab.status == "cancelled":
         raise HTTPException(status_code=400, detail="확정할 수 있는 상태가 아니에요.")
@@ -644,7 +652,7 @@ def decline_request(db: Session, user: User, collab_id: str, store_id: str, reas
     """최종 확정 요청 거절(2026-11-30 사용자 "거절하는 버튼도 추가해 줘 … 선택 입력으로 사유") — 확정 요청을 받은 매장이
     확정 대신 거절한다. 미참여(declined)로 닫고 사유(선택) · declined_by='store'를 남긴다. 확정 기한 안에만."""
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     p = _participant(db, collab, store)
     if p is None or p.status != "requested" or collab.status == "cancelled":
         raise HTTPException(status_code=400, detail="거절할 수 있는 상태가 아니에요.")
@@ -661,7 +669,7 @@ def decline_request(db: Session, user: User, collab_id: str, store_id: str, reas
 
 def _confirmed_participant(db: Session, user: User, collab_id: str, store_id: str):
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     p = _participant(db, collab, store)
     if p is None or p.status != "confirmed" or collab.status == "cancelled":
         raise HTTPException(status_code=400, detail="확정한 콜라보에서만 할 수 있어요.")
@@ -745,7 +753,7 @@ def restock(db: Session, user: User, collab_id: str, store_id: str) -> dict:
 
 def read_notice(db: Session, user: User, collab_id: str, store_id: str, notice_id: str) -> dict:
     store = ps.own_store(db, user, store_id)
-    collab = _get_collab(db, collab_id)
+    collab = _partner_collab(db, user, collab_id)
     p = _participant(db, collab, store)
     if p is not None and notice_id not in (p.read_notice_ids or []):
         p.read_notice_ids = [*(p.read_notice_ids or []), notice_id]
@@ -832,6 +840,8 @@ def admin_serialize(c: Collab, counts: dict | None = None) -> dict:
         minStores=c.min_stores,
         status=c.status,
         phase=phase_of(c),
+        # 테스트 콜라보(125) — 고른 제휴사 회원 id. 보통 콜라보는 None.
+        testUserIds=list(c.test_user_ids) if c.test_user_ids is not None else None,
         adminMemo=c.admin_memo,
         counts=counts,
         createdAt=_iso(c.created_at),
@@ -1077,6 +1087,8 @@ def _store_responses(db: Session, stores: list[PartnersStore]) -> dict:
                 continue
             if c.status != "published" or since is None or since > c.recruit_end or today < c.recruit_start:
                 continue
+            if not c.open_to_store(s):
+                continue
             if any(h.id != c.id and _overlaps(c, h, hp) for h, hp in holding.get(s.id, [])):
                 continue
             # 모집을 마감했으면(진행 확정 · 어드민) 기다리지 않고 무응답.
@@ -1212,6 +1224,9 @@ def _apply_collab(c: Collab, data: dict) -> None:
     for key in ("summary", "task", "staff_script", "admin_memo"):
         if key in data:
             setattr(c, key, _txt(data[key]))
+    if "test_user_ids" in data:
+        ids = data["test_user_ids"]
+        c.test_user_ids = [str(x) for x in ids] if ids is not None else None
     if "collab_type" in data:
         if data["collab_type"] not in COLLAB_TYPES:
             raise HTTPException(status_code=400, detail="준비형 · 제작형 중에서 골라 주세요.")
@@ -1328,6 +1343,20 @@ def _apply_collab(c: Collab, data: dict) -> None:
     c.checks = make_checks(c.start_date, c.end_date, chosen)
 
 
+def _test_users(db: Session, c: Collab) -> list[dict] | None:
+    """테스트 콜라보의 고른 회원(이름 · 고유번호 · 이메일) — 어드민 상세 표시용. 보통 콜라보는 None."""
+    if c.test_user_ids is None:
+        return None
+    ids = [uuid.UUID(x) for x in c.test_user_ids]
+    users = {str(u.id): u for u in db.query(User).filter(User.id.in_(ids or [uuid.uuid4()])).all()}
+    out = []
+    for x in c.test_user_ids:
+        u = users.get(x)
+        if u is not None:
+            out.append(dict(id=x, name=u.name, partnerCode=u.partner_code, email=u.email))
+    return out
+
+
 def _detail(db: Session, c: Collab) -> dict:
     out = admin_serialize(c, _counts(db, [c.id]).get(c.id))
     rank, _ = _ranks(db, [c.id])
@@ -1345,6 +1374,7 @@ def _detail(db: Session, c: Collab) -> dict:
         .all()
     )
     out["participants"] = [_admin_participant(c, p, rank.get(p.id)) for p in parts]
+    out["testUsers"] = _test_users(db, c)
     # reads = 확인한 매장(참여 줄 id · 때, 108) — 받는 매장(확정)과 견줘 어드민이 확인 · 안 확인을 본다.
     out["notices"] = [
         dict(

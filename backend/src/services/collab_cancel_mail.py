@@ -13,7 +13,7 @@ import logging
 import threading
 from datetime import datetime
 
-from src.models.collab import Collab
+from src.models.collab import Collab, collab_open_to
 from src.services import mail_template_service
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ def members(c: Collab) -> list[tuple[object, list[str]]]:
             continue
         for m in p.store.members:
             u = m.user
-            if u is None or u.member_category != "partner" or u.status != "active":
+            if u is None or u.member_category != "partner" or u.status != "active" or not collab_open_to(c, u):
                 continue
             _, names = stores_of.setdefault(u.id, (u, []))
             if p.store.name not in names:
