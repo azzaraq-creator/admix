@@ -594,7 +594,7 @@ function DocPaper({
           variant="tertiary"
           onPress={downloadPdf}
           isPending={pdfBusy}
-          className="bg-white font-semibold"
+          className="bg-surface font-semibold"
         >
           {/* 만드는 동안엔 아이콘 자리에 작은 Spinner(11-18 사용자). */}
           {pdfBusy ? (

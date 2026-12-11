@@ -46,10 +46,15 @@ BUTTON_MAX = 14
 BODY_MAX = 1200
 
 IMAGE_MODES = ("none", "brand", "upload")
-# 이미지형 사진 — 가로:세로 2:1 ~ 3:4, jpg/png 5MB 이하(권장 가로 800).
+# 이미지형 사진 — 가로:세로 2:1 ~ 3:4, 가로 500 이상, jpg/png 5MB 이하(권장 800×400).
 IMAGE_WIDTH = 800
+IMAGE_MIN_WIDTH = 500
 RATIO_MAX = 2.0
 RATIO_MIN = 0.75
+# 가로 500 미만(브랜드 로고 등) — 늘리면 흐려지니 800×400 흰 바탕 가운데에 얹는다.
+CANVAS_SIZE = (800, 400)
+CANVAS_PAD = 60
+CANVAS_UPSCALE_MAX = 2.0
 _UPLOAD_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 _UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
@@ -539,13 +544,42 @@ def fits_image(text: str) -> bool:
 # ── 사진 ──────────────────────────────────────────────────────────────────
 
 
+def _rgb_on_white(img):
+    """투명한 곳은 흰색으로(그냥 RGB 로 바꾸면 검게 된다)."""
+    from PIL import Image
+
+    if img.mode in ("RGBA", "LA", "P", "PA"):
+        img = img.convert("RGBA")
+        bg = Image.new("RGB", img.size, "white")
+        bg.paste(img, mask=img.getchannel("A"))
+        return bg
+    return img.convert("RGB")
+
+
+def _on_canvas(img):
+    from PIL import Image
+
+    cw, ch = CANVAS_SIZE
+    w, h = img.size
+    scale = min((cw - 2 * CANVAS_PAD) / w, (ch - 2 * CANVAS_PAD) / h, CANVAS_UPSCALE_MAX)
+    img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", CANVAS_SIZE, "white")
+    canvas.paste(img, ((cw - img.width) // 2, (ch - img.height) // 2))
+    return canvas
+
+
 def bms_jpeg(content: bytes) -> bytes:
-    """브랜드메시지 이미지 규격으로 — 비율이 2:1 ~ 3:4 를 벗어나면 가운데를 잘라 맞추고, 가로 800 이하 JPEG."""
+    """브랜드메시지 이미지 규격으로 — 비율이 2:1 ~ 3:4 를 벗어나면 가운데를 잘라 맞추고, 가로 800 이하 JPEG.
+    가로 500 미만은 솔라피가 받지 않아 800×400 흰 바탕 가운데에 얹는다."""
     from PIL import Image, ImageOps
 
     with Image.open(BytesIO(content)) as src:
-        img = ImageOps.exif_transpose(src).convert("RGB")
+        img = _rgb_on_white(ImageOps.exif_transpose(src))
     w, h = img.size
+    if w < IMAGE_MIN_WIDTH:
+        out = BytesIO()
+        _on_canvas(img).save(out, format="JPEG", quality=90, optimize=True)
+        return out.getvalue()
     if w / h > RATIO_MAX:
         nw = int(h * RATIO_MAX)
         img = img.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))

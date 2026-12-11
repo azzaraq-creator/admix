@@ -72,7 +72,14 @@ def _png(w: int, h: int) -> bytes:
 
 @pytest.mark.parametrize(
     ("size", "expected"),
-    [((3000, 500), (800, 400)), ((600, 1800), (600, 800)), ((1200, 1200), (800, 800)), ((400, 300), (400, 300))],
+    [
+        ((3000, 500), (800, 400)),
+        ((600, 1800), (600, 800)),
+        ((1200, 1200), (800, 800)),
+        ((400, 300), (800, 400)),
+        ((210, 210), (800, 400)),
+        ((100, 600), (800, 400)),
+    ],
 )
 def test_bms_jpeg_fits_ratio_and_width(size, expected):
     from PIL import Image
@@ -80,6 +87,18 @@ def test_bms_jpeg_fits_ratio_and_width(size, expected):
     out = k.bms_jpeg(_png(*size))
     with Image.open(BytesIO(out)) as img:
         assert img.format == "JPEG" and img.size == expected
+
+
+def test_bms_jpeg_small_image_on_white_canvas():
+    """가로 500 미만은 늘리지 않고(최대 2배) 흰 바탕 가운데에 — 투명한 곳도 흰색."""
+    from PIL import Image
+
+    src = BytesIO()
+    Image.new("RGBA", (210, 210), (0, 0, 0, 0)).save(src, format="PNG")
+    with Image.open(BytesIO(k.bms_jpeg(src.getvalue()))) as img:
+        assert img.size == (800, 400)
+        assert all(c > 245 for c in img.getpixel((400, 200)))
+        assert all(c > 245 for c in img.getpixel((5, 5)))
 
 
 def test_messages_image_and_text():

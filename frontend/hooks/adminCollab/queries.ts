@@ -1,4 +1,8 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 
 import type {
   AdvCollabRequestListParams,
@@ -39,6 +43,25 @@ export const useCollabMembers = (params?: CollabMemberListParams) =>
   useQuery({
     queryKey: adminCollabKeys.members(params),
     queryFn: () => adminCollabApi.members(params),
+    staleTime: 15 * 1000,
+    placeholderData: keepPreviousData,
+  });
+
+const ALL_MEMBERS_PAGE = 100;
+
+/** 회원 검색 창 — 검색어에 맞는 제휴사 회원 전부. 100명씩 받고, 다음 쪽은 화면이 이어 부른다. */
+export const useAllCollabMembers = (keyword?: string) =>
+  useInfiniteQuery({
+    queryKey: [...adminCollabKeys.all, "members-all", keyword ?? ""] as const,
+    queryFn: ({ pageParam }) =>
+      adminCollabApi.members({
+        keyword,
+        page: pageParam,
+        page_size: ALL_MEMBERS_PAGE,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) =>
+      pages.length * ALL_MEMBERS_PAGE < last.total ? pages.length + 1 : undefined,
     staleTime: 15 * 1000,
     placeholderData: keepPreviousData,
   });

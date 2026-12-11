@@ -17,7 +17,7 @@ import {
   HERO_ERROR_CLASS,
   HeroField,
 } from "@/app/admin/(main)/media/_components/heroFields";
-import { useCollabMemberLookup, useCollabMembers } from "@/hooks/adminCollab";
+import { useAllCollabMembers, useCollabMemberLookup } from "@/hooks/adminCollab";
 import { normalizeCode } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
 import { BizStatusBadge, bizStatusLabel } from "@/lib/bizStatus";
@@ -236,11 +236,9 @@ export function MemberLine({
   );
 }
 
-const MEMBER_SEARCH_SIZE = 20;
-
 /**
  * 회원 검색 창 — 회원명 · 상호 · 이메일 · 고유번호 · 전화번호로 찾는다(서버 /admin/collab/members keyword).
- * 검색어가 없으면 최근 가입한 제휴사부터 — 현장에서 방금 가입한 회원을 바로 고를 수 있게.
+ * 검색어가 없으면 제휴사 회원 전부(최근 가입 순).
  */
 function MemberSearchModal({
   isOpen,
@@ -301,12 +299,21 @@ function MemberSearchBody({
     const t = window.setTimeout(() => setDebounced(keyword.trim()), 300);
     return () => window.clearTimeout(t);
   }, [keyword]);
-  const { data, isFetching, isError, error } = useCollabMembers({
-    keyword: debounced || undefined,
-    page: 1,
-    page_size: MEMBER_SEARCH_SIZE,
-  });
-  const items = data?.items ?? [];
+  const {
+    data,
+    isFetching,
+    isError,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useAllCollabMembers(debounced || undefined);
+  // 전부 보이게 — 남은 쪽을 이어서 받는다.
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-[12px]">
@@ -319,12 +326,12 @@ function MemberSearchBody({
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
       />
-      <p className="flex items-center gap-[6px] text-xs text-disabled">
-        {debounced
-          ? `"${debounced}" 검색 결과 ${data?.total ?? 0}명`
-          : "최근 가입한 제휴사 회원부터 보여요."}
-        {isFetching && <Spinner size="sm" />}
-      </p>
+      {debounced && (
+        <p className="flex items-center gap-[6px] text-xs text-disabled">
+          {`"${debounced}" 검색 결과 ${total}명`}
+          {isFetching && <Spinner size="sm" />}
+        </p>
+      )}
       {/* 회원마다 카드 한 장(2026-11-10 사용자) — 고르면 창이 닫힌다. */}
       <div className="-mx-[6px] min-h-[120px] flex-1 overflow-y-auto px-[6px] py-[4px]">
         {isError ? (

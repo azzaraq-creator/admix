@@ -59,6 +59,9 @@ import { cn } from "@/lib/utils";
  */
 const PAPER =
   "light rounded-[4px] bg-white text-black shadow-[0_1px_3px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.06)]";
+/** 종이가 아닌 띠(차수 기록) — 모양은 종이와 같고, 다크 모드에선 어드민 카드(HeroUI --surface) 바탕. */
+const BAND =
+  "rounded-[4px] bg-white text-black shadow-[0_1px_3px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.06)] dark:bg-[var(--surface)] dark:shadow-none";
 
 /** 광고주에게 보내기 아이콘 — send.svg(11-12 사용자, 의뢰 보내기 · 기획안 상세 보내기와 같은 그림). */
 const SEND_ICON = "/icons/proposal-detail/send.svg";
@@ -495,7 +498,7 @@ export function RoundHistory({
 }) {
   const last = versions.length - 1;
   return (
-    <section className={cn(PAPER, "flex flex-col overflow-hidden md:flex-row")}>
+    <section className={cn(BAND, "flex flex-col overflow-hidden md:flex-row")}>
       <div className="flex shrink-0 items-baseline justify-between gap-[8px] bg-admin-nav px-[18px] py-[14px] text-white md:w-[140px] md:flex-col md:justify-center md:gap-[4px]">
         <h2 className="text-base font-bold">차수 기록</h2>
         <span className="text-xs text-white/60">
@@ -595,7 +598,7 @@ function TimelineItem({
         aria-hidden
         className={cn(
           "relative ml-[2px] size-[14px] shrink-0 rounded-full",
-          dot === "past" && "border-2 border-gray-300 bg-white",
+          dot === "past" && "border-2 border-gray-300 bg-white dark:bg-[var(--surface)]",
           dot === "current" && "bg-admin-nav ring-4 ring-gray-200",
           dot === "done" && "bg-primary ring-4 ring-primary-100",
         )}

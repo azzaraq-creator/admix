@@ -192,6 +192,9 @@ def test_images_clean_and_render():
         body, vals, link="", label="", style=mail_doc.STYLE_DEFAULT_SOLID, brand_image="https://s3.example/brand/b.jpg"
     )
     assert 'src="https://s3.example/brand/b.jpg"' in html and html.count("<img ") == 2
+    # 브랜드 사진은 로고 크기로 고정, 올린 사진은 본문 폭
+    assert 'src="https://s3.example/brand/b.jpg" alt="" width="120" height="120"' in html
+    assert 'src="https://s3.example/mail/a.jpg" alt="" width="600"' in html
     _, html = mail_doc.render(body, vals, link="", label="", style=mail_doc.STYLE_DEFAULT_SOLID, placeholder=True)
     assert "콜라보 브랜드 사진" in html
 

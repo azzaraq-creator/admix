@@ -277,13 +277,27 @@ def image_html(src: str) -> str:
     )
 
 
-def image_placeholder_html(label: str) -> str:
-    """미리보기에서 값이 정해지지 않은 사진 자리(콜라보 브랜드 사진)."""
+# 콜라보 브랜드 사진은 로고 크기로 고정 — 원본이 작아(200px 안팎) 본문 폭으로 늘리면 크고 흐려진다.
+BRAND_IMAGE_SIZE = 120
+
+
+def brand_image_html(src: str) -> str:
+    s = BRAND_IMAGE_SIZE
     return _row(
         GAP,
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-        f'<td align="center" style="height:200px;border-radius:8px;background-color:#EEF0F3;'
-        f'font-family:{FONT};font-size:14px;font-weight:500;color:#8B95A1">{escape(label)}</td>'
+        f'<img src="{escape(src)}" alt="" width="{s}" height="{s}" '
+        f'style="display:block;width:{s}px;height:{s}px;object-fit:cover;border:0;border-radius:12px">',
+    )
+
+
+def image_placeholder_html(label: str) -> str:
+    """미리보기에서 값이 정해지지 않은 사진 자리(콜라보 브랜드 사진) — 실제 사진과 같은 크기."""
+    s = BRAND_IMAGE_SIZE
+    return _row(
+        GAP,
+        f'<table role="presentation" width="{s}" cellpadding="0" cellspacing="0"><tr>'
+        f'<td align="center" style="width:{s}px;height:{s}px;border-radius:12px;background-color:#EEF0F3;'
+        f'font-family:{FONT};font-size:12px;line-height:17px;font-weight:500;color:#8B95A1">{escape(label)}</td>'
         "</tr></table>",
     )
 
@@ -484,9 +498,10 @@ class _Renderer:
                     rows.append(button_html(self.link, self.label, self.style))
             elif kind == "mailImage":
                 attrs = node.get("attrs") or {}
-                src = self.brand_image if attrs.get("kind") == "brand" else attrs.get("src")
+                brand = attrs.get("kind") == "brand"
+                src = self.brand_image if brand else attrs.get("src")
                 if src:
-                    rows.append(image_html(src))
+                    rows.append(brand_image_html(src) if brand else image_html(src))
                 elif attrs.get("kind") == "brand" and self.placeholder:
                     rows.append(image_placeholder_html(BRAND_IMAGE_LABEL))
         return blocks, "".join(rows)

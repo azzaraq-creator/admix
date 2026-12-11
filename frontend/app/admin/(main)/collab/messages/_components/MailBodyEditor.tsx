@@ -140,7 +140,7 @@ function MailImageView({ node, deleteNode }: NodeViewProps) {
       <div
         contentEditable={false}
         suppressContentEditableWarning
-        className="select-none"
+        className={cn("relative select-none", !src && "w-fit")}
       >
         {src ? (
           <Image
@@ -153,8 +153,9 @@ function MailImageView({ node, deleteNode }: NodeViewProps) {
             className="block h-auto w-full rounded-[8px]"
           />
         ) : (
-          <div className="flex h-[200px] flex-col items-center justify-center gap-[6px] rounded-[8px] bg-gray-100 text-sm text-disabled">
-            <ImageIcon className="size-[20px]" />
+          // 메일에선 120px 정사각형으로 고정(mail_doc BRAND_IMAGE_SIZE)
+          <div className="flex size-[120px] flex-col items-center justify-center gap-[4px] rounded-[12px] bg-gray-100 px-[8px] text-center text-xs text-disabled">
+            <ImageIcon className="size-[18px]" />
             콜라보 브랜드 사진
           </div>
         )}
