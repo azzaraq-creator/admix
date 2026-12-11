@@ -60,7 +60,24 @@ export interface PreviewPhoto {
   thumb?: string | null;
   /** admix가 확인해 광고주에게 올림(118) — 그 단계는 매장이 볼 수만 있다. 예시 데이터는 비워 둔다. */
   published?: boolean;
+  /** 매장 사진을 올린 회원 이름(126) — 예전 사진 · admix 사진은 비어 있다. */
+  byName?: string | null;
 }
+
+/** 매장 하나에 회원이 여럿이라(094) 한 회원이 한 동작을 다른 회원도 본다 — 지금 상태를 만든 동작 · 누가 · 언제(126). */
+export interface StoreAct {
+  kind: "applied" | "passed" | "withdrawn" | "confirmed" | "declined";
+  at: string | null;
+  /** 회원 이름 — 126 전 기록은 비어 있다. */
+  by: string | null;
+}
+export const STORE_ACT_VERB: Record<StoreAct["kind"], string> = {
+  applied: "참여했어요",
+  passed: "미참여로 답했어요",
+  withdrawn: "참여를 취소했어요",
+  confirmed: "확정했어요",
+  declined: "거절했어요",
+};
 
 /** admix 방문 안내(118) — 방문 일시(ISO) · 보낸 때 · 설치는 예상 소요 분 · 매장에 알린 "n일 이내". */
 export interface PreviewVisit {
@@ -125,11 +142,18 @@ export interface PreviewCollab {
   photos: PreviewPhoto[];
   /** 재입고를 요청했는지(서버). */
   restockRequested?: boolean;
+  /** 재입고를 요청한 때 · 회원 이름(126). */
+  restockAt?: string | null;
+  restockBy?: string | null;
+  /** 지금 상태를 만든 매장 동작 · 누가 · 언제(126) — 신청 전 · 어드민이 바꾼 상태면 null. */
+  storeAct?: StoreAct | null;
   /** 최종 확정 요청을 이 매장이 거절했는지 · 적은 사유(105, 선택). */
   declinedByStore?: boolean;
   declineReason?: string | null;
   /** 이 매장이 확인한 공지 id(서버). */
   readNoticeIds?: string[];
+  /** 공지 id → 확인한 때 · 회원 이름(126). 확정 매장만. */
+  noticeReads?: Record<string, { at: string | null; by: string | null }>;
   /** 매장 계약서(110, 12-01) — 확정 매장 · 브랜드 진행 확정 뒤에만(서명 링크 token). 예시 데이터는 비워 둔다. */
   contract?: StoreContractBrief | null;
   /**
@@ -212,6 +236,12 @@ export const kstStamp = (iso: string) => {
   return `${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 export const periodDays = (a: string, b: string) => diffDays(b, a) + 1;
+/** "조진호님이 12.11 15:30에 확정했어요." — 누가 했는지 모르면(126 전 기록) null. */
+export const doneByText = (
+  by: string | null | undefined,
+  at: string | null | undefined,
+  verb: string,
+) => (by && at ? `${by}님이 ${kstStamp(at)}에 ${verb}.` : null);
 /** 요일 한 글자 — "2026-11-05" → "목". */
 export const dow = (d: string) =>
   "일월화수목금토"[toDate(d.slice(0, 10)).getUTCDay()];

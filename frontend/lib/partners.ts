@@ -887,6 +887,8 @@ export interface AdminCollabParticipant {
     detail: string | null;
     /** 진행 불가 처리 줄이면 그 매장 변동 id — 사유를 고칠 수 있다. */
     changeId?: string | null;
+    /** 매장 동작을 한 회원 이름(126) — 예전 기록 · admix · 광고주는 비어 있다. */
+    by?: string | null;
   }[];
   adminMemo: string | null;
   photos: {

@@ -765,13 +765,19 @@ function CollabForm({
 
           <Section step={5} title="관리">
             <Field label="공개 상태" required>
+              {/* 취소는 상세의 "취소하기"로만(매장 알림까지) — 여기선 비공개 · 공개만, 취소한 콜라보는 글로만. */}
+              {detail.status === "cancelled" ? (
+                <p className="text-[14px] text-tone-4a5565">
+                  <b className="font-semibold text-gray-900">취소</b> · 취소한 콜라보는 상태를 바꿀 수 없어요.
+                </p>
+              ) : (
               <RadioGroup
                 aria-label="공개 상태"
                 value={form.status}
                 onChange={(v) => set("status", v as Status)}
-                className="grid gap-[8px] sm:grid-cols-3"
+                className="grid gap-[8px] sm:grid-cols-2"
               >
-                {(["draft", "published", "cancelled"] as const).map((k) => (
+                {(["draft", "published"] as const).map((k) => (
                   <Radio key={k} value={k} className="group mt-0 w-full">
                     <Radio.Content className="flex w-full cursor-pointer items-center gap-[10px] rounded-[16px] border border-gray-200 bg-surface px-[14px] py-[11px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-primary-200 group-data-[selected=true]:bg-primary-50 group-data-[selected=true]:data-[hovered=true]:border-primary-200">
                       <Radio.Control>
@@ -785,6 +791,7 @@ function CollabForm({
                   </Radio>
                 ))}
               </RadioGroup>
+              )}
             </Field>
             <Field label="관리자 메모" hint="제휴사에게는 보이지 않아요.">
               <TextArea

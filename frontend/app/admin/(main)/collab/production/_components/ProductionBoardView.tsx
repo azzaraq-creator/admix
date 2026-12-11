@@ -229,7 +229,7 @@ function MakeCard({ r, today }: { r: Row; today: string }) {
 function WaitingCard({ r, today }: { r: Row; today: string }) {
   return (
     <Link href={productionHref(r.id)} className={CARD_LINK}>
-      <div className="flex flex-col gap-[10px] rounded-[20px] bg-white/60 px-[20px] py-[16px] transition-colors group-hover:bg-white sm:flex-row sm:items-center sm:gap-[20px] md:px-[24px]">
+      <div className="flex flex-col gap-[10px] rounded-[20px] bg-white/60 px-[20px] py-[16px] transition-colors group-hover:bg-white dark:bg-[var(--surface)]/60 dark:group-hover:bg-[var(--surface)] sm:flex-row sm:items-center sm:gap-[20px] md:px-[24px]">
         <InstallDateBlock installDate={r.collab.installDate} today={today} compact />
         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
           <span className="flex min-w-0 items-baseline gap-[8px]">
@@ -265,7 +265,7 @@ function DoneCard({ r }: { r: Row }) {
   const photos = r.makes.reduce((n, m) => n + m.photos, 0);
   return (
     <Link href={productionHref(r.id)} className={CARD_LINK}>
-      <div className="flex flex-col gap-[10px] rounded-[20px] bg-white px-[20px] py-[16px] transition-shadow group-hover:shadow-md sm:flex-row sm:items-center sm:gap-[20px] md:px-[24px]">
+      <div className="flex flex-col gap-[10px] rounded-[20px] bg-white px-[20px] py-[16px] transition-shadow group-hover:shadow-md dark:bg-[var(--surface)] sm:flex-row sm:items-center sm:gap-[20px] md:px-[24px]">
         {doneAt ? (
           <DateBlock compact big={<DayText d={doneAt.slice(0, 10)} />} small="제작 완료" />
         ) : (

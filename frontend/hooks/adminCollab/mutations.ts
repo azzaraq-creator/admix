@@ -185,12 +185,13 @@ export const useSaveCollab = () => {
   });
 };
 
-export const useDeleteCollab = () => {
+/** 광고주 대신 콜라보 취소 — 받은 상세로 바꾸고 목록 · 거래(계약 · 입금)는 다시 불러온다. */
+export const useCancelCollab = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => adminCollabApi.deleteCollab(id),
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: adminCollabKeys.collab(id) });
+    mutationFn: (id: string) => adminCollabApi.cancelCollab(id),
+    onSuccess: (detail: AdminCollabDetail) => {
+      queryClient.setQueryData(adminCollabKeys.collab(detail.id), detail);
       void queryClient.invalidateQueries({ queryKey: adminCollabKeys.all });
     },
   });
@@ -543,6 +544,10 @@ export const useCancelAdvRequest = () => {
       queryClient.setQueryData(adminCollabKeys.advRequest(detail.id), detail);
       void queryClient.invalidateQueries({
         queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+      // 모집 전 취소는 콜라보 진행 결과 탭에 의뢰 줄로 남는다.
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "collabs", "results"],
       });
       void queryClient.invalidateQueries({
         queryKey: adminCollabKeys.recruitBoard(),

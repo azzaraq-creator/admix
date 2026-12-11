@@ -133,6 +133,8 @@ class CollabParticipant(Base):
     checked_items = Column(Integer, nullable=True)
     closed_at = Column(DateTime(timezone=True), nullable=True)  # 미참여 · 취소 처리 시각
     restock_requested_at = Column(DateTime(timezone=True), nullable=True)
+    # 재입고를 요청한 회원(126) — 매장 하나에 회원이 여럿이라 다른 회원 화면에 누가 했는지 보인다.
+    restock_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # 광고주가 고른 때(104) — 비면 후보. 신청(applied)일 때만 뜻이 있고, 확정 요청 · 확정은 고른 매장이다.
     picked_at = Column(DateTime(timezone=True), nullable=True)
     # 매장이 최종 확정 요청을 거절한 사유(105, 선택) · 누가 미참여로 닫았는지('store' = 매장 거절, 비면 어드민 · 광고주).
@@ -160,7 +162,8 @@ class CollabParticipant(Base):
         passive_deletes=True,
         order_by="CollabPhoto.created_at",
     )
-    # 참여 이력(106) — 상태가 바뀔 때마다 한 줄씩, 지우지 않고 쌓는다(2026-11-30 사용자 "로그로 이어서 적어줘").
+    restock_user = relationship("User", foreign_keys=[restock_user_id])
+    # 참여 이력(106) — 상태가 바뀔 때마다 한 줄씩, 지우지 않고 쌓는다.
     logs = relationship(
         "CollabParticipantLog",
         cascade="all, delete-orphan",
@@ -182,6 +185,10 @@ class CollabParticipantLog(Base):
     actor = Column(String(10), nullable=True)
     detail = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    # 매장(actor=store) 동작을 한 회원(126) — 비면 예전 기록 · 어드민 · 광고주.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    user = relationship("User", lazy="joined")
 
 
 class CollabPhoto(Base):
@@ -200,8 +207,11 @@ class CollabPhoto(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
     # 광고주에게 올린 때(118) — admix 사진은 올리는 순간, 매장 점검 사진은 어드민이 검토해 올린다. 비면 검토 대기.
     published_at = Column(DateTime(timezone=True), nullable=True)
+    # 매장 사진을 올린 회원(126).
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     participant = relationship("CollabParticipant", back_populates="photos")
+    user = relationship("User", lazy="joined")
 
 
 class CollabNotice(Base):
@@ -237,6 +247,10 @@ class CollabNoticeRead(Base):
         UUID(as_uuid=True), ForeignKey("collab_participant.id", ondelete="CASCADE"), nullable=False
     )
     read_at = Column(DateTime(timezone=True), nullable=True)
+    # 확인한 회원(126).
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    user = relationship("User", lazy="joined")
 
 
 class CollabReportFile(Base):

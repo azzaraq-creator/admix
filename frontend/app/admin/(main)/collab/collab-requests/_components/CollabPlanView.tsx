@@ -54,11 +54,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * 종이 한 장 — 의뢰서 탭과 같은 각진 흰 종이 · 옅은 그림자(2026-11-18 사용자: "너무 동글동글 흰색 카드로 되어 있어서 별로야.
- * 의뢰서는 의뢰서처럼 깔끔하게"). 종이는 다크 모드에서도 흰색 — light 로 안쪽 회색 · 칩 색을 라이트 값으로 묶는다
- * (없으면 다크에서 흰 종이 위 글자가 옅은 회색이 돼 안 읽혔다).
+ * 의뢰서는 의뢰서처럼 깔끔하게"). 다크 모드에선 어드민 카드(HeroUI --surface) 바탕 — 안쪽 글자 · 회색은 토큰이 따라 바뀐다.
  */
 const PAPER =
-  "light rounded-[4px] bg-white text-black shadow-[0_1px_3px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.06)]";
+  "rounded-[4px] bg-white text-black shadow-[0_1px_3px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.06)] dark:bg-[var(--surface)] dark:shadow-none";
 /** 종이가 아닌 띠(차수 기록) — 모양은 종이와 같고, 다크 모드에선 어드민 카드(HeroUI --surface) 바탕. */
 const BAND =
   "rounded-[4px] bg-white text-black shadow-[0_1px_3px_rgba(0,0,0,0.08),0_8px_24px_rgba(0,0,0,0.06)] dark:bg-[var(--surface)] dark:shadow-none";

@@ -17,6 +17,7 @@ from src.models.admin import Admin
 from src.routers.partners import CollabRequestIn
 from src.services import (
     collab_advertiser_service,
+    collab_contract_service,
     collab_open_kakao,
     collab_open_mail,
     collab_request_service,
@@ -554,6 +555,20 @@ def list_collabs(
     return {"total": total, "items": items}
 
 
+@router.get("/results")
+def list_results(
+    phase: str | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """콜라보 진행 결과 탭 — 끝난 콜라보와 모집 전에 취소한 의뢰."""
+    total, items = collab_service.admin_results(db, phase=phase, keyword=keyword, page=page, page_size=page_size)
+    return {"total": total, "items": items}
+
+
 @router.get("/calendar")
 def collab_calendar(
     start: date = Query(...),
@@ -582,6 +597,12 @@ def get_collab(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -
 @router.patch("/collabs/{collab_id}")
 def update_collab(collab_id: str, body: CollabIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     return collab_service.admin_update(db, collab_id, _data(body))
+
+
+@router.post("/collabs/{collab_id}/cancel")
+def cancel_collab(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """광고주 대신 콜라보 취소 — 기록은 그대로 두고 상태만 취소, 확정 매장 회원에게 메일 · 카카오톡."""
+    return collab_contract_service.admin_cancel(db, collab_id, notify=True)
 
 
 @router.delete("/collabs/{collab_id}", status_code=status.HTTP_204_NO_CONTENT)

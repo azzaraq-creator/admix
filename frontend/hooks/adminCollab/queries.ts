@@ -164,6 +164,15 @@ export const useAdminCollabs = (params?: CollabListParams) =>
     placeholderData: keepPreviousData,
   });
 
+/** 콜라보 진행 결과 탭 — 끝난 콜라보 + 모집 전에 취소한 의뢰. */
+export const useAdminCollabResults = (params?: CollabListParams) =>
+  useQuery({
+    queryKey: adminCollabKeys.results(params),
+    queryFn: () => adminCollabApi.collabResults(params),
+    staleTime: 15 * 1000,
+    placeholderData: keepPreviousData,
+  });
+
 /** 콜라보 진행 — 끝나지 않은 콜라보 전부(몇 개 안 돼 쪽 나눔 없이). */
 export const useAdminCollabProgress = (enabled = true, refetchInterval?: number) =>
   useQuery({

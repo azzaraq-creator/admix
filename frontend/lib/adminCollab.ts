@@ -79,6 +79,10 @@ export interface AdminAdvertiserMember {
     id: string;
     name: string;
     imageUrl: string | null;
+    /** 브랜드 담당자 정보(079, 모두 선택) — 전화번호는 숫자만. */
+    contactName?: string | null;
+    contactDept?: string | null;
+    contactPhone?: string | null;
     createdAt: string | null;
   }[];
   /** 콜라보 수 — 보낸 의뢰 중 취소만 뺀 수(목록 응답에만, 11-12). */
@@ -260,6 +264,30 @@ export interface AdminAdvCollabRequestDetail
 export interface CollabListParams extends PageParams {
   phase?: string;
   keyword?: string;
+}
+
+/**
+ * 콜라보 진행 결과 탭 한 줄(GET /admin/collab/results) — 끝난 콜라보(kind collab)와
+ * 매장 모집 전에 취소해 콜라보가 없는 의뢰(kind request, id 는 의뢰 id). 끝난 때가 늦은 것부터.
+ */
+export interface AdminCollabResult {
+  kind: "collab" | "request";
+  id: string;
+  phase: CollabPhase;
+  title: string;
+  brandName: string;
+  brandImageUrl: string | null;
+  type: "ready" | "made" | null;
+  startDate: string | null;
+  endDate: string | null;
+  removalDate: string | null;
+  confirmedStores: number;
+  targetStores: number | null;
+  reportFileCount: number;
+  cancelledAt: string | null;
+  cancelledBy: "advertiser" | "admix" | null;
+  /** 의뢰 줄만 — 확정한 뒤(모집 전) 취소했나. */
+  confirmedBefore?: boolean;
 }
 
 /**

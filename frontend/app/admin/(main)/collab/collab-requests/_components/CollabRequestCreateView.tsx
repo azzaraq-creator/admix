@@ -45,19 +45,15 @@ type Mode = "member" | "guest";
 const advertiserName = (m: AdminAdvertiserMember) =>
   m.companyName || m.name || m.loginId;
 
-/** 고른 회원의 계정 담당자(068) — "계정 담당자와 같아요"로 채운다. 담당자 이름이 없으면 계정 이름. */
-function contactOf(m: AdminAdvertiserMember | null): ContactSource {
-  if (!m) return null;
+/** 고른 브랜드의 담당자(079) — "브랜드 담당자와 같아요"로 채운다. 담당자 정보가 없는 브랜드면 체크를 막는다. */
+function contactOf(b: AdminAdvertiserMember["brands"][number] | undefined): ContactSource {
+  if (!b) return null;
   const c = {
-    name: (m.contactName || m.name || "").trim().slice(0, 10),
-    phone: (m.phone ?? "").replace(/\D/g, ""),
-    role: [m.department, m.position]
-      .map((v) => v?.trim())
-      .filter(Boolean)
-      .join(" ")
-      .slice(0, 20),
+    name: (b.contactName ?? "").trim().slice(0, 10),
+    phone: (b.contactPhone ?? "").replace(/\D/g, ""),
+    role: (b.contactDept ?? "").trim().slice(0, 20),
   };
-  return c.name || c.phone || c.role ? { kind: "account", c } : null;
+  return c.name || c.phone || c.role ? { kind: "brand", c } : null;
 }
 
 /**
@@ -250,8 +246,8 @@ export function CollabRequestCreateView() {
           setChecked(true);
           return errorsNow();
         },
-        contactSource: isGuest ? null : contactOf(member),
-        // 가입 안 한 광고주는 계정이 없다 — "계정 담당자와 같아요"를 숨긴다(11-27 사용자).
+        contactSource: isGuest ? null : contactOf(member?.brands.find((b) => b.id === brandId)),
+        // 가입 안 한 광고주는 등록한 브랜드가 없다 — "브랜드 담당자와 같아요"를 숨긴다.
         sameContact: !isGuest,
         // 누구 의뢰인지 한눈에 — 안내 한 줄 + 이름표와 값을 줄 맞춘 회색 상자(11-27 사용자 "좀 더 보기 쉽게, 간결하게").
         // 매장 모집 시작 확인 창과 같은 어드민 확인 창 · 같은 모양(같은 날 "UI가 좀 틀어진 거 같은데").

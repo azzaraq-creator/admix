@@ -19,6 +19,7 @@ from src.models.member_profile import BusinessRegistration
 from src.models.media_master import Media
 from src.models.partners_store import PartnersStore, PartnersStoreRequest
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
+from src.services import collab_contract_service as cc
 from src.services import collab_service as cs
 from src.services import member_service
 from src.services import partners_service as ps
@@ -470,7 +471,7 @@ def test_apply_request_confirm_and_block(db: Session, partner: User):
     assert notice["id"] in items[a["id"]]["readNoticeIds"]
 
     # 콜라보를 취소하면 매장 입장도 취소
-    cs.admin_update(db, a["id"], {"status": "cancelled"})
+    cc.admin_cancel(db, a["id"])
     items = {i["id"]: i for i in cs.list_for_store(db, partner, sid)["items"]}
     assert items[a["id"]]["standing"] == "cancelled"
     assert items[b["id"]]["standing"] == "none"
@@ -603,7 +604,7 @@ def test_admin_progress_and_item_prep(db: Session, partner: User):
     assert all(x["id"] != c["id"] for x in cs.admin_list(db, phase="ended", keyword="테스트 콜라보", page_size=100)[1])
 
     # 끝난 · 취소한 콜라보는 빠지고 콜라보 결과(ended = 완료 · 취소)로 간다.
-    cs.admin_update(db, c["id"], {"status": "cancelled"})
+    cc.admin_cancel(db, c["id"])
     assert all(x["id"] != c["id"] for x in cs.admin_progress(db))
     assert any(x["id"] == c["id"] for x in cs.admin_list(db, phase="ended", keyword="테스트 콜라보", page_size=100)[1])
 

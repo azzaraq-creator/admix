@@ -1487,7 +1487,8 @@ function ChipRadio<T extends string>({
             <Radio.Control className="hidden">
               <Radio.Indicator />
             </Radio.Control>
-            <Label className="cursor-pointer break-keep text-xs font-semibold text-gray-600 group-data-[selected=true]:text-white">
+            {/* 다크 모드에선 고른 칩 바탕(gray-900)이 밝아져 글자를 어둡게. */}
+            <Label className="cursor-pointer break-keep text-xs font-semibold text-gray-600 group-data-[selected=true]:text-white dark:group-data-[selected=true]:text-gray-50">
               {o.text}
             </Label>
           </Radio.Content>

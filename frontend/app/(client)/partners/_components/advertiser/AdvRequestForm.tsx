@@ -618,9 +618,9 @@ export interface AdminRequestMode {
    * 부르면 어드민 화면이 칸 아래 안내를 띄운다. 토스트는 이 폼이 다른 칸과 함께 낸다.
    */
   validate: () => Partial<Record<"advertiser" | "brand", string>>;
-  /** "계정 담당자와 같아요"로 채울 값 — 고른 회원. 없으면 체크를 막는다. 바뀌면 켜 둔 체크대로 다시 채운다. */
+  /** "브랜드 담당자와 같아요"로 채울 값 — 고른 브랜드의 담당자. 없으면 체크를 막는다. 바뀌면 켜 둔 체크대로 다시 채운다. */
   contactSource: ContactSource;
-  /** "계정 담당자와 같아요" 줄 — 가입 안 한 광고주는 계정이 없어 숨긴다(11-27 사용자). */
+  /** "브랜드 담당자와 같아요" 줄 — 가입 안 한 광고주는 등록한 브랜드가 없어 숨긴다. */
   sameContact: boolean;
   /**
    * 올리기 전 확인 — 어드민 확인 창(useAdminConfirm)을 어드민 화면이 띄우고 true 면 올린다. 적은 캠페인명을 받아
@@ -719,7 +719,7 @@ export function RequestForm({
         brands.find((b) => b.name === d.brand),
         me,
       );
-  // 어드민 — 고른 회원이 바뀌면 "같아요"를 켜 둔 채로 새 회원 담당자로 다시 채운다(회원을 빼면 체크와 칸을 비운다).
+  // 어드민 — 고른 회원 · 브랜드가 바뀌면 "같아요"를 켜 둔 채로 새 브랜드 담당자로 다시 채운다(담당자 정보가 없으면 체크와 칸을 비운다).
   const adminSourceKey = admin ? JSON.stringify(admin.contactSource) : "";
   const lastSourceKey = useRef(adminSourceKey);
   useEffect(() => {
@@ -1261,7 +1261,7 @@ export function RequestForm({
                     </Checkbox.Control>
                     {/* Checkbox.Content 가 이미 <label> 이라 글자는 span 으로(label 안 label 방지). */}
                     <Label elementType="span" className="cursor-pointer text-[13px] font-semibold text-gray-700">
-                      {contactSource?.kind === "brand" ? "브랜드 담당자와 같아요" : "계정 담당자와 같아요"}
+                      {admin || contactSource?.kind === "brand" ? "브랜드 담당자와 같아요" : "계정 담당자와 같아요"}
                     </Label>
                   </Checkbox.Content>
                 </Checkbox>

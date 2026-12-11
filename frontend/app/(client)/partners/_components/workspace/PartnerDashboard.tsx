@@ -604,7 +604,7 @@ function StatTile({
 
 /** 최근 활동 종류 이름(회색 글자). */
 const ACTIVITY_KIND: Record<ActivityKind, string> = {
-  notice: "공지",
+  notice: "진행 안내",
   confirm: "확정",
   cancel: "취소",
   task: "할일",
@@ -868,7 +868,7 @@ function Overview() {
                           <>
                             <NewMark />
                             <span className="sr-only">
-                              {e.kind === "notice" ? "확인 안 한 공지" : "새 활동"}
+                              {e.kind === "notice" ? "확인 안 한 진행 안내" : "새 활동"}
                             </span>
                           </>
                         )}

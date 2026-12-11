@@ -70,6 +70,8 @@ import {
   installSpanOf,
   storeInstallSpanOf,
   kstStamp,
+  doneByText,
+  STORE_ACT_VERB,
   md,
   nextActionOf,
   periodDays,
@@ -347,7 +349,10 @@ function StepPhotos({
                 className="h-[28px] rounded-[11px] bg-white/15 px-[10px] text-[13px] font-medium text-white backdrop-blur-sm"
               >
                 <b className="font-semibold">{photoStatus(p)}</b>
-                <span className="text-white/75">· {kstStamp(p.at)}</span>
+                <span className="text-white/75">
+                  · {p.byName && `${p.byName} · `}
+                  {kstStamp(p.at)}
+                </span>
               </Chip>
               {onDelete && p.id && p.by === "cafe" && !p.published && (
                 <DeletePhotoButton
@@ -1056,6 +1061,12 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
     cat === "done"
       ? "남은 물품은 admix가 회수했어요"
       : nextActionOf(c);
+  // 매장 하나에 회원이 여럿이라 누가 · 언제 했는지(126). 확정은 아래 확정서 줄에.
+  const act =
+    c.storeAct && c.standing !== "confirmed"
+      ? doneByText(c.storeAct.by, c.storeAct.at, STORE_ACT_VERB[c.storeAct.kind])
+      : null;
+  const confirmedBy = c.storeAct?.kind === "confirmed" ? c.storeAct.by : null;
   return (
     <section
       aria-label="지금 상황"
@@ -1112,6 +1123,11 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
               사유: {c.cancelReason}
             </p>
           )}
+          {act && (
+            <p className="mt-[4px] text-[13px] leading-[1.5] break-keep text-gray-500">
+              {act}
+            </p>
+          )}
         </div>
         {meta && (
           // 높이 26px → 곡률 26/2 - 3 = 10px.
@@ -1137,10 +1153,11 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
                   {/* 모바일은 번호 · 확정일만, 넓으면 확정 일시까지 — 확인자 · 항목 수는 뺐다(11-30 사용자 "확정 일시만"). */}
                   <span className="sm:hidden">
                     {c.confirmedAt ? kstStamp(c.confirmedAt).slice(0, 5) : ""}{" "}
-                    확정
+                    {confirmedBy && `${confirmedBy} `}확정
                   </span>
                   <span className="max-sm:hidden">
-                    {c.confirmedAt ? kstStamp(c.confirmedAt) : ""} 확정
+                    {c.confirmedAt ? kstStamp(c.confirmedAt) : ""}{" "}
+                    {confirmedBy && `${confirmedBy} `}확정
                   </span>
                 </span>
               </p>
@@ -1310,7 +1327,13 @@ function Detail({
   // 재입고는 진행 기간에만 — 설치 기간엔 아직 나간 수량이 없고, 종료 뒤(철수 전)엔 더 나갈 수량이 없다.
   else if (confirmed && cat === "ongoing" && today >= c.startDate && today <= c.endDate)
     action = restockPending
-      ? { title: "재입고 요청함", sub: "admix가 확인하고 방문해요", kind: null }
+      ? {
+          title: "재입고 요청함",
+          sub:
+            doneByText(c.restockBy, c.restockAt, "요청했어요") ??
+            "admix가 확인하고 방문해요",
+          kind: null,
+        }
       : {
           title: "남은 수량이 부족한가요?",
           sub: "누르면 admix가 확인 후 재입고해요",
@@ -1356,7 +1379,7 @@ function Detail({
   const contractToken = contract?.token;
   const tabs: [InboxTab, string][] = [
     ["checklist", "진행 체크리스트"],
-    ["notices", `공지${unread ? ` ${unread}` : ""}`],
+    ["notices", `진행 안내${unread ? ` ${unread}` : ""}`],
   ];
   const canWithdraw =
     c.standing === "candidate" && today <= c.recruitEnd && !c.recruitClosed;
@@ -1483,7 +1506,7 @@ function Detail({
                           title="매장 계약서 서명"
                           who={
                             contract.signedAt
-                              ? `전자 서명함 · ${kstStamp(contract.signedAt)}`
+                              ? `${contract.signedBy ? `${contract.signedBy} ` : ""}전자 서명함 · ${kstStamp(contract.signedAt)}`
                               : "요청 후 2일 이내 · 전자 서명"
                           }
                           state={contract.status === "signed" ? "done" : "todo"}
@@ -1617,6 +1640,11 @@ function Detail({
                           .sort((a, b) => b.at.localeCompare(a.at))
                           .map((n) => {
                             const read = state.reads.includes(n.id);
+                            const readBy = c.noticeReads?.[n.id];
+                            const readText =
+                              read && readBy
+                                ? doneByText(readBy.by, readBy.at, "확인했어요")
+                                : null;
                             return (
                               <Accordion.Item
                                 key={n.id}
@@ -1665,6 +1693,11 @@ function Detail({
                                     <p className="border-t border-gray-200 pt-[10px] text-[14px] leading-[1.65] break-keep whitespace-pre-line text-gray-700">
                                       {n.body}
                                     </p>
+                                    {readText && (
+                                      <p className="text-right text-[12px] text-gray-500">
+                                        {readText}
+                                      </p>
+                                    )}
                                     {!read && (
                                       <div className="flex justify-end">
                                         {/* 높이 32 → 곡률 13. */}
@@ -1689,7 +1722,7 @@ function Detail({
                       </Accordion>
                     ) : (
                       <div className="flex flex-col items-start gap-[10px] py-[12px] text-[13px]">
-                        <p className="text-gray-500">아직 공지가 없어요.</p>
+                        <p className="text-gray-500">아직 진행 안내가 없어요.</p>
                         <KakaoChannelAdd />
                         {/* 공지 메일은 확정 매장 회원 모두에게, 카카오톡은 마케팅 수신에서 카카오톡을 고른 채널 친구에게만 간다. */}
                         {me && !(me.marketing_consent && me.marketing_sms) && (

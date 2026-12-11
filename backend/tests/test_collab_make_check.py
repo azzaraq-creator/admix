@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from src.models.user import User
+from src.routers.admin_collab import AdminCollabRequestIn
 from src.services import advertiser_brand_service as bs
 from src.services import collab_request_service as rs
 from tests.test_collab_request_admin_create import _admin, people  # noqa: F401
@@ -76,8 +77,11 @@ def test_admin_written_request_keeps_check(db: Session, people):  # noqa: F811
     brand = bs.create(db, advertiser, {"name": "전화 의뢰", "image_url": None})
     p = {**_payload(brand["id"]), "user_id": str(advertiser.id)}
     p["items"] = [{**x, "makeCheck": HARD} if x["prep"] == "admix" else x for x in p["items"]]
-    out = rs.admin_create(db, _admin(db), p)
+    # 라우터 입력 틀을 거쳐도 확인이 남는다(틀에 칸이 없으면 받는 순간 버려진다).
+    body = AdminCollabRequestIn(**p).model_dump()
+    out = rs.admin_create(db, _admin(db), body)
     assert _items(out["original"])["promo"]["makeCheck"] == HARD
+    assert "makeCheck" not in _items(out["original"])["consumable"]
 
 
 def test_checking_status_needs_no_note(db: Session, advertiser: User):  # noqa: F811

@@ -41,6 +41,9 @@ class CollabContract(Base):
     signer_name = Column(String(100), nullable=True)
     signature = Column(Text, nullable=True)
     signed_at = Column(DateTime(timezone=True), nullable=True)
+    # 서명한 회원(126) — 매장 하나에 회원이 여럿이라 다른 회원 화면에 누가 서명했는지 보인다.
+    signed_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    signed_user = relationship("User", foreign_keys=[signed_user_id])
     # 광고주가 진행을 확정한 때(이 콜라보 계약서 줄이 생긴 때).
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
@@ -58,6 +61,8 @@ class CollabDeal(Base):
     proceeded_by = Column(String(10), nullable=True)
     # 광고주가 캠페인(진행 확정 전) · 콜라보(진행 확정 뒤)를 취소한 때 — collab.status 도 cancelled 로 바꾼다.
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    # 취소한 쪽 — advertiser · admix(광고주 대신 취소). 비면 광고주.
+    cancelled_by = Column(String(10), nullable=True)
     # 입금 기한 — 계약서를 보낼 때 admix가 정한다(기본값 보내는 날 +7일).
     payment_due = Column(Date, nullable=True)
     # 금액 정한 확정 매장 합계 — 계산서 합계는 이 금액 + 금액 협의 매장 금액(store_costs) + 제작비(production_costs).

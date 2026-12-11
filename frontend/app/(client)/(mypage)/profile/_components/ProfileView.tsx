@@ -589,7 +589,8 @@ export function ProfileView() {
           : saved[key];
     const invalid = key === "phone" && !!phoneError;
     return (
-      <Field label={label} required={options?.required}>
+      // 오류 문구가 붙으면 칸이 아래로 길어진다 — 이름 · 버튼을 입력칸 높이에 맞춰 위에 붙인다.
+      <Field label={label} required={options?.required} alignTop={invalid}>
         <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
           <Input
             ref={(el) => {
@@ -628,7 +629,7 @@ export function ProfileView() {
             variant="outline"
             aria-label={`${label} 수정 취소`}
             onPress={() => cancelEdit(key)}
-            className={cn(FIELD_BUTTON, EDIT_TOGGLE_WIDTH)}
+            className={cn(FIELD_BUTTON, EDIT_TOGGLE_WIDTH, invalid && "self-start")}
           >
             <XIcon className="size-[16px]" />
           </Button>

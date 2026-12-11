@@ -31,7 +31,7 @@ export function StoreContractSignedRow({ c }: { c: PreviewCollab }) {
               <span className="max-sm:hidden">{kstStamp(k.signedAt)} </span>
             </>
           )}
-          서명
+          {k.signedBy && `${k.signedBy} `}서명
         </span>
       </p>
       <Button

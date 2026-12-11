@@ -421,10 +421,17 @@ class CollabRequestContactIn(BaseModel):
     role: str = Field(default="", max_length=50)
 
 
+class MakeCheckIn(BaseModel):
+    status: str | None = Field(default=None, max_length=20)
+    note: str | None = Field(default=None, max_length=300)
+
+
 class CollabRequestItemIn(BaseModel):
     key: str = Field(max_length=20)
     prep: str = Field(max_length=10)
     note: str = Field(default="", max_length=300)
+    # admix 제작 가능 확인 — admix가 쓴 의뢰서에서만 저장하고, 광고주가 보낸 값은 서비스가 버린다.
+    makeCheck: MakeCheckIn | None = None
 
 
 class CollabRequestIn(BaseModel):

@@ -236,6 +236,17 @@ def test_admin_cancels_request(db: Session, people):  # noqa: F811
             rs.admin_cancel(db, admin, live["id"])
         assert e.value.status_code == 409
         assert rs.admin_get(db, live["id"])["status"] == "confirmed"
+
+        # 콜라보 진행 결과 탭 — 모집 전에 취소한 의뢰가 의뢰 줄로 남는다(누가 · 확정 뒤였나). 모집 중인 건 없다.
+        from src.services import collab_service as cs
+
+        rows = {r["id"]: r for r in cs.admin_results(db, page_size=1000)[1]}
+        assert rows[mine["id"]]["kind"] == "request" and rows[mine["id"]]["phase"] == "cancelled"
+        assert rows[mine["id"]]["cancelledBy"] == "admix" and rows[mine["id"]]["confirmedBefore"] is False
+        assert rows[own["id"]]["cancelledBy"] == "advertiser"
+        assert rows[done["id"]]["confirmedBefore"] is True
+        assert live["id"] not in rows and collabs[0] not in rows
+        assert not {mine["id"], own["id"], done["id"]} & {r["id"] for r in cs.admin_results(db, phase="done", page_size=1000)[1]}
     finally:
         db.rollback()
         for cid in collabs:

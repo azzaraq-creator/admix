@@ -9,7 +9,7 @@ import {
   CommonTable,
   type TableColumn,
 } from "@/components/common/Table/CommonTable";
-import { useAdminCollabProgress, useAdminCollabs } from "@/hooks/adminCollab";
+import { useAdminCollabProgress, useAdminCollabResults } from "@/hooks/adminCollab";
 import { useAdminDeals } from "@/hooks/collabContract";
 import { type AdminCollabProgress, shortDate } from "@/lib/adminCollab";
 import { todayKst } from "@/lib/partnersPreview";
@@ -68,8 +68,8 @@ export function CollabsBoardView() {
 
   const progressQ = useAdminCollabProgress();
   const dealsQ = useAdminDeals();
-  // 결과 탭 숫자 — 끝난 콜라보 수만 받는다.
-  const endedQ = useAdminCollabs({ page: 1, page_size: 1, phase: "ended" });
+  // 결과 탭 숫자 — 끝난 콜라보 + 모집 전에 취소한 의뢰 수만 받는다.
+  const endedQ = useAdminCollabResults({ page: 1, page_size: 1 });
   const progress = progressQ.data;
   const deals = dealsQ.data;
   const ended = endedQ.data;

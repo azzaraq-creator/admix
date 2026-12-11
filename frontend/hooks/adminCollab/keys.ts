@@ -36,6 +36,9 @@ export const adminCollabKeys = {
     [...adminCollabKeys.all, "confirmDoc", participantId] as const,
   calendar: (start: string, end: string) =>
     [...adminCollabKeys.all, "collabs", "calendar", start, end] as const,
+  // "collabs" 아래 — 콜라보를 고치거나 취소하면 결과 탭도 다시 불러온다.
+  results: (params?: CollabListParams) =>
+    [...adminCollabKeys.all, "collabs", "results", params ?? {}] as const,
   // "collabs" 아래 — 콜라보를 고치면(collabs 무효화) 진행 화면도 다시 불러온다.
   progress: () => [...adminCollabKeys.all, "collabs", "progress"] as const,
   // 매장 모집(11-26) — "collabs" 아래라 콜라보를 고치거나 모집을 열면 같이 다시 불러온다.

@@ -15,7 +15,7 @@
  * 모집 이후(신청 매장 · 확정 · 계산서 · 보고서)는 아래 예시 매장으로 그린다. 누른 결과는 이 탭(sessionStorage)에만 남는다.
  */
 
-import type { BrandContractStatus, CollabDeal } from "@/lib/collabContract";
+import { withVat, type BrandContractStatus, type CollabDeal } from "@/lib/collabContract";
 import type { CollabRequestStatus, PlanBlock } from "@/lib/collabPlan";
 import { isHoliday } from "@/lib/krHolidays";
 import {
@@ -958,7 +958,7 @@ export function applyDeal(c: AdvCollab, d: CollabDeal): AdvCollab {
 /** 진행 확정 뒤 취소 — 7일 안이면 50% 공제 후 환불, 넘으면 admix와 협의(null). */
 export function refundFor(b: Billing, now: string) {
   const days = (Date.parse(now) - Date.parse(b.confirmedAt)) / 86_400_000;
-  return days <= CANCEL_HALF_REFUND_DAYS ? Math.round(b.amount * 0.5) : null;
+  return days <= CANCEL_HALF_REFUND_DAYS ? Math.round(withVat(b.amount) * 0.5) : null;
 }
 
 export function cancelCollab(c: AdvCollab, now: string): AdvCollab {
@@ -1305,7 +1305,7 @@ export function todoOf(
   }
   if (pay === "awaiting" && c.billing)
     return {
-      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금해 주세요`,
+      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금해 주세요`,
       kind: "pay",
     };
   if (pay === "overdue") return { text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄어요 — admix에 연락해 주세요", kind: "pay" };
@@ -1412,6 +1412,7 @@ export function etaOf(c: AdvCollab, today = PREVIEW_TODAY): string | null {
 
 /** 원 → "150만 원"(lib/partners wonLabel). */
 export const wonText = wonLabel;
+export { VAT_RATE, vatOf, withVat } from "@/lib/collabContract";
 
 // ── 예시 데이터 ─────────────────────────────────────────────────────
 

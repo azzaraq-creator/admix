@@ -15,6 +15,8 @@ import {
   scheduleOf,
   storeFeeOf,
   storeOf,
+  vatOf,
+  withVat,
   wonText,
   type AdvCollab,
   type ReportKind,
@@ -160,10 +162,13 @@ function Table({
   head,
   rows,
   foot,
+  footRows = [],
 }: {
   head: string[];
   rows: ReactNode[][];
   foot?: ReactNode[];
+  /** 굵은 합계 줄 위 줄들 — 매장 · 제작 금액 · 부가세. */
+  footRows?: ReactNode[][];
 }) {
   const cell = "border-t border-gray-100 px-[10px] py-[8px] align-top";
   return (
@@ -191,6 +196,15 @@ function Table({
         </tbody>
         {foot && (
           <tfoot>
+            {footRows.map((r, i) => (
+              <tr key={i} className="bg-gray-50 text-gray-700">
+                {r.map((v, j) => (
+                  <td key={j} className={cell}>
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            ))}
             <tr className="total bg-gray-50 font-bold text-gray-900">
               {foot.map((v, j) => (
                 <td key={j} className={cell}>
@@ -212,7 +226,7 @@ const StoreCell = ({ name, area }: { name?: string; area?: string }) => (
   </>
 );
 
-/** 계산서 — 진행 확정 때 확정 매장 금액 합계로 발행. */
+/** 집행비용 — 진행 확정 때 확정 매장 금액 합계로 발행. */
 export function InvoiceModal({
   c,
   isOpen,
@@ -234,16 +248,16 @@ export function InvoiceModal({
     <DocModal
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      title="계산서"
-      printTitle={`계산서 ${b.invoiceNo}`}
+      title="집행비용"
+      printTitle={`집행비용 ${b.invoiceNo}`}
       sample={!c.requestId}
     >
       <DocHead
         eyebrow="admix COLLABORATION INVOICE"
-        title="계산서"
+        title="집행비용"
         sub={`${c.brand} · ${c.title}`}
         meta={[
-          ["계산서 번호", b.invoiceNo],
+          ["문서 번호", b.invoiceNo],
           ["발행", kstStamp(b.issuedAt ?? b.confirmedAt)],
           ["입금 기한", kstStamp(b.dueAt)],
           ["진행 기간", `${dot(c.startDate)} ~ ${dot(c.endDate).slice(5)}`],
@@ -269,10 +283,17 @@ export function InvoiceModal({
             </span>,
           ]),
         ]}
-        foot={[
-          `확정 매장 ${b.stores}곳${b.productionCosts?.length ? ` · 제작 ${b.productionCosts.length}건` : ""}`,
-          "",
-          wonText(b.amount),
+        // 영수증과 같은 순서 — 매장 · 제작 금액 → 부가세 → 부가세까지 더한 합계(굵은 줄).
+        foot={["합계", "", wonText(withVat(b.amount))]}
+        footRows={[
+          [
+            `매장 총 ${b.stores}곳${b.productionCosts?.length ? ` + 제작 ${b.productionCosts.length}건` : ""}`,
+            "",
+            <b key="s" className="font-bold text-gray-900">
+              {wonText(b.amount)}
+            </b>,
+          ],
+          ["부가세", "", wonText(vatOf(b.amount))],
         ]}
       />
       <p>

@@ -11,6 +11,12 @@
 
 import type { CollabPhase } from "./partners";
 
+/** 부가세 10% — 원 아래는 버린다. 계약서로 보내는 금액은 부가세 별도이고, 입금 금액은 부가세를 더한 값이다. */
+export const VAT_RATE = 0.1;
+export const vatOf = (amount: number) => Math.floor(amount / 10);
+/** 입금할 금액 = 금액 + 부가세. */
+export const withVat = (amount: number) => amount + vatOf(amount);
+
 export type BrandContractStatus = "pending" | "submitted" | "confirmed";
 export type StoreContractStatus = "pending" | "signed";
 export type ContractReceivedVia = "upload" | "direct" | "admin";
@@ -70,6 +76,8 @@ export interface CollabDeal {
     negotiable: number;
     /** 금액 협의(매장 금액 없음) 확정 매장 — 계약서 보낼 때 금액을 적는다. */
     negotiableStores: { storeId: string; name: string }[];
+    /** 금액 정한(매장 금액 있음) 확정 매장 — 금액 칸에 매장 이름으로 보인다. */
+    fixedStores?: { storeId: string; name: string; fee: number }[];
     /** 보낸 뒤 매장이 바뀜(진행 불가 · 대체 매장 확정) — 금액을 고쳐 다시 보낼 일. 다시 보내면 풀린다. */
     storesChanged?: boolean;
     /** 보낸 금액 협의 매장 중 지금 확정이 아닌 매장(진행 불가 등). */
@@ -235,6 +243,8 @@ export interface StoreContractBrief {
   status: StoreContractStatus;
   token: string | null;
   signedAt: string | null;
+  /** 서명한 회원 이름(126) — 같은 매장 다른 회원 화면에 보인다. 서명 전엔 null. */
+  signedBy?: string | null;
   /** 계약서를 요청한 때(광고주 진행 확정) — 진행 체크리스트 날짜. */
   requestedAt?: string | null;
 }

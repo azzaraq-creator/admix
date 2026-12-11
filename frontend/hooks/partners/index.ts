@@ -581,45 +581,62 @@ export function useCollabActions(storeId: string | null | undefined) {
     },
     [queryClient, sid],
   );
+  // 같은 매장의 다른 회원이 먼저 처리했으면 서버가 막는다 — 이 매장 목록을 다시 받아 지금 상태 · 누가 했는지를 보인다.
+  const refresh = useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: partnersKeys.storeCollabs(sid),
+      }),
+    [queryClient, sid],
+  );
   const apply = useMutation({
     mutationFn: (id: string) => partnersApi.applyCollab(id, sid),
     onSuccess: put,
+    onError: refresh,
   });
   const withdraw = useMutation({
     mutationFn: (id: string) => partnersApi.withdrawCollab(id, sid),
     onSuccess: put,
+    onError: refresh,
   });
   const pass = useMutation({
     mutationFn: (id: string) => partnersApi.passCollab(id, sid),
     onSuccess: put,
+    onError: refresh,
   });
   const unpass = useMutation({
     mutationFn: (id: string) => partnersApi.unpassCollab(id, sid),
     onSuccess: put,
+    onError: refresh,
   });
   const decline = useMutation({
     mutationFn: (v: { id: string; reason: string }) =>
       partnersApi.declineCollab(v.id, sid, v.reason),
     onSuccess: put,
+    onError: refresh,
   });
   const confirm = useMutation({
     mutationFn: (v: { id: string; confirmer: string; checked: number }) =>
       partnersApi.confirmCollab(v.id, sid, v.confirmer, v.checked),
     onSuccess: put,
+    onError: refresh,
   });
   const photo = useMutation({
     mutationFn: (v: { id: string; step: PhotoStep; files: File[] }) =>
       partnersApi.uploadCollabPhoto(v.id, sid, v.step, v.files),
     onSuccess: put,
+    onError: refresh,
   });
   const deletePhoto = useMutation({
     mutationFn: (v: { id: string; photoId: string }) =>
       partnersApi.deleteCollabPhoto(v.id, sid, v.photoId),
     onSuccess: put,
+    onError: refresh,
   });
   const restock = useMutation({
     mutationFn: (id: string) => partnersApi.restockCollab(id, sid),
     onSuccess: put,
+    onError: refresh,
   });
   const readNotice = useMutation({
     mutationFn: (v: { id: string; noticeId: string }) =>
@@ -642,6 +659,7 @@ export function useCollabActions(storeId: string | null | undefined) {
             ),
           },
       ),
+    onSettled: refresh,
   });
   return {
     apply,

@@ -16,6 +16,8 @@ import {
   CONTRACT_FILE_ACCEPT,
   CONTRACT_FILE_MAX,
   brandContractLabel,
+  vatOf,
+  withVat,
   type AdvertiserContract,
 } from "@/lib/collabContract";
 import { downloadElementPdf } from "@/lib/elementPdf";
@@ -38,9 +40,9 @@ import { advCollabHref, say } from "./advUi";
 
 const dot = (d: string) => d.replaceAll("-", ".");
 
-/** 입금 한 줄 — "12.09 (수)까지 1,200,000원 입금". 계약서를 보낸 뒤에만. */
+/** 입금 한 줄 — "12.09 (수)까지 1,320,000원 입금"(부가세 포함). 계약서를 보낸 뒤에만. */
 const payLine = (p: AdvertiserContract["payment"]) =>
-  p.dueDate ? `${mdw(p.dueDate)}까지 ${wonText(p.amount ?? 0)} 입금` : wonText(p.amount ?? 0);
+  p.dueDate ? `${mdw(p.dueDate)}까지 ${wonText(withVat(p.amount ?? 0))} 입금` : wonText(withVat(p.amount ?? 0));
 
 /** 지금 상황 한 줄 — admix가 계약서를 보냈는지 · 광고주 계약서 상태로. */
 function statusOf(k: AdvertiserContract): { title: string; sub: string; done: boolean } {
@@ -111,10 +113,11 @@ function ContractPaper({
         </Row>
         <Row k="확정 매장">{st.confirmed}곳</Row>
         <Row k="계약 금액">
-          {p.amount != null ? `${wonText(p.amount)} (부가세 별도)` : "admix와 협의"}
-          {make > 0 && (
+          {p.amount != null ? `${wonText(withVat(p.amount))} (부가세 포함)` : "admix와 협의"}
+          {p.amount != null && (
             <span className="block text-[13px] text-gray-500">
-              매장 {wonText(p.storesAmount ?? 0)} + admix 제작 {wonText(make)}
+              매장 {wonText(p.storesAmount ?? p.amount)}
+              {make > 0 && ` + admix 제작 ${wonText(make)}`} + 부가세 {wonText(vatOf(p.amount))}
             </span>
           )}
         </Row>

@@ -83,6 +83,8 @@ import {
   storeFeeOf,
   storeOf,
   todoOf,
+  vatOf,
+  withVat,
   wonText,
   type AdvCollab,
   type Billing,
@@ -616,7 +618,7 @@ function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: bool
       title: "매장 확정 · 입금",
       rows: [
         ...(s.reviewEnd < s.confirmDue ? [[s.reviewEnd, "신청 매장 검토 마감"] as PlanRow] : []),
-        [s.confirmDue, s.closedOn === s.confirmDue ? "진행 확정 · 계산서" : "매장 확정 → 진행 확정 · 계산서"],
+        [s.confirmDue, s.closedOn === s.confirmDue ? "진행 확정 · 집행비용" : "매장 확정 → 진행 확정 · 집행비용"],
         // 입금 기한은 기획안 확정 직전에 admix와 정한다(2026-11-18 사용자: "입금 기한은 아직 안 정해") — 정해지기 전엔 날짜 대신 글.
         // 입금 기한은 admix가 계약서와 함께 정해 보낸다 — 보내기 전엔 날짜 대신 글.
         c.billing && !c.billing.pendingNotice
@@ -1094,7 +1096,6 @@ function SelectedReceipt({
   items,
   target,
   total,
-  footer,
   extras = [],
 }: {
   /** 확정 매장 탭도 같은 영수증(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼 보여줘"). */
@@ -1102,8 +1103,6 @@ function SelectedReceipt({
   items: { id: string; name: string; fee: number | null }[];
   target: number;
   total: number;
-  /** 합계 아래 점선 다음 줄들 — 계산서의 입금 기한 · 입금(12-01 사용자 "입금 날짜 … 영수증처럼 계산서를 보여줘"). */
-  footer?: ReactNode;
   /** admix 제작비 줄 — 제작 항목마다 금액(12-01 사용자 "제작 항목마다 금액"). 금액이 null 이면 아직 정하지 않은 것. */
   extras?: { label: string; amount: number | null }[];
 }) {
@@ -1154,29 +1153,24 @@ function SelectedReceipt({
       <div className="flex flex-col gap-[4px] border-t border-dashed border-gray-300 pt-[10px]">
         <p className="flex items-baseline justify-between gap-[8px]">
           <span className="text-gray-700">
-            합계 {items.length}곳{extras.length ? ` · 제작 ${extras.length}건` : ""}
+            매장 총 {items.length}곳{extras.length ? ` + 제작 ${extras.length}건` : ""}
           </span>
-          <b className="text-[16px] font-bold text-gray-900">{wonText(total)}</b>
+          <b className="font-bold text-gray-900">{wonText(total)}</b>
         </p>
-      </div>
-      {footer && <div className="flex flex-col gap-[6px] border-t border-dashed border-gray-300 pt-[10px]">{footer}</div>}
-    </div>
-  );
-}
-
-/** 계산서 영수증 아랫단 한 줄 — 이름 | 값(+작은 설명). */
-function ReceiptLine({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "error" | "warning" }) {
-  return (
-    <div className="flex items-start justify-between gap-[12px]">
-      <span className="shrink-0 text-gray-700">{label}</span>
-      <span className="flex min-w-0 flex-col items-end text-right">
-        <b className={cn("font-semibold text-gray-900", tone === "error" && "text-error")}>{value}</b>
-        {sub && (
-          <span className={cn("text-[12px] break-keep text-gray-500", tone === "warning" && "text-amber-700 dark:text-warning", tone === "error" && "text-error")}>
-            {sub}
-          </span>
+        {total > 0 && (
+          <>
+            <p className="flex items-baseline justify-between gap-[8px] text-gray-600">
+              <span>부가세</span>
+              <span className="text-gray-900">{wonText(vatOf(total))}</span>
+            </p>
+            {/* 부가세까지 더한 금액이 영수증의 합계 — 이 줄만 크게. */}
+            <p className="flex items-baseline justify-between gap-[8px] pt-[6px]">
+              <b className="text-[15px] font-bold text-gray-900">합계</b>
+              <b className="text-[20px] font-bold text-gray-900">{wonText(total + vatOf(total))}</b>
+            </p>
+          </>
         )}
-      </span>
+      </div>
     </div>
   );
 }
@@ -1198,7 +1192,7 @@ function EmptyBox({ children, compact }: { children: ReactNode; compact?: boolea
 /**
  * 비용 탭 — 진행 확정 · 계약서 카드 + 영수증(12-01 사용자 "비용을 따로 분리해 줘").
  * 영수증은 확정 매장이 생기면(또는 진행 확정 뒤) 확정 매장 합계, 그 전엔 고른 매장(확정 요청 · 확정) 합계 — 예전 신청 매장 · 확정 매장 탭 아래 영수증.
- * 진행 확정 뒤엔 영수증이 곧 계산서 — 합계 아래에 입금 기한(계약일로부터 7일 이내) · 입금(같은 날 사용자 "입금 날짜 … 영수증처럼 계산서를 보여줘").
+ * 진행 확정 뒤엔 영수증이 곧 집행비용 — 입금 기한 · 받을 계좌 · 입금은 영수증 옆(좁으면 아래) 입금 카드에.
  * 그래서 위 카드의 계산서 · 입금 기한 · 입금 · 위약금 줄은 영수증으로 옮겼다.
  */
 /**
@@ -1240,7 +1234,12 @@ function ProceedCard({
       costs.length ? wonText(costs.reduce((a, x) => a + x.amount, 0)) : makeOpen ? "금액 미정" : "없음",
       costs.length ? `${costs.length}건` : makeOpen ? "발행 때 정해요" : undefined,
     ],
-    ["합계", issued ? wonText(b.amount) : storesText, makeOpen ? "제작비 별도" : undefined],
+    // 합계는 입금할 금액 — 부가세 포함(금액 협의뿐이면 글 그대로).
+    [
+      "합계",
+      issued ? wonText(withVat(b.amount)) : stores ? wonText(withVat(stores)) : storesText,
+      issued || stores ? (makeOpen ? "부가세 포함 · 제작비 별도" : "부가세 포함") : makeOpen ? "제작비 별도" : undefined,
+    ],
   ];
   return (
     <PanelCard className={cn("gap-[12px] p-[18px] sm:p-[22px]", canProceed && "ring-2 ring-primary-200")}>
@@ -1273,12 +1272,12 @@ function ProceedCard({
         (locked ? (
           <LockedButton className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
             <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
-            진행 확정 · 계산서 발행
+            진행 확정 · 집행비용 발행
           </LockedButton>
         ) : (
           <Button onPress={onProceed} className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
             <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
-            진행 확정 · 계산서 발행
+            진행 확정 · 집행비용 발행
           </Button>
         ))}
       {b && (
@@ -1346,14 +1345,16 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
   // 확정 매장 합계 — 확정 매장이 있거나 진행 확정 · 취소 뒤. 그 전엔 고른 매장(확정 요청 · 확정) 합계.
   const showConfirmed = confirmed.length > 0 || !!b || cancelled;
   const picked = lineup(c.entries).selected;
+  // 입금 기한 · 받을 계좌 · 입금은 영수증 밖 카드 — 넓은 화면은 영수증 오른쪽, 좁으면 아래.
+  const showPay = Boolean(b && !cancelled);
   return (
-    <div className="flex flex-col gap-[16px]">
-      {/* 진행 확정 전엔 카드 제목 없이 영수증만(영수증 머리가 제목 노릇). 확정 뒤엔 "계산서" — 발행 전이면 그렇다고, 발행되면 번호 · 보기. */}
+    <div className={cn("grid gap-[16px]", showPay && "lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start")}>
+      {/* 진행 확정 전엔 카드 제목 없이 영수증만(영수증 머리가 제목 노릇). 확정 뒤엔 "집행비용" — 발행 전이면 그렇다고, 발행되면 번호 · 보기. */}
       <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
         {b && (
           <PanelHead
-            title="계산서"
-            // 발행 전 안내 · 계산서 번호는 머리 오른쪽 끝 — 매장 탭 신청 매장 머리 확정 마감과 같은 자리.
+            title="집행비용"
+            // 발행 전 안내 · 집행비용 번호는 머리 오른쪽 끝 — 매장 탭 신청 매장 머리 확정 마감과 같은 자리.
             right={
               b.pendingNotice ? (
                 <span className="flex items-center gap-[4px] text-[12px] text-gray-500">
@@ -1368,7 +1369,7 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
                   </span>
                   <Button size="sm" variant="tertiary" onPress={onInvoice} className="font-semibold">
                     <FileText className="size-[14px]" />
-                    계산서 보기
+                    집행비용 보기
                   </Button>
                 </span>
               )
@@ -1387,7 +1388,6 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
             target={c.targetStores}
             // 발행된 계산서는 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
             total={b && !b.pendingNotice ? b.amount : showConfirmed ? cost.confirmed : cost.selected}
-            footer={b && !cancelled && <InvoicePayment b={b} pay={pay} />}
             // 제작비 — 알린 계산서면 그 금액, 알리기 전이면 admix 제작 항목만 "금액 미정"으로.
             extras={
               !b
@@ -1401,12 +1401,18 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
           />
         )}
       </PanelCard>
+      {b && showPay && (
+        <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
+          <PanelHead title="입금" />
+          <InvoicePayment b={b} pay={pay} />
+        </PanelCard>
+      )}
     </div>
   );
 }
 
 /**
- * 계산서 영수증 아랫단 — 입금 기한 · 입금.
+ * 입금 카드 — 입금 기한 · 받을 계좌 · 입금. 이름 위 · 값 아래로 쌓는다.
  * 기한은 admix가 계약서와 함께 정해 보낸다(기본 보내는 날 + 7일) — 보내기 전엔 날짜 대신 글. 입금은 계약서 확인 뒤.
  */
 function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof paymentOf> }) {
@@ -1418,21 +1424,42 @@ function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof payment
         value: `${b.issuedAt ? mdw(kstDate(b.dueAt)) : kstStamp(b.dueAt)}까지`,
         sub: pay === "overdue" ? "기한이 지나 진행이 멈췄어요 · admix에 연락해 주세요" : undefined,
       };
+  const rows: { label: string; value: string; sub?: string; tone?: "error" | "warning" }[] = [
+    { label: "입금 기한", ...due, tone: pay === "overdue" ? "error" : owing && !b.pendingNotice ? "warning" : undefined },
+    ...(b.account && !b.paidAt
+      ? [{ label: "받을 계좌", value: `${b.account.bank} ${b.account.number}`, sub: `예금주 ${b.account.holder}` }]
+      : []),
+    ...(!b.pendingNotice
+      ? [
+          {
+            label: "입금",
+            value: b.paidAt ? `${kstStamp(b.paidAt)} 확인` : pay === "overdue" ? "입금 지연" : pay === "contract" ? "계약서 확인 뒤" : "확인 대기",
+            sub: b.paidAt ? "준비를 시작했어요" : undefined,
+            tone: pay === "overdue" ? ("error" as const) : undefined,
+          },
+        ]
+      : []),
+  ];
   return (
-    <>
-      <ReceiptLine label="입금 기한" value={due.value} sub={due.sub} tone={pay === "overdue" ? "error" : owing && !b.pendingNotice ? "warning" : undefined} />
-      {b.account && !b.paidAt && (
-        <ReceiptLine label="받을 계좌" value={`${b.account.bank} ${b.account.number}`} sub={`예금주 ${b.account.holder}`} />
-      )}
-      {!b.pendingNotice && (
-        <ReceiptLine
-          label="입금"
-          value={b.paidAt ? `${kstStamp(b.paidAt)} 확인` : pay === "overdue" ? "입금 지연" : pay === "contract" ? "계약서 확인 뒤" : "확인 대기"}
-          sub={b.paidAt ? "준비를 시작했어요" : undefined}
-          tone={pay === "overdue" ? "error" : undefined}
-        />
-      )}
-    </>
+    <dl className="flex flex-col">
+      {rows.map((r) => (
+        <div key={r.label} className="flex flex-col gap-[2px] border-t border-gray-100 py-[12px] first:border-t-0 first:pt-0 last:pb-0">
+          <dt className="text-[12px] text-gray-500">{r.label}</dt>
+          <dd className={cn("text-[15px] font-bold break-keep text-gray-900", r.tone === "error" && "text-error")}>{r.value}</dd>
+          {r.sub && (
+            <dd
+              className={cn(
+                "text-[12px] break-keep text-gray-500",
+                r.tone === "warning" && "text-amber-700 dark:text-warning",
+                r.tone === "error" && "text-error",
+              )}
+            >
+              {r.sub}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -1620,11 +1647,11 @@ function Documents({
         <DocRow
           first
           icon={<Receipt className="size-[17px]" />}
-          title="계산서"
+          title="집행비용"
           chip={b && !b.pendingNotice ? PAY_CHIP[paymentOf(c)] : undefined}
           sub={
             b && !b.pendingNotice
-              ? `${b.invoiceNo} · ${wonText(b.amount)} · ${kstStamp(b.issuedAt ?? b.confirmedAt)} 발행`
+              ? `${b.invoiceNo} · ${wonText(withVat(b.amount))} · ${kstStamp(b.issuedAt ?? b.confirmedAt)} 발행`
               : b
                 ? "계약서와 함께 발행돼요"
                 : "진행을 확정하면 발행돼요"
@@ -2268,7 +2295,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     advActions.proceed(c.id);
     setDialog(null);
     setTab("cost");
-    say("진행을 확정했어요. 계산서가 발행됐고, 정한 기한까지 입금하면 준비가 시작돼요.");
+    say("진행을 확정했어요. 집행비용이 발행됐고, 정한 기한까지 입금하면 준비가 시작돼요.");
   };
   // 목표 미달 "이대로 진행" · 캠페인 취소 · 콜라보 취소 — 서버 의뢰면 서버에 남겨 어드민 · 매장 화면도 따라온다(12-01).
   const decide = async () => {
@@ -2391,7 +2418,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     ["schedule", "일정"],
     // 12-01 사용자 "신청 매장과 확정 매장을 합쳐주고, 비용을 따로 분리해 줘".
     ["stores", "매장 모집", st.applied],
-    ["cost", "계산서"],
+    ["cost", "집행비용"],
     ...(makeNeeded ? [["make", "admix 제작", c.billing?.production?.items?.length] as [Tab, string, number?]] : []),
     ["progress", "진행 현황"],
     ["documents", "문서", ready.length + (c.billing && !c.billing.pendingNotice ? 1 : 0)],
@@ -2549,7 +2576,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     bar = (
       <ActionBar
         title={`확정 매장 ${confirmedCount}곳 · ${wonText(cost.confirmed)}`}
-        sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요." : "진행을 확정하면 계산서가 발행돼요"}
+        sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요." : "진행을 확정하면 집행비용이 발행돼요"}
       >
         <Button onPress={() => setDialog("proceed")} className={BAR_BUTTON}>
           <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
@@ -2566,7 +2593,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       ) : step === "sign" ? (
         <ActionBar
           title="계약서를 보내 주세요"
-          sub={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금 · 서명 · 날인해 스캔본으로 올리거나 원본으로 전해 주세요`}
+          sub={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금 · 서명 · 날인해 스캔본으로 올리거나 원본으로 전해 주세요`}
         >
           <Button onPress={() => router.push(contractHref)} className={BAR_BUTTON}>
             <FileText className="size-[16px]" />
@@ -2576,7 +2603,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       ) : (
         <ActionBar
           title="admix가 계약서를 확인하고 있어요"
-          sub={`확인되면 ${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금해 주세요`}
+          sub={`확인되면 ${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금해 주세요`}
         >
           <Button onPress={() => router.push(contractHref)} className={BAR_GHOST}>
             <FileText className="size-[16px]" />
@@ -2588,12 +2615,12 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   else if (pay === "awaiting" && c.billing)
     bar = (
       <ActionBar
-        title={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(c.billing.amount)} 입금`}
+        title={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금`}
         sub={c.billing.account ? accountText(c.billing.account) : "입금이 확인되면 준비를 시작해요"}
       >
         <Button onPress={() => setInvoiceOpen(true)} className={BAR_BUTTON}>
           <FileText className="size-[16px]" />
-          계산서 보기
+          집행비용 보기
         </Button>
       </ActionBar>
     );
@@ -2924,7 +2951,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
                   ["준비", "서명한 계약서를 보내고 입금하면 시작해요."],
                 ]
               : [
-                  ["계산서", "확정과 함께 발행돼요."],
+                  ["집행비용", "확정과 함께 발행돼요."],
                   ["입금", "admix와 정한 기한까지예요. 넘기면 위약금이 생겨요."],
                   ["준비", "입금하면 시작해요."],
                 ]),

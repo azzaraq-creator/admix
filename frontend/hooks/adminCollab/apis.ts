@@ -14,6 +14,7 @@ import type {
   AdminAdvCollabRequest,
   AdminAdvCollabRequestDetail,
   AdminCollabProgress,
+  AdminCollabResult,
   AdvCollabRequestListParams,
   CollabAdvertiserListParams,
   CollabCalendarItem,
@@ -362,6 +363,10 @@ export const adminCollabApi = {
     api
       .get<Paged<AdminCollab>>("/admin/collab/collabs", { params })
       .then((r) => r.data),
+  collabResults: (params?: CollabListParams) =>
+    api
+      .get<Paged<AdminCollabResult>>("/admin/collab/results", { params })
+      .then((r) => r.data),
   collabProgress: () =>
     api
       .get<{ items: AdminCollabProgress[] }>("/admin/collab/progress")
@@ -381,7 +386,11 @@ export const adminCollabApi = {
     api
       .patch<AdminCollabDetail>(`/admin/collab/collabs/${enc(id)}`, payload)
       .then((r) => r.data),
-  deleteCollab: (id: string) => api.delete(`/admin/collab/collabs/${enc(id)}`),
+  /** 광고주 대신 콜라보 취소 — 기록은 그대로, 상태만 취소. 확정 매장 회원에게 메일 · 카카오톡. */
+  cancelCollab: (id: string) =>
+    api
+      .post<AdminCollabDetail>(`/admin/collab/collabs/${enc(id)}/cancel`)
+      .then((r) => r.data),
   addParticipant: (collabId: string, storeCode: string) =>
     api
       .post<AdminCollabDetail>(

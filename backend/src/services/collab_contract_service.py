@@ -266,6 +266,15 @@ def _negotiable_stores(collab: Collab) -> list[dict]:
     ]
 
 
+def _fixed_stores(collab: Collab) -> list[dict]:
+    """금액 정한(매장 금액 있음) 확정 매장 — 계약서 금액 칸에 매장 이름으로 보인다."""
+    return [
+        {"storeId": str(p.store.id), "name": p.store.name, "fee": p.store.collab_fee}
+        for p in collab.participants
+        if p.status == "confirmed" and p.store and p.store.collab_fee is not None
+    ]
+
+
 def _fee_total(collab: Collab) -> tuple[int, int]:
     """확정 매장 금액 합계 · 금액 협의(금액 없음) 매장 수 — 입금 금액 기본값."""
     fees = [p.store.collab_fee if p.store else None for p in collab.participants if p.status == "confirmed"]
@@ -378,6 +387,7 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
             "suggestedAmount": total,
             "negotiable": negotiable,
             "negotiableStores": _negotiable_stores(collab),
+            "fixedStores": _fixed_stores(collab),
             # 보낸 뒤 매장이 바뀜 — 금액을 고쳐 다시 보낼 일. droppedStoreIds 는 보낸 금액 협의 매장 중 지금 확정이 아닌 것.
             "storesChanged": sc["changed"],
             "droppedStoreIds": sc["gone"],
@@ -470,6 +480,21 @@ def advertiser_cancel(db: Session, user: User, request_id: str, *, notify: bool 
     환불(진행 확정 뒤)은 admix가 기준에 따라 따로 처리한다.
     notify — 확정했던 매장의 회원에게 메일 · 카카오톡(라우터만 켠다, 테스트가 실제로 보내지 않게)."""
     req, collab = _my_collab(db, user, request_id)
+    _cancel(db, collab, by="advertiser", notify=notify)
+    return _advertiser_view(db, collab)
+
+
+def admin_cancel(db: Session, collab_id: str, *, notify: bool = False) -> dict:
+    """관리자가 광고주 대신 콜라보 취소 — 광고주 취소와 같다(참여 기록 · 사진 · 공지는 그대로, 확정 매장이 있어도 된다).
+    매장에는 광고주 취소로 보이고 알림도 같은 글, 관리자 광고주 기록에만 대리로 남는다."""
+    collab = cs._get_collab(db, collab_id)
+    if collab.status == "cancelled":
+        raise HTTPException(status_code=409, detail="이미 취소한 콜라보예요.")
+    _cancel(db, collab, by="admix", notify=notify)
+    return cs.admin_get(db, collab_id)
+
+
+def _cancel(db: Session, collab: Collab, *, by: str, notify: bool) -> None:
     deal = _deal(db, collab, create=True)
     newly = collab.status != "cancelled"
     if newly:
@@ -478,13 +503,13 @@ def advertiser_cancel(db: Session, user: User, request_id: str, *, notify: bool 
         collab.status = "cancelled"
     if not deal.cancelled_at:
         deal.cancelled_at = _now()
+        deal.cancelled_by = by
     db.commit()
     if newly and notify:
         # 확정했던 매장의 회원에게 메일 · 카카오톡 — 처음 취소할 때 한 번만.
         from src.services import collab_cancel_mail
 
         collab_cancel_mail.notify_cancelled(collab, deal.cancelled_at)
-    return _advertiser_view(db, collab)
 
 
 def proceed(db: Session, user: User, request_id: str) -> dict:
@@ -673,7 +698,14 @@ def store_brief(db: Session, collab: Collab, p: CollabParticipant | None) -> dic
     row = db.query(CollabContract).filter(CollabContract.participant_id == p.id).first()
     if row is None:
         return None
-    return {"status": row.status, "token": row.token, "signedAt": _iso(row.signed_at), "requestedAt": _iso(row.created_at)}
+    return {
+        "status": row.status,
+        "token": row.token,
+        "signedAt": _iso(row.signed_at),
+        # 서명한 회원(126) — 같은 매장 다른 회원 화면에 누가 서명했는지. 예전 서명은 서명자 이름.
+        "signedBy": (cs.member_name(row.signed_user) or row.signer_name) if row.status == "signed" else None,
+        "requestedAt": _iso(row.created_at),
+    }
 
 
 def store_get(db: Session, user: User, collab_id: str, store_id: str) -> dict:
@@ -761,7 +793,11 @@ def public_sign(db: Session, user: User, token: str, signer_name: str | None, si
     row = _member_row(db, user, token)
     view = _public_view(db, row)
     if row.status == "signed":
-        raise HTTPException(status_code=409, detail="이미 서명한 계약서예요.")
+        who = cs.member_name(row.signed_user) or row.signer_name
+        detail = "이미 서명한 계약서예요."
+        if who and row.signed_at:
+            detail = f"이미 {who}님이 {cs.kst_stamp(row.signed_at)}에 서명했어요."
+        raise HTTPException(status_code=409, detail=detail)
     if view["closed"]:
         raise HTTPException(status_code=409, detail="서명할 수 없는 계약서예요. admix 담당자에게 문의해 주세요.")
     name = (signer_name or "").strip()
@@ -770,6 +806,7 @@ def public_sign(db: Session, user: User, token: str, signer_name: str | None, si
     row.signer_name = name[:100]
     row.signature = _check_signature(signature or "")
     row.signed_at = _now()
+    row.signed_user_id = user.id
     row.status = "signed"
     db.commit()
     collab = db.get(Collab, row.collab_id)

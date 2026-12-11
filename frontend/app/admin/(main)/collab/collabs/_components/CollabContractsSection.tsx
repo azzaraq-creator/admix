@@ -26,6 +26,8 @@ import {
   STORE_CONTRACT_LABEL,
   brandContractLabel,
   storeContractUrl,
+  vatOf,
+  withVat,
   type AdminCollabContracts,
   type BrandContract,
   type StoreContractRow,
@@ -160,6 +162,23 @@ function MoneyInput({
  * 광고주 계약서를 확인하기 전까지 바꿀 수 있고, 광고주가 이미 서명해 보냈으면 바뀐 계약서로 다시 받는다.
  * 보낸 뒤 매장이 바뀌면(진행 불가 · 대체 매장) 입금 확인 전까지는 확인한 계약서라도 고치는 칸을 바로 열어 다시 보낸다.
  */
+/**
+ * 금액 정한 매장 이름 — "참카페, 연남카페". sent 면 보낸 때 매장(보낸 뒤 바뀌었으면 빠진 매장을 넣고 새 매장을 뺀다).
+ * 예전 서버(fixedStores 없음)는 빈 글 — 부르는 쪽이 "금액 정한 매장 n곳"으로.
+ */
+function fixedNamesOf(p: AdminCollabContracts["payment"], sent: boolean) {
+  const changes = p.fixedChanges ?? [];
+  const added = new Set(changes.filter((f) => f.kind === "added").map((f) => f.storeId));
+  const list =
+    sent && p.storesChanged
+      ? [
+          ...(p.fixedStores ?? []).filter((s) => !added.has(s.storeId)),
+          ...changes.filter((f) => f.kind === "dropped"),
+        ]
+      : (p.fixedStores ?? []);
+  return list.map((s) => s.name).join(", ");
+}
+
 function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts }) {
   const actions = useAdminContractActions(collabId);
   const { confirm, confirmDialog } = useAdminConfirm();
@@ -218,7 +237,7 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
         : sent
           ? "금액 · 입금 기한을 바꿔 다시 보낼까요?"
           : "계약서를 보낼까요?",
-      description: `${dotDate(due)}까지 ${won(total)}${costSum ? `(제작비 ${won(costSum)} 포함)` : ""}이 계약서에 들어가요.${
+      description: `${dotDate(due)}까지 입금 금액 ${won(withVat(total))}(부가세${costSum ? ` · 제작비 ${won(costSum)}` : ""} 포함)이 계약서에 들어가요.${
         sent && resign ? " 광고주가 보낸 계약서는 돌려보내고 바뀐 계약서로 다시 받아요." : ""
       }`,
       confirmText: sent ? "다시 보내기" : "보내기",
@@ -277,7 +296,9 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
             <span className={GROUP_HEAD}>매장 금액</span>
             {fixedCount > 0 && (
               <>
-                <span className={GROUP_ROW}>금액 정한 매장 {fixedCount}곳</span>
+                <span className={GROUP_ROW}>
+                  {fixedNamesOf(p, false) || `금액 정한 매장 ${fixedCount}곳`}
+                </span>
                 <MoneyInput label="금액 정한 매장 합계(원)" value={amount} onChange={setAmount} />
               </>
             )}
@@ -329,8 +350,11 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
                 />
               </Fragment>
             ))}
+            {/* 적는 금액은 모두 부가세 별도 — 합계는 부가세까지 더한 입금 금액. */}
+            <span className="mt-[6px] font-semibold text-black">부가세 10%</span>
+            <span className="mt-[6px] font-semibold text-black">{won(vatOf(total))}</span>
             <span className="mt-[4px] font-semibold text-black">합계</span>
-            <b className="mt-[4px] text-[15px] font-bold text-black">{won(total)}</b>
+            <b className="mt-[4px] text-[15px] font-bold text-black">{won(withVat(total))}</b>
           </div>
           {shopMissing && <span className="text-[13px] text-tone-4a5565">금액 협의 매장 금액을 모두 적어 주세요.</span>}
           <div className="flex flex-wrap items-center gap-[8px]">
@@ -388,7 +412,9 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
         {(fixed > 0 || fixedCount > 0) && (
           <>
             {/* 매장이 바뀌었으면 지금 매장 수와 보낸 금액이 어긋나 수를 적지 않는다. */}
-            <dt className={item}>금액 정한 매장{p.storesChanged ? "" : ` ${fixedCount}곳`}</dt>
+            <dt className="break-keep pl-[10px] text-tone-4a5565">
+              {fixedNamesOf(p, true) || `금액 정한 매장${p.storesChanged ? "" : ` ${fixedCount}곳`}`}
+            </dt>
             <dd className="text-right text-tone-4a5565">{won(fixed)}</dd>
           </>
         )}
@@ -445,9 +471,12 @@ function SentSummary({ k, fixedCount }: { k: AdminCollabContracts; fixedCount: n
             ))}
           </>
         )}
+        <dt className="mt-[6px] font-semibold text-black">부가세 10%</dt>
+        <dd className="mt-[6px] text-right font-semibold text-black">{won(vatOf(p.amount ?? 0))}</dd>
+        {/* 합계는 부가세까지 더한 입금 금액. */}
         <div aria-hidden className="col-span-2 mt-[6px] border-t border-gray-200" />
         <dt className="pt-[4px] text-[14px] font-semibold text-black">합계</dt>
-        <dd className="pt-[4px] text-right text-[15px] font-bold text-black">{won(p.amount ?? 0)}</dd>
+        <dd className="pt-[4px] text-right text-[15px] font-bold text-black">{won(withVat(p.amount ?? 0))}</dd>
       </dl>
     </div>
   );
@@ -469,7 +498,7 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
       title: p.paidAt ? "입금된 때 고치기" : "입금을 확인했나요?",
       description: p.paidAt
         ? undefined
-        : `${won(p.amount ?? 0)} 입금을 확인하면 광고주 화면이 준비 단계로 넘어가요.`,
+        : `${won(withVat(p.amount ?? 0))}(부가세 포함) 입금을 확인하면 광고주 화면이 준비 단계로 넘어가요.`,
       fields: [{ key: "at", label: "입금된 때", value: p.paidAt, withTime: true, noFuture: true }],
       confirmText: p.paidAt ? "저장" : "입금 확인",
     });
@@ -524,7 +553,7 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
         p.noticedAt && (
           <InfoRows
             rows={[
-              { label: "입금 금액", value: won(p.amount ?? 0), strong: true },
+              { label: "입금 금액", value: `${won(withVat(p.amount ?? 0))} (부가세 포함)`, strong: true },
               {
                 label: "입금 기한",
                 value: (

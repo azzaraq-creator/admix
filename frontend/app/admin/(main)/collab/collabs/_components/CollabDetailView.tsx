@@ -39,7 +39,7 @@ import {
   useAdminCollab,
   useAdminCollabProgress,
   useAdminConfirmDoc,
-  useDeleteCollab,
+  useCancelCollab,
   useDeleteCollabNotice,
   useDeleteParticipantPhoto,
   useDropParticipant,
@@ -225,26 +225,23 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     })),
     { id: "log", label: "광고주 기록", sep: true },
   ];
-  const remove = useDeleteCollab();
+  const cancel = useCancelCollab();
   const { confirm, alert, confirmDialog } = useAdminConfirm();
   const { success } = useSonner();
   const brandSrc = c.brandImageUrl ? mediaSrc(c.brandImageUrl) : null;
 
-  const handleDelete = async () => {
-    // 11-27 사용자: 버튼 · 창 이름은 "취소하기"(하는 일은 그대로 지우기), 확인 버튼은 빨강.
-    // 닫는 버튼은 "취소하기"와 헷갈리지 않게 "닫기".
+  // 광고주 대신 취소 — 지우지 않고 상태만 취소(확정 매장이 있어도 된다). 닫는 버튼은 "취소하기"와 헷갈리지 않게 "닫기".
+  const handleCancel = async () => {
     const ok = await confirm({
       title: "콜라보를 취소할까요?",
       description: (
         <div className="flex flex-col gap-[12px] whitespace-normal">
           <p>
-            참여 기록 · 사진 · 공지까지 모두 지워져요.
-            <br />
-            지운 뒤에는 되돌릴 수 없어요.
+            참여 기록 · 사진 · 진행 안내는 그대로 남고 상태만 취소로 바뀌어요.
           </p>
           <p className="rounded-[12px] bg-gray-50 px-[14px] py-[12px]">
-            확정한 매장이 있으면 취소할 수 없어요. 이때는 수정에서 공개 상태를
-            &lsquo;취소&rsquo;로 바꿔 이력을 남겨 주세요.
+            확정한 매장의 회원에게 광고주가 콜라보를 취소했다고 메일 · 카카오톡으로
+            바로 알려요.
           </p>
         </div>
       ),
@@ -254,9 +251,8 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     });
     if (!ok) return;
     try {
-      await remove.mutateAsync(c.id);
+      await cancel.mutateAsync(c.id);
       success("콜라보를 취소했어요.");
-      router.push(collabsHref(nowStage));
     } catch (err) {
       await alert({
         title: "취소하지 못했어요",
@@ -330,14 +326,16 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
         >
           수정
         </Button>
-        <Button
-          size="sm"
-          variant="danger-soft"
-          onPress={handleDelete}
-          isDisabled={remove.isPending}
-        >
-          취소하기
-        </Button>
+        {!cancelled && (
+          <Button
+            size="sm"
+            variant="danger-soft"
+            onPress={handleCancel}
+            isDisabled={cancel.isPending}
+          >
+            취소하기
+          </Button>
+        )}
       </CollabPageHead>
 
       {/* 지금 할 일 · 기다리는 중 — 탭 위, 어느 탭을 보든 먼저 보이게. */}
@@ -1900,6 +1898,7 @@ function ParticipantLog({
     label: string;
     detail?: string;
     changeId?: string | null;
+    by?: string | null;
   }[] = [
     // 최신이 위.
     ...(p.log?.length
@@ -1911,6 +1910,8 @@ function ParticipantLog({
               ? `사유: ${g.detail || "사유 없음"}`
               : (g.detail ?? undefined),
           changeId: g.changeId,
+          // 확정 줄은 사유 칸에 확정한 사람이 이미 있다.
+          by: g.kind === "confirmed" ? null : g.by,
         }))
       : derivedLog(p)),
   ].reverse();
@@ -1943,6 +1944,9 @@ function ParticipantLog({
             <div className="flex items-start gap-[8px]">
               <span className="min-w-0 flex-1">
                 <b className="font-semibold">{e.label}</b>
+                {e.by && (
+                  <span className="ml-[6px] text-tone-4a5565">{e.by}</span>
+                )}
                 {e.detail && (
                   <span className="ml-[6px] text-tone-4a5565">
                     {/* 고치는 동안 사유는 아래 칸에만. */}
@@ -2044,7 +2048,7 @@ function ConfirmDocButton({ participantId }: { participantId: string }) {
         variant="tertiary"
         isDisabled={!doc.data}
         onPress={() => setOpen(true)}
-        className="ml-auto h-[32px] rounded-[13px] bg-white px-[12px] text-[13px] font-semibold"
+        className="ml-auto h-[32px] rounded-[13px] bg-white px-[12px] text-[13px] font-semibold dark:bg-gray-200"
       >
         <MaskIcon src="/icons/file-text.svg" className="size-[15px]" />
         확정서 보기
@@ -2370,7 +2374,7 @@ function NoticeReads({
   if (!targets.length)
     return (
       <p className="mt-[8px] border-t border-gray-200 pt-[10px] text-xs text-disabled">
-        확정한 매장이 아직 없어 공지를 받은 곳이 없어요.
+        확정한 매장이 아직 없어 진행 안내를 받은 곳이 없어요.
       </p>
     );
   const at = new Map(reads.map((r) => [r.participantId, r.at]));
@@ -2529,7 +2533,10 @@ function AdvertiserLogSection({ c }: { c: AdminCollabDetail }) {
       out.push({
         at: e.at,
         label:
-          (e.kind === "confirmed" || e.kind === "proceeded") &&
+          (e.kind === "confirmed" ||
+            e.kind === "proceeded" ||
+            e.kind === "collab_cancelled" ||
+            e.kind === "campaign_cancelled") &&
           e.actor === "admix"
             ? `${ADV_LOG_LABEL[e.kind]}(admix 대리)`
             : (ADV_LOG_LABEL[e.kind] ?? e.kind),
@@ -2610,7 +2617,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
         collabId: c.id,
         payload: { title: title.trim(), body: body.trim() },
       });
-      success("공지를 올렸어요.");
+      success("진행 안내를 올렸어요.");
       setTitle("");
       setBody("");
     } catch (err) {
@@ -2624,14 +2631,14 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
 
   const del = async (id: string, t: string) => {
     const ok = await confirm({
-      title: "공지를 지울까요?",
+      title: "진행 안내를 지울까요?",
       description: t,
       confirmText: "지우기",
     });
     if (!ok) return;
     try {
       await remove.mutateAsync(id);
-      success("공지를 지웠어요.");
+      success("진행 안내를 지웠어요.");
     } catch (err) {
       await alert({
         title: "지우지 못했어요",
@@ -2643,7 +2650,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
 
   return (
     // 받는 쪽은 신청 · 확정한 매장의 제휴사뿐(광고주 X) — 설명 줄 대신 제목으로 크게(11-27 사용자).
-    <CollabSection title={`제휴사 공지 ${c.notices.length}건`}>
+    <CollabSection title={`제휴사 진행 안내 ${c.notices.length}건`}>
       {c.notices.length > 0 && (
         <ul className="flex flex-col gap-[8px]">
           {c.notices.map((n) => (
@@ -2665,7 +2672,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
                 isIconOnly
                 size="sm"
                 variant="tertiary"
-                aria-label="공지 지우기"
+                aria-label="진행 안내 지우기"
                 onPress={() => del(n.id, n.title)}
               >
                 <Trash2 className="size-[14px]" />
@@ -2678,7 +2685,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
         <Input
           variant="secondary"
           fullWidth
-          aria-label="공지 제목"
+          aria-label="진행 안내 제목"
           placeholder="제목 예: 설치를 마쳤어요"
           maxLength={200}
           value={title}
@@ -2688,7 +2695,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
           variant="secondary"
           fullWidth
           rows={3}
-          aria-label="공지 내용"
+          aria-label="진행 안내 내용"
           placeholder="내용"
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -2700,7 +2707,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
           isDisabled={!title.trim() || !body.trim() || add.isPending}
           onPress={submit}
         >
-          공지 올리기
+          진행 안내 올리기
         </Button>
       </div>
       {confirmDialog}

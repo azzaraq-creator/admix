@@ -78,7 +78,7 @@ function StepBox({
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-[10px] rounded-[12px] bg-white p-[12px]">
+    <section className="flex min-w-0 flex-col gap-[10px] rounded-[12px] bg-white p-[12px] dark:bg-gray-200">
       <div className="flex items-center gap-[6px]">
         <span
           className={cn(

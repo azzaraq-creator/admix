@@ -645,12 +645,13 @@ function KakaoPreview({
       </div>
       <div
         className={cn(
-          "rounded-[20px] bg-[#c6d4e2] p-[16px]",
+          // 다크 모드는 카카오톡 다크 테마처럼 어두운 대화방 · 회색 말풍선.
+          "rounded-[20px] bg-[#c6d4e2] p-[16px] dark:bg-[#22262e]",
           off && "opacity-50",
         )}
       >
         <div className="flex gap-[8px]">
-          <span className="grid size-[36px] shrink-0 place-items-center rounded-[14px] bg-surface">
+          <span className="grid size-[36px] shrink-0 place-items-center rounded-[14px] bg-white">
             <Image
               src="/service/symbol.svg"
               alt="admix"
@@ -663,7 +664,7 @@ function KakaoPreview({
             <span className="text-xs text-gray-700">
               {ad ? "(광고) admix" : "admix"}
             </span>
-            <div className="overflow-hidden rounded-[14px] bg-surface">
+            <div className="overflow-hidden rounded-[14px] bg-surface dark:bg-[#30343d]">
               {imageMode === "upload" && imageUrl && (
                 <Image
                   src={mediaSrc(imageUrl)}
@@ -675,7 +676,7 @@ function KakaoPreview({
                 />
               )}
               {imageMode === "brand" && (
-                <div className="flex aspect-[2/1] flex-col items-center justify-center gap-[4px] bg-gray-100 text-xs text-disabled">
+                <div className="flex aspect-[2/1] flex-col items-center justify-center gap-[4px] bg-gray-100 text-xs text-disabled dark:bg-[#3d424c]">
                   <ImageIcon className="size-[20px]" />
                   콜라보 브랜드 사진
                 </div>
@@ -685,7 +686,7 @@ function KakaoPreview({
               </p>
               {button && (
                 <div className="px-[12px] pb-[12px]">
-                  <span className="block rounded-[8px] bg-gray-100 py-[8px] text-center text-[13px] font-medium text-black">
+                  <span className="block rounded-[8px] bg-gray-100 py-[8px] text-center text-[13px] font-medium text-black dark:bg-[#3d424c]">
                     {button}
                   </span>
                 </div>
