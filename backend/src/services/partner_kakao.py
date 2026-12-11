@@ -6,7 +6,7 @@
 새 콜라보 소식(collab_open_kakao)도 send_at · build_message 를 여기서 쓴다.
 
 다섯 가지는 기본이 "안내"(순수 정보성) — 본문만 보내고 밤에도 바로 보낸다.
-어드민에서 "광고"로 바꾸면 첫 줄 "(광고) admix" · 수신거부 · 문의 줄이 붙고 20:50 ~ 08:00 엔 다음 08:00 으로 예약한다.
+어드민에서 "광고"로 바꾸면 끝에 수신거부 · 문의 줄이 붙고 20:50 ~ 08:00 엔 다음 08:00 으로 예약한다.
 받는 사람: 마케팅 정보를 카카오톡으로 받겠다고 한(marketing_consent · marketing_sms) 활동 중 제휴사 회원 — 메일은 동의와 상관없이 가고,
 카톡은 그중 동의한 회원에게 더 간다. admix 채널 친구에게만 간다(targeting I) — 친구가 아니면 솔라피 발송 내역에 실패로 남고 문자로 대신 보내지 않는다.
 솔라피 키가 없으면(로컬 기본) 아무것도 안 한다.
@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta, timezone
 
 from src.services import kakao_template_service as kt
-from src.services.kakao_template_service import CONTACT, HEAD, OPT_OUT, Rendered  # noqa: F401 — 다른 모듈 · 테스트도 여기서 씀
+from src.services.kakao_template_service import CONTACT, OPT_OUT, Rendered  # noqa: F401 — 다른 모듈 · 테스트도 여기서 씀
 from src.utils import solapi
 
 logger = logging.getLogger(__name__)

@@ -42,12 +42,10 @@ export interface KakaoTemplate {
 
 export interface KakaoTemplateBoard {
   templates: KakaoTemplate[];
-  /** 광고 카카오톡에 똑같이 붙는 줄 — 첫 줄 · 끝의 수신거부 · 문의 */
+  /** 광고 카카오톡 끝에 똑같이 붙는 줄 — 수신거부 · 문의 */
   frame: {
-    head: string;
     optOut: string;
     contact: string;
-    defaultHead: string;
     defaultOptOut: string;
     defaultContact: string;
     customized: boolean;
@@ -60,7 +58,6 @@ export interface KakaoTemplateBoard {
     imageText: number;
     imageBreaks: number;
     button: number;
-    head: number;
     optOut: number;
     contact: number;
   };
@@ -103,7 +100,7 @@ export const useSaveKakaoTemplate = () => {
 export const useSaveKakaoFrame = () => {
   const saved = useSaved();
   return useMutation({
-    mutationFn: (frame: { head: string; optOut: string; contact: string }) =>
+    mutationFn: (frame: { optOut: string; contact: string }) =>
       api.put<KakaoTemplateBoard>(`${PATH}/frame`, frame).then((r) => r.data),
     onSuccess: saved,
   });

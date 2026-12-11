@@ -83,8 +83,9 @@ const sameFields = (a: KakaoDraft, b: KakaoDraft) =>
 /**
  * 카카오톡 탭(/admin/collab/messages?tab=kakao) — 제휴사에게 가는 카카오 브랜드메시지의 상황별 문구 · 버튼 이름 · 사진.
  * 보내기는 자유형이라 솔라피에 템플릿을 등록하지 않고, 여기서 저장하면 다음에 보내는 것부터 바뀐다.
- * 상황마다 안내 / 광고를 고른다 — 안내는 본문만, 광고는 "(광고)" 첫 줄 · 수신거부 · 문의 줄이 붙고 밤엔 아침 8시에 간다.
- * 첫 줄 · 수신거부 · 문의 줄은 광고에 똑같이 붙는 공통 칸이라 본문과 따로 "수정" 창에서 고친다.
+ * 상황마다 안내 / 광고를 고른다 — 안내는 본문만, 광고는 끝에 수신거부 · 문의 줄이 붙고 밤엔 아침 8시에 간다.
+ * "(광고) admix"는 카카오가 말풍선 위 채널 이름에 붙여 본문엔 넣지 않는다.
+ * 수신거부 · 문의 줄은 광고에 똑같이 붙는 공통 칸이라 본문과 따로 "수정" 창에서 고친다.
  */
 export function KakaoTemplatesView() {
   const { data, isLoading } = useKakaoTemplates();
@@ -175,7 +176,7 @@ function TemplateEditor({
   );
   const filled = fill(form.body, samples);
   const text = (
-    form.ad ? [frame.head, filled, "", frame.optOut, frame.contact] : [filled]
+    form.ad ? [filled, "", frame.optOut, frame.contact] : [filled]
   ).join("\n");
   const withImage = form.imageMode !== "none";
   const maxLen = withImage ? limits.imageText : limits.text;
@@ -260,7 +261,7 @@ function TemplateEditor({
           <KindField
             ad={form.ad}
             onChange={(ad) => set({ ad })}
-            help="(광고) · 수신거부가 붙고, 밤엔 아침 8시에 가요."
+            help="수신거부 · 문의 줄이 붙고, 밤엔 아침 8시에 가요."
           />
         </EditRow>
         <Separator />
@@ -343,9 +344,6 @@ function TemplateEditor({
 
         <EditRow label="본문">
           <div className="flex flex-col gap-[8px]">
-            {form.ad && (
-              <FrameBox text={frame.head} onEdit={() => setFraming(true)} />
-            )}
             <TextArea
               ref={bodyRef}
               aria-label="본문"
@@ -448,6 +446,7 @@ function TemplateEditor({
         button={form.button}
         imageMode={form.imageMode}
         imageUrl={form.imageUrl}
+        ad={form.ad}
         off={!form.enabled}
       />
       <FrameModal
@@ -466,7 +465,7 @@ function TemplateEditor({
   );
 }
 
-/** 공통 줄(첫 줄 · 수신거부 · 문의) — 광고 카카오톡에 똑같이 붙어 여기선 보여만 주고 "고치기" 창에서 고친다. */
+/** 공통 줄(수신거부 · 문의) — 광고 카카오톡 끝에 똑같이 붙어 여기선 보여만 주고 "고치기" 창에서 고친다. */
 function FrameBox({ text, onEdit }: { text: string; onEdit: () => void }) {
   return (
     <div className="flex items-start justify-between gap-[8px] rounded-[14px] bg-gray-50 py-[6px] pr-[6px] pl-[14px]">
@@ -486,7 +485,7 @@ function FrameBox({ text, onEdit }: { text: string; onEdit: () => void }) {
   );
 }
 
-/** 공통 줄 수정 — 광고 메시지에 꼭 있어야 하는 것(광고 표기 · 보낸 곳 · 수신거부 · 문의 전화번호)은 서버가 다시 본다. */
+/** 공통 줄 수정 — 광고 메시지에 꼭 있어야 하는 것(수신거부 · 문의 전화번호)은 서버가 다시 본다. */
 function FrameModal({
   isOpen,
   onOpenChange,
@@ -514,7 +513,7 @@ function FrameModal({
               공통 줄 수정
             </Modal.Heading>
             <p className="text-sm text-disabled">
-              광고 카카오톡에 똑같이 붙어요.
+              광고 카카오톡 끝에 똑같이 붙어요. (광고) admix는 카카오가 채널 이름에 붙여요.
             </p>
           </Modal.Header>
           {isOpen && (
@@ -536,19 +535,17 @@ function FrameBody({
   const save = useSaveKakaoFrame();
   const { success } = useSonner();
   const { frame, limits } = board;
-  const [head, setHead] = useState(frame.head);
   const [optOut, setOptOut] = useState(frame.optOut);
   const [contact, setContact] = useState(frame.contact);
   const [error, setError] = useState<string | null>(null);
   const isDefault =
-    head.trim() === frame.defaultHead &&
     optOut.trim() === frame.defaultOptOut &&
     contact.trim() === frame.defaultContact;
 
   const submit = async () => {
     setError(null);
     try {
-      await save.mutateAsync({ head, optOut, contact });
+      await save.mutateAsync({ optOut, contact });
       success("공통 줄을 저장했어요.");
       onClose();
     } catch (err) {
@@ -559,27 +556,12 @@ function FrameBody({
   // 처음 값을 칸에 채운다 — 저장해야 바뀐다.
   const toInitial = () => {
     setError(null);
-    setHead(frame.defaultHead);
     setOptOut(frame.defaultOptOut);
     setContact(frame.defaultContact);
   };
 
   return (
     <>
-      <HeroField label="첫 줄" required>
-        <Input
-          variant="secondary"
-          fullWidth
-          aria-label="첫 줄"
-          maxLength={limits.head}
-          placeholder={frame.defaultHead}
-          value={head}
-          onChange={(e) => {
-            setHead(e.target.value);
-            setError(null);
-          }}
-        />
-      </HeroField>
       <HeroField label="수신거부" required>
         <TextArea
           aria-label="수신거부"
@@ -645,12 +627,14 @@ function KakaoPreview({
   button,
   imageMode,
   imageUrl,
+  ad,
   off,
 }: {
   text: string;
   button: string;
   imageMode: KakaoImageMode;
   imageUrl: string | null;
+  ad: boolean;
   off: boolean;
 }) {
   return (
@@ -676,7 +660,9 @@ function KakaoPreview({
             />
           </span>
           <div className="flex min-w-0 max-w-[250px] flex-1 flex-col gap-[4px]">
-            <span className="text-xs text-gray-700">admix</span>
+            <span className="text-xs text-gray-700">
+              {ad ? "(광고) admix" : "admix"}
+            </span>
             <div className="overflow-hidden rounded-[14px] bg-surface">
               {imageMode === "upload" && imageUrl && (
                 <Image

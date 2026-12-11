@@ -104,23 +104,23 @@ def test_admin_template_changes_text_button_ad_and_can_turn_off(monkeypatch):
     monkeypatch.setattr(kt, "get", lambda key, db=None: custom)
     r = k.notice_text(["카페"], "브랜드", "캠페인", "제목", KST_15_40)
     assert r.text == "공지: 제목\n매장: 카페" and r.button == "공지 보기" and r.ad is False
-    # 광고로 바꾸면 (광고) · 수신거부 줄이 붙는다.
+    # 광고로 바꾸면 끝에 수신거부 · 문의 줄이 붙는다((광고) 표기는 카카오가 채널 이름에 붙인다).
     monkeypatch.setattr(kt, "get", lambda key, db=None: kt.Template(**{**custom.__dict__, "ad": True}))
     r = k.notice_text(["카페"], "브랜드", "캠페인", "제목", KST_15_40)
-    assert r.text == f"(광고) admix\n공지: 제목\n매장: 카페\n\n{k.OPT_OUT}\n{k.CONTACT}" and r.ad is True
+    assert r.text == f"공지: 제목\n매장: 카페\n\n{k.OPT_OUT}\n{k.CONTACT}" and r.ad is True
     monkeypatch.setattr(kt, "get", lambda key, db=None: kt.Template(**{**t.__dict__, "enabled": False}))
     assert k.notice_text(["카페"], "브랜드", "캠페인", "제목", KST_15_40) is None
 
 
 def test_admin_frame_lines(monkeypatch):
-    f = kt.Frame(head="(광고) 애드믹스", opt_out="수신거부: 채널 차단", contact="문의 02-000-0000")
+    f = kt.Frame(opt_out="수신거부: 채널 차단", contact="문의 02-000-0000")
     monkeypatch.setattr(kt, "frame", lambda db=None: f)
     r = k.confirm_request_text("카페", "브랜드", "캠페인", KST_15_40)
-    assert r.text.startswith("브랜드에서") and "문의 02-000-0000" not in r.text and "애드믹스" not in r.text
+    assert r.text.startswith("브랜드에서") and "문의 02-000-0000" not in r.text and "채널 차단" not in r.text
     ad = kt.Template(**{**kt.default("confirm_request").__dict__, "ad": True})
     monkeypatch.setattr(kt, "get", lambda key, db=None: ad)
     r = k.confirm_request_text("카페", "브랜드", "캠페인", KST_15_40)
-    assert r.text.startswith("(광고) 애드믹스\n브랜드에서") and r.text.endswith("\n\n수신거부: 채널 차단\n문의 02-000-0000")
+    assert r.text.startswith("브랜드에서") and r.text.endswith("\n\n수신거부: 채널 차단\n문의 02-000-0000")
 
 
 @pytest.mark.parametrize(("ad", "scheduled"), [(True, True), (False, False)])

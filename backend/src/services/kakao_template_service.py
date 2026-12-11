@@ -3,9 +3,10 @@
 보내기는 지금처럼 자유형(BMS_FREE)이라 솔라피에 템플릿을 등록하지 않는다. 상황마다 #{변수}가 든 본문을 DB(kakao_template)에 두고,
 보낼 때 값을 채운다. 고친 적 없는 상황은 기본 문구 — 같은 안내 메일의 상수에서 만들어, 메일 문구를 고치면 기본 문구도 따라간다.
 상황마다 광고 / 안내를 고른다(정보통신망법 — 광고성 정보만 표기 · 야간 제한 대상).
-- 광고: 첫 줄 "(광고) admix" · 수신거부 줄 · 문의 줄이 붙고, 20:50 ~ 08:00 엔 다음 08:00 에 보낸다.
+- 광고: 끝에 수신거부 줄 · 문의 줄이 붙고, 20:50 ~ 08:00 엔 다음 08:00 에 보낸다.
+  광고 표기 · 보낸 곳은 카카오가 말풍선 위 채널 이름에 "(광고) admix"로 붙여 주므로 본문엔 넣지 않는다.
 - 안내(확정 요청 · 공지 같은 순수 정보성): 본문만, 밤에도 바로 보낸다. 이벤트 · 쿠폰 · 할인 문구가 한 줄이라도 있으면 광고다.
-첫 줄 · 수신거부 · 문의 줄은 광고에 똑같이 붙는 공통 칸(kakao_setting) — 고칠 때 "(광고)"로 시작하는지 · 비지 않았는지를 본다.
+수신거부 · 문의 줄은 광고에 똑같이 붙는 공통 칸(kakao_setting) — 고칠 때 비지 않았는지를 본다.
 값이 빈 변수가 있는 줄은 통째로 빠진다(상호 · 콜라보 기간 같은 선택 줄).
 버튼 주소는 앞부분(사이트 주소 + /)이 고정이고 뒷부분만 고친다 — 보내는 쪽은 주소에 넣을 값(link_values)만 넘긴다.
 """
@@ -26,17 +27,14 @@ from sqlalchemy.orm import Session
 from src.models.kakao_template import KakaoSetting, KakaoTemplate
 from src.services import button_link
 
-# 광고 공통 줄의 기본값(어드민에서 고치지 않았을 때) — 첫 줄 · 끝의 수신거부 · 문의.
-HEAD = "(광고) admix"
+# 광고 공통 줄의 기본값(어드민에서 고치지 않았을 때) — 끝의 수신거부 · 문의.
 OPT_OUT = "더 받지 않으시려면 [내 정보] > [마케팅 정보 수신 동의]를 끄거나 채널을 차단해 주세요."
 CONTACT = "문의 : 02-582-4560"
-AD_MARK = "(광고)"
 PHONE_RE = re.compile(r"\d{2,4}-?\d{3,4}-?\d{4}")
-HEAD_MAX = 40
 OPT_OUT_MAX = 200
 OPT_OUT_LINES_MAX = 3
 CONTACT_MAX = 60
-FRAME_KEYS = ("head", "opt_out", "contact")
+FRAME_KEYS = ("opt_out", "contact")
 
 VAR_RE = re.compile(r"#\{([^{}\s]+)\}")
 # 솔라피 브랜드메시지 자유형 규격 — 텍스트형 1,300자 · 줄바꿈 99회, 이미지형 400자 · 줄바꿈 29회, 버튼 이름 14자.
@@ -405,9 +403,8 @@ class Template:
 
 @dataclass(frozen=True)
 class Frame:
-    """광고에 똑같이 붙는 줄 — 첫 줄(광고 표기 · 보낸 곳) · 끝의 수신거부 · 문의."""
+    """광고 끝에 똑같이 붙는 줄 — 수신거부 · 문의."""
 
-    head: str = HEAD
     opt_out: str = OPT_OUT
     contact: str = CONTACT
 
@@ -470,14 +467,13 @@ def get(key: str, db: Session | None = None) -> Template:
 def _frame_of(db: Session) -> Frame:
     rows = {r.key: r.value for r in db.query(KakaoSetting).filter(KakaoSetting.key.in_(FRAME_KEYS)).all()}
     return Frame(
-        head=rows.get("head") or DEFAULT_FRAME.head,
         opt_out=rows.get("opt_out") or DEFAULT_FRAME.opt_out,
         contact=rows.get("contact") or DEFAULT_FRAME.contact,
     )
 
 
 def frame(db: Session | None = None) -> Frame:
-    """지금 쓰는 첫 줄 · 맺음말."""
+    """지금 쓰는 맺음말."""
     if db is not None:
         return _frame_of(db)
     from src.database import SessionLocal
@@ -505,7 +501,7 @@ def fill(body: str, values: dict[str, str]) -> str:
 def compose(body_text: str, f: Frame | None = None, ad: bool = True) -> str:
     f = f or DEFAULT_FRAME
     if ad:
-        return "\n".join([f.head, body_text, "", f.opt_out, f.contact])
+        return "\n".join([body_text, "", f.opt_out, f.contact])
     return body_text
 
 
@@ -698,10 +694,8 @@ def admin_list(db: Session) -> dict:
     return {
         "templates": [_row_out(s, rows.get(s.key), names) for s in SPECS],
         "frame": {
-            "head": f.head,
             "optOut": f.opt_out,
             "contact": f.contact,
-            "defaultHead": DEFAULT_FRAME.head,
             "defaultOptOut": DEFAULT_FRAME.opt_out,
             "defaultContact": DEFAULT_FRAME.contact,
             "customized": bool(settings),
@@ -714,7 +708,6 @@ def admin_list(db: Session) -> dict:
             "imageText": IMAGE_TEXT_MAX,
             "imageBreaks": IMAGE_BREAKS_MAX,
             "button": BUTTON_MAX,
-            "head": HEAD_MAX,
             "optOut": OPT_OUT_MAX,
             "contact": CONTACT_MAX,
         },
@@ -789,14 +782,9 @@ def admin_save(db: Session, key: str, data: dict, admin_id) -> dict:
 
 
 def admin_save_frame(db: Session, data: dict, admin_id) -> dict:
-    """공통 줄 저장 — 광고 표기 · 보낸 곳 · 수신거부 · 문의 전화번호가 빠지지 않게 보고, 길어져 한도를 넘는 상황이 없는지도 본다."""
-    head = " ".join((data.get("head") or "").split())
+    """공통 줄 저장 — 수신거부 · 문의 전화번호가 빠지지 않게 보고, 길어져 한도를 넘는 상황이 없는지도 본다."""
     opt_out = "\n".join(x.strip() for x in (data.get("optOut") or "").replace("\r\n", "\n").strip().split("\n"))
     contact = " ".join((data.get("contact") or "").split())
-    if not head.startswith(AD_MARK) or not head.removeprefix(AD_MARK).strip():
-        raise HTTPException(status_code=400, detail=f"첫 줄은 \"(광고)\"로 시작하고 보내는 곳 이름을 적어 주세요. 예: {HEAD}")
-    if len(head) > HEAD_MAX:
-        raise HTTPException(status_code=400, detail=f"첫 줄은 {HEAD_MAX}자까지예요.")
     if not opt_out:
         raise HTTPException(status_code=400, detail="수신거부 방법을 적어 주세요.")
     if len(opt_out) > OPT_OUT_MAX or opt_out.count("\n") + 1 > OPT_OUT_LINES_MAX:
@@ -805,12 +793,12 @@ def admin_save_frame(db: Session, data: dict, admin_id) -> dict:
         raise HTTPException(status_code=400, detail=f"문의 전화번호를 적어 주세요. 예: {CONTACT}")
     if len(contact) > CONTACT_MAX:
         raise HTTPException(status_code=400, detail=f"문의는 {CONTACT_MAX}자까지예요.")
-    f = Frame(head=head, opt_out=opt_out, contact=contact)
+    f = Frame(opt_out=opt_out, contact=contact)
     rows = {r.key: r for r in db.query(KakaoTemplate).all()}
     for spec in SPECS:
         t = _effective(spec, rows.get(spec.key))
         _check_length(spec, t.body, t.image_mode, f, t.ad, who=f"'{spec.label}' 카카오톡 — ")
-    for key, value in (("head", head), ("opt_out", opt_out), ("contact", contact)):
+    for key, value in (("opt_out", opt_out), ("contact", contact)):
         row = db.get(KakaoSetting, key)
         if value == getattr(DEFAULT_FRAME, key):
             if row is not None:

@@ -27,12 +27,12 @@ def _render(*args, collab_id: str = "c-1") -> kt.Rendered:
     return kt.render("collab_open", k.values(*args), link_values={kt.V_COLLAB_ID.name: collab_id})
 
 
-def test_text_has_ad_label_and_opt_out():
+def test_text_has_opt_out_without_ad_line():
     r = _render("브랜드", "겨울 콜라보", date(2026, 12, 15), date(2026, 12, 22), "2026-12-28", "2027-01-10")
     text = r.text
     assert r.button == "콜라보 자세히 보기" and r.image_mode == "brand"
     lines = text.split("\n")
-    assert lines[0] == "(광고) admix"
+    assert "(광고)" not in text
     assert "▶ 콜라보명 : 겨울 콜라보" in lines and "▶ 브랜드명 : 브랜드" in lines
     assert "▶ 모집 기간 : 12월 15일(화) ~ 12월 22일(화)" in lines
     assert "▶ 콜라보 기간 : 12월 28일(월) ~ 1월 10일(일)" in lines
@@ -243,11 +243,11 @@ def test_queue_skips_without_keys_and_uses_test_number(db: Session, people, monk
 
 
 @pytest.mark.parametrize(
-    ("head", "contact"),
-    [("(광고)", kt.CONTACT), ("admix", kt.CONTACT), ("(광고) admix", ""), ("(광고) admix", "문의 : 카카오톡")],
+    ("opt_out", "contact"),
+    [("", kt.CONTACT), (kt.OPT_OUT, ""), (kt.OPT_OUT, "문의 : 카카오톡")],
 )
-def test_frame_needs_ad_mark_name_and_contact_phone(head, contact):
+def test_frame_needs_opt_out_and_contact_phone(opt_out, contact):
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException):
-        kt.admin_save_frame(None, {"head": head, "optOut": kt.OPT_OUT, "contact": contact}, None)
+        kt.admin_save_frame(None, {"optOut": opt_out, "contact": contact}, None)
