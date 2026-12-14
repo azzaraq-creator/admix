@@ -99,9 +99,12 @@ class User(Base):
     marketing_email = Column(Boolean, nullable=False, default=False, server_default="false")
     # 슈퍼 계정 묶음(087) — 유형마다 따로 쓰는 계정들을 같은 값으로 묶어 프로필 메뉴 "계정 전환"으로 오간다. 보통 회원은 비어 있다.
     account_group_id = Column(UUID(as_uuid=True), nullable=True, index=True)
-    status = Column(String(20), nullable=False, default="active")  # active/dormant/sanctioned/withdrawn
+    # active/dormant/sanctioned/withdrawn · withdrawing(탈퇴 신청 — 30일 유예, 128)
+    status = Column(String(20), nullable=False, default="active")
     admin_memo = Column(Text, nullable=True)
     withdrawn_at = Column(DateTime(timezone=True), nullable=True)
+    # 탈퇴를 신청한 때(128) — 30일 뒤 계정을 지운다(member_withdrawal_service). 그 안에 로그인하면 비운다.
+    withdraw_requested_at = Column(DateTime(timezone=True), nullable=True)
     # 마지막 로그인(091) — 토큰을 새로 받을 때마다(로그인 · 소셜 · 계정 전환 · 로그인 유지) auth_service.issue_tokens 가 적는다.
     # updated_at(마지막 업데이트)은 바꾸지 않는다.
     last_login_at = Column(DateTime(timezone=True), nullable=True)
@@ -152,6 +155,11 @@ class User(Base):
         해지하면 종료일은 해지한 다음 날이라(2026-11-26) 다음 날 00:00부터 끝난다."""
         ends = self.partner_termination_effective_on
         return ends is not None and ends <= datetime.now(_KST).date()
+
+    @property
+    def partner_agreement_in_force(self) -> bool:
+        """협약이 유지 중인지 — 협약했고 해지해 끝나지 않았으면(예전 판 협약도 해지 전까진 유지). 유지 중이면 탈퇴할 수 없다."""
+        return self.member_category == "partner" and self.partner_agreed_at is not None and not self.partner_agreement_ended
 
     @property
     def partner_agreement_outdated(self) -> bool:
@@ -236,3 +244,24 @@ class PasswordReset(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     user = relationship("User", back_populates="password_resets")
+
+
+class MemberWithdrawal(Base):
+    """탈퇴 기록(128) — 신청 한 번에 한 줄. 복구하면 restored_at, 30일 뒤 계정을 지우면(확정) completed_at.
+    지운 뒤에도 관리자 "탈퇴 회원"에 보이게 이름 · 연락처는 가려서 두고, 확정하고 10년 뒤 지운다.
+    계정이 없어지니 user_id 는 외래 키가 아니다."""
+
+    __tablename__ = "member_withdrawal"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    member_category = Column(String(20), nullable=True)
+    name_masked = Column(String(100), nullable=True)
+    login_id_masked = Column(String(255), nullable=True)
+    phone_masked = Column(String(30), nullable=True)
+    company_name = Column(String(200), nullable=True)
+    # 탈퇴할 때 회원이 적은 사유(선택, 500자까지)
+    reason = Column(Text, nullable=True)
+    requested_at = Column(DateTime(timezone=True), nullable=False)
+    restored_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)

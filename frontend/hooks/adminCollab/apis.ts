@@ -1,6 +1,16 @@
 import type { PlanFile, PlanRoundPayload } from "@/lib/collabPlan";
 import { api } from "@/lib/api";
 import type { RecruitBoard } from "@/lib/collabRecruit";
+import type {
+  WithdrawalPage,
+  WithdrawalParams,
+  WithdrawalRecords,
+} from "@/lib/withdrawal";
+import type {
+  SignedDocumentDetail,
+  SignedDocumentPage,
+  SignedDocumentParams,
+} from "@/lib/signedDocument";
 import type { PreviewCollab } from "@/lib/partnersPreview";
 import type {
   BizLicensePage,
@@ -362,6 +372,25 @@ export const adminCollabApi = {
   collabs: (params?: CollabListParams) =>
     api
       .get<Paged<AdminCollab>>("/admin/collab/collabs", { params })
+      .then((r) => r.data),
+  /** 탈퇴 회원(128) — 제휴사 회원만. state 는 탈퇴 중 · 탈퇴 완료. */
+  withdrawals: (params: Omit<WithdrawalParams, "category">) =>
+    api
+      .get<WithdrawalPage>("/admin/collab/withdrawals", { params })
+      .then((r) => r.data),
+  /** 탈퇴한 제휴사 회원 한 명의 문의 · 접속 기록 */
+  withdrawalRecords: (userId: string) =>
+    api
+      .get<WithdrawalRecords>(`/admin/collab/withdrawals/${userId}/records`)
+      .then((r) => r.data),
+  /** 협약서 · 계약서 보관(129) */
+  documents: (params: SignedDocumentParams) =>
+    api
+      .get<SignedDocumentPage>("/admin/collab/documents", { params })
+      .then((r) => r.data),
+  document: (id: string) =>
+    api
+      .get<SignedDocumentDetail>(`/admin/collab/documents/${id}`)
       .then((r) => r.data),
   collabResults: (params?: CollabListParams) =>
     api

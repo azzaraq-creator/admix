@@ -95,7 +95,8 @@ export const useRegister = () =>
 
 export const useWithdraw = () =>
   useMutation({
-    mutationFn: () => authApi.withdraw(),
+    mutationFn: (body: { reason?: string }) =>
+      authApi.withdraw(body),
   });
 
 export const useRequestPasswordReset = () =>

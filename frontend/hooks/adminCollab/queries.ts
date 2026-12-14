@@ -12,6 +12,8 @@ import type {
   CollabRequestListParams,
 } from "@/lib/adminCollab";
 import type { BizLicenseParams } from "@/lib/bizLicense";
+import type { SignedDocumentParams } from "@/lib/signedDocument";
+import type { WithdrawalParams } from "@/lib/withdrawal";
 
 import { adminCollabApi } from "./apis";
 import { adminCollabKeys } from "./keys";
@@ -82,6 +84,40 @@ export const useCollabBizLicenses = (params: BizLicenseParams) =>
     queryFn: () => adminCollabApi.bizLicenses(params),
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
+  });
+
+/** 탈퇴 회원(제휴사만) — 쪽을 넘기는 동안 앞 쪽을 그대로 보여 준다. */
+export const useCollabWithdrawals = (params: WithdrawalParams) =>
+  useQuery({
+    queryKey: adminCollabKeys.withdrawals(params),
+    queryFn: () => adminCollabApi.withdrawals(params),
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+  });
+
+/** 탈퇴한 제휴사 회원 한 명의 문의 · 접속 기록 — 창을 열 때만. */
+export const useCollabWithdrawalRecords = (userId: string | null) =>
+  useQuery({
+    queryKey: adminCollabKeys.withdrawalRecords(userId ?? ""),
+    queryFn: () => adminCollabApi.withdrawalRecords(userId as string),
+    enabled: !!userId,
+  });
+
+/** 협약서 · 계약서 보관(129) — 쪽을 넘기는 동안 앞 쪽을 그대로 보여 준다. */
+export const useSignedDocuments = (params: SignedDocumentParams) =>
+  useQuery({
+    queryKey: adminCollabKeys.documents(params),
+    queryFn: () => adminCollabApi.documents(params),
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+  });
+
+/** 문서 한 장 + 담당자 정보 — 창을 열 때만. */
+export const useSignedDocument = (id: string | null) =>
+  useQuery({
+    queryKey: adminCollabKeys.document(id ?? ""),
+    queryFn: () => adminCollabApi.document(id as string),
+    enabled: !!id,
   });
 
 /** 회원 로그인 기록(100) — 상세 아래 "로그인 기록", 한 쪽에 size 줄. 쪽을 넘기는 동안 앞 쪽을 그대로 보여 준다. */

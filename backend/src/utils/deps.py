@@ -36,6 +36,8 @@ def _user_from_token(token: str, db: Session) -> User:
         raise HTTPException(status_code=403, detail="서비스 이용이 제한되었습니다.")
     if user.status == "withdrawn":
         raise HTTPException(status_code=403, detail="탈퇴한 계정입니다.")
+    if user.status == "withdrawing":
+        raise HTTPException(status_code=403, detail="탈퇴를 신청한 계정입니다.")
     return user
 
 

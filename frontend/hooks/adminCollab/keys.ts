@@ -6,6 +6,8 @@ import type {
   CollabRequestListParams,
 } from "@/lib/adminCollab";
 import type { BizLicenseParams } from "@/lib/bizLicense";
+import type { SignedDocumentParams } from "@/lib/signedDocument";
+import type { WithdrawalParams } from "@/lib/withdrawal";
 
 export const adminCollabKeys = {
   all: ["adminCollab"] as const,
@@ -16,6 +18,13 @@ export const adminCollabKeys = {
   member: (id: string) => [...adminCollabKeys.all, "member", id] as const,
   bizLicenses: (params: BizLicenseParams) =>
     [...adminCollabKeys.all, "bizLicenses", params] as const,
+  withdrawals: (params: WithdrawalParams) =>
+    [...adminCollabKeys.all, "withdrawals", params] as const,
+  withdrawalRecords: (userId: string) =>
+    [...adminCollabKeys.all, "withdrawalRecords", userId] as const,
+  documents: (params: SignedDocumentParams) =>
+    [...adminCollabKeys.all, "documents", params] as const,
+  document: (id: string) => [...adminCollabKeys.all, "document", id] as const,
   memberLogins: (id: string, page: number) =>
     [...adminCollabKeys.all, "memberLogins", id, page] as const,
   lookup: (code: string) => [...adminCollabKeys.all, "lookup", code] as const,

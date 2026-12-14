@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from src.config import get_settings
@@ -18,7 +19,8 @@ from src.models.collab import Collab
 from src.models.member_profile import BusinessRegistration
 from src.models.media_master import Media
 from src.models.partners_store import PartnersStore, PartnersStoreRequest
-from src.models.user import PARTNER_AGREEMENT_VERSION, User
+from src.models.signed_document import SignedDocument
+from src.models.user import PARTNER_AGREEMENT_VERSION, MemberWithdrawal, User
 from src.services import collab_contract_service as cc
 from src.services import collab_service as cs
 from src.services import member_service
@@ -53,6 +55,11 @@ def partner(db: Session):
         db.delete(c)
     if db.get(User, u.id) is not None:
         db.delete(u)
+    # 보관 문서(129) · 탈퇴 기록(128)은 회원 · 콜라보와 이어지지 않아 따로 지운다.
+    db.query(MemberWithdrawal).filter(MemberWithdrawal.user_id == u.id).delete(synchronize_session=False)
+    db.query(SignedDocument).filter(
+        or_(SignedDocument.member_id == u.id, SignedDocument.brand_name == "테스트브랜드")
+    ).delete(synchronize_session=False)
     db.commit()
     shutil.rmtree(Path(get_settings().upload_dir) / "partner-signature" / str(u.id), ignore_errors=True)
 

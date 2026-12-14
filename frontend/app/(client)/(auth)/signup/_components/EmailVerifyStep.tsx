@@ -6,6 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { authApi } from "@/hooks/auth";
 
 import { MatchCheckIcon } from "./signupIcons";
+import {
+  useWithdrawingPrompt,
+  withdrawingFieldError,
+} from "./useWithdrawingPrompt";
 
 import {
   CardHeading,
@@ -54,6 +58,7 @@ export function EmailVerifyStep({
   onNext: () => void;
 }) {
   const [email, setEmail] = useState(verifiedEmail ?? initialEmail);
+  const withdrawing = useWithdrawingPrompt();
   const [code, setCode] = useState("");
   const [sendCount, setSendCount] = useState(verifiedEmail ? 1 : 0);
   const [sendPending, setSendPending] = useState(false);
@@ -88,7 +93,26 @@ export function EmailVerifyStep({
     setEmailError("");
     setCodeError("");
     try {
-      if (checkDuplicate && !(await authApi.checkEmailAvailable(email))) {
+      // 탈퇴를 신청한(유예 중) 계정의 이메일이면 복구할지 먼저 묻는다. SNS 가입은 중복 확인이 없어서 확인이 실패해도 막지 않는다.
+      const check = await authApi
+        .checkEmailAvailable(email)
+        .catch((e: unknown) => {
+          if (checkDuplicate) throw e;
+          return null;
+        });
+      const available = !checkDuplicate || !!check?.available;
+      if (check?.withdrawing) {
+        const answer = await withdrawing.ask(check.withdrawing, {
+          kind: "email",
+          canContinue: available,
+        });
+        if (answer !== "continue") {
+          if (answer === "close")
+            setEmailError(withdrawingFieldError("email", check.withdrawing));
+          return;
+        }
+      }
+      if (!available) {
         setEmailError("이미 가입된 이메일입니다.");
         return;
       }
@@ -271,6 +295,7 @@ export function EmailVerifyStep({
         disabled={!verified}
         onPress={onNext}
       />
+      {withdrawing.dialog}
     </SignupCard>
   );
 }

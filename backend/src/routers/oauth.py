@@ -34,11 +34,11 @@ def callback(
     state: str = Query(""),
     db: Session = Depends(get_db),
 ) -> TokenResponse:
-    user = oauth_service.login_with_provider(db, provider, code, state)
+    user, restored = oauth_service.login_with_provider(db, provider, code, state)
     access, refresh = auth_service.issue_tokens(
         db, user, method=provider, ip=client_ip(request), user_agent=user_agent(request)
     )
-    return TokenResponse(access_token=access, refresh_token=refresh)
+    return TokenResponse(access_token=access, refresh_token=refresh, restored=restored)
 
 
 @router.post("/complete", response_model=UserResponse)

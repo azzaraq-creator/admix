@@ -28,6 +28,8 @@ class Inquiry(Base):
         nullable=True,
         index=True,
     )
+    # 탈퇴로 계정을 지운 회원(128) — member_id 가 비어도 관리자 "탈퇴 회원"에서 그 회원의 문의를 찾는다.
+    former_member_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     name = Column(String(100), nullable=True)
     email = Column(String(255), nullable=True)
     phone = Column(String(30), nullable=True)
@@ -42,5 +44,7 @@ class Inquiry(Base):
     answered_by_name = Column(String(100), nullable=True)
     answered_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    # 3년 지나 이름 · 연락처를 가린 때(data_retention) — 회사명만 그대로.
+    masked_at = Column(DateTime(timezone=True), nullable=True)
 
     member = relationship("User", back_populates="inquiries")

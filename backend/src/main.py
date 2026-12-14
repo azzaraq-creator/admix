@@ -38,6 +38,7 @@ from src.services.transit_sync import start_daily_sync as start_transit_sync
 from src.services.household_dong import start_daily_sync as start_household_sync
 from src.services.traffic_volume import start_daily_sync as start_traffic_volume_sync
 from src.services.slack_notify import start_batch_sender
+from src.services.data_retention import start as start_data_retention
 from src.services.store_request_mail import start_mail_batch_sender
 
 settings = get_settings()
@@ -107,6 +108,8 @@ def _start_background_jobs() -> None:
     start_batch_sender()
     # 매장 수정 요청 · 추가 요청 처리 완료 메일 — 같은 매장 · 회원은 5분 모아 한 통. SMTP 가 없으면 돌지 않는다.
     start_mail_batch_sender()
+    # 탈퇴 신청 30일이 지난 계정 지우기(한 시간마다).
+    start_data_retention()
 
 
 @app.get("/health")

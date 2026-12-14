@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Column, DateTime, ForeignKey, Index, String, func
+from sqlalchemy import Column, DateTime, Index, String, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from src.database import Base
@@ -24,7 +24,8 @@ class UserLoginLog(Base):
     __table_args__ = (Index("ix_user_login_log_user_created", "user_id", "created_at"),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # 외래 키 없음(128) — 탈퇴로 계정을 지워도 3개월 보관(data_retention)까지 남긴다.
+    user_id = Column(UUID(as_uuid=True), nullable=False)
     method = Column(String(20), nullable=False)
     ip = Column(String(64), nullable=True)
     user_agent = Column(String(400), nullable=True)

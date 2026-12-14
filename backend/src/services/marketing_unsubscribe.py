@@ -70,7 +70,10 @@ def _members(db: Session, email: str) -> list[User]:
 
 
 def subscribed(db: Session, email: str) -> bool:
-    return any(u.marketing_consent and u.marketing_email for u in _members(db, email))
+    # 탈퇴를 신청한(유예 중) 회원에겐 광고를 보내지 않는다 — 동의 값은 복구할 때를 위해 그대로 둔다.
+    return any(
+        u.marketing_consent and u.marketing_email and u.status != "withdrawing" for u in _members(db, email)
+    )
 
 
 def unsubscribe(db: Session, email: str) -> int:

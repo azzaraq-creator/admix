@@ -34,8 +34,17 @@ from src.schemas.auth import (
     SwitchAccountRequest,
     TokenResponse,
     UserResponse,
+    WithdrawRequest,
 )
-from src.services import auth_service, member_service, partners_service, proposal_service, slack_notify
+from src.services import (
+    auth_service,
+    member_service,
+    member_withdrawal_service,
+    partners_service,
+    proposal_service,
+    slack_notify,
+)
+from src.services.member_withdrawal_service import KST
 from src.utils.deps import get_current_user, get_current_user_optional_lenient
 from src.utils.request_info import client_ip, user_agent
 
@@ -75,14 +84,14 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
 
 @router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
-    user = auth_service.authenticate(db, body.email, body.password)
+    user, restored = auth_service.authenticate(db, body.email, body.password)
     access, refresh = auth_service.issue_tokens(
         db, user, remember=body.remember, method="password", ip=client_ip(request), user_agent=user_agent(request)
     )
     proposal_service.claim_session_proposals(
         db, member_id=user.id, session_id=body.session_id
     )
-    return TokenResponse(access_token=access, refresh_token=refresh)
+    return TokenResponse(access_token=access, refresh_token=refresh, restored=restored)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -231,13 +240,16 @@ def update_me(
     )
 
 
-@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/me")
 def withdraw(
+    body: WithdrawRequest | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> Response:
-    auth_service.withdraw(db, current_user)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+) -> dict:
+    """탈퇴 신청(사유와 함께) — 30일 뒤 계정을 지운다. 그 안에 다시 로그인하면 복구된다. dueDate = 지우는 날(한국 날짜)."""
+    body = body or WithdrawRequest()
+    due = auth_service.withdraw(db, current_user, reason=body.reason)
+    return {"dueDate": due.astimezone(KST).date().isoformat()}
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -274,7 +286,9 @@ def password_reset_confirm(body: PasswordResetConfirm, db: Session = Depends(get
 @router.get("/register/email-available")
 def register_email_available(email: str, db: Session = Depends(get_db)) -> dict:
     # 이메일 가입 시 login_id(=이메일) 중복 체크. 인증코드 전송 전 프론트에서 호출.
-    return {"available": not auth_service.is_email_registered(db, email)}
+    # withdrawing — 이 이메일을 쓰는 탈퇴 신청(유예 중) 계정이 있으면 가린 안내(가입 화면이 복구할지 묻는다).
+    withdrawing = member_withdrawal_service.find_pending(db, email=email)
+    return {"available": not auth_service.is_email_registered(db, email), "withdrawing": withdrawing}
 
 
 @router.get("/register/phone-available")
@@ -286,7 +300,8 @@ def register_phone_available(
     # 회원정보 단계에서 "다음" 누를 때 호출 — 약관 단계까지 가서야 409가 나던 것을 앞당긴다.
     # SNS 가입은 이미 로그인된 상태라 본인 번호는 중복으로 치지 않는다.
     exclude = current_user.id if current_user else None
-    return {"available": not auth_service.is_phone_registered(db, phone, exclude)}
+    withdrawing = member_withdrawal_service.find_pending(db, phone=phone)
+    return {"available": not auth_service.is_phone_registered(db, phone, exclude), "withdrawing": withdrawing}
 
 
 @router.post("/email/verify/request")

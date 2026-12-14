@@ -23,7 +23,7 @@ from src.schemas.member import (
     MemberUpdate,
     SanctionCreate,
 )
-from src.services import member_service
+from src.services import member_service, member_withdrawal_service
 from src.utils.deps import require_permission
 from src.utils.download import attachment
 
@@ -55,6 +55,33 @@ def list_members(
         page_size=page_size,
     )
     return MemberListResponse(total=total, items=items)
+
+
+@router.get("/withdrawals")
+def list_withdrawals(
+    state: str = Query(default="pending"),
+    category: str | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: Admin = Depends(require_permission("member")),
+) -> dict:
+    """탈퇴 회원(128) — pending 탈퇴 중(30일 유예) · done 탈퇴 완료(가린 기록). 모든 회원 유형."""
+    out = member_withdrawal_service.admin_list(
+        db, state=state, category=category, keyword=keyword, page=page, page_size=page_size
+    )
+    return {**out, "counts": member_withdrawal_service.admin_counts(db, category)}
+
+
+@router.get("/withdrawals/{user_id}/records")
+def withdrawal_records(
+    user_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: Admin = Depends(require_permission("member")),
+) -> dict:
+    """탈퇴 회원 한 명의 문의 · 접속 기록(보관 기간 안의 것)."""
+    return member_withdrawal_service.member_records(db, user_id)
 
 
 @router.get("/export")

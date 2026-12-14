@@ -39,7 +39,7 @@ from src.models.collab_lead import CollabLead
 from src.models.media_image import MediaImage
 from src.models.media_master import Media
 from src.models.member_profile import BusinessRegistration
-from src.models.partner_agreement_record import PartnerAgreementRecord
+from src.models.signed_document import SignedDocument
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
 from src.services import kakao_address
 from src.services import media_service as ms
@@ -47,6 +47,7 @@ from src.services import member_service
 from src.services.member_service import log_biz_rejection
 from src.services.auth_service import set_marketing
 from src.services import login_log_service
+from src.services import signed_document_service as sds
 from src.services import slack_notify
 
 log = logging.getLogger(__name__)
@@ -343,45 +344,28 @@ def _next_agreement_no(db: Session, signed_at: datetime) -> str:
     raise HTTPException(status_code=503, detail="협약서 번호를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.")
 
 
-def _record_out(r: PartnerAgreementRecord, *, with_ip: bool = False) -> dict:
-    """협약 이력 한 줄. 서명 IP 는 어드민에서만(2026-11-19 사용자: "IP는 어드민에서만 보이게") — 제휴사 화면엔 빼고 보낸다."""
+def _record_out(r: SignedDocument) -> dict:
+    """협약 이력 한 줄. 서명 IP 는 어드민에서만(2026-11-19 사용자: "IP는 어드민에서만 보이게") — 제휴사 화면엔 빼고 보낸다.
+    서명자 이름은 담당자 정보에서 — 끝난 지 10년이 지나 지웠으면 비어 있다."""
     iso = lambda v: v.isoformat() if v else None  # noqa: E731
-    out = {
+    return {
         "id": str(r.id),
-        "agreementNo": r.agreement_no,
+        "agreementNo": r.doc_no,
         "version": r.version,
         "requestedAt": iso(r.requested_at),
         "startedAt": iso(r.started_at),
-        "agreedAt": iso(r.agreed_at),
-        "signerName": r.signer_name,
+        "agreedAt": iso(r.signed_at),
+        "signerName": r.signer.signer_name if r.signer is not None else None,
         "signerRole": r.signer_role,
         "terminationRequestedAt": iso(r.termination_requested_at),
         "terminationEffectiveOn": iso(r.termination_effective_on),
     }
-    if with_ip:
-        out["signedIp"] = r.signed_ip
-    return out
 
 
 def agreement_records(db: Session, user: User) -> list[dict]:
-    """협약 이력(099) — 서명할 때마다 쌓인 줄, 최근 것부터. 제휴사 협약서 화면의 "협약 이력"."""
+    """협약 이력(099) — 서명할 때마다 쌓인 줄(보관 문서, 129), 최근 것부터. 제휴사 협약서 화면의 "협약 이력"."""
     ensure_partner(user)
-    rows = (
-        db.query(PartnerAgreementRecord)
-        .filter(PartnerAgreementRecord.user_id == user.id)
-        .order_by(PartnerAgreementRecord.agreed_at.desc())
-        .all()
-    )
-    return [_record_out(r) for r in rows]
-
-
-def _latest_record(db: Session, user: User) -> PartnerAgreementRecord | None:
-    return (
-        db.query(PartnerAgreementRecord)
-        .filter(PartnerAgreementRecord.user_id == user.id)
-        .order_by(PartnerAgreementRecord.agreed_at.desc())
-        .first()
-    )
+    return [_record_out(r) for r in sds.agreements_of(db, user.id)]
 
 
 def agreement_record(user: User) -> dict:
@@ -448,20 +432,15 @@ def agree(
         user.partner_agreement_no = _next_agreement_no(db, now)
         user.partner_termination_requested_at = None
         user.partner_termination_effective_on = None
-        # 협약 이력(099) — 서명할 때마다 한 줄. users 칸은 다음 서명 때 덮어쓰지만 이 줄은 남는다.
-        db.add(
-            PartnerAgreementRecord(
-                user_id=user.id,
-                agreement_no=user.partner_agreement_no,
-                version=version,
-                requested_at=requested,
-                started_at=started,
-                agreed_at=now,
-                signer_name=name,
-                signer_role=signer_role,
-                signature_url=user.partner_signature_url,
-                signed_ip=user.partner_signed_ip,
-            )
+        # 협약 이력 = 보관 문서(129) — 서명할 때마다 한 장. users 칸은 다음 서명 때 덮어쓰지만 문서는 탈퇴해도 남는다.
+        sds.record_agreement(
+            db,
+            user,
+            signed_at=now,
+            signer_name=name,
+            signer_role=signer_role,
+            signature_url=user.partner_signature_url,
+            ip=user.partner_signed_ip,
         )
         # 진행 상태(서명자 구분 등)는 남겨 둔다 — 동의 뒤 협약 화면을 다시 열 때 그대로 보여 준다.
         db.commit()
@@ -2215,11 +2194,10 @@ def admin_agreement_action(db: Session, member_id: str, action: str) -> dict:
             raise HTTPException(status_code=409, detail="이미 끝난 협약은 되돌릴 수 없어요. 다시 협약해 주세요.")
         user.partner_termination_requested_at = None
         user.partner_termination_effective_on = None
-    # 협약 이력(099) — 지금 협약 줄(가장 최근)에도 같이 적는다.
-    latest = _latest_record(db, user)
+    # 협약 이력(보관 문서) — 지금 협약서(가장 최근)에도 같이 적는다. 해지 종료일이 그 협약서가 끝난 날.
+    latest = sds.latest_agreement(db, user.id)
     if latest is not None:
-        latest.termination_requested_at = user.partner_termination_requested_at
-        latest.termination_effective_on = user.partner_termination_effective_on
+        sds.set_termination(latest, user.partner_termination_requested_at, user.partner_termination_effective_on)
     db.commit()
     return admin_get_member(db, member_id)
 

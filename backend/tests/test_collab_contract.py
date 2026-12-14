@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from src.models.collab import Collab, CollabParticipant
 from src.models.collab_contract import CollabContract
+from src.models.signed_document import SignedDocument
 from src.services import collab_contract_service as cc
 from src.services import collab_production_service as cp
 from src.services import collab_service as cs
@@ -56,6 +57,9 @@ def test_contract_flow(db: Session, made, stores):  # noqa: F811
         db.rollback()
         for u in users:
             db.delete(u)
+        db.query(SignedDocument).filter(SignedDocument.member_id.in_([u.id for u in users])).delete(
+            synchronize_session=False
+        )
         db.commit()
 
 

@@ -14,6 +14,7 @@ from src.database import SessionLocal
 from src.models.collab import Collab, CollabParticipant
 from src.models.collab_contract import CollabContract
 from src.models.partners_store import PartnersStore
+from src.models.signed_document import SignedDocument
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
 from src.services import collab_contract_service as cc
 from src.services import collab_service as cs
@@ -96,6 +97,7 @@ def shared(db: Session):
     for u in (a, b):
         if db.get(User, u.id) is not None:
             db.delete(u)
+    db.query(SignedDocument).filter(SignedDocument.member_id.in_([a.id, b.id])).delete(synchronize_session=False)
     db.commit()
 
 

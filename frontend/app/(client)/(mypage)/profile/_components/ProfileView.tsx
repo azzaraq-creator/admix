@@ -64,6 +64,8 @@ import { cn } from "@/lib/utils";
 import { CategoryChangeModal } from "./CategoryChangeModal";
 import { ContactEmailChangeModal } from "./ContactEmailChangeModal";
 import { PasswordChangeModal } from "./PasswordChangeModal";
+import { WithdrawBlockedModal } from "./WithdrawBlockedModal";
+import { WithdrawModal } from "./WithdrawModal";
 
 /*
  * 피그마 "10_My_Profile"(admix Wireframe) 기준.
@@ -311,6 +313,9 @@ export function ProfileView() {
   const uploadBiz = useUploadBusinessRegistration();
   const cancelBiz = useCancelBusinessRegistration();
   const withdraw = useWithdraw();
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  // 협약이 유지 중인 제휴사 회원은 탈퇴 창 대신 협약 해지 안내.
+  const [withdrawBlocked, setWithdrawBlocked] = useState(false);
   const { confirm, confirmDialog } = useAlertConfirm();
   const { success, error: toastError } = useSonner();
 
@@ -541,31 +546,19 @@ export function ProfileView() {
     }
   };
 
-  const handleWithdraw = async () => {
-    const ok = await confirm({
-      title: "정말 탈퇴하시겠어요?",
-      description: (
-        <>
-          탈퇴하면 계정을{" "}
-          <span className="text-danger">다시 되돌릴 수 없어요.</span>
-          <br />
-          모든 데이터는 <span className="text-gray-800">30일 이내</span>에
-          완전히 지워져요.
-        </>
-      ),
-      confirmText: "탈퇴하기",
-      destructive: true,
-    });
-    if (!ok) return;
+  const handleWithdraw = async (body: { reason?: string }) => {
     try {
-      await withdraw.mutateAsync();
+      const { dueDate } = await withdraw.mutateAsync(body);
+      setWithdrawOpen(false);
+      const [, m, d] = dueDate.split("-").map(Number);
+      success("탈퇴를 신청했어요", `${m}월 ${d}일 전에 로그인하면 복구돼요.`);
       clearUserToken();
       queryClient.removeQueries({ queryKey: authKeys.me });
       router.push("/");
-    } catch {
+    } catch (caught) {
       await confirm({
         title: "회원 탈퇴에 실패했습니다.",
-        description: "잠시 후 다시 시도해 주세요.",
+        description: extractApiError(caught, "잠시 후 다시 시도해 주세요."),
         alertOnly: true,
       });
     }
@@ -1039,12 +1032,29 @@ export function ProfileView() {
         <div className="flex justify-end px-[4px]">
           <button
             type="button"
-            onClick={handleWithdraw}
+            onClick={() =>
+              me.partner_agreement_in_force
+                ? setWithdrawBlocked(true)
+                : setWithdrawOpen(true)
+            }
             className="text-[12px] text-gray-400 underline underline-offset-[3px] sm:text-[13px] transition-colors hover:text-gray-600"
           >
             회원 탈퇴
           </button>
         </div>
+
+        <WithdrawModal
+          open={withdrawOpen}
+          onOpenChange={setWithdrawOpen}
+          pending={withdraw.isPending}
+          onSubmit={handleWithdraw}
+        />
+        <WithdrawBlockedModal
+          open={withdrawBlocked}
+          onOpenChange={setWithdrawBlocked}
+          agreementNo={me.partner_agreement_no}
+          endsOn={me.partner_termination_effective_on}
+        />
 
         <PasswordChangeModal
           open={modal === "password"}

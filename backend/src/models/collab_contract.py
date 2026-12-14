@@ -37,15 +37,34 @@ class CollabContract(Base):
     received_via = Column(String(10), nullable=True)
     submitted_at = Column(DateTime(timezone=True), nullable=True)
     confirmed_at = Column(DateTime(timezone=True), nullable=True)
-    # 매장 전자 서명 — 서명자 이름 · 손 서명 PNG(data URL) · 서명한 때.
-    signer_name = Column(String(100), nullable=True)
-    signature = Column(Text, nullable=True)
+    # 매장 전자 서명한 때. 서명자 이름 · 손 서명은 보관 문서(signed_document)의 담당자 정보에만 둔다(129).
     signed_at = Column(DateTime(timezone=True), nullable=True)
     # 서명한 회원(126) — 매장 하나에 회원이 여럿이라 다른 회원 화면에 누가 서명했는지 보인다.
     signed_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     signed_user = relationship("User", foreign_keys=[signed_user_id])
     # 광고주가 진행을 확정한 때(이 콜라보 계약서 줄이 생긴 때).
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    # 서명한 매장 계약서의 보관 문서(129) — 이 줄을 지워도 문서는 남는다.
+    document = relationship(
+        "SignedDocument",
+        primaryjoin="and_(foreign(SignedDocument.source_id) == CollabContract.id, "
+        "SignedDocument.kind == 'store_contract')",
+        viewonly=True,
+        uselist=False,
+    )
+
+    @property
+    def signer_name(self) -> str | None:
+        """서명자 이름 — 10년이 지나 담당자 정보를 지웠으면 None."""
+        signer = self.document.signer if self.document is not None else None
+        return signer.signer_name if signer is not None else None
+
+    @property
+    def signature(self) -> str | None:
+        """손 서명 PNG(data URL) — 10년이 지나 담당자 정보를 지웠으면 None."""
+        signer = self.document.signer if self.document is not None else None
+        return signer.signature if signer is not None else None
 
 
 class CollabDeal(Base):

@@ -48,10 +48,18 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    # 탈퇴를 신청한(유예 중) 계정을 이 로그인으로 되살렸나(128) — 화면이 "계정을 복구했어요"를 띄운다.
+    restored: bool = False
 
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class WithdrawRequest(BaseModel):
+    """탈퇴 신청 — 사유는 적고 싶은 회원만(선택)."""
+
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -132,6 +140,8 @@ class UserResponse(BaseModel):
     partner_agreement_ended: bool = False
     # 예전 판 협약서에 동의했는지 — 이때도 partner_agreed_at 은 없음으로 와서 새 판에 다시 동의한다.
     partner_agreement_outdated: bool = False
+    # 협약이 유지 중인지(해지해 끝나기 전) — 유지 중이면 탈퇴 대신 협약 해지 안내를 띄운다.
+    partner_agreement_in_force: bool = False
     # 기본협약 전자 서명(078) — 협약서 서명란에 보인다. 서명 도입 전에 동의했으면 비어 있다.
     partner_signer_name: str | None = None
     partner_signer_role: str | None = None

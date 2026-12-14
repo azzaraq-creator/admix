@@ -6,6 +6,27 @@ export interface LoginResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
+  /** 탈퇴를 신청한(30일 유예 중) 계정을 이 로그인으로 되살렸나. */
+  restored?: boolean;
+}
+
+/** 로그인으로 탈퇴 신청 계정을 되살렸을 때 알림(이메일 · 소셜 로그인 같이). */
+export const RESTORED_TOAST = {
+  title: "계정을 복구했어요",
+  detail: "탈퇴 신청을 취소했어요. 예전처럼 이용할 수 있어요.",
+};
+
+/** 가입할 때 같은 이메일 · 전화번호를 쓰는 탈퇴 신청(유예 중) 계정 — 가린 아이디 · 가입 방법 · 지우는 날. */
+export interface WithdrawingAccount {
+  method: string;
+  loginId: string | null;
+  /** YYYY-MM-DD(한국 날짜) */
+  dueDate: string;
+}
+
+export interface AvailabilityCheck {
+  available: boolean;
+  withdrawing: WithdrawingAccount | null;
 }
 
 export interface RegisterPayload {
@@ -115,6 +136,8 @@ export interface MeResponse {
   partner_agreement_ended?: boolean;
   /** 예전 판 협약서에 동의 — 이때도 partner_agreed_at 은 null 로 와서 새 판에 다시 동의한다(11-18). */
   partner_agreement_outdated?: boolean;
+  /** 협약이 유지 중(해지해 끝나기 전) — 이때는 탈퇴 대신 협약 해지 안내 창을 띄운다. */
+  partner_agreement_in_force?: boolean;
   /** 기본협약 전자 서명(078) — 협약서 서명란에 보인다. 서명 도입 전에 동의했으면 비어 있다. */
   partner_signer_name?: string | null;
   partner_signer_role?: string | null;
@@ -165,17 +188,17 @@ export const authApi = {
       .then((r) => r.data),
   checkEmailAvailable: (email: string) =>
     api
-      .get<{ available: boolean }>("/auth/register/email-available", {
+      .get<AvailabilityCheck>("/auth/register/email-available", {
         params: { email },
       })
-      .then((r) => r.data.available),
+      .then((r) => ({ ...r.data, withdrawing: r.data.withdrawing ?? null })),
   /** 회원정보 단계 전화번호 중복 확인. SNS 가입(로그인 상태)은 본인 번호를 제외한다. */
   checkPhoneAvailable: (phone: string) =>
     api
-      .get<{ available: boolean }>("/auth/register/phone-available", {
+      .get<AvailabilityCheck>("/auth/register/phone-available", {
         params: { phone },
       })
-      .then((r) => r.data.available),
+      .then((r) => ({ ...r.data, withdrawing: r.data.withdrawing ?? null })),
   requestEmailVerification: (email: string) =>
     api.post("/auth/email/verify/request", { email }),
   confirmEmailVerification: (email: string, code: string) =>
@@ -239,5 +262,9 @@ export const authApi = {
     }),
   updateProfile: (payload: ProfileUpdatePayload) =>
     api.patch<MeResponse>("/auth/me", payload).then((r) => r.data),
-  withdraw: () => api.delete("/auth/me"),
+  /** 탈퇴 신청(사유와 함께) — 30일 뒤 계정을 지운다. dueDate = 지우는 날(YYYY-MM-DD). */
+  withdraw: (body: { reason?: string }) =>
+    api
+      .delete<{ dueDate: string }>("/auth/me", { data: body })
+      .then((r) => r.data),
 };

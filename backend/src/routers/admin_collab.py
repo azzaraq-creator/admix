@@ -25,7 +25,9 @@ from src.services import (
     kakao_template_service,
     mail_template_service,
     member_service,
+    member_withdrawal_service,
     partners_service,
+    signed_document_service,
 )
 from src.utils.deps import require_permission
 from src.utils.download import attachment
@@ -102,6 +104,50 @@ def list_members(
 def lookup_member(code: str = Query(..., min_length=1), _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """고유번호(P-0001)로 회원 미리 보기 — 매장에 연결하기 전 확인."""
     return partners_service.admin_lookup_member(db, code)
+
+
+@router.get("/withdrawals")
+def list_partner_withdrawals(
+    state: str = Query(default="pending"),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """탈퇴 회원(128) — 콜라보 관리자는 제휴사 회원만."""
+    out = member_withdrawal_service.admin_list(
+        db, state=state, category="partner", keyword=keyword, page=page, page_size=page_size
+    )
+    return {**out, "counts": member_withdrawal_service.admin_counts(db, "partner")}
+
+
+@router.get("/withdrawals/{user_id}/records")
+def partner_withdrawal_records(user_id: uuid.UUID, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """탈퇴한 제휴사 회원 한 명의 문의 · 접속 기록."""
+    return member_withdrawal_service.member_records(db, user_id, category="partner")
+
+
+@router.get("/documents")
+def list_signed_documents(
+    kind: str = Query(default="agreement"),
+    state: str | None = Query(default=None),
+    keyword: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """협약서 · 계약서 보관(129) — 기본협약서 · 콜라보 매장 계약서. 탈퇴한 회원 것도 남는다."""
+    return signed_document_service.admin_list(
+        db, kind=kind, state=state, keyword=keyword, page=page, page_size=page_size
+    )
+
+
+@router.get("/documents/{document_id}")
+def get_signed_document(document_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """문서 한 장 + 담당자 정보(10년 지나 지웠으면 null)."""
+    return signed_document_service.admin_get(db, document_id)
 
 
 @router.get("/members/{member_id}")

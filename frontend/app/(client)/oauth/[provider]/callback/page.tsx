@@ -5,7 +5,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 
 import { COLLAB_SIGNUP_QUERY } from "@/app/(client)/(auth)/signup/_components/CategoryStep";
 import { resetPartnerResume } from "@/app/(client)/partners/_components/PartnerResumeModal";
-import { authApi, takeSnsReturn } from "@/hooks/auth";
+import { RESTORED_TOAST, authApi, takeSnsReturn } from "@/hooks/auth";
+import { useSonner } from "@/hooks/useSonner";
 import { PARTNERS_DASHBOARD_HREF } from "@/lib/partners";
 import { setTokens } from "@/lib/userToken";
 
@@ -23,6 +24,7 @@ function OAuthCallback() {
   const code = search.get("code");
   const [exchangeFailed, setExchangeFailed] = useState(false);
   const ran = useRef(false);
+  const { success: toastSuccess } = useSonner();
 
   useEffect(() => {
     if (!code || !PROVIDER_LABEL[provider] || ran.current) return;
@@ -33,6 +35,8 @@ function OAuthCallback() {
       .snsExchange(provider, code, state)
       .then(async (res) => {
         setTokens(res.access_token, res.refresh_token, true);
+        // 탈퇴를 신청한(30일 유예 중) 계정이면 서버가 로그인하며 되살렸다.
+        if (res.restored) toastSuccess(RESTORED_TOAST.title, RESTORED_TOAST.detail);
         // 소셜 콜백은 로그인/재로그인 공통 진입이라 승계하지 않는다.
         // 소셜 신규 가입 승계는 가입 완료 지점(SnsSignupForm)에서 수행.
         // 인증된(수신 가능한) 이메일이 없는 소셜 가입은 이메일 인증 화면으로.
@@ -58,7 +62,7 @@ function OAuthCallback() {
         );
       })
       .catch(() => setExchangeFailed(true));
-  }, [code, provider, search, router]);
+  }, [code, provider, search, router, toastSuccess]);
 
   const failed = !code || !PROVIDER_LABEL[provider] || exchangeFailed;
 

@@ -6,6 +6,11 @@ import type {
   BizLicenseZipParams,
 } from "@/lib/bizLicense";
 import type { MemberCategory } from "@/lib/memberCategory";
+import type {
+  WithdrawalPage,
+  WithdrawalParams,
+  WithdrawalRecords,
+} from "@/lib/withdrawal";
 
 export interface MemberListParams extends AdminListParams {
   biz_status?: string;
@@ -153,6 +158,16 @@ export const membersApi = {
   bizLicenses: (params: BizLicenseParams) =>
     api
       .get<BizLicensePage>("/admin/members/business-registrations", { params })
+      .then((r) => r.data),
+  /** 탈퇴 회원(128) — 탈퇴 중 · 탈퇴 완료, 모든 회원 유형. */
+  withdrawals: (params: WithdrawalParams) =>
+    api
+      .get<WithdrawalPage>("/admin/members/withdrawals", { params })
+      .then((r) => r.data),
+  /** 탈퇴 회원 한 명의 문의 · 접속 기록 */
+  withdrawalRecords: (userId: string) =>
+    api
+      .get<WithdrawalRecords>(`/admin/members/withdrawals/${userId}/records`)
       .then((r) => r.data),
   /** 조건에 맞는 사업자등록증 전부를 zip 하나로. */
   bizLicensesZip: (params: BizLicenseZipParams) =>

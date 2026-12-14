@@ -50,7 +50,7 @@ _BIZ = {
     "rejected": "인증 반려",
     "provisional": "임시 승인",  # 콜라보 어드민 현장 임시 승인(069)
 }
-_STATUS = {"active": "정상", "withdrawn": "탈퇴", "sanctioned": "제재", "dormant": "휴면"}
+_STATUS = {"active": "정상", "withdrawn": "탈퇴", "withdrawing": "탈퇴 중", "sanctioned": "제재", "dormant": "휴면"}
 
 
 def _fmt_date(dt) -> str:
@@ -242,8 +242,15 @@ def get_member(db: Session, user_id: uuid.UUID) -> dict:
 
 
 def update_member(db: Session, user_id: uuid.UUID, data: MemberUpdate) -> dict:
+    from src.services import member_withdrawal_service as mw
+
     user = _get_user(db, user_id)
     fields = data.model_dump(exclude_unset=True)
+    # 탈퇴 신청(유예)은 회원이 하는 것 — 관리자가 그 상태로 바꾸지 않는다. 유예 중 회원을 다른 상태로 바꾸면 되살린 것으로 남긴다.
+    if fields.get("status") == mw.WITHDRAWING and user.status != mw.WITHDRAWING:
+        raise HTTPException(status_code=400, detail="탈퇴 신청은 회원이 직접 해요.")
+    if user.status == mw.WITHDRAWING and fields.get("status") not in (None, mw.WITHDRAWING):
+        mw.restore(db, user)
     for field, value in fields.items():
         # 마케팅 동의는 받을 방법(083)과 함께 맞춘다 — 방법 없이 켜면 문자 · 이메일 둘 다.
         if field == "marketing_consent":
@@ -297,6 +304,9 @@ def _recompute_sanction_status(db: Session, user: User) -> None:
         )
         .count()
     )
+    # 탈퇴 신청(유예) · 탈퇴 상태는 제재로 덮지 않는다.
+    if user.status in ("withdrawing", "withdrawn"):
+        return
     if active > 0:
         user.status = "sanctioned"
     elif user.status == "sanctioned":

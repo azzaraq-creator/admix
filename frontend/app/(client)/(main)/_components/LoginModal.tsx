@@ -19,7 +19,14 @@ import {
 
 import { ChevronRightIcon, EyeIcon, XIcon } from "@/components/icons";
 import { LogoFullDark } from "@/components/icons/LogoFull";
-import { authApi, authKeys, useLogin, useSnsLogin } from "@/hooks/auth";
+import {
+  RESTORED_TOAST,
+  authApi,
+  authKeys,
+  useLogin,
+  useSnsLogin,
+} from "@/hooks/auth";
+import { useSonner } from "@/hooks/useSonner";
 import { getUserToken, setTokens } from "@/lib/userToken";
 import { PARTNERS_DASHBOARD_HREF } from "@/lib/partners";
 import { resetPartnerResume } from "@/app/(client)/partners/_components/PartnerResumeModal";
@@ -90,6 +97,7 @@ export function LoginModal({
   const queryClient = useQueryClient();
   const open = useLoginModalOpen();
   const loginMutation = useLogin();
+  const { success: toastSuccess } = useSonner();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -150,6 +158,8 @@ export function LoginModal({
         remember: keepLoggedIn,
       });
       setTokens(res.access_token, res.refresh_token, keepLoggedIn);
+      // 탈퇴를 신청한(30일 유예 중) 계정이면 서버가 로그인하며 되살렸다.
+      if (res.restored) toastSuccess(RESTORED_TOAST.title, RESTORED_TOAST.detail);
       // 갈 주소를 받고 열린 창(콜라보 소개 "의뢰서 작성하기")이면 회원 정보를 받기 전에 "옮겨 가는 중"을 켠다 —
       // 회원 정보가 들어오면 보던 소개 화면이 광고주를 대시보드로 보내려 해서다(PartnersHome).
       const next = takeLoginNext();

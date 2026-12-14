@@ -42,6 +42,10 @@ import {
   SideButton,
   SignupCard,
 } from "./signupUi";
+import {
+  useWithdrawingPrompt,
+  withdrawingFieldError,
+} from "./useWithdrawingPrompt";
 
 export type SignupInfo = {
   password: string;
@@ -143,6 +147,12 @@ export function InfoStep({
   const [fileError, setFileError] = useState("");
   // "다음"에서 확인한 전화번호 중복 결과 — 확인한 번호와 같을 때만 보여 준다.
   const [duplicatePhone, setDuplicatePhone] = useState<string | null>(null);
+  // 탈퇴를 신청한(유예 중) 계정의 번호 — 복구하지 않고 닫았을 때 칸 아래 글.
+  const [withdrawingPhone, setWithdrawingPhone] = useState<{
+    phone: string;
+    message: string;
+  } | null>(null);
+  const withdrawing = useWithdrawingPrompt();
   const [checkingPhone, setCheckingPhone] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
@@ -193,7 +203,20 @@ export function InfoStep({
     // 전화번호 중복을 약관 단계(가입 요청)까지 미루지 않고 여기서 먼저 확인한다.
     setCheckingPhone(true);
     try {
-      if (!(await authApi.checkPhoneAvailable(values.phone))) {
+      const check = await authApi.checkPhoneAvailable(values.phone);
+      if (check.withdrawing) {
+        const answer = await withdrawing.ask(check.withdrawing, {
+          kind: "phone",
+          canContinue: false,
+        });
+        if (answer === "close")
+          setWithdrawingPhone({
+            phone: values.phone,
+            message: withdrawingFieldError("phone", check.withdrawing),
+          });
+        return;
+      }
+      if (!check.available) {
         setDuplicatePhone(values.phone);
         return;
       }
@@ -203,11 +226,14 @@ export function InfoStep({
       setCheckingPhone(false);
     }
     setDuplicatePhone(null);
+    setWithdrawingPhone(null);
     onNext(values);
   };
 
   const phoneServerError =
-    duplicatePhone !== null && values.phone === duplicatePhone
+    withdrawingPhone !== null && values.phone === withdrawingPhone.phone
+      ? withdrawingPhone.message
+      : duplicatePhone !== null && values.phone === duplicatePhone
       ? "이미 가입된 전화번호입니다."
       : serverError?.field === "phone" && values.phone === initial.phone
         ? serverError.message
@@ -606,6 +632,7 @@ export function InfoStep({
 
         <PrimaryAction type="submit" label="다음" pending={checkingPhone} />
       </form>
+      {withdrawing.dialog}
     </SignupCard>
   );
 }

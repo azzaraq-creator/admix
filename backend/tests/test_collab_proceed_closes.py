@@ -298,7 +298,7 @@ def test_reopen_resets_proceed(db: Session, partner: User):  # noqa: F811
         for r in db.query(CollabContract).filter(CollabContract.collab_id == uuid.UUID(cid), CollabContract.party == "store")
     }
     signed = rows[_pid(db, cid, a)]
-    signed.status, signed.signer_name, signed.signed_at = "signed", "김사장", datetime.now(timezone.utc)
+    signed.status, signed.signed_at = "signed", datetime.now(timezone.utc)
     db.commit()
 
     out = cs.admin_update(db, cid, {"recruit_closed": False})

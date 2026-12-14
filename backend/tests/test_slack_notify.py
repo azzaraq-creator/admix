@@ -15,6 +15,7 @@ from src.models.collab import Collab, CollabParticipant
 from src.models.collab_contract import CollabContract
 from src.models.member_profile import BusinessRegistration
 from src.models.partners_store import PartnersStoreRequest
+from src.models.signed_document import SignedDocument
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
 from src.services import advertiser_brand_service as bs
 from src.services import collab_contract_service as cc
@@ -132,6 +133,7 @@ def test_proceed_and_store_contract(db: Session, made, stores, sent):  # noqa: F
     finally:
         db.rollback()
         db.delete(db.get(User, owner.id))
+        db.query(SignedDocument).filter(SignedDocument.member_id == owner.id).delete(synchronize_session=False)
         db.commit()
 
 

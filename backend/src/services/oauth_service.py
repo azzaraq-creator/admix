@@ -111,7 +111,10 @@ def _ensure_not_sanctioned(user: User | None) -> None:
         raise HTTPException(status_code=403, detail="서비스 이용이 제한되었습니다.")
 
 
-def login_with_provider(db: Session, provider: str, code: str, state: str) -> User:
+def login_with_provider(db: Session, provider: str, code: str, state: str) -> tuple[User, bool]:
+    """소셜 로그인 — (회원, 탈퇴 신청한 계정을 되살렸나). 처음 보는 소셜 계정이면 새 회원을 만든다."""
+    from src.services import member_withdrawal_service as mw
+
     token_data = _exchange_code(provider, code, state)
     access_token = token_data.get("access_token")
     if not access_token:
@@ -128,12 +131,18 @@ def login_with_provider(db: Session, provider: str, code: str, state: str) -> Us
     )
     if account is not None:
         user = db.query(User).filter(User.id == account.user_id).first()
+        if user is not None and mw.is_due(user):
+            # 유예가 끝난 계정 — 지우고 처음 가입처럼 새로 만든다.
+            mw.finalize(db, user)
+            account = None
+    if account is not None:
         _ensure_not_sanctioned(user)
+        restored = mw.on_login(db, user)
         account.access_token = access_token
         account.refresh_token = token_data.get("refresh_token")
         db.commit()
         db.refresh(user)
-        return user
+        return user, restored
 
     # 소셜 계정은 provider_id 로만 식별한다. 같은 이메일의 이메일가입/타 소셜 계정과
     # 병합하지 않고 별개 계정으로 관리(login_id = provider 네임스페이스).
@@ -161,7 +170,7 @@ def login_with_provider(db: Session, provider: str, code: str, state: str) -> Us
     )
     db.commit()
     db.refresh(user)
-    return user
+    return user, False
 
 
 def complete_sns_signup(
@@ -202,10 +211,15 @@ def complete_sns_signup(
         user.member_category = member_category
     auth_service.set_marketing(user, marketing_consent, marketing_sms, marketing_email)
     if phone:
+        from src.services import member_withdrawal_service as mw
+
+        mw.find_pending(db, phone=phone)
         taken = (
             db.query(User).filter(User.phone == phone, User.id != user.id).first()
         )
         if taken:
+            if taken.status == mw.WITHDRAWING:
+                raise HTTPException(status_code=409, detail=auth_service.WITHDRAWING_PHONE)
             raise HTTPException(status_code=409, detail="이미 가입된 전화번호입니다.")
         user.phone = phone
     # 보내지 않은 값은 건드리지 않는다(예전 클라이언트·소셜 프로필 이름 보존).

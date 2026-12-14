@@ -42,6 +42,7 @@ from src.models.user import User
 from src.services import collab_request_service as rs
 from src.services import collab_service as cs
 from src.services import partners_service as ps
+from src.services import signed_document_service as sds
 from src.services import slack_notify
 
 logger = logging.getLogger(__name__)
@@ -803,11 +804,12 @@ def public_sign(db: Session, user: User, token: str, signer_name: str | None, si
     name = (signer_name or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="서명하는 분 이름을 적어 주세요.")
-    row.signer_name = name[:100]
-    row.signature = _check_signature(signature or "")
+    sig = _check_signature(signature or "")
     row.signed_at = _now()
     row.signed_user_id = user.id
     row.status = "signed"
+    # 서명자 이름 · 손 서명은 보관 문서의 담당자 정보로(129) — 콜라보 · 매장을 지워도 문서는 남는다.
+    sds.record_store_contract(db, row, user, signer_name=name[:100], signature=sig)
     db.commit()
     collab = db.get(Collab, row.collab_id)
     if collab is not None:

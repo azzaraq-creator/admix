@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from src.database import SessionLocal
 from src.models.collab import Collab, CollabParticipant
 from src.models.partners_store import PartnersStore
+from src.models.signed_document import SignedDocument
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
 from src.services import collab_cancel_mail, collab_confirm_mail, collab_contract_mail, collab_notice_mail
 from src.services import collab_open_kakao, collab_open_mail, collab_request_service
@@ -109,6 +110,7 @@ def people(db: Session):
     for u in (a, b):
         if db.get(User, u.id) is not None:
             db.delete(u)
+    db.query(SignedDocument).filter(SignedDocument.member_id.in_([a.id, b.id])).delete(synchronize_session=False)
     db.commit()
 
 

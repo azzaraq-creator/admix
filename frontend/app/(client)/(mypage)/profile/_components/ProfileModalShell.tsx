@@ -31,6 +31,7 @@ export function ProfileModalShell({
   description,
   children,
   submitLabel = "변경",
+  submitVariant = "primary",
   submitDisabled = false,
   submitPending = false,
   pendingLabel,
@@ -39,9 +40,11 @@ export function ProfileModalShell({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   children: ReactNode;
   submitLabel?: string;
+  /** 되돌리기 어려운 동작(탈퇴)은 빨간 버튼 */
+  submitVariant?: "primary" | "danger";
   submitDisabled?: boolean;
   submitPending?: boolean;
   /** 처리 중 버튼 문구(없으면 submitLabel 그대로). */
@@ -70,9 +73,9 @@ export function ProfileModalShell({
               {title}
             </Modal.Heading>
             {description && (
-              <p className="text-[13px] leading-[20px] text-gray-500 max-sm:text-[12px] max-sm:leading-[18px]">
+              <div className="text-[13px] leading-[20px] text-gray-500 max-sm:text-[12px] max-sm:leading-[18px]">
                 {description}
-              </p>
+              </div>
             )}
           </Modal.Header>
 
@@ -91,7 +94,7 @@ export function ProfileModalShell({
             <Modal.Footer className="mt-[24px] p-0 max-sm:mt-[20px]">
               <Button
                 type="submit"
-                variant="primary"
+                variant={submitVariant}
                 fullWidth
                 isDisabled={submitDisabled}
                 isPending={submitPending}

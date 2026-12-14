@@ -8,6 +8,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from src.models.signed_document import SignedDocument
 from src.models.user import PARTNER_AGREEMENT_VERSION
 from src.services import partners_service as ps
 
@@ -147,9 +148,7 @@ def test_agreement_records_pile_up(db: Session, partner):  # noqa: F811
     partner.partner_agreed_at = datetime.now(timezone.utc) - timedelta(days=400)
     partner.partner_termination_effective_on = datetime.now(KST).date()
     db.commit()
-    db.query(ps.PartnerAgreementRecord).filter_by(user_id=partner.id).update(
-        {"agreed_at": partner.partner_agreed_at}
-    )
+    db.query(SignedDocument).filter_by(member_id=partner.id).update({"signed_at": partner.partner_agreed_at})
     db.commit()
     second = ps.agree(db, partner, PARTNER_AGREEMENT_VERSION, "김철수", "delegate", _SIGNATURE, ip="10.0.0.5")
     new, old = ps.agreement_records(db, partner)

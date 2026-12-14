@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from src.config import get_settings
 from src.models.member_profile import BusinessRegistration, MemberSanction
-from src.models.proposal import Proposal
 from src.models.user import EmailVerification, PasswordReset, RefreshToken, User
 from src.models.user_login_log import UserLoginLog
 from src.utils.security import (
@@ -67,6 +66,11 @@ def issue_tokens(
     return access, refresh
 
 
+# 탈퇴를 신청한(유예 중) 계정과 겹칠 때 — 가입 화면은 먼저 이메일 · 번호 확인에서 복구 창을 띄우고, 이건 그 뒤 마지막 검사.
+WITHDRAWING_EMAIL = "탈퇴를 신청한 계정의 이메일이에요. 그 계정으로 로그인하면 복구돼요."
+WITHDRAWING_PHONE = "탈퇴를 신청한 계정의 전화번호예요. 그 계정으로 로그인하면 복구돼요."
+
+
 def register(
     db: Session,
     email: str,
@@ -85,9 +89,19 @@ def register(
         raise HTTPException(status_code=400, detail="이메일 인증이 필요합니다.")
     # 제휴사(콜라보) 매장 정보는 계정을 만들기 전에 먼저 확인한다(빠졌으면 계정도 만들지 않는다).
     store = clean_partner_store_info(store_info) if member_category == "partner" else None
-    if db.query(User).filter(User.login_id == email).first():
+    from src.services import member_withdrawal_service as mw
+
+    # 유예가 끝났는데 아직 안 지운 계정은 여기서 지우고 본다(가입이 막히지 않게).
+    mw.find_pending(db, email=email, phone=phone)
+    taken = db.query(User).filter(User.login_id == email).first()
+    if taken:
+        if taken.status == mw.WITHDRAWING:
+            raise HTTPException(status_code=409, detail=WITHDRAWING_EMAIL)
         raise HTTPException(status_code=409, detail="이미 가입된 이메일입니다.")
-    if phone and db.query(User).filter(User.phone == phone).first():
+    taken = db.query(User).filter(User.phone == phone).first() if phone else None
+    if taken:
+        if taken.status == mw.WITHDRAWING:
+            raise HTTPException(status_code=409, detail=WITHDRAWING_PHONE)
         raise HTTPException(status_code=409, detail="이미 가입된 전화번호입니다.")
     user = User(
         login_id=email,
@@ -217,18 +231,25 @@ def update_profile(
     return user
 
 
-def authenticate(db: Session, email: str, password: str) -> User:
+def authenticate(db: Session, email: str, password: str) -> tuple[User, bool]:
+    """이메일 · 비밀번호 로그인. 탈퇴를 신청한(유예 중) 계정이면 되살린다 — (회원, 되살렸나)."""
+    from src.services import member_withdrawal_service as mw
+
     user = db.query(User).filter(User.login_id == email).first()
     if user is None or user.password is None or not verify_password(password, user.password):
         raise HTTPException(status_code=401, detail="이메일 또는 비밀번호가 올바르지 않습니다.")
+    restored = mw.on_login(db, user)
     ensure_can_sign_in(db, user)
-    return user
+    return user, restored
 
 
 def ensure_can_sign_in(db: Session, user: User) -> None:
-    """로그인해도 되는 계정인지 — 탈퇴 · 지금 제재 중이면 403. 로그인과 계정 전환이 같이 쓴다."""
+    """로그인해도 되는 계정인지 — 탈퇴 · 탈퇴 신청 · 지금 제재 중이면 403. 로그인과 계정 전환이 같이 쓴다.
+    탈퇴 신청(유예 중) 계정은 로그인이 먼저 되살린다(authenticate) — 계정 전환으로는 되살리지 않는다."""
     if user.status == "withdrawn":
         raise HTTPException(status_code=403, detail="탈퇴한 계정입니다.")
+    if user.status == "withdrawing":
+        raise HTTPException(status_code=403, detail="탈퇴를 신청한 계정입니다.")
     # 제재는 status 플래그가 아니라 제재 기간(오늘이 start_date~end_date 사이)으로 판정.
     # end_date 없음 = 무기한. 미래 제재/종료된 제재는 로그인 차단하지 않는다.
     today = date.today()
@@ -272,13 +293,11 @@ def switch_account(
     return issue_tokens(db, target, remember=remember)
 
 
-def withdraw(db: Session, user: User) -> None:
-    db.query(Proposal).filter(
-        Proposal.member_id == user.id, Proposal.status == "new"
-    ).delete(synchronize_session=False)
-    db.flush()
-    db.delete(user)
-    db.commit()
+def withdraw(db: Session, user: User, *, reason: str | None = None) -> datetime:
+    """탈퇴 신청 — 바로 지우지 않고 30일 유예(128). 계정을 지우는 때를 돌려준다."""
+    from src.services import member_withdrawal_service as mw
+
+    return mw.request(db, user, reason=reason)
 
 
 def rotate_refresh_token(
@@ -300,7 +319,7 @@ def rotate_refresh_token(
     if row.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="만료되었거나 폐기된 토큰입니다.")
     user = db.query(User).filter(User.id == row.user_id).first()
-    if user is None:
+    if user is None or user.status == "withdrawing":
         raise HTTPException(status_code=401, detail="사용자를 찾을 수 없습니다.")
     row.revoked = True
     db.commit()
