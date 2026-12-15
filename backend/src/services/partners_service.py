@@ -291,6 +291,23 @@ def is_partnered(store: PartnersStore) -> bool:
     return bool(store.members) or store.partnered_at is not None
 
 
+def store_keyword_clause(kw: str):
+    """매장 찾기 — 매장명 · 주소 · 동네 · 매장 ID(소문자 · 하이픈 없이도) · 연결 회원(고유번호 · 아이디 · 이름)."""
+    like = f"%{kw}%"
+    return or_(
+        PartnersStore.name.ilike(like),
+        PartnersStore.address.ilike(like),
+        PartnersStore.district.ilike(like),
+        PartnersStore.store_code.ilike(like),
+        PartnersStore.store_code == normalize_store_code(kw),
+        PartnersStore.members.any(
+            PartnersStoreMember.user.has(
+                or_(User.partner_code.ilike(like), User.login_id.ilike(like), User.name.ilike(like))
+            )
+        ),
+    )
+
+
 def partnered_clause():
     """is_partnered 의 쿼리 조건(PartnersStore)."""
     return or_(PartnersStore.members.any(), PartnersStore.partnered_at.isnot(None))
@@ -1575,22 +1592,7 @@ def admin_list(
     )
     kw = (keyword or "").strip()
     if kw:
-        like = f"%{kw}%"
-        q = q.filter(
-            or_(
-                PartnersStore.name.ilike(like),
-                PartnersStore.address.ilike(like),
-                PartnersStore.district.ilike(like),
-                PartnersStore.store_code.ilike(like),
-                # 매장 ID 는 소문자 · 하이픈 없이 쳐도 찾는다.
-                PartnersStore.store_code == normalize_store_code(kw),
-                PartnersStore.members.any(
-                    PartnersStoreMember.user.has(
-                        or_(User.partner_code.ilike(like), User.login_id.ilike(like), User.name.ilike(like))
-                    )
-                ),
-            )
-        )
+        q = q.filter(store_keyword_clause(kw))
     if status in ("active", "hidden"):
         q = q.filter(PartnersStore.status == status)
     # 협업 확정 매장(yes) = 연결 회원이 있거나 회원 없이 협업 확정한 매장(130), 아니면(no) 영업 기록에만 있는 매장.

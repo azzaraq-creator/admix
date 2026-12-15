@@ -1,12 +1,21 @@
 "use client";
 
-import { Button, Card, Chip, Input, Tabs, Tooltip } from "@heroui/react";
+import {
+  Button,
+  Card,
+  Checkbox,
+  Chip,
+  Input,
+  Tabs,
+  Tooltip,
+} from "@heroui/react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { HeroSelect } from "@/app/admin/(main)/media/_components/heroFields";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { MaskIcon } from "@/components/common/MaskIcon";
@@ -16,6 +25,7 @@ import {
   type TableColumn,
 } from "@/components/common/Table/CommonTable";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
+import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
 import {
@@ -29,6 +39,8 @@ import { bizStatusLabel } from "@/lib/bizStatus";
 import { isOptimizable, mediaSrc } from "@/lib/media";
 import { openFileInNewTab } from "@/lib/openFileInNewTab";
 import { saveBlob } from "@/lib/saveBlob";
+import { cn } from "@/lib/utils";
+import { makeZip, uniqueName, type ZipEntry } from "@/lib/zip";
 
 import { CollabPageHead, PageNav } from "../collab/_components/collabUi";
 
@@ -37,8 +49,9 @@ type View = "list" | "card";
 /** 한 쪽에 보이는 수 — 목록은 20줄, 카드는 넓은 화면 4줄 × 3. */
 const PAGE_SIZE: Record<View, number> = { list: 20, card: 12 };
 
-/** 전체 다운로드 중일 때 saving 값(회원 하나를 받을 땐 그 회원 id). */
+/** 전체 · 선택 다운로드 중일 때 saving 값(회원 하나를 받을 땐 그 회원 id). */
 const ALL = "__all__";
+const SELECTED = "__selected__";
 
 const isImage = (url: string) => /\.(png|jpe?g|gif|webp)$/i.test(url);
 
@@ -77,7 +90,7 @@ async function fileErrorMessage(err: unknown) {
 /**
  * 사업자등록증 모아 보기(2026-11-26 사용자: "사업자등록증을 따로 모아서 볼 수 있는 메뉴") — admix · 콜라보 어드민이 같이 쓴다.
  * 조건(회원 유형 · 상태 · 검색) → 목록 | 카드(같은 날 "리스트 형식으로 볼 수 있게") → 쪽 번호. 최근 올린 것부터.
- * 하나씩 다운로드 · 전체 다운로드(zip, 지금 조건에 맞는 것 전부). 파일 이름은 "회원 유형_상호(없으면 회원 이름)_사업자등록증.확장자"
+ * 하나씩 다운로드 · 고른 것 다운로드(표 · 카드에서 고르기, 여럿이면 화면에서 zip) · 전체 다운로드(zip, 지금 조건에 맞는 것 전부). 파일 이름은 "회원 유형_상호(없으면 회원 이름)_사업자등록증.확장자"
  * — 서버가 정해 준다(downloadName). 등록증 보기는 새 탭, 이름을 누르면 그 회원 상세. 인증 처리는 회원 상세에서 한다.
  */
 export function BizLicenseBoard({
@@ -107,7 +120,19 @@ export function BizLicenseBoard({
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
   const [saving, setSaving] = useState<string | null>(null);
+  // 고른 등록증 — 쪽 · 보기 방식 · 조건을 바꿔도 남는다(여러 번 찾아 모아 받기).
+  const [selected, setSelected] = useState<BizLicenseItem[]>([]);
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
   const { alert, confirmDialog } = useAdminConfirm();
+  const { error } = useSonner();
+  const isPicked = (item: BizLicenseItem) =>
+    selected.some((s) => s.memberId === item.memberId);
+  const togglePick = (item: BizLicenseItem) =>
+    setSelected((prev) =>
+      prev.some((s) => s.memberId === item.memberId)
+        ? prev.filter((s) => s.memberId !== item.memberId)
+        : [...prev, item],
+    );
 
   const filterParams: BizLicenseZipParams = {
     category: category || undefined,
@@ -182,6 +207,45 @@ export function BizLicenseBoard({
   const downloadAll = () =>
     save(ALL, () => loadZip(zipParams), `사업자등록증_${today()}.zip`);
 
+  /** 고른 것 — 한 장이면 그 파일, 여럿이면 화면에서 zip 으로 묶는다(상태와 상관없이 고른 그대로). */
+  const downloadSelected = async () => {
+    if (saving || selected.length === 0) return;
+    if (selected.length === 1) {
+      const [item] = selected;
+      await save(SELECTED, () => loadFile(item), item.downloadName);
+      return;
+    }
+    setSaving(SELECTED);
+    setProgress({ done: 0, total: selected.length });
+    try {
+      const used = new Set<string>();
+      const entries: ZipEntry[] = [];
+      let failedCount = 0;
+      for (const [i, item] of selected.entries()) {
+        try {
+          const blob = await loadFile(item);
+          entries.push({
+            name: uniqueName(item.downloadName, used),
+            data: new Uint8Array(await blob.arrayBuffer()),
+          });
+        } catch {
+          failedCount += 1;
+        }
+        setProgress({ done: i + 1, total: selected.length });
+      }
+      if (entries.length === 0) {
+        error("다운로드하지 못했어요", "파일을 하나도 받지 못했어요.");
+        return;
+      }
+      saveBlob(makeZip(entries), `사업자등록증_선택_${today()}.zip`);
+      if (failedCount > 0)
+        error(`${failedCount}장은 받지 못했어요`, "나머지는 내려받았어요.");
+    } finally {
+      setSaving(null);
+      setProgress(undefined);
+    }
+  };
+
   const filters = [
     {
       key: "category",
@@ -215,7 +279,7 @@ export function BizLicenseBoard({
           </Button>
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
             isPending={saving === item.memberId}
             onPress={() => void downloadOne(item)}
           >
@@ -340,7 +404,7 @@ export function BizLicenseBoard({
               </span>
               장
             </p>
-            <div className="flex items-center gap-[8px]">
+            <div className="flex flex-wrap items-center justify-end gap-[8px]">
               <Tabs
                 selectedKey={view}
                 onSelectionChange={(key) => {
@@ -370,13 +434,36 @@ export function BizLicenseBoard({
               </Tabs>
               {/* 조건이 있으면 그 조건에 맞는 것만 담는다 — 이름도 "N장 다운로드"로(N = zip 에 담기는 수).
                   상태를 고르지 않았으면 검토 완료만 담고, 올려 두면 Tooltip 으로 알린다(11-27 사용자). */}
+              {selected.length > 0 && saving !== SELECTED && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-disabled"
+                  onPress={() => setSelected([])}
+                >
+                  선택 풀기
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                isDisabled={selected.length === 0 || !!saving}
+                isPending={saving === SELECTED}
+                onPress={() => void downloadSelected()}
+              >
+                <Download className="size-[16px]" />
+                {saving === SELECTED && progress
+                  ? `받는 중 ${progress.done}/${progress.total}`
+                  : selected.length > 0
+                    ? `선택 ${selected.length.toLocaleString()}장 다운로드`
+                    : "선택 다운로드"}
+              </Button>
               <Tooltip
                 delay={300}
                 closeDelay={0}
                 isDisabled={!verifiedOnly}
               >
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   // 새 조건 결과를 받는 동안엔 막는다 — 앞 조건의 장 수가 보이는 사이에 다른 것을 담지 않게.
                   isDisabled={
                     zipCount === 0 ||
@@ -411,6 +498,8 @@ export function BizLicenseBoard({
                   <li key={item.memberId}>
                     <LicenseRow
                       item={item}
+                      picked={isPicked(item)}
+                      onPick={() => togglePick(item)}
                       categoryLabel={categoryOf(item)}
                       href={hrefOf(item)}
                       onOpen={() => void openFile(item)}
@@ -429,6 +518,9 @@ export function BizLicenseBoard({
                   pageSize={pageSize}
                   useSearch={false}
                   framed={false}
+                  useCheckbox
+                  selected={selected}
+                  onChangeSelected={setSelected}
                 />
               </div>
             </>
@@ -439,6 +531,8 @@ export function BizLicenseBoard({
                 <li key={item.memberId}>
                   <LicenseCard
                     item={item}
+                    picked={isPicked(item)}
+                    onPick={() => togglePick(item)}
                     categoryLabel={categoryOf(item)}
                     href={hrefOf(item)}
                     onOpen={() => void openFile(item)}
@@ -476,8 +570,38 @@ function StatusChip({ status }: { status: string }) {
   );
 }
 
+/** 휴대폰 줄 · 카드 고르기 — 표의 고르기 칸과 같은 HeroUI Checkbox. */
+function PickCheckbox({
+  item,
+  picked,
+  onPick,
+  className,
+}: {
+  item: BizLicenseItem;
+  picked: boolean;
+  onPick: () => void;
+  className?: string;
+}) {
+  return (
+    <Checkbox
+      aria-label={`${item.name} 사업자등록증 고르기`}
+      isSelected={picked}
+      onChange={onPick}
+      className={cn(HEROUI_CHECKBOX_SCOPE, className)}
+    >
+      <Checkbox.Content>
+        <Checkbox.Control className="dark:outline-1 dark:outline-solid dark:-outline-offset-1 dark:outline-white/25">
+          <Checkbox.Indicator />
+        </Checkbox.Control>
+      </Checkbox.Content>
+    </Checkbox>
+  );
+}
+
 type ItemProps = {
   item: BizLicenseItem;
+  picked: boolean;
+  onPick: () => void;
   categoryLabel: string;
   href: string;
   onOpen: () => void;
@@ -488,6 +612,8 @@ type ItemProps = {
 /** 휴대폰 목록 한 줄 — 이름 · 상태 / 상호 · 사업자 번호 / 유형 · 올린 때 + 보기 · 다운로드. */
 function LicenseRow({
   item,
+  picked,
+  onPick,
   categoryLabel,
   href,
   onOpen,
@@ -497,12 +623,15 @@ function LicenseRow({
   return (
     <div className="flex flex-col gap-[4px] py-[12px]">
       <div className="flex min-w-0 items-center justify-between gap-[8px]">
-        <Link
-          href={href}
-          className="min-w-0 truncate text-sm font-bold text-black no-underline"
-        >
-          {item.name}
-        </Link>
+        <span className="flex min-w-0 items-center gap-[8px]">
+          <PickCheckbox item={item} picked={picked} onPick={onPick} />
+          <Link
+            href={href}
+            className="min-w-0 truncate text-sm font-bold text-black no-underline"
+          >
+            {item.name}
+          </Link>
+        </span>
         <StatusChip status={item.bizStatus} />
       </div>
       <p className="truncate text-xs text-tone-4a5565">
@@ -520,7 +649,7 @@ function LicenseRow({
           <Button
             isIconOnly
             size="sm"
-            variant="secondary"
+            variant="outline"
             aria-label={`${item.name} 사업자등록증 다운로드`}
             isPending={downloading}
             onPress={onDownload}
@@ -536,6 +665,8 @@ function LicenseRow({
 /** 등록증 카드 한 장 — 위 미리보기(누르면 원본, 오른쪽 위 다운로드) · 아래 회원 · 상호 · 사업자 번호 · 올린 때. */
 function LicenseCard({
   item,
+  picked,
+  onPick,
   categoryLabel,
   href,
   onOpen,
@@ -547,9 +678,19 @@ function LicenseCard({
   return (
     <Card
       variant="secondary"
-      className="h-full gap-[10px] rounded-[16px] bg-gray-50 p-[8px] shadow-none sm:gap-[12px] sm:p-[12px]"
+      // 고른 카드는 표의 고른 줄처럼 옅은 보라.
+      className={cn(
+        "h-full gap-[10px] rounded-[16px] bg-gray-50 p-[8px] shadow-none sm:gap-[12px] sm:p-[12px]",
+        picked && "bg-primary-50",
+      )}
     >
       <div className="relative">
+        <PickCheckbox
+          item={item}
+          picked={picked}
+          onPick={onPick}
+          className="absolute left-[8px] top-[8px] z-10"
+        />
         <Button
           variant="ghost"
           aria-label={`${item.name} 사업자등록증 크게 보기`}
@@ -575,11 +716,11 @@ function LicenseCard({
         <Button
           isIconOnly
           size="sm"
-          variant="secondary"
+          variant="outline"
           aria-label={`${item.name} 사업자등록증 다운로드`}
           isPending={downloading}
           onPress={onDownload}
-          className="absolute right-[6px] top-[6px] bg-surface/90 shadow-sm"
+          className="absolute right-[6px] top-[6px] bg-surface shadow-sm"
         >
           <Download className="size-[14px]" />
         </Button>

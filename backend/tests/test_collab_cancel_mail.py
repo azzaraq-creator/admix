@@ -48,7 +48,7 @@ def _part(status, store_name, *users):
     return NS(status=status, store=NS(name=store_name, members=[NS(user=u) for u in users]))
 
 
-def test_mail_and_kakao_text():
+def test_mail_and_kakao_text(monkeypatch):
     vals = cm.values(["카페 A", "카페 B"], _collab([]), AT)
     subject, text, html = cm.build_cancelled_email(vals, base="https://www.admix.co.kr", collab_id="c-1")
     assert subject == "[admix] <겨울 콜라보> 콜라보가 취소되었습니다"
@@ -57,6 +57,17 @@ def test_mail_and_kakao_text():
     assert 'href="https://www.admix.co.kr/partners/collabs/c-1"' in html and cm.LINK_LABEL in html
     assert "수신거부" not in text  # 안내 메일
 
+    r = kt.render("collab_cancelled", vals, link_values={kt.V_COLLAB_ID.name: "c-1"})
+    assert r.alimtalk == kt.ALIMTALK["collab_cancelled"].template_id and r.ad is False
+    assert r.variables == {
+        "#{매장명}": "카페 A, 카페 B",
+        "#{브랜드명}": "브랜드",
+        "#{콜라보명}": "겨울 콜라보",
+        "#{취소일시}": "12월 10일(목) 15:40",
+        "#{콜라보ID}": "c-1",
+    }
+
+    monkeypatch.setattr(kt, "ALIMTALK", {})  # 알림톡 템플릿이 없으면 브랜드메시지 기본 문구
     r = kt.render("collab_cancelled", vals, link_values={kt.V_COLLAB_ID.name: "c-1"})
     assert r.ad is False and r.button == cm.LINK_LABEL and r.path == "/partners/collabs/c-1"
     assert r.text.startswith(cm.LEAD) and "▶ 콜라보명 : 겨울 콜라보" in r.text and "(광고)" not in r.text
@@ -86,7 +97,7 @@ def test_only_confirmed_store_members_once():
 
 def test_notify_sends_mail_and_kakao(monkeypatch):
     a = _user(1, email="a@x.com", phone="010-1111-2222")
-    b = _user(2, email="A@X.com", phone="01033334444", sms=False)  # 같은 주소 · 카톡 동의 안 함
+    b = _user(2, email="A@X.com", phone="01033334444", sms=False)  # 같은 주소 · 마케팅 동의 안 함
     c = _collab([_part("confirmed", "카페 A", a), _part("confirmed", "카페 B", b)])
 
     started: list[tuple] = []
@@ -102,14 +113,15 @@ def test_notify_sends_mail_and_kakao(monkeypatch):
     monkeypatch.setattr(cm.threading, "Thread", _Thread)
     from src.services import partner_kakao
 
-    monkeypatch.setattr(partner_kakao, "queue", lambda kind, jobs, **kw: queued.append((kind, jobs, kw)))
+    monkeypatch.setattr(partner_kakao, "queue_rendered", lambda kind, items: queued.append((kind, items)))
     cm.notify_cancelled(c, AT)
 
     (to, cid), = started
     assert cid == "c-1" and [e for e, _ in to] == ["a@x.com"] and to[0][1]["매장명"] == "카페 A"
-    (kind, jobs, kw), = queued
-    assert kind == "collab_cancelled" and kw == {"image_url": None, "ad": False}
-    assert [j[0] for j in jobs] == [["01011112222"]] and jobs[0][3].endswith("/partners/collabs/c-1")
+    (kind, items), = queued
+    # 알림톡은 정보성이라 마케팅 동의와 상관없이 간다.
+    assert kind == "collab_cancelled" and [phones for phones, _ in items] == [["01011112222"], ["01033334444"]]
+    assert items[1][1].variables["#{매장명}"] == "카페 B" and items[0][1].variables["#{콜라보ID}"] == "c-1"
 
 
 def test_no_confirmed_store_no_message(monkeypatch):

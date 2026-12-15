@@ -52,7 +52,7 @@ def _part(store_name, *users, status="confirmed", at=AT):
         ("removal", "[admix] <겨울 콜라보> 철수 · 회수 방문 안내", "철수 · 회수 방문"),
     ],
 )
-def test_mail_and_kakao_text(kind, subject, row):
+def test_mail_and_kakao_text(monkeypatch, kind, subject, row):
     assert vm.schedule_text(3, AT) == "3일 이내, 12월 13일(일)까지"
     copy = vm.COPY[kind]
     vals = vm.values(["카페 A"], C, 3, AT)
@@ -62,6 +62,11 @@ def test_mail_and_kakao_text(kind, subject, row):
     assert 'href="https://www.admix.co.kr/partners/collabs/c-1"' in html and copy.link_label in html
     assert "수신거부" not in text  # 안내 메일
 
+    r = kt.render(copy.key, vals, link_values={kt.V_COLLAB_ID.name: "c-1"})
+    assert r.alimtalk == kt.ALIMTALK[copy.key].template_id and r.ad is False
+    assert r.variables["#{방문일정}"] == "3일 이내, 12월 13일(일)까지" and r.variables["#{콜라보ID}"] == "c-1"
+
+    monkeypatch.setattr(kt, "ALIMTALK", {})  # 알림톡 템플릿이 없으면 브랜드메시지 기본 문구
     r = kt.render(copy.key, vals, link_values={kt.V_COLLAB_ID.name: "c-1"})
     assert r.ad is False and r.button == copy.link_label and r.path == "/partners/collabs/c-1"
     assert r.text.startswith(copy.lead) and f"▶ {row} : 3일 이내, 12월 13일(일)까지" in r.text
@@ -87,7 +92,7 @@ def test_members_group_by_user_and_days():
 
 def test_notify_sends_mail_and_kakao(monkeypatch):
     a = _user(1, email="a@x.com", phone="010-1111-2222")
-    b = _user(2, email="A@X.com", phone="01033334444", sms=False)  # 같은 주소 · 카톡 동의 안 함
+    b = _user(2, email="A@X.com", phone="01033334444", sms=False)  # 같은 주소 · 마케팅 동의 안 함
 
     started: list[tuple] = []
 
@@ -102,14 +107,15 @@ def test_notify_sends_mail_and_kakao(monkeypatch):
     monkeypatch.setattr(vm.threading, "Thread", _Thread)
     from src.services import partner_kakao
 
-    monkeypatch.setattr(partner_kakao, "queue", lambda kind, jobs, **kw: queued.append((kind, jobs, kw)))
+    monkeypatch.setattr(partner_kakao, "queue_rendered", lambda kind, items: queued.append((kind, items)))
     vm.notify(C, "removal", [(_part("카페 A", a), 3), (_part("카페 B", b), 3)])
 
     (kind, to, cid), = started
     assert kind == "removal" and cid == "c-1" and [e for e, _ in to] == ["a@x.com"] and to[0][1]["매장명"] == "카페 A"
-    (key, jobs, kw), = queued
-    assert key == "removal_visit" and kw == {"image_url": None, "ad": False}
-    assert [j[0] for j in jobs] == [["01011112222"]] and jobs[0][3].endswith("/partners/collabs/c-1")
+    (key, items), = queued
+    # 알림톡은 정보성이라 마케팅 동의와 상관없이 간다.
+    assert key == "removal_visit" and [phones for phones, _ in items] == [["01011112222"], ["01033334444"]]
+    assert items[0][1].alimtalk == kt.ALIMTALK["removal_visit"].template_id
 
 
 def test_turned_off_kakao_not_sent(monkeypatch):
@@ -118,6 +124,6 @@ def test_turned_off_kakao_not_sent(monkeypatch):
     monkeypatch.setattr(kt, "render", lambda *a, **k: None)
     monkeypatch.setattr(vm.threading, "Thread", lambda **k: NS(start=lambda: None))
     queued: list = []
-    monkeypatch.setattr(partner_kakao, "queue", lambda *a, **k: queued.append(a))
+    monkeypatch.setattr(partner_kakao, "queue_rendered", lambda *a, **k: queued.append(a))
     vm.notify(C, "install", [(_part("카페", _user(1, email="a@x.com", phone="01011112222")), 3)])
     assert queued == []

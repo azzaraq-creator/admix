@@ -392,6 +392,8 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
                 # 확정을 마감했으면(121) 마감한 때까지.
                 "confirmDue": _iso(collab_service.confirm_due_of(req.collab)),
                 "recruitClosedAt": _iso(req.collab.recruit_closed_at),
+                # 진행 확정한 때 — 그날부터 매장 고르기 · 확정이 끝난다(모집 마감만으론 확정 기한까지 고른다).
+                "proceededAt": _iso(req.collab.brand_contract.created_at) if req.collab.brand_contract else None,
                 # 진행 일정 — 어드민이 콜라보에서 날짜를 고치면 광고주 일정 · 목록도 이 값을 따른다(매장 화면과 같은 값).
                 **_collab_period(req.collab),
             }
@@ -1440,8 +1442,8 @@ def applicant_action(db: Session, user: User, request_id: str, store_id: str, ac
     collab = req.collab
     if req.status != "confirmed" or collab is None or collab.status != "published":
         raise HTTPException(status_code=409, detail="매장 모집 중인 콜라보에서만 고를 수 있어요.")
-    # 진행 확정 = 모집 마감 — 그 뒤엔 매장을 더 고르거나 확정 요청을 보낼 수 없다.
-    if collab_service.recruit_closed(collab):
+    # 진행 확정 뒤엔 매장을 더 고르거나 확정 요청을 보낼 수 없다. 모집 마감만 했으면 신청한 매장 중에서 확정 기한까지 고른다.
+    if collab_service.proceeded(collab):
         raise HTTPException(status_code=409, detail="진행을 확정한 뒤엔 매장을 고르거나 확정 요청을 보낼 수 없어요.")
     try:
         sid = uuid.UUID(str(store_id))

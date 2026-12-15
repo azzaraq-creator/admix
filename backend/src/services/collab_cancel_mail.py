@@ -102,22 +102,18 @@ def send_cancelled_emails(to: list[tuple[str, dict[str, str]]], collab_id: str) 
 
 def _queue_kakao(jobs: list[tuple[object, dict[str, str]]], collab_id: str) -> None:
     """카카오톡 — 같은 번호는 한 번. 어드민에서 꺼 두면(render 가 None) 보내지 않는다."""
-    from src.config import get_settings
-    from src.services import button_link, partner_kakao
+    from src.services import partner_kakao
     from src.services import kakao_template_service as kt
 
-    base = get_settings().email_link_base
-    out: list[partner_kakao.Job] = []
-    image, ad = None, False
+    out: list[tuple[list[str], kt.Rendered]] = []
     seen: set[str] = set()
     for user, vals in jobs:
-        phone = partner_kakao.phone_of(user)
+        phone = partner_kakao.phone_of(user, "collab_cancelled")
         if not phone or phone in seen:
             continue
         seen.add(phone)
         r = kt.render("collab_cancelled", vals, link_values={kt.V_COLLAB_ID.name: collab_id})
         if r is None:
             return
-        out.append(([phone], r.text, r.button, button_link.full(base, r.path)))
-        image, ad = (r.image_url if r.image_mode == "upload" else None), r.ad
-    partner_kakao.queue("collab_cancelled", out, image_url=image, ad=ad)
+        out.append(([phone], r))
+    partner_kakao.queue_rendered("collab_cancelled", out)

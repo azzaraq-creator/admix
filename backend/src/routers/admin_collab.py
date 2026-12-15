@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -674,14 +674,47 @@ def delete_collab(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)
 
 
 class AddParticipantIn(BaseModel):
-    store_code: str = Field(min_length=1, max_length=20)
+    """대신 신청 — 매장 id 여러 개(store_ids) 또는 매장 ID 하나(store_code). force: 기간 겹침을 확인했다."""
+
+    store_ids: list[str] | None = Field(default=None, max_length=200)
+    store_code: str | None = Field(default=None, min_length=1, max_length=20)
+    force: bool = False
 
 
 @router.post("/collabs/{collab_id}/participants")
 def add_participant(
     collab_id: str, body: AddParticipantIn, _: Admin = Perm, db: Session = Depends(get_db)
 ) -> dict:
-    return collab_service.admin_add_participant(db, collab_id, body.store_code)
+    if body.store_ids:
+        return collab_service.admin_apply(db, collab_id, body.store_ids, force=body.force)
+    if body.store_code:
+        return collab_service.admin_add_participant(db, collab_id, body.store_code, force=body.force)
+    raise HTTPException(status_code=400, detail="신청할 매장을 골라 주세요.")
+
+
+@router.get("/collabs/{collab_id}/apply-candidates")
+def apply_candidates(
+    collab_id: str,
+    keyword: str | None = Query(default=None, max_length=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=100),
+    _: Admin = Perm,
+    db: Session = Depends(get_db),
+) -> dict:
+    """대신 신청 창 — 협업 확정 매장과 이 콜라보에 신청할 수 있는지."""
+    return collab_service.admin_apply_candidates(db, collab_id, keyword, page, page_size)
+
+
+@router.post("/participants/{participant_id}/withdraw")
+def withdraw_participant(participant_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """대신 신청 취소 — 매장이 신청을 취소한 것처럼 미참여로."""
+    return collab_service.admin_withdraw(db, participant_id)
+
+
+@router.get("/stores/{store_id}/recruiting")
+def store_recruiting(store_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """매장 상세 "모집 중인 콜라보" — 대신 신청 · 신청 취소."""
+    return collab_service.admin_store_recruiting(db, store_id)
 
 
 class BulkStatusIn(BaseModel):

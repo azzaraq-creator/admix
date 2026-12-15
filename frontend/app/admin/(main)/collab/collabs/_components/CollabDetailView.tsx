@@ -35,7 +35,6 @@ import {
 } from "@/components/common/Table/CommonTable";
 import {
   useAddCollabNotice,
-  useAddParticipant,
   useAdminCollab,
   useAdminCollabProgress,
   useAdminConfirmDoc,
@@ -45,6 +44,7 @@ import {
   useDropParticipant,
   useEditStoreChange,
   useProposeReplacement,
+  useProxyWithdraw,
   usePublishParticipantPhoto,
   useUpdateParticipant,
   useUploadParticipantPhoto,
@@ -66,6 +66,7 @@ import {
   STANDING_LABEL,
 } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
+import { WITHDRAW_NOTE } from "@/lib/collabProxy";
 import { isOptimizable, mediaSrc } from "@/lib/media";
 import type {
   AdminCollabDetail,
@@ -112,6 +113,7 @@ import { CollabReportPanel } from "../../results/_components/CollabReportView";
 import { CollabContractsSection } from "./CollabContractsSection";
 import { CollabRemovalButton } from "./CollabRemovalDialog";
 import { CollabVisitButton } from "./CollabVisitDialog";
+import { ProxyApplyButton } from "./ProxyApplyDialog";
 import { ProceedControl } from "./ProceedControl";
 import { RecruitControl, confirmStateOf, defaultDueDate, recruitStateOf } from "./RecruitControl";
 import { useCollabDateEdit } from "./useCollabDateEdit";
@@ -1241,7 +1243,7 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
   return (
     <CollabSection
       title={`참여 매장 ${rows.length}곳`}
-      right={<AddStorePicker c={c} />}
+      right={<ProxyApplyButton c={c} />}
     >
       <CommonTable<Row>
         columnList={columns}
@@ -1270,142 +1272,6 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
         }}
       />
     </CollabSection>
-  );
-}
-
-/**
- * 신청 넣기 — 매장 ID · 매장명(주소 · 연결 회원도)으로 찾아 고른 뒤 넣는다(11-30 사용자 "검색해서 선택 가능하게").
- * 회원이 연결된 매장만 찾는다(같은 날 사용자 — 서버도 연결 회원이 없으면 400).
- * 이미 참여 중인 매장 · 매장 ID가 없는 매장은 고를 수 없게 흐리게. 미참여로 답했거나 취소한 매장은 다시 넣을 수 있다(서버가 신청으로 바꿈).
- */
-function AddStorePicker({ c }: { c: AdminCollabDetail }) {
-  const add = useAddParticipant();
-  const { alert, confirmDialog } = useAdminConfirm();
-  const { success } = useSonner();
-  const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<AdminPartnersStore | null>(null);
-  const [keyword, setKeyword] = useState("");
-  useEffect(() => {
-    const t = window.setTimeout(() => setKeyword(query.trim()), 250);
-    return () => window.clearTimeout(t);
-  }, [query]);
-  const list = useAdminPartnersStores({
-    keyword: keyword || undefined,
-    linked: "yes",
-    page: 1,
-    page_size: 20,
-  });
-  const found = list.data?.items ?? [];
-  // 고른 뒤 칸에 "매장 ID 이름"이 들어가 검색 결과에서 빠져도, 고른 매장은 목록에 남긴다.
-  const items =
-    picked && !found.some((s) => s.id === picked.id) ? [picked, ...found] : found;
-  // 미참여로 답했거나(11-12) 참여를 취소한 매장(11-30)은 다시 넣을 수 있다 — 서버 REOPENABLE 과 같다.
-  const joined = new Set(
-    c.participants
-      .filter((p) => p.status !== "passed" && p.status !== "cancelled")
-      .map((p) => p.storeId),
-  );
-  const labelOf = (s: AdminPartnersStore) =>
-    [s.storeCode, s.name].filter(Boolean).join(" ");
-
-  const addStore = async () => {
-    if (!picked?.storeCode || !picked.partnered) return;
-    try {
-      await add.mutateAsync({ collabId: c.id, storeCode: picked.storeCode });
-      success("매장을 신청 목록에 넣었어요.", labelOf(picked));
-      setPicked(null);
-      setQuery("");
-    } catch (err) {
-      await alert({
-        title: "넣지 못했어요",
-        description: extractApiError(err),
-        confirmText: "확인",
-      });
-    }
-  };
-
-  return (
-    <div className="flex w-full gap-[8px] sm:w-auto">
-      <ComboBox
-        variant="secondary"
-        aria-label="신청 넣을 매장 찾기"
-        menuTrigger="focus"
-        allowsEmptyCollection
-        inputValue={query}
-        onInputChange={(v) => {
-          setQuery(v);
-          if (picked && v !== labelOf(picked)) setPicked(null);
-        }}
-        selectedKey={picked?.id ?? null}
-        onSelectionChange={(key) => {
-          const s = items.find((x) => x.id === key) ?? null;
-          setPicked(s);
-          if (s) setQuery(labelOf(s));
-        }}
-        // 서버가 찾은 목록을 그대로 — 주소 · 연결 회원으로 찾은 줄도 남게 화면에서 다시 거르지 않는다.
-        defaultFilter={() => true}
-        className="min-w-0 flex-1 sm:w-[300px] sm:flex-none"
-      >
-        <ComboBox.InputGroup>
-          <Input variant="secondary" placeholder="매장 ID · 매장명으로 찾기" />
-          <ComboBox.Trigger />
-        </ComboBox.InputGroup>
-        <ComboBox.Popover>
-          <ListBox
-            renderEmptyState={() => (
-              <p className="px-[12px] py-[8px] text-sm text-disabled">
-                {list.isFetching ? "찾는 중이에요." : "찾는 매장이 없어요."}
-              </p>
-            )}
-          >
-            {items.map((s) => {
-              const isJoined = joined.has(s.id);
-              const note = isJoined
-                ? "참여 중"
-                : !s.partnered
-                  ? "협업 확정 전"
-                  : !s.storeCode
-                    ? "매장 ID 없음"
-                    : null;
-              return (
-                <ListBox.Item
-                  key={s.id}
-                  id={s.id}
-                  textValue={labelOf(s)}
-                  isDisabled={!!note}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm text-black">
-                      {labelOf(s)}
-                    </span>
-                    <span className="truncate text-xs text-disabled">
-                      {[s.storeType, s.address].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                  {note && (
-                    <span className="shrink-0 text-xs text-disabled">
-                      {note}
-                    </span>
-                  )}
-                </ListBox.Item>
-              );
-            })}
-          </ListBox>
-        </ComboBox.Popover>
-      </ComboBox>
-      <Button
-        size="sm"
-        variant="secondary"
-        className="h-[36px] shrink-0"
-        isDisabled={
-          !picked?.storeCode || !picked.partnered || add.isPending
-        }
-        onPress={addStore}
-      >
-        신청 넣기
-      </Button>
-      {confirmDialog}
-    </div>
   );
 }
 
@@ -1759,6 +1625,8 @@ function ProposeReplacement({
 const STATUS_OPTIONS = (
   ["applied", "requested", "confirmed", "declined", "cancelled"] as const
 ).map((s) => ({ value: s, label: PARTICIPANT_STATUS_LABEL[s] }));
+// 미참여 응답은 매장이 답하거나 신청을 취소한 상태라 고르는 값엔 없고, 지금 그 상태일 때만 보인다.
+const PASSED_OPTION = { value: "passed", label: PARTICIPANT_STATUS_LABEL.passed };
 
 /** 참여 매장 한 곳 — 상태(대리 확정 포함) · 단계별 사진 · 재입고 처리 · 메모. */
 function ParticipantModal({
@@ -1836,7 +1704,7 @@ function logLabel(kind: string, actor: string | null): string {
     case "applied":
       return actor === "admix" ? "신청으로 되돌림" : "신청";
     case "added":
-      return "신청(admix가 대신 넣음)";
+      return "신청(admix 대리)";
     case "picked":
       return "광고주 고름";
     case "unpicked":
@@ -1870,7 +1738,7 @@ function logLabel(kind: string, actor: string | null): string {
     case "passed":
       return "미참여 답";
     case "withdrawn":
-      return "신청 취소(매장)";
+      return actor === "admix" ? "신청 취소(admix 대리)" : "신청 취소(매장)";
     default:
       return kind;
   }
@@ -2073,7 +1941,9 @@ function ParticipantBody({
   p: AdminCollabParticipant;
 }) {
   const update = useUpdateParticipant();
+  const withdraw = useProxyWithdraw();
   const { success, error } = useSonner();
+  const { confirm, confirmDialog } = useAdminConfirm();
   const [status, setStatus] = useState<ParticipantStatus>(p.status);
   const [confirmer, setConfirmer] = useState("");
   const [memo, setMemo] = useState(p.adminMemo ?? "");
@@ -2091,6 +1961,26 @@ function ParticipantBody({
       success(done);
     } catch (err) {
       error("저장하지 못했어요.", extractApiError(err));
+    }
+  };
+
+  // 대신 신청 취소 — 매장이 신청을 취소한 것처럼 미참여로.
+  const withdrawApply = async () => {
+    if (
+      !(await confirm({
+        title: "신청을 취소할까요?",
+        description: WITHDRAW_NOTE,
+        confirmText: "신청 취소",
+        destructive: true,
+      }))
+    )
+      return;
+    try {
+      await withdraw.mutateAsync(p.id);
+      setStatus("passed");
+      success("신청을 취소했어요.");
+    } catch (err) {
+      error("취소하지 못했어요.", extractApiError(err));
     }
   };
 
@@ -2129,11 +2019,13 @@ function ParticipantBody({
       <div className="flex flex-col gap-[10px] rounded-[12px] bg-gray-50 p-[14px]">
         <div className="flex flex-wrap items-center gap-[8px] text-sm">
           <ParticipantChip status={p.status} />
-          {p.status === "applied" && (
-            <span className="text-tone-4a5565">
-              {STANDING_LABEL[p.standing] ?? p.standing}
-            </span>
-          )}
+          {p.status === "applied" &&
+            (STANDING_LABEL[p.standing] ?? p.standing) !==
+              PARTICIPANT_STATUS_LABEL.applied && (
+              <span className="text-tone-4a5565">
+                {STANDING_LABEL[p.standing] ?? p.standing}
+              </span>
+            )}
           {/* 확정서 보기(11-30 사용자 "어드민에서도 볼 수 있게") — 확정 번호가 있을 때만, 줄 오른쪽 끝. */}
           {p.confirmNo && <ConfirmDocButton participantId={p.id} />}
         </div>
@@ -2145,7 +2037,11 @@ function ParticipantBody({
               allowEmpty={false}
               value={status}
               onChange={(v) => setStatus(v as ParticipantStatus)}
-              options={STATUS_OPTIONS}
+              options={
+                p.status === "passed"
+                  ? [...STATUS_OPTIONS, PASSED_OPTION]
+                  : STATUS_OPTIONS
+              }
             />
           </div>
           {status === "confirmed" && p.status !== "confirmed" && (
@@ -2177,6 +2073,17 @@ function ParticipantBody({
           >
             상태 바꾸기
           </Button>
+          {p.withdrawable && (
+            <Button
+              size="sm"
+              variant="danger-soft"
+              className="h-[36px]"
+              isDisabled={withdraw.isPending}
+              onPress={() => void withdrawApply()}
+            >
+              신청 취소
+            </Button>
+          )}
           {canDrop && !dropping && (
             <Button
               size="sm"
@@ -2256,6 +2163,7 @@ function ParticipantBody({
           메모 저장
         </Button>
       </div>
+      {confirmDialog}
     </div>
   );
 }

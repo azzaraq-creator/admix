@@ -78,29 +78,13 @@ export function useLeadConfirm() {
 
   const run = useCallback(
     async (
-      lead: Pick<
-        CollabLead,
-        | "id"
-        | "name"
-        | "address"
-        | "custom"
-        | "photos"
-        | "storeInfo"
-        | "storeId"
-        | "storeCode"
-        | "storeStatus"
-      >,
+      lead: Pick<CollabLead, "id" | "name" | "address" | "custom">,
     ) => {
-      const photoCount = lead.photos?.length ?? 0;
-      const hasStore = !!lead.storeId;
-      const hidden = hasStore
-        ? lead.storeStatus === "hidden"
-        : lead.storeInfo?.status === "hidden";
       memoRef.current = "";
       openCount.current += 1;
       const memoKey = openCount.current;
       const ok = await confirm({
-        // 11-12 사용자 — 제목은 묻는 말, 본문은 매장명 한 줄 + 짧은 설명.
+        // 제목은 묻는 말, 본문은 매장명 한 줄 + 메모 칸(설명 줄은 두지 않는다).
         title: "협업 확정하실 건가요?",
         description: (
           <>
@@ -108,19 +92,6 @@ export function useLeadConfirm() {
               매장명:{" "}
               <span className="font-semibold text-black">{lead.name}</span>
             </p>
-            {hasStore ? (
-              <p className="mt-[6px] break-keep">
-                매장({lead.storeCode})이 협업 확정 매장으로 옮겨져요. 연결
-                회원이 없어도 관리자가 콜라보에 넣을 수 있어요.
-              </p>
-            ) : (
-              <p className="mt-[6px] break-keep">
-                협업 확정 매장에 {hidden ? "비공개" : "공개"}로 추가돼요.
-                {photoCount > 0 &&
-                  ` 매장 사진 ${photoCount}장도 함께 옮겨요.`}{" "}
-                영업 기록은 그대로 남아요.
-              </p>
-            )}
             <ConfirmMemoField
               key={memoKey}
               onChange={(v) => {

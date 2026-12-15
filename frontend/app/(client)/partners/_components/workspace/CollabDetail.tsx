@@ -71,12 +71,12 @@ import {
   storeInstallSpanOf,
   kstStamp,
   doneByText,
-  STORE_ACT_VERB,
   md,
   nextActionOf,
   periodDays,
   removalDayOf,
   stepDoneOf,
+  storeActText,
   todayKst,
   type PhotoStep,
   type PreviewCollab,
@@ -1063,9 +1063,7 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
       : nextActionOf(c);
   // 매장 하나에 회원이 여럿이라 누가 · 언제 했는지(126). 확정은 아래 확정서 줄에.
   const act =
-    c.storeAct && c.standing !== "confirmed"
-      ? doneByText(c.storeAct.by, c.storeAct.at, STORE_ACT_VERB[c.storeAct.kind])
-      : null;
+    c.storeAct && c.standing !== "confirmed" ? storeActText(c.storeAct) : null;
   const confirmedBy = c.storeAct?.kind === "confirmed" ? c.storeAct.by : null;
   return (
     <section

@@ -2,7 +2,7 @@
 
 모집 기간이 남아 있어도 진행을 확정하면 —
 1. 답하지 않은 매장에는 안 보이고 신청 · 미참여 답 · 신청 취소 · 미참여 취소를 막는다.
-2. 신청만 하고 뽑히지 않은 매장은 recruitClosed(화면은 미선정).
+2. 신청만 하고 뽑히지 않은 매장은 selectionClosed(화면은 미선정). 모집만 마감했으면 아직 고른다.
 3. 답하지 않은 매장은 어드민 응답 수에서 무응답.
 4. 광고주 · 어드민도 매장을 더 고르거나 확정할 수 없다(참여 취소 · 미참여는 된다).
 """
@@ -132,10 +132,11 @@ def test_admin_reopen_and_extend(db: Session, partner: User):  # noqa: F811
     cs.apply(db, partner, cid, quiet)
     assert _row(db, partner, quiet, cid)["standing"] == "candidate"
 
-    # 진행 확정 없이도 어드민이 마감할 수 있다 — 신청만 한 매장은 미선정(recruitClosed).
+    # 진행 확정 없이도 어드민이 마감할 수 있다 — 모집만 끝나고 신청한 매장은 아직 고를 수 있다(미선정 아님).
     out = cs.admin_update(db, cid, {"recruit_closed": True})
     assert out["recruitClosedAt"] and out["phase"] == "selecting"  # 진행 확정 전이라 준비가 아니다
-    assert _row(db, partner, quiet, cid)["recruitClosed"] is True
+    row = _row(db, partner, quiet, cid)
+    assert row["recruitClosed"] is True and row["selectionClosed"] is False
 
     # 모집 기간이 끝났으면 다시 열 수 없다 — 모집 마감일을 늘리며 열면 된다.
     today = cs.today_kst()
@@ -419,3 +420,71 @@ def test_calendar_follows_close_and_proceed(db: Session, partner: User):  # noqa
     assert out["phase"] == "recruiting" and out["proceededAt"] is None
     got = item()
     assert got["recruitClosedOn"] is None and got["proceededOn"] is None and got["phase"] == "recruiting"
+
+
+def test_recruit_close_keeps_selection(db: Session, partner: User):  # noqa: F811
+    """모집만 마감 — 새 신청은 막고, 신청한 매장 중에서는 확정 기한까지 고르고 확정한다.
+    진행 확정 · 확정 마감 뒤엔 고르기가 끝나 신청만 한 매장은 미선정(selectionClosed)."""
+    ps.ensure_partner_code(db, partner)
+    ps.admin_biz_action(db, str(partner.id), "verify")
+    db.refresh(partner)
+    _agree(db, partner)
+    a, b, passed, quiet = (_store(db, partner) for _ in range(4))
+    quiet_code = quiet.store_code
+    a, b, passed, quiet = (str(s.id) for s in (a, b, passed, quiet))
+    c = _collab(db, target=2)
+    cid = c["id"]
+    cs.apply(db, partner, cid, a)
+    cs.apply(db, partner, cid, b)
+    cs.pass_collab(db, partner, cid, passed)
+
+    cs.admin_update(db, cid, {"recruit_closed": True})
+    db.expire_all()
+    # 새 신청 · 신청 취소 · 어드민 매장 추가는 막는다.
+    with pytest.raises(HTTPException):
+        cs.apply(db, partner, cid, quiet)
+    db.rollback()
+    with pytest.raises(HTTPException):
+        cs.withdraw(db, partner, cid, b)
+    db.rollback()
+    with pytest.raises(HTTPException):
+        cs.admin_add_participant(db, cid, quiet_code)
+    db.rollback()
+    # 미참여로 답한 매장을 고르는 건 새 신청과 같아 막는다.
+    with pytest.raises(HTTPException) as e:
+        cs.admin_update_participant(db, _pid(db, cid, passed), {"status": "requested"})
+    assert e.value.detail == cs.RECRUIT_CLOSED_DETAIL
+    db.rollback()
+
+    # 신청한 매장 — 확정 요청 · 거두기 · 다시 요청 · 매장 확정이 된다. 매장 화면은 아직 미선정이 아니다.
+    assert _row(db, partner, b, cid)["selectionClosed"] is False
+    cs.admin_update_participant(db, _pid(db, cid, a), {"status": "requested"})
+    cs.admin_update_participant(db, _pid(db, cid, a), {"status": "applied"})
+    cs.admin_update_participant(db, _pid(db, cid, a), {"status": "requested"})
+    cs.confirm(db, partner, cid, a, None, None)
+    assert _row(db, partner, a, cid)["standing"] == "confirmed"
+
+    # 진행 확정 — 고르기가 끝나 신청만 한 매장은 미선정, 더 고를 수 없다.
+    ccs.admin_proceed(db, cid)
+    db.expire_all()
+    row = _row(db, partner, b, cid)
+    assert row["standing"] == "candidate" and row["selectionClosed"] is True
+    with pytest.raises(HTTPException) as e:
+        cs.admin_update_participant(db, _pid(db, cid, b), {"status": "requested"})
+    assert e.value.detail == cs.PROCEEDED_DETAIL
+    db.rollback()
+
+
+def test_confirm_close_ends_selection(db: Session, partner: User):  # noqa: F811
+    """확정 마감도 고르기를 끝낸다 — 모집이 열려 있어도 신청만 한 매장은 미선정."""
+    ps.ensure_partner_code(db, partner)
+    ps.admin_biz_action(db, str(partner.id), "verify")
+    db.refresh(partner)
+    _agree(db, partner)
+    a = str(_store(db, partner).id)
+    cid = _collab(db, target=1)["id"]
+    cs.apply(db, partner, cid, a)
+    assert _row(db, partner, a, cid)["selectionClosed"] is False
+    cs.admin_update(db, cid, {"confirm_closed": True})
+    db.expire_all()
+    assert _row(db, partner, a, cid)["selectionClosed"] is True

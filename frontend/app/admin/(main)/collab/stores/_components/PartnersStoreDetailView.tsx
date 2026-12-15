@@ -46,6 +46,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { StoreCollabResponses } from "./StoreCollabResponses";
+import { StoreRecruitingPanel } from "./StoreRecruitingPanel";
 
 const STORES_HREF = "/admin/collab/stores";
 
@@ -305,6 +306,9 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
         </Section>
         <GradeSection store={store} onEdit={() => edit("grade")} />
       </div>
+
+      {/* 모집 중인 콜라보 — 협업 확정 매장만, 관리자가 대신 신청 · 신청 취소. */}
+      <StoreRecruitingPanel storeId={id} />
 
       {/* 5. 콜라보 참여 — 참여 · 미참여 · 무응답 수와 기록(2026-11-12 사용자). 보기만 한다. */}
       <StoreCollabResponses storeId={id} />

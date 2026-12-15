@@ -32,6 +32,7 @@ from src.models.collab import (
     CollabReportFile,
     CollabStoreChange,
 )
+from src.models.collab_lead import CollabLead
 from src.models.member_profile import BusinessRegistration
 from src.models.partners_store import PartnersStore, PartnersStoreMember, PartnersStoreRequest
 from src.models.user import PARTNER_AGREEMENT_VERSION, User
@@ -259,12 +260,28 @@ _STATUS_ACTS = {
     "confirmed": ("confirmed",),
     "declined": ("declined",),
 }
+# 관리자가 매장 대신 한 신청 · 신청 취소 이력 → 같은 매장 동작. 매장 화면엔 "admix가 대신 …"으로 보인다.
+# 대체 매장 수락(117)도 "added"를 남기지만 곧 확정 요청으로 바뀌어 신청 · 미참여 상태에서만 대리로 본다.
+PROXY_ACTS = {"added": "applied", "withdrawn": "withdrawn"}
+_PROXY_STATUSES = ("applied", "passed")
 
 
 def _store_act(p: CollabParticipant | None, kinds: tuple[str, ...]) -> CollabParticipantLog | None:
+    """kinds 중 마지막 매장 동작 — 신청 · 미참여 상태면 관리자가 대신 한 신청 · 신청 취소도."""
     if p is None:
         return None
-    return next((lg for lg in reversed(p.logs) if lg.kind in kinds and lg.actor == "store"), None)
+    proxy = p.status in _PROXY_STATUSES
+    for lg in reversed(p.logs):
+        if lg.actor == "store" and lg.kind in kinds:
+            return lg
+        if proxy and lg.actor == "admix" and PROXY_ACTS.get(lg.kind) in kinds:
+            return lg
+    return None
+
+
+def act_kind(lg: CollabParticipantLog) -> str:
+    """이력 줄의 매장 동작 이름 — 대리 동작은 같은 매장 동작으로."""
+    return PROXY_ACTS.get(lg.kind, lg.kind) if lg.actor == "admix" else lg.kind
 
 
 def kst_stamp(at: datetime) -> str:
@@ -274,6 +291,10 @@ def kst_stamp(at: datetime) -> str:
 def already_done(p: CollabParticipant | None, kinds: tuple[str, ...], fallback: str) -> HTTPException:
     """같은 매장의 다른 회원이 먼저 한 동작 — "이미 조진호님이 12.11 15:30에 확정했어요." 누군지 모르면 fallback."""
     lg = _store_act(p, kinds)
+    if lg is not None and lg.actor == "admix":
+        return HTTPException(
+            status_code=409, detail=f"이미 admix가 {kst_stamp(lg.created_at)}에 대신 {STORE_ACT_VERB[act_kind(lg)]}."
+        )
     name = member_name(lg.user) if lg is not None else None
     if lg is None or name is None:
         return HTTPException(status_code=409, detail=fallback)
@@ -320,8 +341,10 @@ def serialize_for_store(
         staffScript=c.staff_script or "",
         targetStores=c.target_stores,
         appliedStores=applied,
-        # 진행 확정으로 모집이 끝남 — 모집 기간이 남아도 매장 화면은 모집 마감 · 신청만 한 매장은 미선정으로 본다.
+        # 모집 마감(진행 확정 · 어드민) — 모집 기간이 남아도 매장 화면은 모집 마감(신청 · 신청 취소 · 미참여 답 없음).
         recruitClosed=closed,
+        # 매장 고르기 끝남(진행 확정 · 확정 마감) — 신청만 한 매장은 미선정. 모집 마감만으론 아니다(확정 기한까지 고른다).
+        selectionClosed=selection_closed(c),
         standing=standing,
         notices=[
             dict(id=str(n.id), title=n.title, body=n.body, author=n.author, at=_iso(n.created_at))
@@ -359,7 +382,15 @@ def serialize_for_store(
     by_store = p is not None and (p.status != "declined" or p.declined_by == "store")
     act = _store_act(p, _STATUS_ACTS.get(p.status, ())) if by_store else None
     out["storeAct"] = (
-        dict(kind=act.kind, at=_iso(act.created_at), by=member_name(act.user)) if act is not None else None
+        dict(
+            kind=act_kind(act),
+            at=_iso(act.created_at),
+            by=member_name(act.user),
+            # 관리자가 매장 대신 한 동작 — 매장 화면은 "admix가 대신 …".
+            byAdmix=act.actor == "admix",
+        )
+        if act is not None
+        else None
     )
     if p is not None and p.restock_requested_at is not None:
         out.update(restockAt=_iso(p.restock_requested_at), restockBy=member_name(p.restock_user))
@@ -434,17 +465,29 @@ def _is_recruiting(c: Collab, today: date) -> bool:
     return c.status == "published" and c.recruit_start <= today <= c.recruit_end
 
 
-# 진행 확정 = 모집 마감. 마감은 콜라보 칸 recruit_closed_at(111) — 진행 확정 때 채우고, 어드민이 마감 · 다시 열기를
-# 바꾼다(다시 열면 진행 확정도 되돌린다). 차 있으면 모집 기간이 남아도
-# 새 매장에 안 보이고 신청 · 미참여 답 · 신청 취소를 막는다. 신청만 하고 뽑히지 않은 매장은 바로 미선정,
-# 답하지 않은 매장은 무응답. 광고주 · 어드민도 매장을 더 고르거나 확정할 수 없다(참여 취소만) — 다시 열면 모두 풀린다.
-RECRUIT_CLOSED_DETAIL = "모집을 마감한 콜라보라 매장을 더 고르거나 확정할 수 없어요. 모집을 다시 열거나 참여 취소만 할 수 있어요."
+# 모집 마감은 콜라보 칸 recruit_closed_at(111) — 진행 확정 때 채우고, 어드민이 마감 · 다시 열기를 바꾼다
+# (다시 열면 진행 확정도 되돌린다). 차 있으면 모집 기간이 남아도 새 매장에 안 보이고 신청 · 미참여 답 · 신청 취소를 막는다.
+# 답하지 않은 매장은 무응답. 모집 마감만 했으면 신청한 매장 중에서 확정 기한까지 고르고 확정할 수 있다.
+# 매장 고르기가 끝나는 건 진행 확정(광고주 계약서 줄) · 확정 마감(121) — 그 뒤 신청만 한 매장은 미선정.
+# 진행 확정 뒤엔 광고주 · 어드민도 매장을 더 고르거나 확정할 수 없다(참여 취소 · 매장 변동만) — 모집을 다시 열면 풀린다.
+RECRUIT_CLOSED_DETAIL = "모집을 마감한 콜라보라 새 신청을 받을 수 없어요. 신청한 매장 중에서만 고를 수 있어요."
+PROCEEDED_DETAIL = "진행을 확정한 콜라보라 매장을 더 고르거나 확정할 수 없어요. 모집을 다시 열거나 참여 취소만 할 수 있어요."
 CONFIRM_CLOSED_DETAIL = "확정을 마감한 콜라보라 확정 요청을 보내거나 확정할 수 없어요. 확정을 다시 받은 뒤 해 주세요."
 
 
 def recruit_closed(c: Collab) -> bool:
-    """모집을 마감했나(진행 확정 · 어드민 마감) — 모집 기간이 남아 있어도."""
+    """모집을 마감했나(진행 확정 · 어드민 마감) — 모집 기간이 남아 있어도. 새 신청만 막는다."""
     return c.recruit_closed_at is not None
+
+
+def proceeded(c: Collab) -> bool:
+    """진행을 확정했나 — 광고주 계약서 줄이 있으면(모집을 다시 열면 지운다). 그 뒤엔 매장을 더 고르지 않는다."""
+    return c.brand_contract is not None
+
+
+def selection_closed(c: Collab) -> bool:
+    """매장 고르기가 끝났나 — 진행 확정 · 확정 마감. 모집 마감만으론 아니다."""
+    return proceeded(c) or confirm_closed(c)
 
 
 # 다시 신청할 수 있는 참여 줄 — 미참여로 답했거나(11-12) 어드민이 참여를 취소한 매장(11-30 사용자 "재신청 가능하게").
@@ -1736,6 +1779,8 @@ def _admin_participant(c: Collab, p: CollabParticipant, rank: int | None) -> dic
     return dict(
         id=str(p.id),
         storeId=str(p.store_id),
+        # 관리자가 대신 신청 취소할 수 있나 — 신청 · 확정 요청(대체 매장 확정 요청은 매장 변동에서).
+        withdrawable=p.status in WITHDRAWABLE and p.confirm_due is None and c.status != "cancelled",
         storeCode=s.store_code if s else None,
         storeName=s.name if s else None,
         storeAddress=s.address if s else None,
@@ -1844,37 +1889,298 @@ def _get_participant(db: Session, participant_id: str) -> CollabParticipant:
     return p
 
 
-def admin_add_participant(db: Session, collab_id: str, store_code: str) -> dict:
-    """전화 등으로 받은 신청을 어드민이 대신 넣는다 — 매장 ID(S-XXXX-XXXX, 소문자 · 하이픈 없이도)."""
-    c = _get_collab(db, collab_id)
+# ── 관리자 대신 신청 · 신청 취소 ───────────────────────────────────────
+# 전화 등으로 받은 신청 · 신청 취소를 관리자가 매장 대신 한다 — 협업 확정 매장만(회원이 없으면 확정도 관리자가 대신).
+# 협약 · 사업자 인증은 보지 않는다(관리자가 확인). 신청은 모집을 마감하기 전까지(모집 기간이 지나도),
+# 신청 취소는 신청 · 확정 요청 단계면 언제든. 매장 화면엔 "admix가 대신 …"으로 보인다(storeAct byAdmix).
+# 매장이 다시 신청할 수 있는 줄(미참여 · 취소)에 더해 거절 · 미참여 처리된 매장도 다시 넣는다 — 순서는 지금부터.
+ADMIN_REOPENABLE = (*REOPENABLE, "declined")
+WITHDRAWABLE = ("applied", "requested")
+# 대신 신청할 수 없는 까닭 — 기간 겹침(overlap)은 경고라 확인하면 넣는다.
+# 비공개 매장은 매장이 스스로 신청하지 못해 관리자가 넣는 경우라 막지 않는다. 폐업(영업 기록 진행 상태)만 막는다.
+APPLY_BLOCK_LABEL = {
+    "unpartnered": "협업 확정 전",
+    "closed": "폐업",
+    "test": "테스트 대상 아님",
+    "joined": "참여 중",
+}
+
+
+def _ensure_can_apply(c: Collab) -> None:
+    if c.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    if c.status != "published":
+        raise HTTPException(status_code=409, detail="매장 모집을 시작한 뒤 신청할 수 있어요.")
     if recruit_closed(c):
-        raise HTTPException(status_code=409, detail=RECRUIT_CLOSED_DETAIL)
+        raise HTTPException(status_code=409, detail="모집을 마감한 콜라보라 새 신청을 받을 수 없어요. 모집을 다시 연 뒤 신청해 주세요.")
+
+
+def _closed_store_ids(db: Session, store_ids: list) -> set:
+    """영업 기록에서 폐업 처리한 매장."""
+    from src.services.collab_lead_service import CLOSED_STATUS
+
+    if not store_ids:
+        return set()
+    rows = (
+        db.query(CollabLead.store_id)
+        .filter(CollabLead.store_id.in_(store_ids), CollabLead.status == CLOSED_STATUS)
+        .all()
+    )
+    return {sid for (sid,) in rows}
+
+
+def _apply_block(c: Collab, store: PartnersStore, p: CollabParticipant | None, closed: set) -> str | None:
+    if not ps.is_partnered(store):
+        return "unpartnered"
+    if store.id in closed:
+        return "closed"
+    if not c.open_to_store(store):
+        return "test"
+    if p is not None and p.status not in ADMIN_REOPENABLE:
+        return "joined"
+    return None
+
+
+def _holdings(db: Session, store_ids: list) -> dict:
+    """매장마다 잡혀 있는 콜라보 [(콜라보, 참여 줄)] — 확정 요청 · 확정, 취소되지 않은 콜라보."""
+    out: dict = {}
+    if not store_ids:
+        return out
+    rows = (
+        db.query(Collab, CollabParticipant)
+        .join(CollabParticipant, CollabParticipant.collab_id == Collab.id)
+        .filter(
+            CollabParticipant.store_id.in_(store_ids),
+            CollabParticipant.status.in_(HOLDING),
+            Collab.status != "cancelled",
+        )
+        .all()
+    )
+    for c, p in rows:
+        out.setdefault(p.store_id, []).append((c, p))
+    return out
+
+
+def _overlap_with(c: Collab, holds: list) -> Collab | None:
+    """c 와 기간이 겹치는, 매장이 잡혀 있는 다른 콜라보."""
+    return next((h for h, hp in holds if h.id != c.id and _overlaps(c, h, hp)), None)
+
+
+def _apply_state(
+    c: Collab, store: PartnersStore, p: CollabParticipant | None, holds: list, closed: set
+) -> tuple[str, Collab | None]:
+    """대신 신청 상태 — APPLY_BLOCK_LABEL 의 까닭 · overlap(겹치는 콜라보) · ok."""
+    block = _apply_block(c, store, p, closed)
+    if block:
+        return block, None
+    hit = _overlap_with(c, holds)
+    return ("overlap", hit) if hit is not None else ("ok", None)
+
+
+def _short_collab(c: Collab | None) -> dict | None:
+    return dict(id=str(c.id), brandName=c.brand_name, title=c.title) if c is not None else None
+
+
+def admin_apply(db: Session, collab_id: str, store_ids: list[str], *, force: bool = False) -> dict:
+    """매장 여러 곳을 한 번에 대신 신청 — 한 곳이라도 안 되면 아무것도 넣지 않는다.
+    기간이 겹치는 콜라보에 잡혀 있는 매장은 force 로 확인받은 뒤에만."""
+    c = _get_collab(db, collab_id)
+    _ensure_can_apply(c)
+    ids = []
+    for sid in dict.fromkeys(store_ids):
+        try:
+            ids.append(uuid.UUID(str(sid)))
+        except ValueError:
+            raise HTTPException(status_code=404, detail="매장을 찾을 수 없어요.") from None
+    if not ids:
+        raise HTTPException(status_code=400, detail="신청할 매장을 골라 주세요.")
+    stores = (
+        db.query(PartnersStore)
+        .options(selectinload(PartnersStore.members))
+        .filter(PartnersStore.id.in_(ids))
+        .all()
+    )
+    if len(stores) != len(ids):
+        raise HTTPException(status_code=404, detail="매장을 찾을 수 없어요.")
+    stores.sort(key=lambda s: ids.index(s.id))
+    parts = {
+        p.store_id: p
+        for p in db.query(CollabParticipant)
+        .filter(CollabParticipant.collab_id == c.id, CollabParticipant.store_id.in_(ids))
+        .all()
+    }
+    holds = _holdings(db, ids)
+    closed = _closed_store_ids(db, ids)
+    blocked, overlapped = [], []
+    for s in stores:
+        state, hit = _apply_state(c, s, parts.get(s.id), holds.get(s.id, []), closed)
+        if state in APPLY_BLOCK_LABEL:
+            blocked.append(f"{s.name}({APPLY_BLOCK_LABEL[state]})")
+        elif state == "overlap":
+            overlapped.append(f"{s.name}({hit.brand_name} {hit.title})")
+    if blocked:
+        raise HTTPException(status_code=409, detail=f"신청할 수 없는 매장이 있어요: {', '.join(blocked)}")
+    if overlapped and not force:
+        raise HTTPException(
+            status_code=409, detail=f"기간이 겹치는 콜라보에 참여 중인 매장이 있어요: {', '.join(overlapped)}"
+        )
+    for s in stores:
+        existing = parts.get(s.id)
+        if existing is not None:
+            _reopen(existing)
+            _log(existing, "added", "admix")
+        else:
+            p = CollabParticipant(
+                collab_id=c.id,
+                store_id=s.id,
+                user_id=s.members[0].user_id if s.members else None,
+                status="applied",
+            )
+            _log(p, "added", "admix")
+            db.add(p)
+    db.commit()
+    return _detail(db, c)
+
+
+def admin_add_participant(db: Session, collab_id: str, store_code: str, *, force: bool = False) -> dict:
+    """매장 ID(S-XXXX-XXXX, 소문자 · 하이픈 없이도)로 대신 신청."""
     raw = ps.normalize_store_code(store_code)
     store = db.query(PartnersStore).filter(PartnersStore.store_code == raw).first()
     if store is None:
         raise HTTPException(status_code=400, detail=f"매장을 찾지 못했어요: {store_code}")
-    # 협업 확정 매장만 — 회원이 연결됐거나, 가입 전이라 관리자가 매장만 등록해 협업 확정한 매장(130).
-    # 회원이 없으면 알림을 받을 사람이 없어 확정은 관리자가 전화로 받아 대신 한다.
     if not ps.is_partnered(store):
         raise HTTPException(status_code=400, detail="협업 확정 매장만 신청할 수 있어요.")
-    existing = _participant(db, c, store)
-    # 미참여로 답했던 매장(11-12) · 참여를 취소한 매장(11-30)도 전화로 참여하겠다면 신청으로 다시 넣는다 — 순서는 지금부터.
-    if existing is not None and existing.status not in REOPENABLE:
-        raise HTTPException(status_code=409, detail="이미 참여 중인 매장이에요.")
-    if existing is not None:
-        _reopen(existing)
-        _log(existing, "added", "admix")
-    else:
-        p = CollabParticipant(
-            collab_id=c.id,
-            store_id=store.id,
-            user_id=store.members[0].user_id if store.members else None,
-            status="applied",
-        )
-        _log(p, "added", "admix")
-        db.add(p)
+    return admin_apply(db, collab_id, [str(store.id)], force=force)
+
+
+def admin_withdraw(db: Session, participant_id: str) -> dict:
+    """대신 신청 취소 — 매장이 신청을 취소한 것처럼 미참여로(모집 중이면 매장이 다시 신청할 수 있다).
+    확정 요청을 받은 매장도 — 광고주가 고른 것도 같이 풀린다. 대체 매장 확정 요청(117)은 매장 변동에서."""
+    p = _get_participant(db, participant_id)
+    c = p.collab
+    if c.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소한 콜라보예요.")
+    if p.status not in WITHDRAWABLE:
+        raise HTTPException(status_code=409, detail="신청했거나 확정 요청을 받은 매장만 신청을 취소할 수 있어요.")
+    if p.confirm_due is not None:
+        raise HTTPException(status_code=409, detail="대체 매장 확정 요청은 매장 변동에서 바꿔 주세요.")
+    p.status = "passed"
+    p.closed_at = datetime.now(timezone.utc)
+    p.requested_at = p.picked_at = None
+    p.decline_reason = p.declined_by = None
+    _log(p, "withdrawn", "admix")
     db.commit()
     return _detail(db, c)
+
+
+def admin_apply_candidates(
+    db: Session, collab_id: str, keyword: str | None = None, page: int = 1, page_size: int = 30
+) -> dict:
+    """대신 신청 창 — 협업 확정 매장마다 이 콜라보에 신청할 수 있는지(APPLY_BLOCK_LABEL · overlap · ok)."""
+    c = _get_collab(db, collab_id)
+    q = (
+        db.query(PartnersStore)
+        .options(
+            selectinload(PartnersStore.members).joinedload(PartnersStoreMember.user),
+            joinedload(PartnersStore.store_type),
+        )
+        .filter(ps.partnered_clause())
+    )
+    kw = (keyword or "").strip()
+    if kw:
+        q = q.filter(ps.store_keyword_clause(kw))
+    total = q.count()
+    page_size = max(1, min(page_size, 100))
+    stores = q.order_by(PartnersStore.name, PartnersStore.id).offset((max(page, 1) - 1) * page_size).limit(page_size).all()
+    ids = [s.id for s in stores]
+    parts = {
+        p.store_id: p
+        for p in db.query(CollabParticipant)
+        .filter(CollabParticipant.collab_id == c.id, CollabParticipant.store_id.in_(ids or [uuid.uuid4()]))
+        .all()
+    }
+    holds = _holdings(db, ids)
+    closed = _closed_store_ids(db, ids)
+    items = []
+    for s in stores:
+        p = parts.get(s.id)
+        state, hit = _apply_state(c, s, p, holds.get(s.id, []), closed)
+        items.append(
+            dict(
+                id=str(s.id),
+                storeCode=s.store_code,
+                name=s.name,
+                address=s.address,
+                storeType=s.store_type.name if s.store_type is not None else None,
+                hidden=s.status != "active",
+                members=[member_name(m.user) for m in s.members if m.user is not None and member_name(m.user)],
+                state=state,
+                overlap=_short_collab(hit),
+                status=p.status if p is not None else None,
+                participantId=str(p.id) if p is not None else None,
+            )
+        )
+    return dict(total=total, items=items)
+
+
+def admin_store_recruiting(db: Session, store_id: str) -> dict:
+    """매장 상세 "모집 중인 콜라보" — 지금 모집 중인 콜라보마다 이 매장을 대신 신청 · 신청 취소할 수 있는지.
+    테스트 대상이 아닌 테스트 콜라보는 뺀다."""
+    try:
+        store = (
+            db.query(PartnersStore)
+            .options(selectinload(PartnersStore.members))
+            .filter(PartnersStore.id == uuid.UUID(str(store_id)))
+            .first()
+        )
+    except ValueError:
+        store = None
+    if store is None:
+        raise HTTPException(status_code=404, detail="매장을 찾을 수 없어요.")
+    today = today_kst()
+    collabs = (
+        db.query(Collab)
+        .filter(
+            Collab.status == "published",
+            Collab.recruit_start <= today,
+            Collab.recruit_end >= today,
+            Collab.recruit_closed_at.is_(None),
+        )
+        .order_by(Collab.recruit_end, Collab.created_at)
+        .all()
+    )
+    collabs = [c for c in collabs if c.open_to_store(store)]
+    parts = {
+        p.collab_id: p
+        for p in db.query(CollabParticipant)
+        .filter(
+            CollabParticipant.store_id == store.id,
+            CollabParticipant.collab_id.in_([c.id for c in collabs] or [uuid.uuid4()]),
+        )
+        .all()
+    }
+    holds = _holdings(db, [store.id]).get(store.id, [])
+    closed = _closed_store_ids(db, [store.id])
+    items = []
+    for c in collabs:
+        p = parts.get(c.id)
+        state, hit = _apply_state(c, store, p, holds, closed)
+        items.append(
+            dict(
+                collabId=str(c.id),
+                brandName=c.brand_name,
+                title=c.title,
+                recruitEnd=_d(c.recruit_end),
+                installDate=_d(c.install_date),
+                removalDate=_d(c.removal_date),
+                state=state,
+                overlap=_short_collab(hit),
+                status=p.status if p is not None else None,
+                participantId=str(p.id) if p is not None else None,
+                withdrawable=p is not None and p.status in WITHDRAWABLE and p.confirm_due is None,
+            )
+        )
+    return dict(partnered=ps.is_partnered(store), items=items)
 
 
 def _set_status(
@@ -1934,11 +2240,25 @@ def _decline_waiting(db: Session, c: Collab) -> int:
     return len(waiting)
 
 
+# 모집을 마감해도 고를 수 있는 매장 — 신청했거나 확정 요청을 받았던 매장(거절 · 기한 지남 포함).
+# 미참여로 답했거나 참여를 취소한 매장은 새 신청과 같아 모집 중에만.
+_SELECTABLE_AFTER_RECRUIT = ("applied", "requested", "declined")
+
+
 def _ensure_can_select(db: Session, p: CollabParticipant, status: str) -> None:
-    """모집 마감 뒤엔 신청 · 확정 요청 · 확정으로 바꾸지 못한다 — 미참여 · 참여 취소만."""
-    if status != p.status and status in ("applied", "requested", "confirmed") and recruit_closed(p.collab):
-        raise HTTPException(status_code=409, detail=RECRUIT_CLOSED_DETAIL)
-    if status != p.status and status in ("requested", "confirmed") and confirm_closed(p.collab):
+    """신청 · 확정 요청 · 확정으로 바꿀 수 있나 — 미참여 · 참여 취소는 언제나.
+    진행 확정 뒤엔 막는다. 모집 마감 뒤엔 신청한 매장 중에서만 고른다(확정 요청 거두기 포함). 확정 마감 뒤엔 확정 요청 · 확정을 막는다."""
+    if status == p.status or status not in ("applied", "requested", "confirmed"):
+        return
+    c = p.collab
+    if proceeded(c):
+        raise HTTPException(status_code=409, detail=PROCEEDED_DETAIL)
+    if recruit_closed(c):
+        unrequest = status == "applied" and p.status == "requested"
+        # 다시 신청(미참여 · 취소 · 거절 → 신청)이나 신청한 적 없는 매장 고르기는 새 신청과 같다.
+        if (status == "applied" and not unrequest) or p.status not in _SELECTABLE_AFTER_RECRUIT:
+            raise HTTPException(status_code=409, detail=RECRUIT_CLOSED_DETAIL)
+    if status in ("requested", "confirmed") and confirm_closed(c):
         raise HTTPException(status_code=409, detail=CONFIRM_CLOSED_DETAIL)
 
 

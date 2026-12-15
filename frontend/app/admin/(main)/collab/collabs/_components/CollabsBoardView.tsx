@@ -272,7 +272,6 @@ function AllCollabs({
         emptyMessage="진행 중인 콜라보가 없어요."
         onRowClick={(c) => router.push(collabHref(c.id))}
       />
-      <p className="text-xs text-disabled">끝난 콜라보는 결과 탭에서 봐요.</p>
     </div>
   );
 }

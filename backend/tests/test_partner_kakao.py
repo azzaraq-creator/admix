@@ -1,4 +1,5 @@
 """제휴사 카카오 브랜드메시지 — 본문(기본 템플릿 = 같은 안내 메일과 같은 말 + 광고 표기)과 받는 사람(마케팅 정보를 카카오톡으로 받는 제휴사).
+알림톡으로 바뀐 상황도 알림톡 템플릿이 없을 때의 브랜드메시지 길로 본다(알림톡은 test_partner_alimtalk).
 실제 postgres — 임시 광고주 · 의뢰 · 콜라보 · 매장만 만들고 끝나면 지운다."""
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ def default_templates(monkeypatch):
     """어드민에서 고친 템플릿과 상관없이 기본 문구로."""
     monkeypatch.setattr(kt, "get", lambda key, db=None: kt.default(key))
     monkeypatch.setattr(kt, "frame", lambda db=None: kt.DEFAULT_FRAME)
+    monkeypatch.setattr(kt, "ALIMTALK", {})
 
 
 def _framed(text: str) -> None:

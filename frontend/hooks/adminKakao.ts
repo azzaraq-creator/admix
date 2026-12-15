@@ -21,6 +21,21 @@ export interface KakaoVariable {
   sample: string;
 }
 
+/** 카카오 검수를 받은 알림톡 — 등록 문구 그대로만 보내 어드민에선 켜고 끄기만. */
+export interface KakaoAlimtalk {
+  templateId: string;
+  /** 강조 표기 제목(없으면 빈 글) */
+  title: string;
+  body: string;
+  /** 부가 정보 — 본문 아래 작은 글(고정, 없으면 빈 글) */
+  extra: string;
+  button: string;
+  link: string;
+  variables: string[];
+  /** 예시 값으로 채운 본문 */
+  sample: string;
+}
+
 export interface KakaoTemplate {
   key: string;
   label: string;
@@ -38,6 +53,8 @@ export interface KakaoTemplate {
   customized: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
+  /** 알림톡으로 보내는 상황이면 등록 템플릿, 아니면 null(브랜드메시지) */
+  alimtalk: KakaoAlimtalk | null;
 }
 
 export interface KakaoTemplateBoard {

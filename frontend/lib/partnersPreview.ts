@@ -70,6 +70,8 @@ export interface StoreAct {
   at: string | null;
   /** 회원 이름 — 126 전 기록은 비어 있다. */
   by: string | null;
+  /** 관리자가 매장 대신 한 신청 · 신청 취소. */
+  byAdmix?: boolean;
 }
 export const STORE_ACT_VERB: Record<StoreAct["kind"], string> = {
   applied: "참여했어요",
@@ -129,8 +131,10 @@ export interface PreviewCollab {
   staffScript: string;
   targetStores: number;
   appliedStores: number;
-  /** 진행 확정으로 모집이 끝남 — 모집 기간이 남아도 모집 마감 · 신청만 한 매장은 미선정. */
+  /** 모집 마감(진행 확정 · admix) — 모집 기간이 남아도 새 신청 · 신청 취소 · 미참여 답을 받지 않는다. */
   recruitClosed?: boolean;
+  /** 매장 고르기 끝남(진행 확정 · 확정 마감) — 신청만 한 매장은 미선정. 모집 마감만으론 아니다(확정 기한까지 고른다). */
+  selectionClosed?: boolean;
   standing: Standing;
   /** 신청 순서(광고주에게 보이는 순서) — 매장 화면엔 따로 보이지 않는다. */
   slotNo?: number;
@@ -242,6 +246,13 @@ export const doneByText = (
   at: string | null | undefined,
   verb: string,
 ) => (by && at ? `${by}님이 ${kstStamp(at)}에 ${verb}.` : null);
+/** 지금 상태를 만든 매장 동작 한 줄 — 관리자가 대신 했으면 "admix가 … 대신 …". */
+export const storeActText = (a: StoreAct) =>
+  a.byAdmix
+    ? a.at
+      ? `admix가 ${kstStamp(a.at)}에 대신 ${STORE_ACT_VERB[a.kind]}.`
+      : null
+    : doneByText(a.by, a.at, STORE_ACT_VERB[a.kind]);
 /** 요일 한 글자 — "2026-11-05" → "목". */
 export const dow = (d: string) =>
   "일월화수목금토"[toDate(d.slice(0, 10)).getUTCDay()];
@@ -306,8 +317,8 @@ export function categoryOf(
     if (today >= c.installDate) return "ongoing";
     return "upcoming";
   }
-  // 진행 확정으로 모집이 끝나면 신청만 한 매장은 미선정 — 목록에서 빠지고 참여 이력에만.
-  if (c.standing === "candidate" && c.recruitClosed) return null;
+  // 고르기가 끝나면(진행 확정 · 확정 마감) 신청만 한 매장은 미선정 — 목록에서 빠지고 참여 이력에만.
+  if (c.standing === "candidate" && c.selectionClosed) return null;
   if (["candidate", "requested"].includes(c.standing))
     return "upcoming";
   return today <= c.recruitEnd && !c.recruitClosed ? "recruiting" : null;
@@ -363,7 +374,7 @@ export function chipOf(
     case "blocked":
       return { label: "기간이 겹쳐요", tone: "gray" };
     case "candidate":
-      return c.recruitClosed
+      return c.selectionClosed
         ? { label: "미선정", tone: "gray" }
         : { label: "신청함", tone: "blue" };
     case "requested":
@@ -417,7 +428,7 @@ export function nextActionOf(c: PreviewCollab, today = todayKst()) {
     case "blocked":
       return "진행 중인 콜라보와 기간(설치~철수)이 겹쳐 신청할 수 없어요";
     case "candidate":
-      return c.recruitClosed
+      return c.selectionClosed
         ? "모집이 끝나 이번 콜라보에는 선정되지 않았어요"
         : "광고주가 신청 매장을 보고 고르면 확정 요청을 드려요";
     case "requested":
@@ -535,7 +546,7 @@ export function historyStatusOf(
   if (c.standing === "requested") return "waiting";
   // 신청함 — 확정 기한 날까지는 광고주가 고를 수 있어 확정 대기, 그 뒤로도 고르지 않았으면 미선정.
   if (c.standing === "candidate")
-    return c.recruitClosed || today > kstDay(c.confirmDue)
+    return c.selectionClosed || today > kstDay(c.confirmDue)
       ? "unselected"
       : "waiting";
   if (c.standing !== "confirmed") return null;

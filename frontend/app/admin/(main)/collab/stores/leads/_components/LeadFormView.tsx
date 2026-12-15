@@ -381,9 +381,7 @@ function LeadForm({
       description:
         lead.fromStore && lead.storeId
           ? `매장 등록으로 생긴 기록이라 매장(${lead.storeCode})도 같이 지워져요. 지우면 되돌릴 수 없어요.`
-          : lead.hasSource
-            ? "원본 영업 앱에서 가져온 기록이에요. 원본 파일을 다시 가져오면 다시 생겨요."
-            : "지우면 되돌릴 수 없어요.",
+          : "지우면 되돌릴 수 없어요.",
       confirmText: "삭제",
     });
     if (!ok) return;

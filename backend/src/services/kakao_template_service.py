@@ -9,6 +9,10 @@
 수신거부 · 문의 줄은 광고에 똑같이 붙는 공통 칸(kakao_setting) — 고칠 때 비지 않았는지를 본다.
 값이 빈 변수가 있는 줄은 통째로 빠진다(상호 · 콜라보 기간 같은 선택 줄).
 버튼 주소는 앞부분(사이트 주소 + /)이 고정이고 뒷부분만 고친다 — 보내는 쪽은 주소에 넣을 값(link_values)만 넘긴다.
+
+알림톡(ALIMTALK) — 카카오 검수를 받은 상황은 브랜드메시지 대신 알림톡으로 보낸다. 문구 · 버튼은 카카오에 등록한 그대로만
+나가므로 어드민에선 켜고 끄기만 하고, 보낼 땐 템플릿 ID 와 변수 값만 넘긴다(솔라피가 등록 문구에 채운다).
+정보성이라 마케팅 동의 · 채널 친구가 아니어도 받고, 밤에도 바로 간다.
 """
 from __future__ import annotations
 
@@ -389,6 +393,166 @@ SPEC = {s.key: s for s in SPECS}
 
 
 @dataclass(frozen=True)
+class Alimtalk:
+    """카카오 검수를 받은 알림톡 템플릿 — body · button · link 는 솔라피에 등록한 글과 똑같아야 한다(미리보기 · 보낼 변수 이름)."""
+
+    template_id: str
+    body: str = ""
+    button: str = ""
+    # 버튼 주소 전체(등록한 그대로) — #{변수}가 있으면 그 값도 보낸다.
+    link: str = ""
+    title: str = ""
+    # 부가 정보(본문 아래 작은 글, 고정)
+    extra: str = ""
+
+    @property
+    def ready(self) -> bool:
+        """등록 문구를 옮겨 적은 것만 알림톡으로 — 비어 있으면 브랜드메시지 그대로."""
+        return bool(self.template_id and self.body)
+
+    def names(self) -> list[str]:
+        return list(dict.fromkeys(VAR_RE.findall(f"{self.title}\n{self.body}\n{self.link}")))
+
+
+# 알림톡에서 값이 빈 변수(상호 · 콜라보 기간 등) — 등록 문구라 줄을 뺄 수 없어 이 글자를 넣는다.
+ALIMTALK_EMPTY = "-"
+
+ALIMTALK: dict[str, Alimtalk] = {
+    "biz_verified": Alimtalk(
+        "KA01TP261211035402545RG5ydl3sVUb",
+        body=(
+            "제출해 주신 사업자등록증의 검토가 끝나 인증이 완료되었습니다.\n"
+            "\n"
+            "이제 아래 기능을 이용하실 수 있습니다.\n"
+            "▶ 콜라보 상세 보기\n"
+            "브랜드가 진행하는 콜라보 내용을 자세히 볼 수 있습니다.\n"
+            "▶ 콜라보 참여\n"
+            "원하는 콜라보에 참여를 신청할 수 있습니다."
+        ),
+        button="콜라보 보러 가기",
+        link="https://www.admix.co.kr/partners/collabs",
+    ),
+    "biz_rejected": Alimtalk(
+        "KA01TP2612110402329251cDhANE889y",
+        body=(
+            "제출해 주신 사업자등록증을 검토한 결과, 아래 사유로 인증이 반려되었습니다.\n"
+            "▶ 반려 사유\n"
+            "#{반려사유}\n"
+            "\n"
+            "▶ 다시 제출하는 방법\n"
+            "① 화면의 프로필 버튼을 누릅니다.\n"
+            "② [내 정보]를 고릅니다.\n"
+            "③ [사업자등록증]에 파일을 다시 올리고 저장합니다.\n"
+            "(프로필 버튼은 PC에선 화면 왼쪽 아래, 휴대폰에선 화면 왼쪽 위에 있습니다.)\n"
+            "\n"
+            "다시 제출해 주시면 3영업일 안에 검토 결과를 알려 드리겠습니다."
+        ),
+        button="사업자등록증 다시 올리기",
+        link="https://www.admix.co.kr/partners/profile#biz-license",
+    ),
+    "store_edit": Alimtalk(
+        "KA01TP261211044642887DWSj9AQpGSM",
+        body=(
+            "요청하신 매장 정보 수정이 반영되었습니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 수정 내용\n"
+            "#{수정내용}\n"
+            "\n"
+            "바뀐 정보는 [내 매장]에서 확인하실 수 있습니다."
+        ),
+        button="내 매장 보러 가기",
+        link="https://www.admix.co.kr/partners/stores",
+    ),
+    "confirm_request": Alimtalk(
+        "KA01TP261211051038993FAot88vBNOr",
+        body=(
+            "참여 신청하신 콜라보에 브랜드가 최종 확정을 요청했습니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 확정 기한 : #{확정기한}\n"
+            "\n"
+            "• 기한 안에 콜라보 내용을 확인하고 최종 확정해 주세요.\n"
+            "• 참여가 어려우시면 같은 화면에서 거절하실 수 있습니다.\n"
+            "• 기한이 지나면 미참여로 처리됩니다."
+        ),
+        button="콜라보 자세히 보기",
+        link="https://www.admix.co.kr/partners/collabs/#{콜라보ID}",
+        extra="이 메시지는 admix 콜라보에 참여 신청하신 매장 회원님께 발송됩니다.",
+    ),
+    "contract_sign": Alimtalk(
+        "KA01TP261211052448927KF2gVhsnt1R",
+        body=(
+            "최종 확정하신 콜라보의 매장 계약서가 도착했습니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 콜라보 기간 : #{콜라보기간}\n"
+            "\n"
+            "계약서 내용을 확인하고 전자 서명해 주세요."
+        ),
+        button="계약서 서명하러 가기",
+        link="https://www.admix.co.kr/partners/contract/#{계약서코드}",
+        extra="서명은 이 매장에 연결된 계정으로 로그인한 뒤 할 수 있습니다.",
+    ),
+    "collab_cancelled": Alimtalk(
+        "KA01TP261211054456104t4PRp0f0DUO",
+        body=(
+            "참여하신 콜라보가 브랜드 사정으로 취소되었습니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 취소 일시 : #{취소일시}\n"
+            "\n"
+            "궁금하신 점은 admix로 문의해 주세요."
+        ),
+        button="콜라보 보러 가기",
+        link="https://www.admix.co.kr/partners/collabs/#{콜라보ID}",
+    ),
+    "install_visit": Alimtalk(
+        "KA01TP2612110548012826SRouvmGNzh",
+        body=(
+            "참여하신 콜라보의 설치 방문 일정을 안내드립니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 설치 방문 : #{방문일정}\n"
+            "\n"
+            "방문 일정은 콜라보 상세에서도 확인하실 수 있습니다."
+        ),
+        button="설치 안내 보기",
+        link="https://www.admix.co.kr/partners/collabs/#{콜라보ID}",
+    ),
+    "removal_visit": Alimtalk(
+        "KA01TP261211055004661c7gl0GJziA0",
+        body=(
+            "참여하신 콜라보의 철수·회수 방문 일정을 안내드립니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 철수 방문 : #{방문일정}\n"
+            "\n"
+            "방문 일정은 콜라보 상세에서도 확인하실 수 있습니다."
+        ),
+        button="철수·회수 안내 보기",
+        link="https://www.admix.co.kr/partners/collabs/#{콜라보ID}",
+    ),
+}
+
+
+def alimtalk(key: str) -> Alimtalk | None:
+    """그 상황을 알림톡으로 보내면 템플릿, 아니면 None(브랜드메시지)."""
+    a = ALIMTALK.get(key)
+    return a if a is not None and a.ready else None
+
+
+@dataclass(frozen=True)
 class Template:
     """지금 쓰는 템플릿(고친 값 또는 기본)."""
 
@@ -422,6 +586,9 @@ class Rendered:
     ad: bool = True
     # 버튼 주소의 사이트 안 경로(/partners/…) — 보낼 때 사이트 주소를 붙인다(button_link.full).
     path: str = ""
+    # 알림톡 템플릿 ID — 있으면 알림톡으로 보내고 text 는 미리보기 · 기록용(솔라피가 등록 문구에 variables 를 채운다).
+    alimtalk: str = ""
+    variables: dict[str, str] = field(default_factory=dict)
 
 
 def _spec(key: str) -> Spec:
@@ -525,7 +692,27 @@ def render(
     """보낼 글 · 버튼 · 사진 방식 · 버튼 경로. 어드민에서 꺼 둔 상황이면 None(보내지 않는다).
     link_values — 버튼 주소에만 쓰는 값(콜라보ID 등)."""
     t = get(key, db)
-    return render_template(t, values, frame(db), link_values) if t.enabled else None
+    if not t.enabled:
+        return None
+    a = alimtalk(key)
+    if a is not None:
+        return render_alimtalk(key, a, {**values, **(link_values or {})})
+    return render_template(t, values, frame(db), link_values)
+
+
+def render_alimtalk(key: str, a: Alimtalk, values: dict[str, str]) -> Rendered:
+    """알림톡 — 등록 문구의 변수만 채워 보낸다. 값이 빈 변수는 ALIMTALK_EMPTY."""
+    vals = {n: (values.get(n) or "").strip() or ALIMTALK_EMPTY for n in a.names()}
+    return Rendered(
+        text=VAR_RE.sub(lambda m: vals.get(m.group(1), m.group(0)), a.body),
+        button=a.button,
+        image_mode="none",
+        image_url=None,
+        ad=False,
+        path=button_link.path(_spec(key).link_path, values),
+        alimtalk=a.template_id,
+        variables={f"#{{{n}}}": v for n, v in vals.items()},
+    )
 
 
 def samples(key: str, spec: Spec | None = None) -> dict[str, str]:
@@ -678,6 +865,23 @@ def _row_out(spec: Spec, row: KakaoTemplate | None, names: dict) -> dict:
         "customized": customized,
         "updatedAt": row.updated_at.isoformat() if row and customized else None,
         "updatedBy": names.get(row.updated_by) if row and customized else None,
+        "alimtalk": _alimtalk_out(spec),
+    }
+
+
+def _alimtalk_out(spec: Spec) -> dict | None:
+    a = alimtalk(spec.key)
+    if a is None:
+        return None
+    return {
+        "templateId": a.template_id,
+        "title": a.title,
+        "body": a.body,
+        "button": a.button,
+        "link": a.link,
+        "extra": a.extra,
+        "variables": a.names(),
+        "sample": render_alimtalk(spec.key, a, samples(spec.key, spec)).text,
     }
 
 
@@ -764,6 +968,15 @@ def admin_save(db: Session, key: str, data: dict, admin_id) -> dict:
     """저장 — 기본과 같은 칸은 비워 둬서(NULL) 메일 문구가 바뀌면 같이 따라가게 한다."""
     row = db.get(KakaoTemplate, key)
     spec = _spec(key)
+    if alimtalk(key) is not None:
+        # 알림톡은 등록 문구 그대로라 켜고 끄기만 저장한다.
+        row = row or KakaoTemplate(key=key)
+        row.enabled = bool(data.get("enabled", True))
+        row.updated_by = admin_id
+        row.updated_at = datetime.now(timezone.utc)
+        db.add(row)
+        db.commit()
+        return admin_list(db)
     t = _draft(spec, data)
     _check(spec, t.body, t.button, t.image_mode, t.image_url, _frame_of(db), t.ad)
     default = _effective(spec, None)
@@ -796,6 +1009,8 @@ def admin_save_frame(db: Session, data: dict, admin_id) -> dict:
     f = Frame(opt_out=opt_out, contact=contact)
     rows = {r.key: r for r in db.query(KakaoTemplate).all()}
     for spec in SPECS:
+        if alimtalk(spec.key) is not None:
+            continue
         t = _effective(spec, rows.get(spec.key))
         _check_length(spec, t.body, t.image_mode, f, t.ad, who=f"'{spec.label}' 카카오톡 — ")
     for key, value in (("opt_out", opt_out), ("contact", contact)):
@@ -839,14 +1054,24 @@ def admin_test_send(db: Session, key: str, data: dict) -> dict:
     from src.utils import solapi
 
     spec = _spec(key)
-    t = _draft(spec, data)
-    f = _frame_of(db)
-    _check(spec, t.body, t.button, t.image_mode, t.image_url, f, t.ad)
     phone = solapi.phone_digits(data.get("phone"))
     if not phone.startswith("01") or len(phone) not in (10, 11):
         raise HTTPException(status_code=400, detail="휴대폰 번호를 확인해 주세요.")
     if not solapi.enabled():
         raise HTTPException(status_code=400, detail="이 서버엔 솔라피 키가 없어 보낼 수 없어요.")
+    a = alimtalk(key)
+    if a is not None:
+        r = render_alimtalk(key, a, samples(key, spec))
+        try:
+            result = solapi.send_many([partner_kakao.ata_message(phone, r)])
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"보내지 못했어요. {e}") from e
+        if ((result.get("groupInfo") or {}).get("count") or {}).get("registeredFailed"):
+            raise HTTPException(status_code=502, detail="솔라피가 받지 않았어요. 솔라피 발송 내역을 확인해 주세요.")
+        return {"scheduledAt": None, "image": False}
+    t = _draft(spec, data)
+    f = _frame_of(db)
+    _check(spec, t.body, t.button, t.image_mode, t.image_url, f, t.ad)
     r = render_template(t, samples(key, spec), f)
     image_url = r.image_url if r.image_mode == "upload" else _sample_brand_image(db) if r.image_mode == "brand" else None
     settings = get_settings()

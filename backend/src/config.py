@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     solapi_api_secret: str = ""
     solapi_pfid: str = "KA01PF261119052050040qWJsARJMYST"  # admix 카카오톡 채널의 솔라피 연동 ID
     solapi_test_to: str = ""  # 시험용 — 넣으면 받는 사람 대신 이 번호 하나로만 보낸다
+    solapi_from: str = ""  # 솔라피에 등록한 발신번호 — 있으면 알림톡이 안 갈 때 문자로 대신 보낸다
 
     upload_dir: str = "/data/uploads"
 

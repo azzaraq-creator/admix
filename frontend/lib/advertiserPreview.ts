@@ -441,7 +441,14 @@ export interface AdvCollab {
    * 서버 매장 모집(111) — 모집 마감일 · 확정 마감 · 모집을 닫은 때(비면 열림). 어드민이 기간을 바꾸거나 다시 열면 따라간다.
    * 예시 콜라보 · 111 전 서버엔 없다 — 그땐 의뢰 일정대로 세고, 진행 확정한 날을 모집 마감으로 본다.
    */
-  recruit?: { end?: string; confirmDue?: string; closedAt: string | null };
+  recruit?: {
+    end?: string;
+    confirmDue?: string;
+    /** 모집을 닫은 때 — 모집 마감만 당긴다. */
+    closedAt: string | null;
+    /** 진행 확정한 때 — 검토 · 확정까지 그날로 당긴다. 없으면 모집을 닫았어도 확정 기한까지 고른다. */
+    proceededAt?: string | null;
+  };
   /** 서버 콜라보의 설치일 · 철수일 · 점검일 — 어드민이 날짜를 고치면 일정이 이걸 따른다. 모집 전 · 예시 콜라보엔 없다. */
   period?: { installDate: string; removalDate: string; checks: string[] };
   delay?: DelayRequest;
@@ -636,12 +643,16 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
       : clampDate(addDays(recruitEnd, 4), recruitEnd, addDays(installStart, -1))
     : addBusinessDays(counted, 1);
   const reviewEnd = server ? clampDate(counted, recruitEnd, addDays(confirmDue, -1)) : counted;
-  // 진행 확정 = 모집 마감 —
-  // 예정보다 일찍 닫혔으면 모집 마감 · 검토 · 확정을 그날로 당긴다. 늦게 닫혔으면 예정 날짜 그대로.
-  // 서버 모집이 있으면 닫은 때(어드민이 다시 열면 비어 다시 모집 중), 없으면 진행 확정한 날.
-  const closedAt = server ? server.closedAt : plan.billing?.confirmedAt;
-  const closedOn = closedAt ? kstDate(closedAt) : undefined;
-  const upTo = (d: string) => (closedOn && closedOn < d ? closedOn : d);
+  // 예정보다 일찍 닫혔으면 그날로 당긴다(늦게 닫혔으면 예정 날짜 그대로) —
+  // 모집을 닫으면 모집 마감만, 진행을 확정하면 검토 · 확정까지. 모집만 닫았으면 신청한 매장 중에서 확정 기한까지 고른다.
+  // 서버 모집이 있으면 닫은 때 · 진행 확정한 때(어드민이 다시 열면 둘 다 빈다), 없으면 진행 확정한 날.
+  const recruitClosedAt = server ? server.closedAt : plan.billing?.confirmedAt;
+  const proceededAt = server ? (server.proceededAt ?? null) : plan.billing?.confirmedAt;
+  const recruitClosedOn = recruitClosedAt ? kstDate(recruitClosedAt) : undefined;
+  const closedOn = proceededAt ? kstDate(proceededAt) : undefined;
+  const pull = (on: string | undefined) => (d: string) => (on && on < d ? on : d);
+  const upTo = pull(closedOn);
+  const recruitUpTo = (d: string) => upTo(pull(recruitClosedOn)(d));
   // 철수 — 확정 매장마다 철수 방문일(없으면 콜라보 철수일) 중 가장 늦은 날(매장 화면 removalDayOf · 어드민 달력과 같은 날).
   const baseRemoval = plan.period?.removalDate ?? addDays(plan.endDate, 1);
   const removals = (plan.entries ?? [])
@@ -650,8 +661,8 @@ export function scheduleOf(plan: SchedulePlan, today = PREVIEW_TODAY): Schedule 
     .sort();
   return {
     noticeDate,
-    midShareDate: upTo(addDays(noticeDate, Math.ceil(c.recruit / 2) - 1)),
-    recruitEnd: upTo(recruitEnd),
+    midShareDate: recruitUpTo(addDays(noticeDate, Math.ceil(c.recruit / 2) - 1)),
+    recruitEnd: recruitUpTo(recruitEnd),
     reviewEnd: upTo(reviewEnd),
     confirmStart: upTo(confirmDue),
     confirmDue: upTo(confirmDue),
@@ -1028,8 +1039,8 @@ export const canDelay = (c: AdvCollab, today = PREVIEW_TODAY) =>
  */
 export const canPick = (c: AdvCollab, today = PREVIEW_TODAY) => {
   const p = phaseOf(scheduleOf(c), today);
-  // 진행 확정 = 모집 마감 — 닫힌 날부터 phaseOf 가 준비라 더 고르거나 확정 요청을 보낼 수 없다.
-  // 어드민이 모집을 다시 열면(111) 다시 고를 수 있다.
+  // 진행 확정한 날부터 phaseOf 가 준비라 더 고르거나 확정 요청을 보낼 수 없다. 모집만 닫았으면 확정 기한까지 고른다.
+  // 어드민이 모집을 다시 열면(111) 진행 확정이 되돌아가 다시 고를 수 있다.
   return isLive(c) && (p === "recruiting" || p === "review" || p === "confirming");
 };
 
@@ -1896,7 +1907,12 @@ export function changesOf(r: Pick<CollabRequestMine, "changes">, startDate: stri
 export function recruitOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["recruit"] {
   const k = r.collab;
   if (!k || k.recruitClosedAt === undefined) return undefined;
-  return { end: k.recruitEnd, confirmDue: k.confirmDue ?? undefined, closedAt: k.recruitClosedAt };
+  return {
+    end: k.recruitEnd,
+    confirmDue: k.confirmDue ?? undefined,
+    closedAt: k.recruitClosedAt,
+    proceededAt: k.proceededAt ?? null,
+  };
 }
 
 /** 서버 콜라보의 설치 · 철수 · 점검일 — 날짜 칸이 오는 서버에서만. 없으면 undefined(의뢰 기간으로 센다). */

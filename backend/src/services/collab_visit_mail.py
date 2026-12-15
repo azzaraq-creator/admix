@@ -140,23 +140,19 @@ def send_emails(kind: str, to: list[tuple[str, dict[str, str]]], collab_id: str)
 
 def _queue_kakao(kind: str, jobs: list[tuple[object, dict[str, str]]], collab_id: str) -> None:
     """카카오톡 — 같은 번호 · 같은 일정은 한 번. 어드민에서 꺼 두면(render 가 None) 보내지 않는다."""
-    from src.config import get_settings
-    from src.services import button_link, partner_kakao
+    from src.services import partner_kakao
     from src.services import kakao_template_service as kt
 
     key = COPY[kind].key
-    base = get_settings().email_link_base
-    out: list[partner_kakao.Job] = []
-    image, ad = None, False
+    out: list[tuple[list[str], kt.Rendered]] = []
     seen: set[tuple[str, str]] = set()
     for user, vals in jobs:
-        phone = partner_kakao.phone_of(user)
+        phone = partner_kakao.phone_of(user, key)
         if not phone or (phone, vals["방문일정"]) in seen:
             continue
         seen.add((phone, vals["방문일정"]))
         r = kt.render(key, vals, link_values={kt.V_COLLAB_ID.name: collab_id})
         if r is None:
             return
-        out.append(([phone], r.text, r.button, button_link.full(base, r.path)))
-        image, ad = (r.image_url if r.image_mode == "upload" else None), r.ad
-    partner_kakao.queue(key, out, image_url=image, ad=ad)
+        out.append(([phone], r))
+    partner_kakao.queue_rendered(key, out)

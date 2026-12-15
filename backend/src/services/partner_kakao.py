@@ -1,4 +1,4 @@
-"""제휴사 카카오 브랜드메시지 — 공용 규칙과 콜라보 · 매장 안내 다섯 가지.
+"""제휴사 카카오톡(브랜드메시지 · 알림톡) — 공용 규칙과 콜라보 · 매장 안내.
 
 안내: 사업자등록증 인증 결과 · 매장 정보 수정 반영 · 콜라보 최종 확정 요청 · 매장 계약서 서명 요청 · 콜라보 공지.
 문구는 상황별 템플릿(kakao_template_service)에서 가져온다 — 기본 문구는 같은 안내 메일과 같은 말이고, 어드민 메일 · 카카오톡 메뉴에서 고치거나 끌 수 있다.
@@ -10,6 +10,9 @@
 받는 사람: 마케팅 정보를 카카오톡으로 받겠다고 한(marketing_consent · marketing_sms) 활동 중 제휴사 회원 — 메일은 동의와 상관없이 가고,
 카톡은 그중 동의한 회원에게 더 간다. admix 채널 친구에게만 간다(targeting I) — 친구가 아니면 솔라피 발송 내역에 실패로 남고 문자로 대신 보내지 않는다.
 솔라피 키가 없으면(로컬 기본) 아무것도 안 한다.
+
+알림톡(kakao_template_service.ALIMTALK)으로 바뀐 상황은 정보성이라 동의 · 채널 친구와 상관없이 휴대폰 번호가 있는
+활동 중 제휴사 회원에게 가고, 밤에도 바로 간다. 알림톡이 안 가면 발신번호(SOLAPI_FROM)가 있을 때만 문자로 대신 보낸다.
 """
 from __future__ import annotations
 
@@ -46,20 +49,21 @@ def send_at(now: datetime) -> datetime | None:
     return datetime.combine(day, QUIET_UNTIL, tzinfo=KST)
 
 
-def phone_of(user) -> str:
-    """카톡으로 받을 번호(숫자만) — 마케팅 정보를 카카오톡으로 받는 활동 중 제휴사 회원이 아니면 빈 글."""
+def phone_of(user, key: str | None = None) -> str:
+    """카톡으로 받을 번호(숫자만) — 활동 중 제휴사 회원의 휴대폰. 브랜드메시지는 마케팅 정보를 카카오톡으로 받는 회원만,
+    알림톡으로 보내는 상황(key)은 동의와 상관없이."""
     if user is None or user.member_category != "partner" or user.status != "active":
         return ""
-    if not (user.marketing_consent and user.marketing_sms):
+    if not (key and kt.alimtalk(key)) and not (user.marketing_consent and user.marketing_sms):
         return ""
     digits = solapi.phone_digits(user.phone)
     return digits if digits.startswith("01") else ""
 
 
-def phones_of(users: Iterable) -> list[str]:
+def phones_of(users: Iterable, key: str | None = None) -> list[str]:
     out: list[str] = []
     for u in users:
-        phone = phone_of(u)
+        phone = phone_of(u, key)
         if phone and phone not in out:
             out.append(phone)
     return out
@@ -152,47 +156,43 @@ def _image(r: Rendered) -> str | None:
 
 
 def queue_biz_result(user, status: str, reason: str | None, business_name: str | None) -> None:
-    phones = phones_of([user])
+    phones = phones_of([user], "biz_verified" if status == "verified" else "biz_rejected")
     if not phones:
         return
-    r, path = biz_result_text(status, reason, business_name)
+    r, _ = biz_result_text(status, reason, business_name)
     if r is not None:
-        queue("biz-result", [(phones, r.text, r.button, _link(path))], image_url=_image(r), ad=r.ad)
+        queue_rendered("biz-result", [(phones, r)])
 
 
 def queue_store_request(user, store_name: str, changes: list[tuple[str, str, str | None]]) -> None:
-    phones = phones_of([user])
+    phones = phones_of([user], "store_edit")
     if not (phones and changes):
         return
     r = store_request_text(store_name, changes)
     if r is not None:
-        queue("store-request", [(phones, r.text, r.button, _link(r.path))], image_url=_image(r), ad=r.ad)
+        queue_rendered("store-request", [(phones, r)])
 
 
 def queue_confirm_request(jobs: list[tuple[list, tuple]]) -> None:
     """jobs: (받을 회원들, (매장명, 브랜드명, 콜라보명, 확정 기한, 콜라보 id))."""
-    out: list[Job] = []
-    image, ad = None, True
+    out: list[tuple[list[str], Rendered]] = []
     for users, (store_name, brand_name, campaign, due, collab_id) in jobs:
-        phones = phones_of(users)
+        phones = phones_of(users, "confirm_request")
         r = confirm_request_text(store_name, brand_name, campaign, due, collab_id) if phones else None
         if r is not None:
-            out.append((phones, r.text, r.button, _link(r.path)))
-            image, ad = _image(r), r.ad
-    queue("confirm-request", out, image_url=image, ad=ad)
+            out.append((phones, r))
+    queue_rendered("confirm-request", out)
 
 
 def queue_contract_sign(jobs: list[tuple[list, tuple]]) -> None:
     """jobs: (받을 회원들, (매장명, 브랜드명, 콜라보명, (시작일, 종료일), 서명 토큰))."""
-    out: list[Job] = []
-    image, ad = None, True
+    out: list[tuple[list[str], Rendered]] = []
     for users, (store_name, brand_name, campaign, period, token) in jobs:
-        phones = phones_of(users)
+        phones = phones_of(users, "contract_sign")
         r = contract_sign_text(store_name, brand_name, campaign, period, token) if phones else None
         if r is not None:
-            out.append((phones, r.text, r.button, _link(r.path)))
-            image, ad = _image(r), r.ad
-    queue("contract-sign", out, image_url=image, ad=ad)
+            out.append((phones, r))
+    queue_rendered("contract-sign", out)
 
 
 def queue_notice(
@@ -200,20 +200,18 @@ def queue_notice(
 ) -> None:
     """stores_of: (회원, 그 회원의 확정 매장 이름들) — 같은 번호는 한 번. info: (브랜드명, 콜라보명, 공지 제목, 등록 일시, 콜라보 id)."""
     brand_name, campaign, notice_title, created_at, collab_id = info
-    out: list[Job] = []
-    image, ad = None, True
+    out: list[tuple[list[str], Rendered]] = []
     seen: set[str] = set()
     for user, store_names in stores_of:
-        phone = phone_of(user)
+        phone = phone_of(user, "notice")
         if not phone or phone in seen:
             continue
         seen.add(phone)
         r = notice_text(store_names, brand_name, campaign, notice_title, created_at, collab_id)
         if r is None:
             return
-        out.append(([phone], r.text, r.button, _link(r.path)))
-        image, ad = _image(r), r.ad
-    queue("notice", out, image_url=image, ad=ad)
+        out.append(([phone], r))
+    queue_rendered("notice", out)
 
 
 # ── 보내기 ────────────────────────────────────────────────────────────────
@@ -229,6 +227,51 @@ def build_message(phone: str, text: str, *, button: str, link: str, pfid: str, i
     if link:
         bms["buttons"] = [{"linkType": "WL", "name": button, "linkMobile": link, "linkPc": link}]
     return {"to": phone, "type": "BMS_FREE", "text": text, "kakaoOptions": {"pfId": pfid, "bms": bms}}
+
+
+def ata_message(phone: str, r: Rendered) -> dict:
+    """알림톡 한 건 — 등록 템플릿에 변수만 채운다. 발신번호가 있으면 알림톡이 안 갈 때 문자로 대신 보낸다."""
+    from src.config import get_settings
+
+    settings = get_settings()
+    sender = solapi.phone_digits(settings.solapi_from)
+    opts = {"pfId": settings.solapi_pfid, "templateId": r.alimtalk, "variables": r.variables, "disableSms": not sender}
+    msg: dict = {"to": phone, "type": "ATA", "kakaoOptions": opts}
+    if sender:
+        msg["from"] = sender
+    return msg
+
+
+def queue_rendered(kind: str, items: list[tuple[list[str], Rendered]]) -> None:
+    """(받을 번호들, 채운 글) — 알림톡 템플릿이 있는 글은 알림톡으로, 나머지는 브랜드메시지로 백그라운드에서 보낸다."""
+    items = [(phones, r) for phones, r in items if phones]
+    ata = [(phones, r) for phones, r in items if r.alimtalk]
+    bms = [(phones, r) for phones, r in items if not r.alimtalk]
+    if ata and solapi.enabled():
+        threading.Thread(target=send_alimtalk, args=(kind, ata), name=f"alimtalk-{kind}", daemon=True).start()
+    if bms:
+        last = bms[-1][1]
+        jobs = [(phones, r.text, r.button, _link(r.path)) for phones, r in bms]
+        queue(kind, jobs, image_url=_image(last), ad=last.ad)
+
+
+def send_alimtalk(kind: str, items: list[tuple[list[str], Rendered]]) -> None:
+    from src.config import get_settings
+
+    test_to = solapi.phone_digits(get_settings().solapi_test_to)
+    messages = [ata_message(phone, r) for phones, r in items for phone in ([test_to] if test_to else phones)]
+    try:
+        result = solapi.send_many(messages)
+        group = result.get("groupInfo") or {}
+        logger.info(
+            "알림톡(%s) %d건 접수 그룹=%s 접수 실패=%s",
+            kind,
+            len(messages),
+            group.get("groupId"),
+            (group.get("count") or {}).get("registeredFailed"),
+        )
+    except Exception:
+        logger.exception("알림톡(%s) 보내기 실패", kind)
 
 
 def queue(kind: str, jobs: list[Job], *, image_url: str | None = None, ad: bool = True) -> None:

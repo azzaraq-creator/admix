@@ -429,13 +429,6 @@ export const adminCollabApi = {
     api
       .post<AdminCollabDetail>(`/admin/collab/collabs/${enc(id)}/cancel`)
       .then((r) => r.data),
-  addParticipant: (collabId: string, storeCode: string) =>
-    api
-      .post<AdminCollabDetail>(
-        `/admin/collab/collabs/${enc(collabId)}/participants`,
-        { store_code: storeCode },
-      )
-      .then((r) => r.data),
   /** 매장 변동(117) — 확정 매장이 진행하지 못함. 대체 매장 ID가 있으면 광고주에게 제안. */
   dropParticipant: (
     participantId: string,

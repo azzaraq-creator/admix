@@ -197,20 +197,6 @@ export const useCancelCollab = () => {
   });
 };
 
-export const useAddParticipant = () => {
-  const onSaved = useCollabSaved();
-  return useMutation({
-    mutationFn: ({
-      collabId,
-      storeCode,
-    }: {
-      collabId: string;
-      storeCode: string;
-    }) => adminCollabApi.addParticipant(collabId, storeCode),
-    onSuccess: onSaved,
-  });
-};
-
 /**
  * 매장 변동(117) — 빠진 매장은 계약서 줄이 서명 안 해도 되는 줄로 바뀌니 계약서도 다시 불러온다.
  * 다시 제안할 대체 매장 수가 콜라보 진행 메뉴 숫자에 들어 있어 거래 목록도.

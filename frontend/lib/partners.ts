@@ -854,6 +854,8 @@ export interface AdminCollab {
 export interface AdminCollabParticipant {
   id: string;
   storeId: string;
+  /** 관리자가 대신 신청 취소할 수 있나 — 신청 · 확정 요청(대체 매장 확정 요청 빼고). */
+  withdrawable?: boolean;
   storeCode: string | null;
   storeName: string | null;
   storeAddress: string | null;
@@ -1213,6 +1215,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     recruitEnd?: string;
     confirmDue?: string | null;
     recruitClosedAt?: string | null;
+    /** 진행 확정한 때 — 그날부터 매장 고르기 · 확정이 끝난다. 모집 마감만 했으면 null(확정 기한까지 고른다). */
+    proceededAt?: string | null;
     /** 콜라보 진행 일정(YYYY-MM-DD) — 어드민이 고친 날짜. 매장 화면과 같은 값. */
     installDate?: string;
     startDate?: string;
