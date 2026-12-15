@@ -144,6 +144,22 @@ def list_signed_documents(
     )
 
 
+class SignedDocumentExport(BaseModel):
+    kind: str = "agreement"
+    ids: list[str] | None = Field(default=None, max_length=500)
+    state: str | None = None
+    keyword: str | None = None
+
+
+@router.post("/documents/export")
+def export_signed_documents(body: SignedDocumentExport, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """협약서 · 계약서 한꺼번에 받기 — 고른 것 또는 목록 조건 전부를 담당자 정보까지. 읽기만 하고, 고른 수가 길어 본문으로 받는다."""
+    items = signed_document_service.admin_export(
+        db, kind=body.kind, ids=body.ids, state=body.state, keyword=body.keyword
+    )
+    return {"items": items}
+
+
 @router.get("/documents/{document_id}")
 def get_signed_document(document_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
     """문서 한 장 + 담당자 정보(10년 지나 지웠으면 null)."""

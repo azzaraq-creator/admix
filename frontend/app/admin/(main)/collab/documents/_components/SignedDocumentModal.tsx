@@ -10,18 +10,19 @@ import {
   AgreementPdfViewer,
   useDownloadAgreementPdf,
 } from "@/app/(client)/partners/_components/AgreementPdfPreview";
-import {
-  AGREEMENT,
-  type AgreementParty,
-  type Role,
-  type SignatureRecord,
-} from "@/app/(client)/partners/_components/agreementShared";
+import { AGREEMENT } from "@/app/(client)/partners/_components/agreementShared";
 import { useSignedDocument } from "@/hooks/adminCollab";
+import { useSonner } from "@/hooks/useSonner";
 import { dotDate, dotDateTime } from "@/lib/adminCollab";
 import { isOptimizable, mediaSrc } from "@/lib/media";
 import type { SignedDocumentDetail } from "@/lib/signedDocument";
 import { cn } from "@/lib/utils";
 
+import {
+  agreementPdfInput,
+  documentFileName,
+  downloadDocuments,
+} from "./documentExport";
 import { kstDot, memberStatusLabel, NONE, StateText } from "./documentUi";
 
 const SIGNER_ROLE_LABEL: Record<string, string> = {
@@ -104,7 +105,19 @@ function Body({
 
 function Info({ doc, onPdf }: { doc: SignedDocumentDetail; onPdf: () => void }) {
   const router = useRouter();
+  const { error } = useSonner();
+  const [saving, setSaving] = useState(false);
   const agreement = doc.kind === "agreement";
+  const saveContractPdf = async () => {
+    setSaving(true);
+    try {
+      await downloadDocuments([doc], doc.kind);
+    } catch {
+      error("PDF를 내려받지 못했어요");
+    } finally {
+      setSaving(false);
+    }
+  };
   const memberStatus = memberStatusLabel(doc);
   const memberHref =
     doc.memberId && (doc.memberStatus === "active" || doc.memberStatus === "withdrawing")
@@ -201,28 +214,36 @@ function Info({ doc, onPdf }: { doc: SignedDocumentDetail; onPdf: () => void }) 
         </Section>
       </Modal.Body>
 
-      {(memberHref || agreement) && (
-        <Modal.Footer className="flex flex-wrap justify-end gap-[8px] p-0">
-          {memberHref && (
-            <Button
-              variant="tertiary"
-              className="rounded-[15px]"
-              onPress={() => router.push(memberHref)}
-            >
-              회원 상세 보기
-            </Button>
-          )}
-          {agreement && (
-            <Button
-              variant="secondary"
-              className="rounded-[15px]"
-              onPress={onPdf}
-            >
-              협약서 PDF 보기
-            </Button>
-          )}
-        </Modal.Footer>
-      )}
+      <Modal.Footer className="flex flex-wrap justify-end gap-[8px] p-0">
+        {memberHref && (
+          <Button
+            variant="tertiary"
+            className="rounded-[15px]"
+            onPress={() => router.push(memberHref)}
+          >
+            회원 상세 보기
+          </Button>
+        )}
+        {agreement ? (
+          <Button
+            variant="secondary"
+            className="rounded-[15px]"
+            onPress={onPdf}
+          >
+            협약서 PDF 보기
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            className="rounded-[15px]"
+            isPending={saving}
+            onPress={() => void saveContractPdf()}
+          >
+            <Download className="size-[14px]" />
+            계약서 PDF 다운로드
+          </Button>
+        )}
+      </Modal.Footer>
     </>
   );
 }
@@ -266,30 +287,8 @@ function AgreementPdf({
   doc: SignedDocumentDetail;
   onBack: () => void;
 }) {
-  const s = doc.signer;
-  const signature: SignatureRecord | null = s?.signature
-    ? {
-        name: s.signerName ?? "",
-        role: (doc.signerRole as Role | null) ?? "representative",
-        src: mediaSrc(s.signature),
-        signedAt: doc.signedAt,
-        docNo: doc.docNo,
-        requestedAt: doc.requestedAt,
-        startedAt: doc.startedAt,
-      }
-    : null;
-  const party: AgreementParty = {
-    businessName: doc.businessName,
-    businessNo: doc.businessNo,
-    representative: s?.representativeName ?? null,
-    address: doc.businessAddress,
-    storeName: doc.storeName,
-    contact: s?.phone ?? null,
-  };
-  const fileName = `${[doc.businessName || doc.storeName || "상호미입력", doc.docNo || doc.partnerCode || doc.id.slice(0, 8)]
-    .map((t) => t.replace(/[\\/:*?"<>|\s_]+/g, "").slice(0, 40))
-    .join("_")}.pdf`;
-  const pdf = useDownloadAgreementPdf(signature, fileName, party);
+  const { signature, party } = agreementPdfInput(doc);
+  const pdf = useDownloadAgreementPdf(signature, documentFileName(doc), party);
   const versionDiffers = !!doc.version && doc.version !== AGREEMENT.version;
 
   return (

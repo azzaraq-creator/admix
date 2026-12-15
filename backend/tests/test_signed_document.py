@@ -211,3 +211,23 @@ def test_admin_list_filters(db: Session, partner):  # noqa: F811
     assert sds.admin_list(db, kind="agreement", keyword=code, state="ended")["total"] == 0
     with pytest.raises(HTTPException):
         sds.admin_list(db, kind="nope")
+
+
+def test_admin_export(db: Session, partner):  # noqa: F811
+    """한꺼번에 받기 — 목록 조건 그대로 또는 고른 것만, 담당자 정보(서명)까지. 다른 종류 · 잘못된 번호는 받지 않는다."""
+    _ready(db, partner)
+    _agree(db, partner)
+    code = partner.partner_code
+    doc_id = sds.admin_list(db, kind="agreement", keyword=code)["items"][0]["id"]
+
+    by_filter = sds.admin_export(db, kind="agreement", keyword=code)
+    assert [d["id"] for d in by_filter] == [doc_id]
+    assert by_filter[0]["signer"]["signature"] and by_filter[0]["signer"]["signerName"]
+
+    by_ids = sds.admin_export(db, kind="agreement", ids=[doc_id], keyword="이 조건은 무시")
+    assert [d["id"] for d in by_ids] == [doc_id]
+    assert sds.admin_export(db, kind="store_contract", ids=[doc_id]) == []
+    with pytest.raises(HTTPException):
+        sds.admin_export(db, kind="agreement", ids=["not-a-uuid"])
+    with pytest.raises(HTTPException):
+        sds.admin_export(db, kind="nope")

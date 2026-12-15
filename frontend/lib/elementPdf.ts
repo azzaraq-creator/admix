@@ -9,6 +9,8 @@
  * html-to-image · pdf-lib 은 누를 때만 불러온다(dynamic import).
  */
 
+import { saveBlob } from "@/lib/saveBlob";
+
 /** A4(pt). */
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
@@ -53,17 +55,6 @@ function breakFinder(el: HTMLElement) {
   };
 }
 
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
 /** 화면이 한 번 그려질 때까지 — 그림 뜨기는 오래 막는 일이라, 그 전에 버튼의 Spinner 가 먼저 보이게. */
 const nextPaint = () =>
   new Promise<void>((resolve) =>
@@ -71,6 +62,18 @@ const nextPaint = () =>
   );
 
 export async function downloadElementPdf(el: HTMLElement, fileName: string) {
+  const bytes = await elementPdfBytes(el, fileName.replace(/\.pdf$/, ""));
+  saveBlob(
+    new Blob([bytes as BlobPart], { type: "application/pdf" }),
+    fileName,
+  );
+}
+
+/** 종이 한 장을 PDF 파일 내용으로 — 여러 장을 zip 으로 묶을 때(내려받기는 부르는 쪽이). */
+export async function elementPdfBytes(
+  el: HTMLElement,
+  title: string,
+): Promise<Uint8Array> {
   await nextPaint();
   const [{ toCanvas }, { PDFDocument }] = await Promise.all([
     import("html-to-image"),
@@ -89,7 +92,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string) {
   });
 
   const pdf = await PDFDocument.create();
-  pdf.setTitle(fileName.replace(/\.pdf$/, ""));
+  pdf.setTitle(title);
   pdf.setCreator("admix");
   /** pt / css px */
   const s = PAGE_W / width;
@@ -129,9 +132,5 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string) {
     y = end;
     first = false;
   }
-  const bytes = await pdf.save();
-  saveBlob(
-    new Blob([bytes as BlobPart], { type: "application/pdf" }),
-    fileName,
-  );
+  return pdf.save();
 }

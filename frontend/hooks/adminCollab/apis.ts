@@ -8,6 +8,7 @@ import type {
 } from "@/lib/withdrawal";
 import type {
   SignedDocumentDetail,
+  SignedDocumentExportParams,
   SignedDocumentPage,
   SignedDocumentParams,
 } from "@/lib/signedDocument";
@@ -392,6 +393,14 @@ export const adminCollabApi = {
     api
       .get<SignedDocumentDetail>(`/admin/collab/documents/${id}`)
       .then((r) => r.data),
+  /** 한꺼번에 받기 — 담당자 정보까지. 읽기만 하는데 고른 수가 길어 POST 본문으로. */
+  exportDocuments: (body: SignedDocumentExportParams) =>
+    api
+      .post<{ items: SignedDocumentDetail[] }>(
+        "/admin/collab/documents/export",
+        body,
+      )
+      .then((r) => r.data.items),
   collabResults: (params?: CollabListParams) =>
     api
       .get<Paged<AdminCollabResult>>("/admin/collab/results", { params })

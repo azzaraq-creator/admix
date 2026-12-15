@@ -76,8 +76,10 @@ def serialize(lead: CollabLead) -> dict:
     out["storeCode"] = (lead.store.store_code or "") if lead.store else ""
     # 협업 확정 매장의 지금 공개 상태(active · hidden) — 확정 전이면 "". 확정 뒤 업체 정보 탭 "공개 상태"가 이 값을 보여 준다.
     out["storeStatus"] = (lead.store.status or "") if lead.store else ""
-    # 매장 관리는 연결 회원으로 나뉜다(122) — 회원이 연결된 매장만 협업 확정 매장. fromStore 는 매장 등록에서 생긴 줄.
-    out["storeLinked"] = bool(lead.store is not None and lead.store.members)
+    # 협업 확정 매장인지(122 · 130) — 연결 회원이 있거나 회원 없이 협업 확정했다. storeMembers — 그중 연결 회원이 있는지.
+    # fromStore 는 매장 등록에서 생긴 줄.
+    out["storeLinked"] = bool(lead.store is not None and partners_service.is_partnered(lead.store))
+    out["storeMembers"] = bool(lead.store is not None and lead.store.members)
     out["fromStore"] = bool(lead.from_store)
     out["photos"] = photos_of(lead)
     # 협업 확정 매장 정보(092) — 업체 정보 탭 "매장 정보". 확정하면 이 값으로 매장을 만든다.
@@ -142,7 +144,8 @@ def to_source(lead: CollabLead) -> dict:
     out.pop("storeId")  # 원본 앱에 없는 칸(076)
     out.pop("storeCode")
     out.pop("storeStatus")  # 원본 앱에 없는 칸(11-19)
-    out.pop("storeLinked")  # 원본 앱에 없는 칸(122)
+    out.pop("storeLinked")  # 원본 앱에 없는 칸(122 · 130)
+    out.pop("storeMembers")
     out.pop("fromStore")
     out.pop("photos")  # 원본 앱에 없는 칸(088) — 원본 사진은 photoIds
     out.pop("storeInfo")  # 원본 앱에 없는 칸(092)
@@ -436,8 +439,11 @@ def update_lead(db: Session, lead_id: str, data: dict) -> dict:
         data = _without_store_owned(lead, data)
     prev_partner = lead.partner_user_id
     prev_address = _store_address_of(lead)[0]
+    was_closed = is_closed(lead)
     try:
         _apply(lead, data)
+        if is_closed(lead) and not was_closed:
+            _hide_closed_store(db, lead)  # 진행 상태 칸에 폐업을 골라도 폐업 처리와 같게
         _apply_store_info(db, lead, data)
         _apply_location(lead, data, prev_address)
         _apply_partner(db, lead, data)
@@ -539,22 +545,87 @@ def _location_of(location: dict | None) -> dict:
     return out
 
 
-def confirm_lead(db: Session, lead_id: str, location: dict | None = None) -> dict:
-    """협업 확정 — 영업 기록 칸으로 협업 확정 매장(S-0001 …)을 만들고 기록과 잇는다.
+CONFIRM_MEMO_MAX_LEN = 2000
+
+# 폐업 — 진행 상태 값. 기록은 남기고 지도 · 매장 찾기에서 뺀다(매장이 있으면 비공개로).
+CLOSED_STATUS = "폐업"
+
+
+def is_closed(lead: CollabLead) -> bool:
+    return (lead.status or "").strip() == CLOSED_STATUS
+
+
+def _hide_closed_store(db: Session, lead: CollabLead) -> bool:
+    """폐업한 기록의 매장을 비공개로(커밋은 부르는 쪽에서). 바꿨으면 True."""
+    store = lead.store
+    if store is None or store.status == "hidden":
+        return False
+    store.status = "hidden"
+    follow_store(lead, store)
+    partners_service.sync_media(db, store)
+    return True
+
+
+def close_lead(db: Session, lead_id: str) -> dict:
+    """폐업 처리 — 진행 상태를 폐업으로, 매장이 있으면 비공개로. 지도 줄은 지운다(sync_lead_media).
+    되돌릴 땐 진행 상태를 바꾸고, 매장은 매장 화면에서 다시 공개로."""
+    lead = _get(db, lead_id)
+    if is_closed(lead):
+        raise HTTPException(status_code=409, detail="이미 폐업 처리한 기록이에요.")
+    try:
+        lead.status = CLOSED_STATUS
+        lead.updated_at = datetime.now(timezone.utc)
+        hidden = _hide_closed_store(db, lead)
+        sync_lead_media(db, lead)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(lead)
+    return {"lead": serialize(lead), "storeHidden": hidden}
+
+
+def _add_admin_memo(store, memo) -> None:
+    """확정 창에 적은 메모를 매장 관리자 메모 끝에 붙인다 — 이미 적힌 메모는 그대로 두고 빈 줄 하나 띄워서."""
+    text = (memo or "").strip() if isinstance(memo, str) else ""
+    if not text:
+        return
+    if len(text) > CONFIRM_MEMO_MAX_LEN:
+        raise HTTPException(status_code=400, detail=f"메모는 {CONFIRM_MEMO_MAX_LEN}자까지 쓸 수 있어요.")
+    old = (store.admin_memo or "").strip()
+    store.admin_memo = f"{old}\n\n{text}" if old else text
+
+
+def confirm_lead(db: Session, lead_id: str, location: dict | None = None, memo: str | None = None) -> dict:
+    """협업 확정 — 연결 회원 없이도(130). 매장이 아직 없으면 영업 기록 칸으로 매장(S-XXXX-XXXX)을 만들고 기록과 잇는다.
+    매장 등록으로 이미 매장이 있는 기록(거울 줄)은 그 매장을 협업 확정 매장으로 바꾸기만 한다(partnered_at).
 
     매장 공개 상태는 업체 정보 탭 "공개 상태"(기본 공개, 2026-11-19 사용자 — 예전엔 늘 비공개). 옮기는 칸: 업체명 · 주소(없으면 지번주소 + 상세) · 연결한 제휴사 회원 ·
     매장 사진(088) · 매장 정보(092 — 매장 유형 · 전화번호 · 사장 이름 · 주요 고객층 · 소개 · 규모 · 운영 시간 · 가능 범위). 매장 정보가 비어 있으면
     매장 유형은 업체 유형으로, 전화번호는 매장 담당자 연락처로, 사장 이름은 담당자가 대표/사장일 때 그 이름으로. 영업 기록은 지우지 않고 목록에도 남는다.
     확정한 뒤로 매장 사진은 협업 확정 매장에서 고친다(영업 기록 사진을 고쳐도 매장엔 반영되지 않는다).
-    location — 화면이 찾은 위치(없으면 서버가 주소로 찾는다).
+    location — 화면이 찾은 위치(없으면 서버가 주소로 찾는다). memo — 확정 창에 적은 메모, 매장 관리자 메모 끝에 붙는다.
     """
     lead = _get(db, lead_id)
-    if lead.store_id:
-        code = lead.store.store_code if lead.store else ""
-        raise HTTPException(status_code=409, detail=f"이미 협업 확정한 매장이에요{f'({code})' if code else ''}.")
+    if is_closed(lead):
+        raise HTTPException(status_code=409, detail="폐업한 매장이에요. 진행 상태를 먼저 바꿔 주세요.")
+    now = datetime.now(timezone.utc)
+    if lead.store is not None:
+        store = lead.store
+        if partners_service.is_partnered(store):
+            code = store.store_code or ""
+            raise HTTPException(status_code=409, detail=f"이미 협업 확정한 매장이에요{f'({code})' if code else ''}.")
+        _add_admin_memo(store, memo)
+        store.partnered_at = now
+        lead.updated_at = now
+        db.commit()
+        db.refresh(store)
+        return {"lead": serialize(lead), "store": partners_service.serialize(store, admin=True)}
     try:
         _set_location(lead, _location_of(location))
         store = _make_store(db, lead, location)
+        _add_admin_memo(store, memo)
+        store.partnered_at = now
         sync_lead_media(db, lead)  # 비공개로 확정하면 지도엔 영업 기록이 그대로 뜬다
         db.commit()
     except Exception:
@@ -626,6 +697,17 @@ def cancel_lead(db: Session, lead_id: str) -> dict:
     if not store:
         raise HTTPException(status_code=409, detail="협업 확정한 매장이 아니에요.")
     code = store.store_code or ""
+    if lead.from_store:
+        # 매장 등록으로 생긴 기록 — 매장은 그대로 두고 회원 없이 한 협업 확정만 거둔다(130). 회원이 이어져 있으면 그 연결이 확정이다.
+        if store.members:
+            raise HTTPException(status_code=409, detail="회원이 연결된 매장이에요. 매장에서 연결 회원을 끊어 주세요.")
+        if store.partnered_at is None:
+            raise HTTPException(status_code=409, detail="협업 확정한 매장이 아니에요.")
+        store.partnered_at = None
+        lead.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(lead)
+        return {"lead": serialize(lead), "storeCode": code, "storeKept": True}
     what = _store_history(db, store)
     if what:
         raise HTTPException(
@@ -872,6 +954,9 @@ def sync_lead_media(db: Session, lead: CollabLead) -> None:
     확정 매장이 지도에 뜨면(공개 + 위치) 매장이 이 줄(매체 ID)을 이어받는다 — partners_service.sync_media.
     """
     lead.store_type_id = _lead_store_type(db, lead)
+    if is_closed(lead):
+        _drop_media(db, lead)  # 폐업 — 지도에서 뺀다
+        return
     store = lead.store
     if lead.from_store and store is not None:
         # 매장 등록에서 생긴 줄 — 지도엔 매장 공개 상태대로만(매장이 비공개면 영업 기록으로도 뜨지 않는다).

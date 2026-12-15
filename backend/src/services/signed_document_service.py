@@ -349,17 +349,14 @@ def _users(db: Session, docs: list[SignedDocument]) -> dict[uuid.UUID, User]:
     return {u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()}
 
 
-def admin_list(
-    db: Session,
-    *,
-    kind: str = AGREEMENT,
-    state: str | None = None,
-    keyword: str | None = None,
-    page: int = 1,
-    page_size: int = 20,
-) -> dict:
+def _check_kind(kind: str) -> None:
     if kind not in DOCUMENT_KINDS:
         raise HTTPException(status_code=400, detail="알 수 없는 문서 종류예요.")
+
+
+def _filtered(db: Session, *, kind: str, state: str | None, keyword: str | None):
+    """목록 · 내려받기가 같이 쓰는 조건 — 종류 · 상태 · 검색어."""
+    _check_kind(kind)
     q = db.query(SignedDocument).filter(SignedDocument.kind == kind)
     now = _now()
     if state == "active":
@@ -383,6 +380,19 @@ def admin_list(
                 SignedDocumentSigner.signer_name.ilike(like),
             )
         )
+    return q
+
+
+def admin_list(
+    db: Session,
+    *,
+    kind: str = AGREEMENT,
+    state: str | None = None,
+    keyword: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    q = _filtered(db, kind=kind, state=state, keyword=keyword)
     total = q.count()
     rows = (
         q.order_by(SignedDocument.signed_at.desc())
@@ -404,7 +414,12 @@ def admin_get(db: Session, document_id: str) -> dict:
         doc = None
     if doc is None:
         raise HTTPException(status_code=404, detail="문서를 찾을 수 없어요.")
-    out = _out(doc, _users(db, [doc]))
+    return _detail(doc, _users(db, [doc]))
+
+
+def _detail(doc: SignedDocument, users: dict[uuid.UUID, User]) -> dict:
+    """문서 한 장 + 담당자 정보(10년 지나 지웠으면 null)."""
+    out = _out(doc, users)
     s = doc.signer
     out["signer"] = (
         {
@@ -420,3 +435,33 @@ def admin_get(db: Session, document_id: str) -> dict:
         else None
     )
     return out
+
+
+EXPORT_MAX = 500
+
+
+def admin_export(
+    db: Session,
+    *,
+    kind: str,
+    ids: list[str] | None = None,
+    state: str | None = None,
+    keyword: str | None = None,
+) -> list[dict]:
+    """내려받을 문서(담당자 정보까지) — 고른 것(ids)이 있으면 그것만, 없으면 목록과 같은 조건 전부. PDF 는 화면이 만든다."""
+    if ids:
+        _check_kind(kind)
+        keys = []
+        for raw in ids:
+            try:
+                keys.append(uuid.UUID(raw))
+            except ValueError:
+                raise HTTPException(status_code=400, detail="문서 번호가 올바르지 않아요.")
+        q = db.query(SignedDocument).filter(SignedDocument.kind == kind, SignedDocument.id.in_(keys))
+    else:
+        q = _filtered(db, kind=kind, state=state, keyword=keyword)
+    docs = q.order_by(SignedDocument.signed_at.desc()).limit(EXPORT_MAX + 1).all()
+    if len(docs) > EXPORT_MAX:
+        raise HTTPException(status_code=400, detail=f"한 번에 {EXPORT_MAX}장까지 받을 수 있어요. 조건을 좁혀 주세요.")
+    users = _users(db, docs)
+    return [_detail(d, users) for d in docs]

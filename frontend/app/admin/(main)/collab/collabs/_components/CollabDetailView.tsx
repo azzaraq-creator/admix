@@ -1309,7 +1309,7 @@ function AddStorePicker({ c }: { c: AdminCollabDetail }) {
     [s.storeCode, s.name].filter(Boolean).join(" ");
 
   const addStore = async () => {
-    if (!picked?.storeCode || !picked.members.length) return;
+    if (!picked?.storeCode || !picked.partnered) return;
     try {
       await add.mutateAsync({ collabId: c.id, storeCode: picked.storeCode });
       success("매장을 신청 목록에 넣었어요.", labelOf(picked));
@@ -1362,8 +1362,8 @@ function AddStorePicker({ c }: { c: AdminCollabDetail }) {
               const isJoined = joined.has(s.id);
               const note = isJoined
                 ? "참여 중"
-                : !s.members.length
-                  ? "회원 연결 전"
+                : !s.partnered
+                  ? "협업 확정 전"
                   : !s.storeCode
                     ? "매장 ID 없음"
                     : null;
@@ -1398,7 +1398,7 @@ function AddStorePicker({ c }: { c: AdminCollabDetail }) {
         variant="secondary"
         className="h-[36px] shrink-0"
         isDisabled={
-          !picked?.storeCode || !picked.members.length || add.isPending
+          !picked?.storeCode || !picked.partnered || add.isPending
         }
         onPress={addStore}
       >
@@ -1486,8 +1486,8 @@ function ReplacementPicker({
                   ? "확정 매장"
                   : status.get(s.id) === "requested"
                     ? "확정 요청 중"
-                    : !s.members.length
-                      ? "회원 연결 전"
+                    : !s.partnered
+                      ? "협업 확정 전"
                       : !s.storeCode
                         ? "매장 ID 없음"
                         : null;

@@ -694,7 +694,7 @@ function PartnersStoreForm({
       success(
         isEdit ? "매장을 저장했어요." : toLead ? "매장을 등록하고 영업 기록에 남겼어요." : "매장을 등록했어요.",
         [
-          toLead && "회원을 연결하면 협업 확정 매장으로 옮겨져요.",
+          toLead && "영업 기록에서 협업 확정하면 협업 확정 매장으로 옮겨져요.",
           saved.mediaId
             ? `매체 찾기 ${saved.mediaId}로 보여요.`
             : "비공개이거나 위치를 찾지 못해 매체 찾기에는 보이지 않아요.",

@@ -1,8 +1,9 @@
 "use client";
 
-import { Button, Input, Switch, Tabs, TextArea } from "@heroui/react";
+import { Button, Chip, Input, Switch, Tabs, TextArea } from "@heroui/react";
 import {
   ChevronLeft,
+  CircleCheck,
   Search,
   Store,
   Trash2,
@@ -22,6 +23,7 @@ import { AddressSearchModal } from "@/components/common/AddressSearchModal";
 import { CollabScopeRadios } from "@/components/common/CollabScope";
 import { ErrorState, LoadingState } from "@/components/common/RouteStates";
 import {
+  useCloseCollabLead,
   useCollabLead,
   useCollabLeadMeta,
   useCreateCollabLead,
@@ -34,6 +36,7 @@ import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
 import {
+  isLeadClosed,
   LEAD_EXTRA_LABEL,
   LEAD_LOT_ADDRESS_KEY,
   LEAD_LOT_DETAIL_KEY,
@@ -57,6 +60,7 @@ import { cn } from "@/lib/utils";
 import { ChipInput } from "../../../_components/ChipInput";
 import { CollabPageHead, CollabSection } from "../../../_components/collabUi";
 import { PartnerMemberField } from "../../../_components/PartnerMemberField";
+import { LeadRemoveDialog, type LeadRemoveChoice } from "./LeadRemoveDialog";
 import {
   BusinessHoursEditor,
   ClosedDaysPicker,
@@ -269,6 +273,9 @@ function LeadForm({
   const create = useCreateCollabLead();
   const update = useUpdateCollabLead();
   const remove = useDeleteCollabLead();
+  const closeLead = useCloseCollabLead();
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const closed = !!lead && isLeadClosed(lead);
   const { confirm, alert, confirmDialog } = useAdminConfirm();
   const { success } = useSonner();
   const leadConfirm = useLeadConfirm();
@@ -366,6 +373,7 @@ function LeadForm({
     }
   };
 
+  /** 이미 폐업한 기록은 삭제만 남아 예전처럼 묻고 지운다. */
   const del = async () => {
     if (!lead) return;
     const ok = await confirm({
@@ -379,6 +387,11 @@ function LeadForm({
       confirmText: "삭제",
     });
     if (!ok) return;
+    await deleteLead();
+  };
+
+  const deleteLead = async () => {
+    if (!lead) return;
     try {
       await remove.mutateAsync(lead.id);
       success("영업 기록을 지웠어요.");
@@ -390,6 +403,52 @@ function LeadForm({
         confirmText: "확인",
       });
     }
+  };
+
+  /** 폐업 처리 — 끝나면 기록을 다시 불러와 화면이 새로 그려지니, 고친 게 있으면 먼저 저장하게 한다. */
+  const closeStore = async () => {
+    if (!lead) return;
+    if (dirty) {
+      await alert({
+        title: "저장한 뒤에 폐업 처리해 주세요",
+        description: "저장하지 않은 고친 내용이 사라질 수 있어요.",
+        confirmText: "확인",
+      });
+      return;
+    }
+    try {
+      const { storeHidden } = await closeLead.mutateAsync(lead.id);
+      success(
+        "폐업 처리했어요.",
+        storeHidden ? `${lead.storeCode} 매장을 비공개로 바꿨어요.` : undefined,
+      );
+    } catch (err) {
+      await alert({
+        title: "폐업 처리 실패",
+        description: extractApiError(err),
+        confirmText: "확인",
+      });
+    }
+  };
+
+  const onRemoveChoice = async (choice: LeadRemoveChoice) => {
+    setRemoveOpen(false);
+    if (choice === "delete") await deleteLead();
+    else await closeStore();
+  };
+
+  /** 협업 확정(회원 없이도) — 저장한 값으로 매장을 만드니 고친 게 있으면 먼저 저장하게 한다. */
+  const confirmStore = async () => {
+    if (!lead) return;
+    if (dirty) {
+      await alert({
+        title: "저장한 뒤에 확정해 주세요",
+        description: "협업 확정 매장은 저장된 영업 기록 값으로 만들어요.",
+        confirmText: "확인",
+      });
+      return;
+    }
+    await leadConfirm.run(lead);
   };
 
   /** 협업 취소 — 끝나면 기록을 다시 불러와 화면이 새로 그려지니, 고친 게 있으면 먼저 저장하게 한다. */
@@ -461,11 +520,20 @@ function LeadForm({
       </Link>
       <CollabPageHead
         title={lead ? lead.name : "영업 기록 추가"}
+        extra={
+          closed && (
+            <Chip size="sm" variant="soft" color="danger">
+              폐업
+            </Chip>
+          )
+        }
         desc={
           lead
             ? [
                 lead.storeCode &&
-                  (lead.storeLinked ? `협업 확정 ${lead.storeCode}` : `매장 ${lead.storeCode} · 회원 연결 전`),
+                  (lead.storeLinked
+                    ? `협업 확정 ${lead.storeCode}${lead.storeMembers ? "" : " · 회원 연결 전"}`
+                    : `매장 ${lead.storeCode} · 협업 확정 전`),
                 lead.sourceId && `원본 id ${lead.sourceId}`,
                 `마지막 수정 ${dotDateTime(lead.updatedAt)}`,
               ]
@@ -474,21 +542,34 @@ function LeadForm({
             : "가입 전 매장 영업 기록을 새로 적어요."
         }
       >
+        {/* 삭제 · 폐업 — 눌러서 고른다. 이미 폐업한 기록은 삭제만. */}
         {lead && (
           <Button
             variant="danger-soft"
             size="sm"
-            onPress={del}
-            isDisabled={remove.isPending}
+            onPress={closed ? del : () => setRemoveOpen(true)}
+            isDisabled={remove.isPending || closeLead.isPending}
           >
             <Trash2 className="size-[15px]" />
-            삭제
+            {closed ? "삭제" : "삭제 · 폐업"}
           </Button>
         )}
-        {/* 협업 확정은 회원 연결로만(아래 "제휴사 회원 연결") — 따로 확정 버튼은 없다. 매장 등록으로 생긴 기록은 협업 취소 대신 삭제(매장도 같이). */}
+        {/* 협업 확정 — 회원을 이어도 되고(아래 "제휴사 회원 연결"), 가입 전이면 이 버튼으로 회원 없이(130).
+            협업 취소 — 확정으로 만든 매장은 지우고, 매장 등록으로 생긴 기록은 매장을 두고 회원 없이 한 확정만 거둔다. */}
+        {lead && !lead.storeLinked && !closed && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={confirmStore}
+            isDisabled={!!leadConfirm.pendingId || saving}
+          >
+            <CircleCheck className="size-[15px]" />
+            {leadConfirm.pendingId ? "확정 중…" : "협업 확정"}
+          </Button>
+        )}
         {lead?.storeId && (
           <>
-            {!lead.fromStore && (
+            {(!lead.fromStore || (lead.storeLinked && !lead.storeMembers)) && (
               <Button
                 variant="tertiary"
                 size="sm"
@@ -527,9 +608,11 @@ function LeadForm({
         desc={
           // 회원 화면의 연결 매장은 협업 확정 매장 쪽 연결이라, 여기서 이으면 확정까지 같이 된다(11-12 사용자).
           // 확정한 기록의 "연결 회원을 바꾸면 매장 연결 회원도 같이" 안내는 뺐다(11-25 사용자: "이 문구 빼줘") — 동작은 그대로.
-          lead?.storeLinked
+          lead?.storeMembers
             ? undefined
-            : "이 매장이 제휴사로 가입했으면 회원을 골라 연결해요. 연결하고 저장하면 협업 확정돼요."
+            : lead?.storeLinked
+              ? "가입하면 회원을 골라 연결해요. 그동안의 콜라보 기록도 회원에게 그대로 보여요."
+              : "이 매장이 제휴사로 가입했으면 회원을 골라 연결해요. 연결하고 저장하면 협업 확정돼요."
         }
       >
         <Grid>
@@ -892,6 +975,15 @@ function LeadForm({
       </Tabs>
       {confirmDialog}
       {leadConfirm.dialog}
+      {lead && (
+        <LeadRemoveDialog
+          lead={lead}
+          isOpen={removeOpen}
+          onOpenChange={setRemoveOpen}
+          onConfirm={(choice) => void onRemoveChoice(choice)}
+          isPending={remove.isPending || closeLead.isPending}
+        />
+      )}
     </div>
   );
 }

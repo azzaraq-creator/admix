@@ -36,8 +36,19 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-/** 매장 계약서 종이(흰 종이 · 짙은 글자, 다크 모드에서도) — 어드민 "계약서 보기"도 같은 모양을 쓰고, 그 종이를 PDF로 내려받는다(paperRef). */
-export function StoreContractPaper({ k, paperRef }: { k: PublicStoreContract; paperRef?: Ref<HTMLElement> }) {
+/**
+ * 매장 계약서 종이(흰 종이 · 짙은 글자, 다크 모드에서도) — 어드민 "계약서 보기"도 같은 모양을 쓰고, 그 종이를 PDF로 내려받는다(paperRef).
+ * archive — 보관한 계약서(129)는 설치 · 철수일을 남기지 않아 그 줄을 뺀다.
+ */
+export function StoreContractPaper({
+  k,
+  paperRef,
+  archive = false,
+}: {
+  k: PublicStoreContract;
+  paperRef?: Ref<HTMLElement>;
+  archive?: boolean;
+}) {
   return (
     <article
       ref={paperRef}
@@ -54,11 +65,11 @@ export function StoreContractPaper({ k, paperRef }: { k: PublicStoreContract; pa
         {k.storeAddress && <Row k="주소">{k.storeAddress}</Row>}
         <Row k="브랜드">{k.brandName}</Row>
         <Row k="캠페인">{k.collabTitle}</Row>
-        <Row k="설치">{dot(k.installDate)}</Row>
+        {!archive && <Row k="설치">{dot(k.installDate)}</Row>}
         <Row k="진행 기간">
           {dot(k.startDate)} ~ {dot(k.endDate)}
         </Row>
-        <Row k="철수">{dot(k.removalDate)}</Row>
+        {!archive && <Row k="철수">{dot(k.removalDate)}</Row>}
       </dl>
       <p className="rounded-[12px] border border-dashed border-gray-300 px-[16px] py-[28px] text-center text-[13px] break-keep text-gray-500">
         {CONTRACT_DRAFT_NOTE}

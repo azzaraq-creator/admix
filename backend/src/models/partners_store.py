@@ -88,6 +88,8 @@ class PartnersStore(Base):
     # "closed": ["mon", …, "sun", "holiday"]}(073). 예전에 글로만 적은 매장은 null.
     hours = Column(JSONB, nullable=True)
     status = Column(String(20), nullable=False, default="active", server_default="active")  # active/hidden
+    # 회원 없이 협업 확정한 때(130) — 영업 기록 "협업 확정". 협업 확정 매장 = 연결 회원이 있거나 이 칸이 찬 매장(is_partnered).
+    partnered_at = Column(DateTime(timezone=True), nullable=True)
     admin_memo = Column(Text, nullable=True)
     # 콜라보 등급(S·A·B·C, 기준은 아직 정하지 않음)과 매장별 금액(1건, 원) — admix가 어드민에서 정한다. 광고주·어드민만 본다(067).
     collab_grade = Column(String(1), nullable=True)

@@ -1,6 +1,7 @@
 "use client";
 
-import { Tabs } from "@heroui/react";
+import { Button, Tabs } from "@heroui/react";
+import { Download } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import {
@@ -9,8 +10,11 @@ import {
   type SearchParams,
   type TableColumn,
 } from "@/components/common/Table/CommonTable";
-import { useSignedDocuments } from "@/hooks/adminCollab";
+import { adminCollabApi, useSignedDocuments } from "@/hooks/adminCollab";
+import { useSonner } from "@/hooks/useSonner";
+import { extractApiError } from "@/lib/apiError";
 import type {
+  SignedDocumentExportParams,
   SignedDocumentItem,
   SignedDocumentKind,
   SignedDocumentState,
@@ -24,6 +28,7 @@ import {
   NONE,
   StateText,
 } from "./documentUi";
+import { downloadDocuments } from "./documentExport";
 import { SignedDocumentModal } from "./SignedDocumentModal";
 
 type Row = SignedDocumentItem & { no: string };
@@ -39,9 +44,16 @@ const STATE_OPTIONS: { value: SignedDocumentState; label: string }[] = [
   { value: "purged", label: "담당자 정보 지움" },
 ];
 
+/** 남는 너비를 이 칸이 다 받고, 그래도 길면 칸 끝에서 줄인다(칸 안 글자는 block truncate). */
+const FILL_CELL = "w-2/3 min-w-[120px] max-w-0";
+
+/** 내려받는 중 — 어느 버튼으로(고른 것 · 전체) · 몇 장째. */
+type Saving = { mode: "selected" | "all"; done: number; total: number };
+
 /**
  * 협약서 · 계약서 보관 — 콜라보 관리자. 서명한 기본협약서 · 콜라보 매장 계약서를 탈퇴 · 매장 삭제와 상관없이 모아 둔다.
  * 문서는 기간 없이, 담당자 정보(서명자 · 대표자 · 연락처 · 서명 · IP)는 끝난 날부터 10년 뒤 서버가 지운다.
+ * 줄을 골라 그것만, 또는 지금 조건에 맞는 것 전부를 PDF 로 내려받는다(여러 장이면 zip). 고른 줄은 쪽을 넘겨도 남는다.
  */
 export function SignedDocumentsView() {
   const [kind, setKind] = useState<SignedDocumentKind>("agreement");
@@ -49,7 +61,10 @@ export function SignedDocumentsView() {
   const [search, setSearch] = useState<SearchParams>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const { data } = useSignedDocuments({
+  const [selected, setSelected] = useState<Row[]>([]);
+  const [saving, setSaving] = useState<Saving | null>(null);
+  const { error } = useSonner();
+  const { data, isPlaceholderData } = useSignedDocuments({
     kind,
     page,
     page_size: pageSize,
@@ -57,6 +72,79 @@ export function SignedDocumentsView() {
     keyword: search.keyword || undefined,
   });
   const counts = data?.counts;
+  const total = data?.total ?? 0;
+  const state = (search.state as SignedDocumentState) || undefined;
+  const keyword = search.keyword || undefined;
+  const searching = !!(state || keyword);
+
+  const save = async (
+    mode: Saving["mode"],
+    params: SignedDocumentExportParams,
+  ) => {
+    setSaving({ mode, done: 0, total: 0 });
+    try {
+      const docs = await adminCollabApi.exportDocuments(params);
+      if (docs.length === 0) {
+        error("받을 문서가 없어요");
+        return;
+      }
+      setSaving({ mode, done: 0, total: docs.length });
+      const { failed } = await downloadDocuments(docs, kind, (done, n) =>
+        setSaving({ mode, done, total: n }),
+      );
+      if (failed > 0)
+        error(`${failed}장은 PDF를 만들지 못했어요`, "나머지는 내려받았어요.");
+    } catch (err) {
+      error("다운로드하지 못했어요", extractApiError(err) || undefined);
+    } finally {
+      setSaving(null);
+    }
+  };
+  const savingLabel = (s: Saving) =>
+    s.total ? `PDF 만드는 중 ${s.done}/${s.total}` : "불러오는 중";
+
+  const downloadBar = (
+    <>
+      {selected.length > 0 && !saving && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-disabled"
+          onPress={() => setSelected([])}
+        >
+          선택 풀기
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        isDisabled={selected.length === 0 || !!saving}
+        isPending={saving?.mode === "selected"}
+        onPress={() =>
+          void save("selected", { kind, ids: selected.map((r) => r.id) })
+        }
+      >
+        <Download className="size-[16px]" />
+        {saving?.mode === "selected"
+          ? savingLabel(saving)
+          : selected.length > 0
+            ? `선택 ${selected.length.toLocaleString()}건 다운로드`
+            : "선택 다운로드"}
+      </Button>
+      <Button
+        variant="outline"
+        isDisabled={total === 0 || !!saving || isPlaceholderData}
+        isPending={saving?.mode === "all"}
+        onPress={() => void save("all", { kind, state, keyword })}
+      >
+        <Download className="size-[16px]" />
+        {saving?.mode === "all"
+          ? savingLabel(saving)
+          : searching
+            ? `${total.toLocaleString()}건 다운로드`
+            : "전체 다운로드"}
+      </Button>
+    </>
+  );
   const rows = useMemo<Row[]>(
     () =>
       (data?.items ?? []).map((item, i) => ({
@@ -89,10 +177,15 @@ export function SignedDocumentsView() {
   const signer: TableColumn<Row> = {
     name: "signer",
     label: "서명자",
-    className: "whitespace-nowrap",
+    className: "w-1/3 min-w-[96px] max-w-0",
     renderer: (r) =>
       r.signerName ? (
-        <span className="font-semibold text-black">{r.signerName}</span>
+        <span
+          className="block truncate text-left font-semibold text-black"
+          title={r.signerName}
+        >
+          {r.signerName}
+        </span>
       ) : (
         NONE
       ),
@@ -125,13 +218,11 @@ export function SignedDocumentsView() {
           {
             name: "business",
             label: "상호",
+            className: FILL_CELL,
             renderer: (r) => {
               const name = r.businessName || r.storeName;
               return name ? (
-                <span
-                  className="block max-w-[200px] truncate text-left"
-                  title={name}
-                >
+                <span className="block truncate text-left" title={name}>
                   {name}
                 </span>
               ) : (
@@ -158,8 +249,12 @@ export function SignedDocumentsView() {
           {
             name: "collab",
             label: "콜라보",
+            className: FILL_CELL,
             renderer: (r) => (
-              <span className="block max-w-[240px] truncate text-left">
+              <span
+                className="block truncate text-left"
+                title={[r.brandName, r.collabTitle].filter(Boolean).join(" · ")}
+              >
                 {r.brandName && (
                   <span className="text-disabled">{r.brandName} · </span>
                 )}
@@ -199,6 +294,7 @@ export function SignedDocumentsView() {
         onSelectionChange={(key) => {
           setKind(String(key) as SignedDocumentKind);
           setPage(1);
+          setSelected([]);
         }}
       >
         <Tabs.ListContainer className="w-fit max-w-full overflow-x-auto rounded-[17px]">
@@ -215,7 +311,8 @@ export function SignedDocumentsView() {
                     {counts[t.id]}
                   </span>
                 )}
-                <Tabs.Indicator className="rounded-[13px]" />
+                {/* 흰 판은 불러오는 동안 숫자 없던 너비가 칸에 박혀 남아 숫자를 덜 덮는다 — 늘 탭 너비 그대로. */}
+                <Tabs.Indicator className="w-full! rounded-[13px]" />
               </Tabs.Tab>
             ))}
           </Tabs.List>
@@ -232,7 +329,11 @@ export function SignedDocumentsView() {
           setSearch(params);
           setPage(1);
         }}
-        totalCount={data?.total ?? 0}
+        totalCount={total}
+        useCheckbox
+        selected={selected}
+        onChangeSelected={setSelected}
+        topRightContent={downloadBar}
         usePageSizeSelect
         pageSize={pageSize}
         manualPagination

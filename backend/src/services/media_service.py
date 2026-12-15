@@ -2703,9 +2703,11 @@ def _store_type_counts(base) -> dict[str, int]:
 
 
 def _linked_partners_or_other():
-    """콜라보 매장 줄은 제휴사 회원이 한 명이라도 연결된 매장(cafe_store_member, 094)만 남기고, 다른 매체는 그대로 둔다.
+    """콜라보 매장 줄은 협업 확정 매장(연결 회원이 있거나 회원 없이 협업 확정, 130)만 남기고, 다른 매체는 그대로 둔다.
     연결을 모두 끊거나 회원을 지우면(CASCADE) 바로 빠진다 — media 줄을 따로 고치지 않아도 된다."""
-    linked = select(PartnersStore.media_id).where(PartnersStore.members.any(), PartnersStore.media_id.isnot(None))
+    from src.services.partners_service import partnered_clause  # 그쪽이 이 모듈을 가져다 쓴다
+
+    linked = select(PartnersStore.media_id).where(partnered_clause(), PartnersStore.media_id.isnot(None))
     return or_(_not_partners(), Media.media_id.in_(linked))
 
 

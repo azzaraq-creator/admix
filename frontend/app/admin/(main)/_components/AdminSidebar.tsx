@@ -72,7 +72,7 @@ const ClapIcon = maskIcon("/icons/clap-duo.svg");
 const LicenseIcon = maskIcon("/icons/file-text.svg");
 const MessagesIcon = maskIcon("/icons/fill-mail.svg");
 const LeaveIcon = maskIcon("/icons/logout.svg");
-const SignIcon = maskIcon("/icons/square-pen.svg");
+const SignIcon = maskIcon("/icons/write.svg");
 /** 채운 폴더가 다른 아이콘보다 커 보여 그림만 줄인다(사용자 화면 "기획안"과 같다). */
 function FolderIcon({ className }: { className?: string }) {
   return <FolderFilledIcon className={cn("p-[1px]", className)} />;
@@ -227,12 +227,6 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
         permKey: "collab",
         badge: "partnerBizReviewing",
       },
-      // 탈퇴 중(30일 유예) · 탈퇴 완료 — 제휴사 회원만.
-      {
-        label: "탈퇴 회원",
-        href: "/admin/collab/withdrawals",
-        permKey: "collab",
-      },
       { label: "매장 관리", href: "/admin/collab/stores", permKey: "collab" },
       // 매장 유형(070) — 이름만 추가 · 수정 · 삭제(11-17). 11-12 사용자 "매장 항목"에서 이름 바꿈.
       {
@@ -247,6 +241,12 @@ const COLLAB_NAV: (NavLink | NavGroup)[] = [
         href: "/admin/collab/requests",
         permKey: "collab",
         badge: "requestsPending",
+      },
+      // 탈퇴 중(30일 유예) · 탈퇴 완료 — 제휴사 회원만.
+      {
+        label: "탈퇴 회원",
+        href: "/admin/collab/withdrawals",
+        permKey: "collab",
       },
     ],
   },

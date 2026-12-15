@@ -72,13 +72,21 @@ def update_lead(lead_id: str, body: dict, _: Admin = Perm, db: Session = Depends
     return collab_lead_service.update_lead(db, lead_id, body)
 
 
+@router.post("/{lead_id}/close")
+def close_lead(lead_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """폐업 처리 — 진행 상태를 폐업으로 바꾸고 기록은 남긴다. 매장이 있으면 비공개로, 지도에서 빠진다."""
+    return collab_lead_service.close_lead(db, lead_id)
+
+
 @router.post("/{lead_id}/confirm")
 def confirm_lead(
     lead_id: str, body: dict | None = Body(default=None), _: Admin = Perm, db: Session = Depends(get_db)
 ) -> dict:
     """협업 확정 — 이 영업 기록으로 협업 확정 매장(비공개)을 만들고 기록과 잇는다(076). 기록은 목록에 그대로 남는다(11-12).
-    body(선택) — 화면이 카카오 지도로 찾은 위치 {latitude, longitude, city, district}."""
-    return collab_lead_service.confirm_lead(db, lead_id, body)
+    body(선택) — 화면이 카카오 지도로 찾은 위치 {latitude, longitude, city, district} + 확정 창 메모 memo(매장 관리자 메모로)."""
+    body = dict(body or {})
+    memo = body.pop("memo", None)
+    return collab_lead_service.confirm_lead(db, lead_id, body or None, memo=memo)
 
 
 @router.post("/{lead_id}/cancel")

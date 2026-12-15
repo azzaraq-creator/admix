@@ -1853,9 +1853,10 @@ def admin_add_participant(db: Session, collab_id: str, store_code: str) -> dict:
     store = db.query(PartnersStore).filter(PartnersStore.store_code == raw).first()
     if store is None:
         raise HTTPException(status_code=400, detail=f"매장을 찾지 못했어요: {store_code}")
-    # 회원이 연결된 매장만(11-30 사용자) — 확정 · 사진 · 공지를 받을 제휴사가 없으면 진행할 수 없다.
-    if not store.members:
-        raise HTTPException(status_code=400, detail="회원이 연결된 매장만 신청할 수 있어요.")
+    # 협업 확정 매장만 — 회원이 연결됐거나, 가입 전이라 관리자가 매장만 등록해 협업 확정한 매장(130).
+    # 회원이 없으면 알림을 받을 사람이 없어 확정은 관리자가 전화로 받아 대신 한다.
+    if not ps.is_partnered(store):
+        raise HTTPException(status_code=400, detail="협업 확정 매장만 신청할 수 있어요.")
     existing = _participant(db, c, store)
     # 미참여로 답했던 매장(11-12) · 참여를 취소한 매장(11-30)도 전화로 참여하겠다면 신청으로 다시 넣는다 — 순서는 지금부터.
     if existing is not None and existing.status not in REOPENABLE:
@@ -2027,8 +2028,8 @@ def _propose(db: Session, c: Collab, ch: CollabStoreChange, store_code: str, adm
         raise HTTPException(status_code=400, detail=f"매장을 찾지 못했어요: {store_code}")
     if ch.participant is not None and store.id == ch.participant.store_id:
         raise HTTPException(status_code=400, detail="진행 불가 매장과 다른 매장을 골라 주세요.")
-    if not store.members:
-        raise HTTPException(status_code=400, detail="회원이 연결된 매장만 제안할 수 있어요.")
+    if not ps.is_partnered(store):
+        raise HTTPException(status_code=400, detail="협업 확정 매장만 제안할 수 있어요.")
     p = _participant(db, c, store)
     if p is not None and p.status in ("confirmed", "requested"):
         raise HTTPException(status_code=409, detail="이미 확정됐거나 확정 요청을 받은 매장이에요.")
@@ -2113,7 +2114,7 @@ def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) ->
     if not accept:
         return None
     store = ch.proposed_store
-    if store is None or not store.members:
+    if store is None or not ps.is_partnered(store):
         raise HTTPException(status_code=409, detail="제안한 매장에 확정 요청을 보낼 수 없어요. admix에 알려 주세요.")
     p = _participant(db, c, store)
     if p is not None and p.status in ("confirmed", "requested"):
@@ -2121,7 +2122,11 @@ def answer_store_change(db: Session, c: Collab, change_id: str, accept: bool) ->
     # 이 수락으로 새로 넣은 줄은 신청 시각을 수락 시각과 같게 — 되돌릴 때 원래 신청 매장(미선정 등)과 가른다.
     if p is None:
         p = CollabParticipant(
-            collab_id=c.id, store_id=store.id, user_id=store.members[0].user_id, status="applied", applied_at=now
+            collab_id=c.id,
+            store_id=store.id,
+            user_id=store.members[0].user_id if store.members else None,
+            status="applied",
+            applied_at=now,
         )
         _log(p, "added", "admix")
         db.add(p)

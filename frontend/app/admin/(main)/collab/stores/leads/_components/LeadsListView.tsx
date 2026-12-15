@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/components/common/RouteStates";
 import { useCollabLeadMeta, useCollabLeads } from "@/hooks/adminCollab";
 import { dotDate } from "@/lib/adminCollab";
 import {
+  isLeadClosed,
   LEAD_LOT_ADDRESS_KEY,
   LEAD_SORT_OPTIONS,
   lotAddressOf,
@@ -29,6 +30,15 @@ import {
 import { baseCell, columnsOf, customCell, labelOf } from "./leadCells";
 
 type Row = CollabLead & { no: number };
+
+/** 폐업한 줄 — 글자만 흐리게(칸 안에서 색을 따로 준 글자는 그대로). */
+const CLOSED_ROW = "[&>td]:text-disabled";
+
+const ClosedChip = () => (
+  <Chip size="sm" variant="soft" color="danger">
+    폐업
+  </Chip>
+);
 
 /** 표 칸 하나 — 칸 설정(원본 sales_settings)의 기본 칸 · 추가 항목에서 만든다. */
 interface LeadTableColumn {
@@ -87,7 +97,7 @@ export function LeadsListView() {
       },
       {
         // 매장 ID — 매장이 있으면(매장 등록 · 회원 연결로 생김) 누르면 그 매장으로(버튼이 누르기를 잡아 줄 상세로 안 감).
-        // 협업 확정은 회원 연결로만 — 회원이 연결된 매장만 협업 확정 매장 탭에 있고, 아니면 옆에 "연결 전".
+        // 협업 확정 전이면 옆에 "확정 전", 회원 없이 협업 확정했으면(130) "회원 연결 전".
         id: "store",
         label: "매장 ID",
         render: (lead) =>
@@ -102,7 +112,13 @@ export function LeadsListView() {
                 <Store className="size-[14px]" />
                 {lead.storeCode || "매장"}
               </Button>
-              {!lead.storeLinked && <span className="text-xs text-disabled">연결 전</span>}
+              {!lead.storeLinked ? (
+                <span className="text-xs text-disabled">확정 전</span>
+              ) : (
+                !lead.storeMembers && (
+                  <span className="text-xs text-disabled">회원 연결 전</span>
+                )
+              )}
             </span>
           ) : (
             <span className="text-disabled">-</span>
@@ -113,8 +129,18 @@ export function LeadsListView() {
         label: c.label,
         isRowHeader: c.key === "name",
         render: (lead) =>
-          c.key === "status" && lead.status ? (
-            <Chip size="sm" variant="soft" color="accent">
+          // 폐업 — 진행 상태 칸은 표 오른쪽 끝이라 업체명 옆에도 칩을 붙인다.
+          c.key === "name" && isLeadClosed(lead) ? (
+            <span className="inline-flex items-center gap-[6px]">
+              {baseCell(lead, c.key)}
+              <ClosedChip />
+            </span>
+          ) : c.key === "status" && lead.status ? (
+            <Chip
+              size="sm"
+              variant="soft"
+              color={isLeadClosed(lead) ? "danger" : "accent"}
+            >
               {lead.status}
             </Chip>
           ) : (
@@ -339,7 +365,11 @@ export function LeadsListView() {
                         <Table.Row
                           id={lead.id}
                           columns={columns}
-                          className="cursor-pointer"
+                          // 폐업 — 줄 글자를 흐리게(진행 상태 칩만 빨강).
+                          className={cn(
+                            "cursor-pointer",
+                            isLeadClosed(lead) && CLOSED_ROW,
+                          )}
                         >
                           {(col) => (
                             <Table.Cell className="whitespace-nowrap">
@@ -428,7 +458,11 @@ export function LeadsListView() {
                         {lead.name}
                       </span>
                       {lead.status && (
-                        <Chip size="sm" variant="soft" color="accent">
+                        <Chip
+                          size="sm"
+                          variant="soft"
+                          color={isLeadClosed(lead) ? "danger" : "accent"}
+                        >
                           {lead.status}
                         </Chip>
                       )}

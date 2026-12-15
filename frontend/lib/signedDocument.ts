@@ -79,4 +79,12 @@ export interface SignedDocumentParams {
   page_size: number;
 }
 
+/** 한꺼번에 받기 — ids 가 있으면 그것만, 없으면 목록과 같은 조건 전부(최대 500장). */
+export interface SignedDocumentExportParams {
+  kind: SignedDocumentKind;
+  ids?: string[];
+  state?: SignedDocumentState;
+  keyword?: string;
+}
+
 export const SIGNED_DOCUMENT_KEEP_YEARS = 10;

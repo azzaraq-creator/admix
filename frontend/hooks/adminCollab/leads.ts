@@ -42,22 +42,36 @@ export const collabLeadsApi = {
       .then((r) => r.data),
   remove: (id: string) =>
     api.delete(`/admin/collab/leads/${encodeURIComponent(id)}`),
-  /** location — 화면이 카카오 지도로 찾은 위치(없으면 서버가 주소로 찾는다, 11-12). */
-  confirm: (id: string, location?: CollabLeadLocation | null) =>
+  /** location — 화면이 카카오 지도로 찾은 위치(없으면 서버가 주소로 찾는다, 11-12). memo — 확정 창 메모, 매장 관리자 메모 끝에 붙는다. */
+  confirm: (
+    id: string,
+    location?: CollabLeadLocation | null,
+    memo?: string,
+  ) =>
     api
       .post<{
         lead: CollabLead;
         store: AdminPartnersStore;
-      }>(
-        `/admin/collab/leads/${encodeURIComponent(id)}/confirm`,
-        location ?? undefined,
-      )
+      }>(`/admin/collab/leads/${encodeURIComponent(id)}/confirm`, {
+        ...location,
+        ...(memo?.trim() ? { memo: memo.trim() } : {}),
+      })
+      .then((r) => r.data),
+  close: (id: string) =>
+    api
+      .post<{
+        lead: CollabLead;
+        /** 매장을 비공개로 바꿨는지 — 이미 비공개였거나 매장이 없으면 false. */
+        storeHidden: boolean;
+      }>(`/admin/collab/leads/${encodeURIComponent(id)}/close`)
       .then((r) => r.data),
   cancel: (id: string) =>
     api
       .post<{
         lead: CollabLead;
         storeCode: string;
+        /** 매장 등록으로 생긴 기록 — 매장은 두고 회원 없이 한 협업 확정만 거뒀다(130). */
+        storeKept?: boolean;
       }>(`/admin/collab/leads/${encodeURIComponent(id)}/cancel`)
       .then((r) => r.data),
 };
@@ -144,17 +158,11 @@ export const useDeleteCollabLead = () => {
   });
 };
 
-/** 협업 확정 — 협업 확정 매장(공개 상태는 업체 정보 탭 "공개 상태", 기본 공개 — 11-19)을 만들고 이 기록과 잇는다(076). 기록은 목록에 그대로 남는다(11-12). */
-export const useConfirmCollabLead = () => {
+/** 폐업 처리 — 진행 상태를 폐업으로, 매장이 있으면 비공개로. 기록은 남는다. */
+export const useCloseCollabLead = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      location,
-    }: {
-      id: string;
-      location?: CollabLeadLocation | null;
-    }) => collabLeadsApi.confirm(id, location),
+    mutationFn: (id: string) => collabLeadsApi.close(id),
     onSuccess: ({ lead }) => {
       queryClient.setQueryData(collabLeadKeys.detail(lead.id), lead);
       void queryClient.invalidateQueries({
@@ -166,7 +174,34 @@ export const useConfirmCollabLead = () => {
   });
 };
 
-/** 협업 취소(11-12) — 확정으로 만든 협업 확정 매장을 지우고 기록을 확정 전으로. 매장에 참여 · 수정 요청 기록이 있으면 서버가 막는다. */
+/** 협업 확정 — 협업 확정 매장(공개 상태는 업체 정보 탭 "공개 상태", 기본 공개 — 11-19)을 만들고 이 기록과 잇는다(076). 기록은 목록에 그대로 남는다(11-12). */
+export const useConfirmCollabLead = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      location,
+      memo,
+    }: {
+      id: string;
+      location?: CollabLeadLocation | null;
+      memo?: string;
+    }) => collabLeadsApi.confirm(id, location, memo),
+    onSuccess: ({ lead }) => {
+      queryClient.setQueryData(collabLeadKeys.detail(lead.id), lead);
+      void queryClient.invalidateQueries({
+        queryKey: [...collabLeadKeys.all, "list"],
+      });
+      void queryClient.invalidateQueries({ queryKey: collabLeadKeys.meta() });
+      refreshStoreSide(queryClient);
+    },
+  });
+};
+
+/**
+ * 협업 취소(11-12) — 확정으로 만든 협업 확정 매장을 지우고 기록을 확정 전으로. 매장에 참여 · 수정 요청 기록이 있으면 서버가 막는다.
+ * 매장 등록으로 생긴 기록은 매장을 두고 회원 없이 한 협업 확정만 거둔다(130).
+ */
 export const useCancelCollabLead = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -16,12 +16,9 @@ import {
 import { parseDate, type DateValue } from "@internationalized/date";
 import { RotateCw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  CheckboxContext,
-  CheckboxFieldContext,
-  Provider,
-} from "react-aria-components";
+import type { Selection } from "react-aria-components";
 
+import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { cn } from "@/lib/utils";
 
@@ -235,21 +232,19 @@ export function CommonTable<T>({
     onChangeSelected?.(next);
     if (selected === undefined) setInnerSelected(next);
   };
-  const toggleItem = (item: T, on: boolean) =>
-    updateSelected(
-      on
-        ? [...selectedList, item]
-        : selectedList.filter((s) => !sameItem(s, item)),
+  // 표(HeroUI Table) 고르기는 이 쪽 줄만 안다 — 다른 쪽에서 고른 줄은 그대로 두고 이 쪽 몫만 바꾼다.
+  const pageSelectedKeys = new Set(
+    pageData.flatMap((item, i) => (isSelected(item) ? [rowId(item, i)] : [])),
+  );
+  const handleSelectionChange = (keys: Selection) => {
+    const onPage = pageData.filter(
+      (item, i) => keys === "all" || keys.has(rowId(item, i)),
     );
-  // 머리 체크박스 — 이 쪽 줄만 모두 고르거나 푼다(다른 쪽 고른 것은 그대로).
-  const togglePage = (on: boolean) =>
-    updateSelected(
-      on
-        ? [...selectedList, ...pageData.filter((item) => !isSelected(item))]
-        : selectedList.filter((s) => !pageData.some((p) => sameItem(p, s))),
-    );
-  const checkedCount = pageData.filter((item) => isSelected(item)).length;
-  const allChecked = pageData.length > 0 && checkedCount === pageData.length;
+    updateSelected([
+      ...selectedList.filter((s) => !pageData.some((p) => sameItem(p, s))),
+      ...onPage,
+    ]);
+  };
 
   const searchRows = (() => {
     const map = new Map<number, SearchOption[]>();
@@ -439,6 +434,11 @@ export function CommonTable<T>({
           <Table.Content
             aria-label={ariaLabel}
             className="min-w-[720px]"
+            {...(useCheckbox && {
+              selectionMode: "multiple" as const,
+              selectedKeys: pageSelectedKeys,
+              onSelectionChange: handleSelectionChange,
+            })}
             onRowAction={
               onRowClick
                 ? (key) => {
@@ -452,14 +452,8 @@ export function CommonTable<T>({
           >
             <Table.Header>
               {useCheckbox && (
-                <Table.Column id={SELECT_COLUMN} className="w-[56px]">
-                  <SelectCheckbox
-                    label="이 쪽 모두 고르기"
-                    isSelected={allChecked}
-                    isIndeterminate={checkedCount > 0 && !allChecked}
-                    isDisabled={pageData.length === 0}
-                    onChange={togglePage}
-                  />
+                <Table.Column id={SELECT_COLUMN} className="w-[48px] min-w-[48px] pr-0">
+                  <SelectionCheckbox label="이 쪽 모두 고르기" />
                 </Table.Column>
               )}
               {columnList.map((col, index) => (
@@ -488,16 +482,13 @@ export function CommonTable<T>({
                     id={id}
                     className={cn(
                       onRowClick && "cursor-pointer",
+                      useCheckbox && SELECTED_ROW,
                       rowClassName?.(item),
                     )}
                   >
                     {useCheckbox && (
-                      <Table.Cell>
-                        <SelectCheckbox
-                          label="이 줄 고르기"
-                          isSelected={isSelected(item)}
-                          onChange={(on) => toggleItem(item, on)}
-                        />
+                      <Table.Cell className="pr-0">
+                        <SelectionCheckbox label="이 줄 고르기" />
                       </Table.Cell>
                     )}
                     {columnList.map((col) => (
@@ -585,43 +576,23 @@ export function CommonTable<T>({
   );
 }
 
-/** 표 안 체크박스(HeroUI Checkbox) — 눌러도 줄 열기(onRowClick)는 일어나지 않는다. */
-function SelectCheckbox({
-  label,
-  isSelected,
-  isIndeterminate,
-  isDisabled,
-  onChange,
-}: {
-  label: string;
-  isSelected: boolean;
-  isIndeterminate?: boolean;
-  isDisabled?: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  // 표(react-aria Table) 칸 안의 Checkbox 는 표 자체 선택용 slot("selection")을 달라고 해 화면이 멈춘다
-  // ("A slot prop is required", 11-26 콜라보 상세 참여 매장 표). 이 체크박스는 표 선택이 아니라 우리가 쥔 고른 줄이라 그 맥락을 비운다.
+/** 고른 줄 바탕 — HeroUI 기본(bg-surface/10)은 거의 안 보여 옅은 보라로. 마우스를 올려도 그대로. */
+const SELECTED_ROW = "[&[data-selected=true]>td]:bg-primary-50";
+
+/**
+ * 표 고르기 칸(HeroUI Table 선택) — slot="selection" 이라 표가 고름 · 머리 칸 전체 고르기 · 반만 고름을 맞춰 준다.
+ * 체크박스 모양은 HeroUI 원래 모습(보라 바탕 · 흰 체크 · 6px 곡률)으로 되돌린다.
+ */
+function SelectionCheckbox({ label }: { label: string }) {
   return (
-    <Provider
-      values={[
-        [CheckboxContext, null],
-        [CheckboxFieldContext, null],
-      ]}
-    >
-      <Checkbox
-        aria-label={label}
-        isSelected={isSelected}
-        isIndeterminate={isIndeterminate}
-        isDisabled={isDisabled}
-        onChange={onChange}
-      >
-        <Checkbox.Content>
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
-        </Checkbox.Content>
-      </Checkbox>
-    </Provider>
+    <Checkbox slot="selection" aria-label={label} className={HEROUI_CHECKBOX_SCOPE}>
+      <Checkbox.Content>
+        {/* 다크 모드에선 빈 칸이 바탕에 묻혀 안쪽 테두리를 한 줄 둔다. */}
+        <Checkbox.Control className="dark:outline-1 dark:outline-solid dark:-outline-offset-1 dark:outline-white/25">
+          <Checkbox.Indicator />
+        </Checkbox.Control>
+      </Checkbox.Content>
+    </Checkbox>
   );
 }
 

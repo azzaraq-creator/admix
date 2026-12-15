@@ -220,7 +220,7 @@ const GRADE_OPTIONS = [
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 /**
- * 콜라보 어드민 "매장 관리" → 협업 확정 매장 — 연결 회원이 있는 매장만. 회원 연결 전 매장은 영업 기록 탭에 있다
+ * 콜라보 어드민 "매장 관리" → 협업 확정 매장 — 연결 회원이 있거나 회원 없이 협업 확정한 매장(130). 그 밖의 매장은 영업 기록 탭에 있다
  * (매장 등록으로 만들면 영업 기록에 남고, 회원을 이으면 여기로 온다). 매장은 어드민에서만 등록한다(069).
  * 위는 검색 + 고르기 칩(유형 · 등급 — admix 매체 찾기 필터 칩과 같은 모양).
  */
@@ -421,7 +421,7 @@ export function PartnersStoreListView() {
                       <p className="py-[48px] text-center text-sm font-medium text-disabled">
                         {searching
                           ? "조건에 맞는 매장이 없어요."
-                          : "회원이 연결된 매장이 없어요."}
+                          : "협업 확정 매장이 없어요."}
                       </p>
                     )}
                   >

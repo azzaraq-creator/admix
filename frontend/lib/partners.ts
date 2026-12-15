@@ -473,6 +473,10 @@ export interface AdminPartnersStore extends PartnersStore {
   adminMemo: string | null;
   /** 연결 회원(094) — 매장 하나에 여럿, 먼저 연결한 순. */
   members: AdminStoreMember[];
+  /** 협업 확정 매장인지 — 연결 회원이 있거나 회원 없이 협업 확정(130). */
+  partnered: boolean;
+  /** 회원 없이 협업 확정한 때 — 없으면 null. */
+  partneredAt: string | null;
   /** 등급 점수(077) — 항목별 점수 · 이유 메모. */
   gradeScores?: GradeScores;
   /** 상세 조회 때만 — 처리 전 수정 요청 수. */

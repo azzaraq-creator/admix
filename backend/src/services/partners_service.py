@@ -286,6 +286,16 @@ def set_members(store: PartnersStore, users: list[User], via: str = "admin") -> 
         add_member(store, u, via)
 
 
+def is_partnered(store: PartnersStore) -> bool:
+    """협업 확정 매장 — 연결 회원이 있거나, 회원 없이 영업 기록에서 협업 확정했다(130)."""
+    return bool(store.members) or store.partnered_at is not None
+
+
+def partnered_clause():
+    """is_partnered 의 쿼리 조건(PartnersStore)."""
+    return or_(PartnersStore.members.any(), PartnersStore.partnered_at.isnot(None))
+
+
 def _members_of_user(user_id):
     """이 회원이 연결된 매장 — PartnersStore 조건."""
     return PartnersStore.members.any(PartnersStoreMember.user_id == user_id)
@@ -610,6 +620,9 @@ def serialize(store: PartnersStore, *, admin: bool = False, pricing: bool = Fals
         out.update(
             adminMemo=store.admin_memo,
             gradeScores=dict(store.grade_scores or {}),
+            # 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) · 회원 없이 확정한 때.
+            partnered=is_partnered(store),
+            partneredAt=store.partnered_at.isoformat() if store.partnered_at else None,
             # 연결 회원(094) — 먼저 연결한 순. via 는 admin 담당자 연결 · request 연결 요청 승인 · lead 영업 기록.
             members=[
                 dict(
@@ -1555,7 +1568,7 @@ def admin_list(
     page: int = 1,
     page_size: int = 20,
 ) -> tuple[int, list[dict]]:
-    """linked — yes(제휴사와 연결됨) · no(아직 연결 전), 비우면 전체. store_type — 매장 유형 id(비우면 전체).
+    """linked — yes(협업 확정 매장) · no(협업 확정 전), 비우면 전체. store_type — 매장 유형 id(비우면 전체).
     grade — 콜라보 등급(S · A · B · C), none 이면 등급 미정, 비우면 전체."""
     q = db.query(PartnersStore).options(
         selectinload(PartnersStore.members).joinedload(PartnersStoreMember.user), joinedload(PartnersStore.store_type)
@@ -1580,10 +1593,11 @@ def admin_list(
         )
     if status in ("active", "hidden"):
         q = q.filter(PartnersStore.status == status)
+    # 협업 확정 매장(yes) = 연결 회원이 있거나 회원 없이 협업 확정한 매장(130), 아니면(no) 영업 기록에만 있는 매장.
     if linked == "yes":
-        q = q.filter(PartnersStore.members.any())
+        q = q.filter(partnered_clause())
     elif linked == "no":
-        q = q.filter(~PartnersStore.members.any())
+        q = q.filter(~partnered_clause())
     if store_type is not None:
         q = q.filter(PartnersStore.store_type_id == store_type)
     if grade == "none":
