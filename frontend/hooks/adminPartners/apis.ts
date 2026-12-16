@@ -73,6 +73,16 @@ export const adminPartnersApi = {
       .post<{ url: string }>("/admin/partners/stores/images", form)
       .then((r) => r.data.url);
   },
+  /** 협업 확정 매장 엑셀 — 목록과 같은 조건(검색 · 유형 · 등급)의 매장 전부. */
+  exportExcel: (
+    params?: Pick<AdminPartnersListParams, "keyword" | "store_type" | "grade">,
+  ) =>
+    api
+      .get<Blob>("/admin/partners/stores/export", {
+        params,
+        responseType: "blob",
+      })
+      .then((r) => r.data),
   /** 카카오 지도 SDK로 좌표를 못 찾았을 때 서버(카카오 주소 검색)로 한 번 더. */
   geocode: (address: string) =>
     api

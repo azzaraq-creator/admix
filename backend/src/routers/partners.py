@@ -19,7 +19,13 @@ from sqlalchemy.orm import Session
 from src.database import get_db
 from src.models.admin import Admin
 from src.models.user import User
-from src.services import advertiser_brand_service, collab_request_service, collab_service, partners_service
+from src.services import (
+    advertiser_brand_service,
+    collab_request_service,
+    collab_service,
+    partners_service,
+    partners_store_excel,
+)
 from src.utils.deps import get_current_user, require_permission
 
 router = APIRouter(prefix="/partners", tags=["partners"])
@@ -645,6 +651,23 @@ def admin_list(
     # 콜라보 응답 수(참여 · 미참여 · 무응답) — 매장 목록 칸(11-12 사용자).
     collab_service.attach_store_responses(db, items)
     return {"total": total, "items": items}
+
+
+@admin_router.get("/export")
+def admin_export(
+    keyword: str | None = Query(default=None),
+    store_type: int | None = Query(default=None),
+    grade: str | None = Query(default=None),
+    _: Admin = Depends(require_permission("collab")),
+    db: Session = Depends(get_db),
+) -> Response:
+    """협업 확정 매장 엑셀 — 목록과 같은 조건(검색 · 유형 · 등급)의 매장 전부, 매장 정보 · 위치 · 연결 회원만."""
+    content = partners_store_excel.export_partnered_xlsx(db, keyword=keyword, store_type=store_type, grade=grade)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="partnered_stores.xlsx"'},
+    )
 
 
 @admin_router.get("/geocode")

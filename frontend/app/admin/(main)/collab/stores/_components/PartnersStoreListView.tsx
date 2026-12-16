@@ -11,7 +11,7 @@ import {
   Tag,
   TagGroup,
 } from "@heroui/react";
-import { Plus, RotateCcw } from "lucide-react";
+import { Download, Plus, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
@@ -19,7 +19,11 @@ import { useMemo, useState, type ReactNode } from "react";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { ErrorState, LoadingState } from "@/components/common/RouteStates";
 import { useStoreTypes } from "@/hooks/adminCollab";
-import { useAdminPartnersStores } from "@/hooks/adminPartners";
+import {
+  adminPartnersApi,
+  useAdminPartnersStores,
+} from "@/hooks/adminPartners";
+import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import {
   COLLAB_GRADES,
@@ -27,6 +31,8 @@ import {
   type AdminPartnersStore,
 } from "@/lib/partners";
 import { isOptimizable, mediaSrc } from "@/lib/media";
+import { todayKst } from "@/lib/partnersPreview";
+import { saveBlob } from "@/lib/saveBlob";
 import { cn } from "@/lib/utils";
 
 import { CollabPageHead, PageNav } from "../../_components/collabUi";
@@ -241,6 +247,8 @@ export function PartnersStoreListView() {
     linked: "yes",
   });
   const { data: storeTypes = [] } = useStoreTypes();
+  const { error } = useSonner();
+  const [exporting, setExporting] = useState(false);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -257,6 +265,22 @@ export function PartnersStoreListView() {
   const submitKeyword = () => {
     setKeyword(keywordInput.trim());
     setPage(1);
+  };
+  /** 엑셀 — 지금 조건(검색 · 유형 · 등급)에 맞는 매장 전부. 쪽 나눔과 상관없다. */
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      const blob = await adminPartnersApi.exportExcel({
+        keyword: keyword || undefined,
+        store_type: storeType ? Number(storeType) : undefined,
+        grade: grade || undefined,
+      });
+      saveBlob(blob, `협업_확정_매장_${todayKst().replaceAll("-", "")}.xlsx`);
+    } catch {
+      error("엑셀을 받지 못했어요", "잠시 후 다시 시도해 주세요.");
+    } finally {
+      setExporting(false);
+    }
   };
   const resetAll = () => {
     setStoreType("");
@@ -360,36 +384,47 @@ export function PartnersStoreListView() {
                   </Button>
                 )}
               </div>
-              <Select
-                aria-label="한 쪽에 보일 개수"
-                className="w-[140px]"
-                variant="secondary"
-                selectedKey={String(pageSize)}
-                onSelectionChange={(key) => {
-                  if (key == null) return;
-                  setPageSize(Number(key));
-                  setPage(1);
-                }}
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {PAGE_SIZE_OPTIONS.map((n) => (
-                      <ListBox.Item
-                        key={n}
-                        id={String(n)}
-                        textValue={`${n}개씩 보기`}
-                      >
-                        {n}개씩 보기
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
+              <div className="flex items-center gap-[8px]">
+                <Button
+                  variant="outline"
+                  isDisabled={total === 0}
+                  isPending={exporting}
+                  onPress={() => void exportExcel()}
+                >
+                  <Download className="size-[16px]" />
+                  엑셀 다운로드
+                </Button>
+                <Select
+                  aria-label="한 쪽에 보일 개수"
+                  className="w-[140px]"
+                  variant="secondary"
+                  selectedKey={String(pageSize)}
+                  onSelectionChange={(key) => {
+                    if (key == null) return;
+                    setPageSize(Number(key));
+                    setPage(1);
+                  }}
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {PAGE_SIZE_OPTIONS.map((n) => (
+                        <ListBox.Item
+                          key={n}
+                          id={String(n)}
+                          textValue={`${n}개씩 보기`}
+                        >
+                          {n}개씩 보기
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </div>
             </div>
 
             <Table

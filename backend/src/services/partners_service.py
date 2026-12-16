@@ -1574,7 +1574,7 @@ def cancel_link_request(db: Session, user: User, request_id: str) -> None:
 # ── 어드민 · 매장 ──────────────────────────────────────────────────────
 
 
-def admin_list(
+def admin_query(
     db: Session,
     *,
     keyword: str | None = None,
@@ -1582,10 +1582,9 @@ def admin_list(
     linked: str | None = None,
     store_type: int | None = None,
     grade: str | None = None,
-    page: int = 1,
-    page_size: int = 20,
-) -> tuple[int, list[dict]]:
-    """linked — yes(협업 확정 매장) · no(협업 확정 전), 비우면 전체. store_type — 매장 유형 id(비우면 전체).
+):
+    """어드민 매장 목록 조건(목록 · 엑셀이 같이 쓴다).
+    linked — yes(협업 확정 매장) · no(협업 확정 전), 비우면 전체. store_type — 매장 유형 id(비우면 전체).
     grade — 콜라보 등급(S · A · B · C), none 이면 등급 미정, 비우면 전체."""
     q = db.query(PartnersStore).options(
         selectinload(PartnersStore.members).joinedload(PartnersStoreMember.user), joinedload(PartnersStore.store_type)
@@ -1606,6 +1605,21 @@ def admin_list(
         q = q.filter(PartnersStore.collab_grade.is_(None))
     elif grade in COLLAB_GRADES:
         q = q.filter(PartnersStore.collab_grade == grade)
+    return q
+
+
+def admin_list(
+    db: Session,
+    *,
+    keyword: str | None = None,
+    status: str | None = None,
+    linked: str | None = None,
+    store_type: int | None = None,
+    grade: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple[int, list[dict]]:
+    q = admin_query(db, keyword=keyword, status=status, linked=linked, store_type=store_type, grade=grade)
     total = q.count()
     rows = (
         q.order_by(PartnersStore.created_at.desc())
