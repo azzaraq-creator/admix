@@ -10,6 +10,11 @@ const isDev = process.env.NODE_ENV === "development";
 export const metadata: Metadata = {
   title: "admix",
   description: "옥외광고 추천서비스",
+  verification: {
+    other: {
+      "naver-site-verification": "70ac631fc82e065a55c81abe823902b5d1ccf6d6",
+    },
+  },
   icons: {
     icon: isDev
       ? [{ url: "/favicon/icon-dev.svg", type: "image/svg+xml" }]
