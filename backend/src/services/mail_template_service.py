@@ -89,11 +89,11 @@ def _confirm_body() -> dict:
 
     return doc(
         h(cf.title_of("#{매장명}")),
-        p("안녕하세요.", cf.LEAD),
+        p(cf.LEAD),
         _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("확정 기한", "확정기한")),
-        p(*cf.AFTER),
+        ul(*cf.AFTER),
         BUTTON,
-        p("감사합니다."),
+        p(cf.NOTE),
     )
 
 
@@ -102,11 +102,11 @@ def _contract_body() -> dict:
 
     return doc(
         h(ct.title_of("#{매장명}")),
-        p("안녕하세요.", ct.LEAD),
+        p(ct.LEAD),
         _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("콜라보 기간", "콜라보기간")),
         p(*ct.AFTER),
         BUTTON,
-        p("감사합니다."),
+        p(ct.NOTE),
     )
 
 
@@ -115,17 +115,10 @@ def _notice_body() -> dict:
 
     return doc(
         h(n.title_of("#{콜라보명}")),
-        p("안녕하세요.", n.LEAD),
-        _rows(
-            ("매장명", "매장명"),
-            ("브랜드명", "브랜드명"),
-            ("콜라보명", "콜라보명"),
-            ("공지 제목", "공지제목"),
-            ("등록 일시", "등록일시"),
-        ),
+        p(n.LEAD),
+        _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("보낸 일시", "등록일시")),
         p(*n.AFTER),
         BUTTON,
-        p("감사합니다."),
     )
 
 
@@ -134,11 +127,10 @@ def _open_body() -> dict:
 
     return doc(
         h(o.HEADING),
-        p("안녕하세요.", o.LEAD),
+        p(o.LEAD),
         _rows(("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("모집 기간", "모집기간"), ("콜라보 기간", "콜라보기간")),
         p(*o.AFTER),
         BUTTON,
-        p("감사합니다."),
     )
 
 
@@ -147,17 +139,10 @@ def _cancelled_body() -> dict:
 
     return doc(
         h(cc.title_of("#{콜라보명}")),
-        p("안녕하세요.", cc.LEAD),
-        _rows(
-            ("매장명", "매장명"),
-            ("브랜드명", "브랜드명"),
-            ("콜라보명", "콜라보명"),
-            ("콜라보 기간", "콜라보기간"),
-            ("취소 일시", "취소일시"),
-        ),
+        p(cc.LEAD),
+        _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("취소 일시", "취소일시")),
         p(*cc.AFTER),
         BUTTON,
-        p("감사합니다."),
     )
 
 
@@ -168,16 +153,10 @@ def _visit_body(kind: str) -> Callable[[], dict]:
         c = v.COPY[kind]
         return doc(
             h(v.title_of(kind, "#{콜라보명}")),
-            p("안녕하세요.", c.lead),
-            _rows(
-                ("매장명", "매장명"),
-                ("브랜드명", "브랜드명"),
-                ("콜라보명", "콜라보명"),
-                (c.row, "방문일정"),
-            ),
+            p(c.lead),
+            _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), (c.row, "방문일정")),
             p(*c.after),
             BUTTON,
-            p("감사합니다."),
         )
 
     return body
@@ -218,7 +197,8 @@ def _visit_spec(kind: str, label: str, when: str) -> MailSpec:
 def _biz_verified_body() -> dict:
     from src.services import biz_license_mail as b
 
-    return doc(h(b.APPROVED_TITLE), p("안녕하세요.", *b.APPROVED_LEAD), p("#{기능목록}"), BUTTON, p("감사합니다."))
+    lead, then = b.APPROVED_LEAD
+    return doc(h(b.APPROVED_TITLE), p(lead), p(then), p("#{기능목록}"), BUTTON)
 
 
 def _biz_rejected_body() -> dict:
@@ -227,15 +207,17 @@ def _biz_rejected_body() -> dict:
     first, *steps = [f"{mark} {step}" for mark, step in zip(b.STEP_MARKS, b.RESUBMIT_STEPS)]
     return doc(
         h(b.REJECTED_TITLE),
-        p("안녕하세요.", b.REJECTED_LEAD),
+        p(b.REJECTED_LEAD),
         quote(p(t("반려 사유", "bold"), "#{반려사유}")),
-        ul("상호 : #{상호}"),
         HR,
-        p(t("다시 제출하는 방법", "bold"), first.replace("프로필 버튼", "프로필 버튼#{프로필버튼}", 1), *steps),
-        p(b.PROFILE_WHERE),
+        p(
+            t("다시 제출하는 방법", "bold"),
+            first.replace("프로필 버튼", "프로필 버튼#{프로필버튼}", 1),
+            *steps,
+            f"({b.PROFILE_WHERE})",
+        ),
         p(b.RESUBMIT_AFTER),
         BUTTON,
-        p("감사합니다."),
     )
 
 
@@ -244,11 +226,10 @@ def _store_edit_body() -> dict:
 
     return doc(
         h(sr.TITLE),
-        p("안녕하세요.", sr.LEAD),
+        p(sr.LEAD),
         ul("매장명 : #{매장명}", [p("수정 내용"), p("#{수정내용}")]),
         p(sr.AFTER),
         BUTTON,
-        p("감사합니다."),
     )
 
 
@@ -320,11 +301,11 @@ SPECS: tuple[MailSpec, ...] = (
     ),
     MailSpec(
         key="notice",
-        label="콜라보 공지",
+        label="콜라보 진행 안내",
         group="콜라보 안내",
-        when="콜라보에 공지를 올릴 때",
+        when="콜라보에 진행 안내를 올릴 때",
         to="참여 확정한 매장의 회원",
-        link="그 콜라보 공지 탭",
+        link="그 콜라보 진행 안내 탭",
         variables=(
             MailVar("매장명", "받는 회원의 매장 이름(여럿이면 쉼표로 이어요)", "admix 카페 성수점"),
             V_BRAND,
@@ -403,7 +384,7 @@ SPECS: tuple[MailSpec, ...] = (
         ),
         subject=_const("store_request_mail", "TITLE"),
         body=_store_edit_body,
-        button=lambda: "내 매장 보기",
+        button=lambda: "내 매장 보러 가기",
         link_path="partners/stores",
     ),
 )

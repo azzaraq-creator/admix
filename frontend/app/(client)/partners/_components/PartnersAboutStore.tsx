@@ -22,7 +22,7 @@ import { ABOUT_BRAND_HREF, ImageSlot, sample, useReveal } from "./landingKit";
  * 글은 가입 화면(JoinFlow · PartnerStoreLink) · 협약서(agreement.json 제2 · 4조) · 콜라보 상세 "참여 안내" · 사업자 인증 잠금(ProvisionalGate)에 있는 사실만.
  */
 
-/** 참여 조건 — 소개 이용 방법의 매장 세 카드와 같은 아이콘 · 말(11-23 사용자 문구). 설치 · 철수에 남은 물품 회수를 더했다(콜라보 상세 "admix가 해 줘요"). */
+/** 참여 조건 — 소개 이용 방법의 매장 세 카드와 같은 아이콘 · 말(11-23 사용자 문구). 설치 · 철수에 남은 물품 회수를 더했다(콜라보 상세 "admix가 해줘요"). */
 const BASICS = [
   {
     icon: "/icons/fill-collabo.svg",

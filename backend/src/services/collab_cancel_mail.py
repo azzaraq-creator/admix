@@ -4,7 +4,7 @@
 버튼은 콜라보 상세(/partners/collabs/<id>) — 매장 화면은 콜라보 상태로 "취소"를 그린다.
 
 받는 사람: 취소할 때 확정(confirmed)이던 매장에 연결된 활동 중 제휴사 회원(공지 알림과 같은 규칙).
-메일은 마케팅 수신 동의와 상관없이, 카카오톡은 그중 마케팅 정보를 카카오톡으로 받는 회원에게 더 간다(안내라 밤에도 바로).
+메일 · 알림톡 모두 마케팅 수신 동의와 상관없이 간다(안내라 밤에도 바로, 알림톡은 휴대폰 번호가 있는 회원).
 한 사람이 같은 콜라보에 매장 여럿으로 확정했으면 한 통(매장명은 "A, B"). 저장(commit)이 끝난 뒤 notify_cancelled 를 부른다.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from src.services import mail_template_service
 
 logger = logging.getLogger(__name__)
 
-LEAD = "참여를 확정하신 콜라보가 브랜드 사정으로 취소되었습니다."
+LEAD = "참여하신 콜라보가 브랜드 사정으로 취소되었습니다."
 AFTER = ("궁금하신 점은 admix로 문의해 주세요.",)
 LINK_LABEL = "콜라보 보러 가기"
 

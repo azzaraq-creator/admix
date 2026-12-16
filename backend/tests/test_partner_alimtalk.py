@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.services import kakao_template_service as kt
+from src.services import mail_template_service as mts
 from src.services import partner_kakao as k
 
 TPL = kt.Alimtalk(
@@ -37,7 +38,7 @@ def test_not_ready_without_registered_body(monkeypatch, tpl):
     monkeypatch.setitem(kt.ALIMTALK, "contract_sign", kt.Alimtalk("KA01TP-NOBODY"))  # 등록 문구를 옮겨 적지 않음
     assert kt.alimtalk("contract_sign") is None
     assert kt.alimtalk("confirm_request") is TPL
-    assert kt.alimtalk("notice") is None and kt.alimtalk("collab_open") is None
+    assert kt.alimtalk("collab_open") is None
 
 
 @pytest.mark.parametrize("key", list(kt.ALIMTALK))
@@ -60,6 +61,15 @@ def test_senders_pass_the_registered_names():
     assert r.variables["#{콜라보기간}"] == kt.ALIMTALK_EMPTY and r.variables["#{계약서코드}"] == "tok"
     r = k.store_request_text("카페", [("영업시간", "10:00 ~ 21:00", None), ("전화", "02-1", None)])
     assert r.variables == {"#{매장명}": "카페", "#{수정내용}": "1. 영업시간 : 10:00 ~ 21:00\n2. 전화 : 02-1"}
+    at = datetime(2026, 12, 16, 6, 40, tzinfo=timezone.utc)
+    r = k.notice_text(["카페 A", "카페 B"], "브랜드", "캠페인", "설치 일정 변경 안내", at, "c-1")
+    assert r.variables == {  # 안내 제목은 등록 문구에 없어 안 보낸다
+        "#{매장명}": "카페 A, 카페 B",
+        "#{브랜드명}": "브랜드",
+        "#{콜라보명}": "캠페인",
+        "#{등록일시}": "12월 16일(수) 15:40",
+        "#{콜라보ID}": "c-1",
+    }
 
 
 def test_render_fills_only_registered_variables(tpl):
@@ -83,7 +93,7 @@ def test_off_in_admin_sends_nothing(monkeypatch, tpl):
 
 def test_alimtalk_needs_no_marketing_consent():
     assert k.phone_of(_member(), "confirm_request") == "01012345678"
-    assert k.phone_of(_member(), "notice") == ""  # 진행 안내는 아직 브랜드메시지 — 동의한 회원만
+    assert k.phone_of(_member(), "collab_open") == ""  # 새 콜라보 소식은 브랜드메시지 — 동의한 회원만
     assert k.phone_of(_member(), None) == ""
     assert k.phone_of(_member(member_category="advertiser"), "confirm_request") == ""
     assert k.phone_of(_member(status="withdrawing"), "confirm_request") == ""
@@ -119,7 +129,7 @@ def test_queue_rendered_splits_alimtalk_and_brand_message(monkeypatch, tpl):
     monkeypatch.setattr(k.solapi, "send_many", lambda msgs, **kw: sent.append((msgs, kw)) or {})
     monkeypatch.setattr(k, "queue", lambda kind, jobs, **kw: bms.append((kind, jobs, kw)))
     ata = kt.render_alimtalk("confirm_request", TPL, {"매장명": "카페", "확정기한": "내일", "콜라보ID": "c-1"})
-    brand = kt.render("notice", {"매장명": "카페", "브랜드명": "B", "콜라보명": "C", "공지제목": "T", "등록일시": "D"})
+    brand = kt.render("collab_open", {"브랜드명": "B", "콜라보명": "C"})
     k.queue_rendered("x", [(["01011112222"], ata), (["01033334444"], brand), ([], ata)])
     (msgs, kw), = sent
     assert [m["to"] for m in msgs] == ["01011112222"] and kw == {}  # 알림톡은 밤에도 바로
@@ -132,4 +142,27 @@ def test_admin_shows_registered_copy(tpl):
     out = kt._alimtalk_out(spec)
     assert out["templateId"] == "KA01TP-TEST" and out["variables"] == ["매장명", "확정기한", "콜라보ID"]
     assert "▶ 매장명 : admix 카페 성수점" in out["sample"]
-    assert kt._alimtalk_out(kt.SPEC["notice"]) is None
+    assert kt._alimtalk_out(kt.SPEC["collab_open"]) is None
+
+
+@pytest.mark.parametrize("key", list(kt.ALIMTALK))
+def test_mail_says_what_alimtalk_says(key):
+    """메일 기본 글은 알림톡 등록 문구와 같은 말 — 줄 앞 기호(▶ · •)만 메일 목록으로, 부가 정보는 맨 아래."""
+    a = kt.ALIMTALK[key]
+    _, text, _ = mts._sample_mail(key, "partner")
+    for line in filter(None, (s.strip() for s in a.body.splitlines())):
+        line = line.removeprefix("▶ ").removeprefix("• ")
+        if kt.VAR_RE.fullmatch(line):
+            continue
+        want = line.split("#{")[0] if "#{" in line else line
+        assert want in text, (key, want)
+    assert not a.extra or text.rstrip().endswith(a.extra)
+    if key not in ("biz_verified", "biz_rejected"):  # 사업자등록증 메일은 광고주도 받아 버튼이 따로
+        assert mts.default(key).button == a.button
+
+
+@pytest.mark.parametrize("key", [s.key for s in mts.SPECS])
+def test_mail_has_no_greeting(key):
+    for member in mts._spec(key).members:
+        _, text, _ = mts._sample_mail(key, member)
+        assert "안녕하세요" not in text and "감사합니다" not in text

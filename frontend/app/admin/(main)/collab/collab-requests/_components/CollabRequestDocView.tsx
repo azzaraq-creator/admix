@@ -87,6 +87,17 @@ const koDate = (iso: string) => {
 };
 
 /** 서류에선 광고주 화면 말("…맡길게요")보다 짧은 이름으로. */
+/** 광고주가 비워 보낸 칸(schedule.leftToAdmix) 이름. */
+const LEFT_TO_ADMIX_LABEL: Record<string, string> = {
+  title: "캠페인명",
+  period: "진행 기간",
+  contact: "담당자",
+  items: "콜라보 기본안",
+  prep: "준비 상태",
+  stores: "목표 매장 수",
+  minStores: "최소 매장 수",
+};
+
 const PREP_DOC: Record<Doc["items"][number]["prep"], string> = {
   ready: "준비 완료",
   made: "광고주 제작",
@@ -749,6 +760,13 @@ function DocPaper({
               </Kv>
             )}
           </KvTable>
+          {/* 광고주가 비워 보낸 칸 — 화면이 추천 값으로 채워 보냈다. 처음 의뢰서에만. */}
+          {!content && !!doc.schedule?.leftToAdmix?.length && (
+            <Note>
+              광고주가 비워 보낸 칸 · {doc.schedule.leftToAdmix.map((k) => LEFT_TO_ADMIX_LABEL[k] ?? k).join(" · ")} — 화면이
+              추천 값으로 채워 보냈어요. 기획안에서 정해 주세요.
+            </Note>
+          )}
         </DocSection>
 
         {/* 확정 기획안은 "의뢰 회사" 대신 "광고주"(11-26 사용자: "이거 뭔가 이상한데. 의뢰 회사?"). */}
@@ -801,7 +819,7 @@ function DocPaper({
                 variant="soft"
                 color={it.prep === "admix" ? "warning" : "default"}
               >
-                {PREP_DOC[it.prep] ?? it.prep}
+                {PREP_DOC[it.prep] ?? "미정"}
               </Chip>,
               <span key="note" className="flex flex-col whitespace-pre-line break-keep">
                 {it.note}

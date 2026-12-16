@@ -138,10 +138,14 @@ def _make_check(raw) -> dict | None:
     return {"status": status, "note": note}
 
 
-def _items(raw, *, checks: bool = False, base: list | None = None) -> list[dict]:
+def _items(raw, *, checks: bool = False, base: list | None = None, draft: bool = False) -> list[dict]:
     """기본안 — checks 면 admix가 적은 제작 가능 확인(makeCheck)을 받는다(admix가 쓴 의뢰서 · 차수).
     아니면(광고주) 받지 않고, 앞 의뢰서 · 차수(base)에 같은 기본안이 준비 상태 · 조건 그대로 있으면 그 확인을 이어 간다 —
-    광고주가 조건을 고치면 admix가 다시 확인해야 하니 지운다."""
+    광고주가 조건을 고치면 admix가 다시 확인해야 하니 지운다.
+    draft(의뢰서)면 기본안 · 준비 상태 · 세부 설명을 비워도 된다(준비 상태를 비우면 "" = 미정) — admix가 채워 기획안으로 보낸다.
+    기획안 차수는 기본안 하나 이상 · 준비 상태 · 조건 모두 필수."""
+    if draft and not raw:
+        return []
     if not isinstance(raw, list) or not raw:
         raise _bad("콜라보 기본안을 하나 이상 골라 주세요.")
     out: list[dict] = []
@@ -153,9 +157,12 @@ def _items(raw, *, checks: bool = False, base: list | None = None) -> list[dict]
         prep = x.get("prep")
         if key not in ITEM_KEYS or key in seen:
             raise _bad("콜라보 기본안 값이 올바르지 않아요.")
-        if prep not in PREP_KEYS:
+        if draft and prep in (None, ""):
+            prep = ""
+        elif prep not in PREP_KEYS:
             raise _bad("기본안마다 준비 상태를 골라 주세요.")
-        note = _text(x.get("note"), max_len=100, label="기본안 조건", required=True)
+        # 의뢰서는 세부 구성(포스터 · 배너 …) · 직접 입력 · 세부 설명을 한 글로 묶어 보낸다 — 그래서 200자.
+        note = _text(x.get("note"), max_len=200, label="기본안 조건", required=not draft) or ""
         seen.add(key)
         row = {"key": key, "prep": prep, "note": note}
         if prep == "admix":
@@ -220,6 +227,9 @@ def _estimate(raw) -> dict | None:
     return {k: _int(raw.get(k, 0), "예상 비용") for k in keys}
 
 
+# 광고주가 비워 보낸 칸(schedule.leftToAdmix) — 캠페인명 · 진행 기간 · 담당자 · 기본안 · 준비 상태 · 매장 수 · 최소 매장 수.
+LEFT_TO_ADMIX_KEYS = ("title", "period", "contact", "items", "prep", "stores", "minStores")
+
 SCHEDULE_DATE_KEYS = (
     "requestDate", "reviewEnd", "noticeDate", "recruitEnd", "confirmDue",
     "installStart", "startDate", "endDate", "removalDate", "midReport",
@@ -248,6 +258,9 @@ def _schedule(raw) -> dict | None:
         out["earlyStartAgreed"] = True
         if raw.get("recommendedStart"):
             out["recommendedStart"] = _date(raw["recommendedStart"], "예상 일정").isoformat()
+    # 광고주가 비워 보낸 칸 — 화면이 추천 값으로 채워 보내고, admix가 기획안에서 정한다(어드민 의뢰서에 보인다).
+    if isinstance(raw.get("leftToAdmix"), list):
+        out["leftToAdmix"] = [k for k in LEFT_TO_ADMIX_KEYS if k in raw["leftToAdmix"]]
     return out
 
 
@@ -271,10 +284,11 @@ def _apply(db: Session, user: User | None, req: AdvertiserCollabRequest, data: d
         raise _bad(f"진행 기간은 최소 {MIN_PERIOD_DAYS}일이에요.")
     req.start_date, req.end_date = start, end
 
-    contact = _contact(data.get("contact"), required=not admin)
+    # 담당자는 비워 보내도 된다 — admix가 계정 정보로 연락한다. 적은 전화번호는 형식만 본다.
+    contact = _contact(data.get("contact"), required=False)
     req.contact_name, req.contact_phone, req.contact_role = contact["name"], contact["phone"], contact["role"]
 
-    req.items = _items(data.get("items"), checks=admin, base=None if admin else (req.items or []))
+    req.items = _items(data.get("items"), checks=admin, base=None if admin else (req.items or []), draft=True)
     req.extra_plan = _text(data.get("extra_plan"), max_len=1000, label="추가 기획")
 
     course = data.get("course")

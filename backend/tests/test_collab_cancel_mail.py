@@ -53,7 +53,8 @@ def test_mail_and_kakao_text(monkeypatch):
     subject, text, html = cm.build_cancelled_email(vals, base="https://www.admix.co.kr", collab_id="c-1")
     assert subject == "[admix] <겨울 콜라보> 콜라보가 취소되었습니다"
     assert cm.LEAD in text and "- 매장명 : 카페 A, 카페 B" in text
-    assert "- 콜라보 기간 : 12월 28일(월) ~ 1월 10일(일)" in text and "- 취소 일시 : 12월 10일(목) 15:40" in text
+    assert "- 취소 일시 : 12월 10일(목) 15:40" in text and "콜라보 기간" not in text  # 알림톡과 같은 줄만
+    assert "안녕하세요" not in text and "감사합니다" not in text
     assert 'href="https://www.admix.co.kr/partners/collabs/c-1"' in html and cm.LINK_LABEL in html
     assert "수신거부" not in text  # 안내 메일
 

@@ -40,9 +40,9 @@ def test_texts_match_mails():
     r = k.notice_text(["카페 A", "카페 B"], "브랜드", "겨울 콜라보", "설치 일정 변경 안내", KST_15_40)
     text, button = r.text, r.button
     _framed(text)
-    assert "참여를 확정하신 콜라보에 새 공지가 등록되었습니다." in text
+    assert "참여하신 콜라보의 admix 담당자가 매장에 메시지를 보냈습니다." in text
     assert "▶ 매장명 : 카페 A, 카페 B" in text and "▶ 등록 일시 : 12월 10일(목) 15:40" in text
-    assert "[확인했어요]" in text and button == "공지 확인하러 가기"
+    assert "[확인했어요]" in text and button == "메시지 보기"
 
     r = k.contract_sign_text("카페", "브랜드", "캠페인", (date(2026, 12, 15), date(2026, 12, 28)))
     text, button = r.text, r.button
@@ -55,7 +55,7 @@ def test_texts_match_mails():
     text, button = r.text, r.button
     _framed(text)
     assert "▶ 확정 기한 : 12월 12일(토) 23:59까지" in text and "기한이 지나면 미참여로 처리됩니다." in text
-    assert button == "콜라보 확정하러 가기"
+    assert button == "콜라보 자세히 보기"
 
     changes = [(f"항목{i}", "값" * 100, "답") for i in range(7)]
     r = k.store_request_text("카페", changes)
@@ -118,11 +118,11 @@ def test_admin_frame_lines(monkeypatch):
     f = kt.Frame(opt_out="수신거부: 채널 차단", contact="문의 02-000-0000")
     monkeypatch.setattr(kt, "frame", lambda db=None: f)
     r = k.confirm_request_text("카페", "브랜드", "캠페인", KST_15_40)
-    assert r.text.startswith("브랜드에서") and "문의 02-000-0000" not in r.text and "채널 차단" not in r.text
+    assert r.text.startswith("참여 신청하신") and "문의 02-000-0000" not in r.text and "채널 차단" not in r.text
     ad = kt.Template(**{**kt.default("confirm_request").__dict__, "ad": True})
     monkeypatch.setattr(kt, "get", lambda key, db=None: ad)
     r = k.confirm_request_text("카페", "브랜드", "캠페인", KST_15_40)
-    assert r.text.startswith("브랜드에서") and r.text.endswith("\n\n수신거부: 채널 차단\n문의 02-000-0000")
+    assert r.text.startswith("참여 신청하신") and r.text.endswith("\n\n수신거부: 채널 차단\n문의 02-000-0000")
 
 
 @pytest.mark.parametrize(("ad", "scheduled"), [(True, True), (False, False)])
@@ -204,7 +204,7 @@ def test_notice_goes_to_members_who_chose_kakao(db: Session, made, stores, kakao
         ((phones, text, button, link),) = jobs  # 매장 둘인 회원도 한 건, 카톡을 안 고른 회원은 없음
         assert kind == "notice" and phones == ["01011112222"]
         assert s1.name in text and s2.name in text and "▶ 공지 제목 : 설치 일정 변경 안내" in text
-        assert button == "공지 확인하러 가기" and link.endswith(f"/partners/collabs/{cid}?tab=notices")
+        assert button == "메시지 보기" and link.endswith(f"/partners/collabs/{cid}?tab=notices")
     finally:
         db.rollback()
         for u in (yes, no):

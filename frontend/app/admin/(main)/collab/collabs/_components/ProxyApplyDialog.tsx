@@ -1,25 +1,42 @@
 "use client";
 
-import { Button, Checkbox, Chip, Input, Label, Modal } from "@heroui/react";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  Input,
+  Link as HeroLink,
+  Modal,
+  Table,
+} from "@heroui/react";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { Selection } from "react-aria-components";
 
+import { StorePamphletModal } from "@/app/(client)/(main)/fixed/_components/StorePamphlet";
+import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
+import { toMediaDetailViewModel } from "@/components/common/media-detail/useMediaDetailViewModel";
 import { useApplyCandidates, useProxyApply } from "@/hooks/adminCollab";
+import { useAdminPartnersStore } from "@/hooks/adminPartners";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
+import { useMediaDetail } from "@/hooks/media";
 import { useSonner } from "@/hooks/useSonner";
 import { PARTICIPANT_STATUS_LABEL } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
 import {
   PROXY_BLOCK_LABEL,
   canProxyApply,
-  overlapText,
   type ApplyCandidate,
 } from "@/lib/collabProxy";
-import type { AdminCollabDetail } from "@/lib/partners";
+import {
+  scopeEntries,
+  type AdminCollabDetail,
+  type CollabScope,
+} from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
-const CHECKBOX_ACCENT =
-  "[--app-accent:var(--accent)] [--app-accent-foreground:var(--accent-foreground)]";
+/** 고른 줄 바탕 — 공용 표(CommonTable)와 같은 연보라. */
+const SELECTED_ROW = "[&[data-selected=true]>td]:bg-primary-50";
 
 /**
  * 매장 모집 탭 "대신 신청" — 전화 등으로 받은 신청을 협업 확정 매장 여러 곳에 한 번에 넣는다.
@@ -37,7 +54,7 @@ export function ProxyApplyButton({ c }: { c: AdminCollabDetail }) {
         <Modal.Container placement="center" className="px-[16px] sm:px-0">
           <Modal.Dialog
             aria-label="대신 신청"
-            className="flex h-[min(680px,90dvh)] w-full max-w-[560px] flex-col gap-[16px] rounded-[20px] bg-surface p-[20px] sm:p-[28px]"
+            className="flex h-[min(760px,90dvh)] w-full max-w-[1080px] flex-col gap-[16px] rounded-[20px] bg-surface p-[20px] sm:p-[28px]"
           >
             <Modal.CloseTrigger
               aria-label="닫기"
@@ -77,13 +94,20 @@ function ApplyForm({
     () => new Map(),
   );
   const chosen = [...picked.values()];
+  // 매장 이름을 누르면 광고주가 보는 매장 정보 창(팜플렛).
+  const [infoId, setInfoId] = useState<string | null>(null);
   const overlapped = chosen.filter((s) => s.state === "overlap");
 
-  const toggle = (s: ApplyCandidate, on: boolean) =>
+  const blocked = items.filter((s) => PROXY_BLOCK_LABEL[s.state]);
+  // 표는 지금 보이는 매장만 다룬다 — 검색으로 안 보이는 고른 매장은 그대로 둔다.
+  const onSelect = (keys: Selection) =>
     setPicked((prev) => {
       const next = new Map(prev);
-      if (on) next.set(s.id, s);
-      else next.delete(s.id);
+      for (const s of items) {
+        if (PROXY_BLOCK_LABEL[s.state]) continue;
+        if (keys === "all" || keys.has(s.id)) next.set(s.id, s);
+        else next.delete(s.id);
+      }
       return next;
     });
 
@@ -126,10 +150,14 @@ function ApplyForm({
         <Modal.Heading className="text-lg leading-[26px] font-bold text-black">
           대신 신청
         </Modal.Heading>
-        <p className="truncate text-sm text-tone-4a5565">
-          {c.brandName} · {c.title}
-        </p>
       </Modal.Header>
+
+      <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px] rounded-[14px] bg-gray-50 px-[16px] py-[12px] text-sm">
+        <dt className="text-disabled">브랜드</dt>
+        <dd className="min-w-0 break-words text-black">{c.brandName}</dd>
+        <dt className="text-disabled">캠페인명</dt>
+        <dd className="min-w-0 break-words text-black">{c.title}</dd>
+      </dl>
 
       <Input
         variant="secondary"
@@ -139,29 +167,47 @@ function ApplyForm({
         onChange={(e) => setQuery(e.target.value)}
       />
 
-      <Modal.Body className="-mx-[4px] flex min-h-0 flex-1 flex-col overflow-y-auto p-0 px-[4px]">
-        {list.isLoading ? (
-          <p className="py-[12px] text-sm text-disabled">불러오는 중…</p>
-        ) : items.length ? (
-          <ul className="flex flex-col">
-            {items.map((s, i) => (
-              <li
-                key={s.id}
-                className={i > 0 ? "border-t border-gray-100" : undefined}
+      <Modal.Body className="-mx-[4px] flex min-h-0 flex-1 flex-col gap-[8px] overflow-y-auto p-0 px-[4px]">
+        <Table>
+          <Table.ScrollContainer>
+            <Table.Content
+              aria-label="신청할 매장"
+              className="min-w-[920px]"
+              selectionMode="multiple"
+              selectedKeys={new Set(picked.keys())}
+              disabledKeys={blocked.map((s) => s.id)}
+              // 막힌 매장도 이름을 눌러 매장 정보는 본다 — 고르기만 막는다.
+              disabledBehavior="selection"
+              onSelectionChange={onSelect}
+            >
+              <Table.Header>
+                <Table.Column className="w-[48px] min-w-[48px] pr-0">
+                  <SelectionCheckbox label="보이는 매장 모두 고르기" />
+                </Table.Column>
+                <Table.Column isRowHeader className="whitespace-nowrap">
+                  매장
+                </Table.Column>
+                <Table.Column className="whitespace-nowrap">회원 연결</Table.Column>
+                <Table.Column className="whitespace-nowrap">주소</Table.Column>
+                <Table.Column className="whitespace-nowrap">가능 범위</Table.Column>
+                <Table.Column className="whitespace-nowrap">콜라보 참여</Table.Column>
+              </Table.Header>
+              <Table.Body
+                renderEmptyState={() => (
+                  <p className="py-[40px] text-center text-sm font-medium text-disabled">
+                    {list.isLoading ? "불러오는 중…" : "찾는 매장이 없어요."}
+                  </p>
+                )}
               >
-                <CandidateRow
-                  s={s}
-                  picked={picked.has(s.id)}
-                  onPick={(on) => toggle(s, on)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="py-[12px] text-sm text-disabled">찾는 매장이 없어요.</p>
-        )}
+                {items.map((s) => (
+                  <CandidateRow key={s.id} s={s} onOpen={setInfoId} />
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
         {total > items.length && (
-          <p className="py-[8px] text-xs text-disabled">
+          <p className="text-xs text-disabled">
             {total}곳 중 {items.length}곳만 보여요. 검색으로 좁혀 주세요.
           </p>
         )}
@@ -177,7 +223,7 @@ function ApplyForm({
             선택 풀기
           </Button>
         )}
-        <Button variant="secondary" onPress={onDone}>
+        <Button variant="tertiary" onPress={onDone}>
           닫기
         </Button>
         <Button
@@ -190,67 +236,143 @@ function ApplyForm({
         </Button>
       </Modal.Footer>
       {confirmDialog}
+      {infoId && (
+        <StoreInfoModal id={infoId} onClose={() => setInfoId(null)} />
+      )}
     </>
   );
 }
 
-/** 매장 한 줄 — 신청할 수 없는 매장은 흐리게, 까닭 · 기간 겹침 · 지난 답은 아랫줄에. */
+/** 매장 정보 — 광고주 콜라보 화면과 같은 팜플렛(가능 범위 · 금액까지). 비공개 매장도 관리자는 본다. */
+function StoreInfoModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data: store, isError } = useAdminPartnersStore(id);
+  // 가까운 역 — 같은 매체 ID 의 매체 상세. 못 받아도 매장 내용은 그대로.
+  const media = useMediaDetail(store?.mediaId ?? null);
+  const vm = media.data ? toMediaDetailViewModel(media.data) : null;
+  return (
+    <StorePamphletModal
+      store={store && !media.isLoading ? store : undefined}
+      vm={vm}
+      isError={isError}
+      showFee
+      showScope
+      footer={null}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * 매장 한 줄 — 이름을 누르면 매장 정보. 신청할 수 없는 매장(폐업 · 테스트 대상 아님 · 이 콜라보 참여 중)은 못 고르고 흐리게.
+ * 콜라보 참여 칸 — 이 콜라보 참여, 지금 잡혀 있는 다른 콜라보(기간이 겹치면 주황), 이 콜라보에 지난번 한 답.
+ */
 function CandidateRow({
   s,
-  picked,
-  onPick,
+  onOpen,
 }: {
   s: ApplyCandidate;
-  picked: boolean;
-  onPick: (on: boolean) => void;
+  onOpen: (id: string) => void;
 }) {
   const block = PROXY_BLOCK_LABEL[s.state];
-  const sub = [
-    s.storeCode,
-    s.members.length ? s.members.join(", ") : "회원 없음",
-    s.address,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const note =
-    s.state === "joined" && s.status
-      ? `참여 중 · ${PARTICIPANT_STATUS_LABEL[s.status]}`
-      : block
-        ? block
-        : s.status
-          ? `${PARTICIPANT_STATUS_LABEL[s.status]} → 다시 신청`
-          : null;
+  const here = s.state === "joined" ? s.status : null;
+  const before = !here ? s.status : null;
   return (
-    <Checkbox
-      isSelected={picked}
-      isDisabled={!!block}
-      onChange={onPick}
-      className={cn(CHECKBOX_ACCENT, "w-full min-w-0")}
+    <Table.Row
+      id={s.id}
+      className={cn(SELECTED_ROW, block && "[&>td]:opacity-50")}
     >
-      <Checkbox.Content className="w-full cursor-pointer items-center gap-[10px] py-[12px] data-[disabled=true]:cursor-default">
-        <Checkbox.Control>
-          <Checkbox.Indicator />
-        </Checkbox.Control>
-        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-          <span className="flex min-w-0 items-center gap-[6px]">
-            <Label
-              elementType="span"
-              className="cursor-[inherit] truncate text-sm font-semibold text-black"
-            >
-              {s.name}
-            </Label>
-            {s.hidden && (
-              <Chip size="sm" variant="soft" className="shrink-0">
-                비공개
-              </Chip>
-            )}
-          </span>
-          <span className="truncate text-xs text-disabled">{sub}</span>
-          {note && <span className="text-xs text-tone-4a5565">{note}</span>}
-          {s.overlap && (
-            <span className="text-xs text-warning">{overlapText(s.overlap)}</span>
+      <Table.Cell className="pr-0">
+        <SelectionCheckbox label={`${s.name} 고르기`} />
+      </Table.Cell>
+      <Table.Cell className="whitespace-nowrap">
+        <span className="flex items-center gap-[6px]">
+          {/* HeroUI Link 라 누르면 줄 고르기로 번지지 않는다. */}
+          <HeroLink
+            onPress={() => onOpen(s.id)}
+            className="cursor-pointer font-semibold text-black underline underline-offset-2"
+          >
+            {s.name}
+          </HeroLink>
+          {s.hidden && (
+            <Chip size="sm" variant="soft" className="shrink-0">
+              비공개
+            </Chip>
+          )}
+          {block && s.state !== "joined" && (
+            <Chip size="sm" variant="soft" className="shrink-0">
+              {block}
+            </Chip>
           )}
         </span>
+      </Table.Cell>
+      <Table.Cell className="whitespace-nowrap">
+        {s.linked ? "연결됨" : <span className="text-disabled">연결 전</span>}
+      </Table.Cell>
+      <Table.Cell className="min-w-[260px] break-keep">
+        {s.address ?? "-"}
+      </Table.Cell>
+      <Table.Cell className="min-w-[200px]">
+        <ScopeChips scope={s.scope} />
+      </Table.Cell>
+      <Table.Cell className="min-w-[200px] break-keep">
+        <span className="flex flex-col gap-[2px]">
+          {here ? (
+            <span className="font-medium text-black">
+              이 콜라보 {PARTICIPANT_STATUS_LABEL[here]}
+            </span>
+          ) : s.engaged.length ? (
+            <span className="font-medium text-black">참여 중</span>
+          ) : (
+            <span className="text-disabled">참여 안 함</span>
+          )}
+          {s.engaged.map((e) => (
+            <span
+              key={e.id}
+              className={cn("text-xs", e.overlap ? "text-warning" : "text-disabled")}
+            >
+              {e.brandName} {e.title} · {PARTICIPANT_STATUS_LABEL[e.status]}
+              {e.overlap && " · 기간 겹침"}
+            </span>
+          ))}
+          {before && (
+            <span className="text-xs text-disabled">
+              이 콜라보 {PARTICIPANT_STATUS_LABEL[before]} → 다시 신청
+            </span>
+          )}
+        </span>
+      </Table.Cell>
+    </Table.Row>
+  );
+}
+
+/** 가능 범위 — 가능은 초록 칩, 불가능은 빨강 칩(항목 순서대로). 고른 게 없으면 "-". */
+function ScopeChips({ scope }: { scope: CollabScope }) {
+  const entries = scopeEntries(scope);
+  if (!entries.length) return <span className="text-disabled">-</span>;
+  return (
+    <span className="flex flex-wrap gap-[4px]">
+      {entries.map((e) => (
+        <Chip
+          key={e.key}
+          size="sm"
+          variant="soft"
+          color={e.value === "ok" ? "success" : "danger"}
+        >
+          {e.label}
+        </Chip>
+      ))}
+    </span>
+  );
+}
+
+/** 표 고르기 칸 — slot="selection"이라 표가 고름 · 머리 칸 전체 고르기를 맞춰 준다(공용 표와 같은 모양). */
+function SelectionCheckbox({ label }: { label: string }) {
+  return (
+    <Checkbox slot="selection" aria-label={label} className={HEROUI_CHECKBOX_SCOPE}>
+      <Checkbox.Content>
+        <Checkbox.Control className="dark:outline-1 dark:outline-solid dark:-outline-offset-1 dark:outline-white/25">
+          <Checkbox.Indicator />
+        </Checkbox.Control>
       </Checkbox.Content>
     </Checkbox>
   );

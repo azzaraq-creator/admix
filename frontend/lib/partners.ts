@@ -1134,7 +1134,8 @@ export interface CollabRequestPayload {
   contact: { name: string; phone: string; role: string };
   items: {
     key: string;
-    prep: "ready" | "made" | "admix";
+    /** "" — 광고주가 비워 보냄(admix가 기획안에서 정한다). */
+    prep: "ready" | "made" | "admix" | "";
     note: string;
     /** admix 제작 가능 확인(12-01) — admix 제작에만, admix가 적는다. */
     makeCheck?: { status: "checking" | "ok" | "hard"; note: string | null } | null;
@@ -1153,7 +1154,8 @@ export interface CollabRequestPayload {
     avg: number;
     negotiable: number;
   };
-  schedule: Record<string, string | number | boolean>;
+  /** 예상 일정 — leftToAdmix(광고주가 비워 보낸 칸 이름들)만 목록. */
+  schedule: Record<string, string | number | boolean | string[]>;
   /** 고쳐 다시 보낼 때 — false 면 올려 둔 첨부를 지운다. */
   keep_plan_file?: boolean;
 }
@@ -1173,7 +1175,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
   contact: { name: string; phone: string; role: string };
   items: {
     key: string;
-    prep: "ready" | "made" | "admix";
+    /** "" — 광고주가 비워 보냄(admix가 기획안에서 정한다). */
+    prep: "ready" | "made" | "admix" | "";
     note: string;
     /** admix 제작 가능 확인(12-01) — admix 제작에만, admix가 적는다. */
     makeCheck?: { status: "checking" | "ok" | "hard"; note: string | null } | null;

@@ -80,6 +80,7 @@ def test_mail_body():
     assert "[admix] &lt;카페 오늘&gt; 콜라보 최종 확정 요청이 도착했습니다" in html
     assert "- 매장명 : 카페 오늘" in text and "- 확정 기한 : 12월 12일(토) 23:59까지" in text
     assert "브랜드명 : 오늘브랜드" in html and "콜라보명 : 겨울 콜라보" in html and "캠페인명" not in text and "https://admix.test/partners/collabs/c1" in html
-    assert "콜라보 확정하러 가기" in html
+    assert "콜라보 자세히 보기" in html and text.rstrip().endswith(cm.NOTE)
+    assert "참여 신청하신 콜라보에 브랜드가 최종 확정을 요청했습니다." in text and "안녕하세요" not in text and "감사합니다" not in text
     _, _, html = cm.build_confirm_request_email("가게", "브랜드", "캠페인", due, base="", collab_id="c1")
-    assert "확정하러 가기" not in html
+    assert "자세히 보기" not in html

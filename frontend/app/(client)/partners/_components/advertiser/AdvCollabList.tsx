@@ -341,7 +341,14 @@ function Row({ c, updated }: { c: AdvCollab; updated: string }) {
       className="group relative block w-auto rounded-none bg-transparent p-0 pl-[72px] outline-none before:absolute before:inset-y-0 before:left-[36px] before:w-px before:bg-[repeating-linear-gradient(to_bottom,var(--color-gray-300)_0_2px,transparent_2px_4px)] before:[mask-image:linear-gradient(to_bottom,#000_calc(50%_-_14px),transparent_calc(50%_-_14px),transparent_calc(50%_+_14px),#000_calc(50%_+_14px))] hover:bg-transparent data-[hovered=true]:bg-transparent max-sm:pl-[56px] max-sm:before:left-[28px]"
     >
       <span className="absolute top-1/2 left-[36px] z-10 -translate-x-1/2 -translate-y-1/2 max-sm:left-[28px]">
-        <StatusChip tone={chip.tone} className="max-sm:h-[20px] max-sm:rounded-[7px] max-sm:px-[3px] max-sm:text-[11px]">
+        <StatusChip
+          tone={chip.tone}
+          className={cn(
+            "max-sm:h-[20px] max-sm:rounded-[7px] max-sm:px-[3px] max-sm:text-[11px]",
+            // HeroUI Chip엔 파랑이 없어 기본(회색)으로 나와 취소 칩과 같아진다 — 모집은 하늘색(단계 점과 같은 색).
+            chip.tone === "blue" && "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+          )}
+        >
           {chip.label}
         </StatusChip>
       </span>

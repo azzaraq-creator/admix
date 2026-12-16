@@ -123,7 +123,7 @@ def _contract_body() -> str:
     from src.services import collab_contract_mail as ct
 
     rows = _rows(("매장명", "매장명"), ("브랜드명", "브랜드명"), ("콜라보명", "콜라보명"), ("콜라보 기간", "콜라보기간"))
-    return _lines(ct.LEAD, "", rows, "", ct.AFTER)
+    return _lines(ct.LEAD, "", rows, "", ct.AFTER, ct.NOTE)
 
 
 def _notice_body() -> str:
@@ -303,11 +303,11 @@ SPECS: tuple[Spec, ...] = (
     ),
     Spec(
         key="notice",
-        label="콜라보 공지",
+        label="콜라보 진행 안내",
         group="콜라보 안내",
-        when="콜라보에 공지를 올릴 때",
+        when="콜라보에 진행 안내를 올릴 때",
         to="참여 확정한 매장의 회원",
-        link="그 콜라보 공지 탭",
+        link="그 콜라보 진행 안내 탭",
         variables=(
             V_STORE,
             V_BRAND,
@@ -497,6 +497,22 @@ ALIMTALK: dict[str, Alimtalk] = {
         button="계약서 서명하러 가기",
         link="https://www.admix.co.kr/partners/contract/#{계약서코드}",
         extra="서명은 이 매장에 연결된 계정으로 로그인한 뒤 할 수 있습니다.",
+    ),
+    # 진행 안내 — 안내 제목(자유 글)은 알림톡 등록 문구에 넣을 수 없어 도착만 알린다(제목은 메일 · 콜라보 화면에).
+    "notice": Alimtalk(
+        "KA01TP261211053653214Rgx3hplC2Hc",
+        body=(
+            "참여하신 콜라보의 admix 담당자가 매장에 메시지를 보냈습니다.\n"
+            "\n"
+            "▶ 매장명 : #{매장명}\n"
+            "▶ 브랜드명 : #{브랜드명}\n"
+            "▶ 콜라보명 : #{콜라보명}\n"
+            "▶ 보낸 일시 : #{등록일시}\n"
+            "\n"
+            "메시지는 콜라보 화면에서 보실 수 있습니다. 읽으신 뒤 [확인했어요]를 눌러 주세요."
+        ),
+        button="메시지 보기",
+        link="https://www.admix.co.kr/partners/collabs/#{콜라보ID}?tab=notices",
     ),
     "collab_cancelled": Alimtalk(
         "KA01TP261211054456104t4PRp0f0DUO",

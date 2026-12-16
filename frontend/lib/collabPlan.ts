@@ -431,7 +431,8 @@ export function fieldText(c: PlanContent, k: PlanFieldKey): string {
       return blank(opsOf(c)[k.slice(4) as OpsKey]) || "-";
     default: {
       const row = itemOf(c, k.slice(5) as BaseItem);
-      return row ? `${PREP_LABEL[row.prep] ?? row.prep} · ${blank(row.note) || "-"}` : "넣지 않음";
+      // 준비 상태를 비워 보낸 의뢰("")는 "준비 상태 미정" — admix가 기획안에서 정한다.
+      return row ? `${PREP_LABEL[row.prep] ?? "준비 상태 미정"} · ${blank(row.note) || "-"}` : "넣지 않음";
     }
   }
 }

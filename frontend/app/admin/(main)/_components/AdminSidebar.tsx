@@ -72,7 +72,7 @@ const ClapIcon = maskIcon("/icons/clap-duo.svg");
 const LicenseIcon = maskIcon("/icons/file-text.svg");
 const MessagesIcon = maskIcon("/icons/fill-mail.svg");
 const LeaveIcon = maskIcon("/icons/logout.svg");
-const SignIcon = maskIcon("/icons/write.svg");
+const SignIcon = maskIcon("/icons/fill-write.svg");
 /** 채운 폴더가 다른 아이콘보다 커 보여 그림만 줄인다(사용자 화면 "기획안"과 같다). */
 function FolderIcon({ className }: { className?: string }) {
   return <FolderFilledIcon className={cn("p-[1px]", className)} />;

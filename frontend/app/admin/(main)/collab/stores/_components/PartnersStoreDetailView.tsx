@@ -229,7 +229,7 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
               {store.hours?.closed.length
                 ? store.hours.closed
                     .map((d) => CLOSED_LABEL[d] ?? d)
-                    .join(" · ")
+                    .join(", ")
                 : EMPTY}
             </Field>
             <Field label="소개" wide>

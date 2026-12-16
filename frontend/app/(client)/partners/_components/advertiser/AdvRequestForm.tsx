@@ -14,8 +14,9 @@ import {
   RadioGroup,
   Select,
   TextArea,
+  Tooltip,
 } from "@heroui/react";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, ImageIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -46,6 +47,7 @@ import {
   courseFits,
   earliestRequestStart,
   PREVIEW_TODAY,
+  presetStart,
   admixMakeItems,
   makeItems,
   averageFee,
@@ -100,6 +102,95 @@ import {
  */
 
 const ITEMS: BaseItem[] = ["promo", "consumable", "goods", "display", "menu", "space"];
+
+/** 기본안마다 고를 수 있는 세부 구성 — 고른 기본안 줄에 체크 상자로. 마우스를 올리면 옆에 예시 사진 자리(사진은 아직 없다). */
+const ITEM_KINDS: Record<BaseItem, string[]> = {
+  promo: ["포스터", "배너", "소형 출력물"],
+  consumable: ["컵홀더", "컵받침", "스티커"],
+  goods: ["사은품", "샘플"],
+  display: ["제품 진열", "체험"],
+  menu: ["한정 메뉴", "패키지"],
+  space: ["브랜드존", "소규모 팝업"],
+};
+/** 세부 구성 "직접 입력" 예시. */
+const CUSTOM_EXAMPLE: Record<BaseItem, string> = {
+  promo: "메뉴판, 테이블 텐트",
+  consumable: "냅킨, 빨대 포장",
+  goods: "키링, 파우치",
+  display: "시향 코너, 테스터",
+  menu: "시즌 음료, 디저트 세트",
+  space: "포토존, 창문 시트",
+};
+
+/** 업종별 추천 기본안 — 누르면 그 기본안들로 골라 준다. 업종은 저장하지 않는다. */
+const INDUSTRY_PRESETS: { id: string; label: string; items: BaseItem[] }[] = [
+  { id: "beauty", label: "뷰티", items: ["promo", "consumable", "goods"] },
+  { id: "perfume", label: "향수", items: ["consumable", "goods", "display"] },
+  { id: "food", label: "요리", items: ["goods", "menu"] },
+];
+
+/**
+ * 일정 추천 — 오늘 보내면 그 코스 · 준비 기간으로 시작할 수 있는 날을 시작일로 잡는다. 끝날은 진행 일수로.
+ * 준비 완료 · 가장 빠르게 = 7일 모집 + 최소 준비(영업일 3일), 여유로운 시작 = 7일 모집 + 제작 영업일 20일(준비 상태는 그대로),
+ * admix 제작 포함 = 14일 모집 + 제작 영업일 20일(기본안은 모두 admix 제작).
+ */
+type ScheduleMode = "direct" | "fast" | "relaxed" | "make";
+type PresetMode = Exclude<ScheduleMode, "direct">;
+const SCHEDULE_PRESET: Record<PresetMode, { label: string; course: Course; prep: number }> = {
+  fast: { label: "준비 완료 · 가장 빠르게", course: "rush", prep: MIN_PREP_DAYS },
+  relaxed: { label: "여유로운 시작", course: "rush", prep: MAKE_DAYS },
+  make: { label: "admix 제작 포함", course: "standard", prep: MAKE_DAYS },
+};
+const SCHEDULE_MODES: ScheduleMode[] = ["direct", "fast", "relaxed", "make"];
+/** 진행 일수 — 처음 값 · 최대. */
+const DEFAULT_PERIOD_DAYS = 7;
+const MAX_PERIOD_DAYS = 90;
+/** 목표 매장 수를 비웠을 때 계산 · 보낼 값. */
+const DEFAULT_TARGET = 10;
+
+/** 기본안을 모두 admix 제작으로. */
+const admixPrepOf = (items: BaseItem[]) => Object.fromEntries(items.map((i) => [i, PREP_OF.admix])) as AdvCollab["itemPrep"];
+
+/** 추천 일정의 기간 · 모집 코스만 넣는다(기본안은 그대로). */
+function withPresetDates(x: AdvCollab, m: PresetMode, days: number): AdvCollab {
+  const p = SCHEDULE_PRESET[m];
+  const startDate = presetStart(p.course, p.prep, x.targetStores || Math.max(DEFAULT_TARGET, x.preferred.length));
+  return { ...x, course: p.course, startDate, endDate: addDays(startDate, days - 1) };
+}
+
+/**
+ * 기본안 세부 구성 · 직접 입력 · 세부 설명 — 서버엔 기본안 조건 글 하나로 묶어 보낸다("포스터, 배너 — 계산대 옆 1장").
+ * 그래야 어드민 의뢰서 · 기획안 · 콜라보 화면이 따로 고치지 않아도 그대로 보인다.
+ */
+type ItemDetail = { kinds: string[]; custom: string; detail: string };
+const NOTE_SEP = " — ";
+const noteOf = (x: ItemDetail) => {
+  const head = [...x.kinds, x.custom.trim()].filter(Boolean).join(", ");
+  const detail = x.detail.trim();
+  return head && detail ? `${head}${NOTE_SEP}${detail}` : head || detail;
+};
+/** 고치는 의뢰의 조건 글을 다시 나눈다 — 앞부분에 아는 세부 구성이 없으면 통째로 세부 설명. */
+function detailOf(item: BaseItem, note: string): ItemDetail {
+  const at = note.indexOf(NOTE_SEP);
+  const head = at < 0 ? note : note.slice(0, at);
+  const pieces = head
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const kinds = ITEM_KINDS[item].filter((k) => pieces.includes(k));
+  if (at < 0 && !kinds.length) return { kinds: [], custom: "", detail: note };
+  return {
+    kinds,
+    custom: pieces.filter((x) => !kinds.includes(x)).join(", "),
+    detail: at < 0 ? "" : note.slice(at + NOTE_SEP.length),
+  };
+}
+
+/** 기본안 준비 상태 오류를 한꺼번에 지울 때. */
+const prepErrorsCleared = (items: BaseItem[]) => Object.fromEntries(items.map((i) => [`prep-${i}`, undefined]));
+
+/** 광고주가 비워 보낸 칸 — 서버 의뢰 schedule.leftToAdmix(어드민 의뢰서에 보인다). */
+export type LeftKey = "title" | "period" | "contact" | "items" | "prep" | "stores" | "minStores";
 
 /** 오른쪽 "진행 방식" — 단계 이름 · 한 줄 설명(11-11 보기 쉽게 번호 단계로). */
 /** 진행 방식 설명은 강조 없이 모두 같은 회색 글자(11-11 사용자 — 검정 → 짙은 회색 한 곳 → 그것도 뺌). */
@@ -197,10 +288,6 @@ const withPrep = (x: AdvCollab, items: BaseItem[], itemPrep: AdvCollab["itemPrep
   return { ...x, items, itemPrep, type, prepDays };
 };
 
-/** 고른 구성마다 적는 조건 칸 — 고르면 꼭 적어야 한다(11-10). 예시는 기획안 고치기와 같이 쓴다(ITEM_EXAMPLE). */
-const ITEM_PLACEHOLDER = Object.fromEntries(
-  Object.entries(ITEM_EXAMPLE).map(([k, v]) => [k, `예) ${v}`]),
-) as Record<BaseItem, string>;
 
 type ErrorKey =
   | "advertiser"
@@ -213,6 +300,7 @@ type ErrorKey =
   | "start"
   | "end"
   | "stores"
+  | "minStores"
   | `note-${BaseItem}`
   | `prep-${BaseItem}`
   | `make-${BaseItem}`;
@@ -229,7 +317,8 @@ const ERROR_FIELD = {
   contactPhone: "전화번호",
   contactRole: "직책 또는 소속팀",
   items: "콜라보 기본안",
-  stores: "매장 수",
+  stores: "목표 매장 수",
+  minStores: "최소 매장 수",
 } as const;
 const ERROR_ORDER = Object.keys(ERROR_FIELD);
 const fieldOrder = (k: string) => {
@@ -241,7 +330,7 @@ const fieldName = (k: string) =>
   k.startsWith("prep-")
     ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 준비 상태`
     : k.startsWith("note-")
-      ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 조건`
+      ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 세부 설명`
       : k.startsWith("make-")
         ? `${ITEM_LABEL[k.slice(5) as BaseItem]} 제작 확인`
       : ERROR_FIELD[k as keyof typeof ERROR_FIELD];
@@ -262,7 +351,7 @@ function invalidToastOf(errors: Partial<Record<string, string>>) {
  * 글자 수 최대(11-11 사용자) — 칸 maxLength 와 "최대 N자" 안내가 같은 값을 쓴다.
  * 안내는 placeholder 에(이미 있으면 뒤에 괄호로) — 기본안 "조건"만 이름표 옆(11-11 사용자).
  */
-const MAX_LEN = { title: 30, summary: 100, note: 100, extraPlan: 1000, memo: 1000 } as const;
+const MAX_LEN = { title: 30, summary: 100, note: 100, custom: 30, extraPlan: 1000, memo: 1000 } as const;
 const maxText = (n: number) => `최대 ${n.toLocaleString("ko-KR")}자`;
 /** 이름표 옆 "최대 N자" — 진행 기간 옆 "최소 3일"과 같은 모양. */
 const MaxLen = ({ n }: { n: number }) => <span className="text-[12px] font-medium text-gray-400">{maxText(n)}</span>;
@@ -453,6 +542,199 @@ export function BaseItemCard({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * 세부 구성 체크 하나 — 마우스를 올리면 오른쪽에 예시 사진 자리를 띄운다(사진은 아직 없어 자리만).
+ * 터치는 올림이 없어 띄우지 않는다. 체크 상자를 Tooltip.Trigger(role=button)로 감싸지 않으려고 triggerRef 로 붙인다.
+ */
+function KindCheck({ label, selected, onChange }: { label: string; selected: boolean; onChange: (v: boolean) => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [hover, setHover] = useState(false);
+  return (
+    <span
+      ref={ref}
+      className="inline-flex"
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
+      onPointerLeave={() => setHover(false)}
+    >
+      <Checkbox isSelected={selected} onChange={onChange} className={cn(HEROUI_CHECKBOX_SCOPE, "group flex")}>
+        <Checkbox.Content className="h-[32px] cursor-pointer items-center gap-[6px] rounded-[12px] border border-gray-200 bg-surface px-[10px] transition-colors hover:border-gray-300 group-data-[selected=true]:border-primary-300 group-data-[selected=true]:bg-primary-50 dark:group-data-[selected=true]:bg-primary-500/15">
+          <Checkbox.Control className="size-[16px] border border-gray-300 in-data-[selected=true]:border-accent in-data-[selected=true]:bg-accent">
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+          <Label elementType="span" className="cursor-pointer text-[12px] font-semibold text-gray-500 group-data-[selected=true]:text-primary-700 dark:group-data-[selected=true]:text-primary-200">
+            {label}
+          </Label>
+        </Checkbox.Content>
+      </Checkbox>
+      <Tooltip isOpen={hover} onOpenChange={(o) => !o && setHover(false)} delay={0} closeDelay={0}>
+        {/* 옆 체크를 가리므로 누름은 통과시킨다(마우스를 옮기면 바로 닫힌다). */}
+        {/* showArrow 는 간격만 띄우고 화살표 모양은 Tooltip.Arrow 가 그린다. 흰 카드 위라 그림자를 filter 로 — 몸통 · 화살표가 한 윤곽으로 보인다. */}
+        <Tooltip.Content
+          triggerRef={ref}
+          placement="right"
+          showArrow
+          className="pointer-events-none p-[8px] shadow-none [filter:drop-shadow(0_0_1px_rgb(0_0_0/0.22))_drop-shadow(0_6px_14px_rgb(0_0_0/0.1))]"
+        >
+          <Tooltip.Arrow />
+          <span className="flex w-[168px] flex-col gap-[6px]">
+            <span className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-[4px] rounded-[10px] border border-dashed border-gray-300 bg-gray-50 text-gray-400">
+              <ImageIcon aria-hidden className="size-[22px]" />
+              <span className="text-[11px] font-medium">예시 사진 준비 중</span>
+            </span>
+            <span className="px-[2px] text-[12px] font-semibold text-gray-700">{label} 예시</span>
+          </span>
+        </Tooltip.Content>
+      </Tooltip>
+    </span>
+  );
+}
+
+/** 기본안마다 아이콘 · 옅은 색 — 고르기 타일에서 한눈에 갈리게. */
+const ITEM_ICON: Record<BaseItem, { src: string; tone: string }> = {
+  promo: { src: "/icons/megaphone.svg", tone: "bg-rose-50 text-rose-500 dark:bg-rose-400/15 dark:text-rose-300" },
+  consumable: { src: "/icons/stroke-sticker.svg", tone: "bg-sky-50 text-sky-500 dark:bg-sky-400/15 dark:text-sky-300" },
+  goods: { src: "/icons/gift.svg", tone: "bg-amber-50 text-amber-500 dark:bg-amber-400/15 dark:text-amber-300" },
+  display: { src: "/icons/box.svg", tone: "bg-emerald-50 text-emerald-500 dark:bg-emerald-400/15 dark:text-emerald-300" },
+  menu: { src: "/icons/stroke-coffee.svg", tone: "bg-orange-50 text-orange-500 dark:bg-orange-400/15 dark:text-orange-300" },
+  space: { src: "/icons/stroke-store.svg", tone: "bg-violet-50 text-violet-500 dark:bg-violet-400/15 dark:text-violet-300" },
+};
+
+/** 기본안 고르기 칸 하나 — 아이콘 · 이름 · 예시(휴대폰은 칸이 좁아 아이콘을 이름 위로). 고르면 옅은 보라 바탕 + 보라 테두리 · 체크(테두리는 ring — 새 UI 카드 유리 규칙이 border 를 지우지 않게). */
+function ItemTile({ item, on, onChange }: { item: BaseItem; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Checkbox isSelected={on} onChange={onChange} className={cn(HEROUI_CHECKBOX_SCOPE, "group flex")}>
+      <Checkbox.Content className="relative flex h-full w-full cursor-pointer items-start gap-[10px] rounded-[16px] max-sm:flex-col max-sm:gap-[8px] bg-surface px-[12px] py-[12px] ring-1 ring-gray-200 transition-[box-shadow,background-color] ring-inset hover:ring-gray-300 group-data-[selected=true]:bg-primary-50 group-data-[selected=true]:ring-[1.5px] group-data-[selected=true]:ring-primary-400 dark:group-data-[selected=true]:bg-primary-500/15">
+        <span aria-hidden className={cn("flex size-[34px] shrink-0 items-center justify-center rounded-[11px]", ITEM_ICON[item].tone)}>
+          <MaskIcon src={ITEM_ICON[item].src} className="size-[18px]" />
+        </span>
+        <span className="flex min-w-0 flex-col gap-[1px] sm:pr-[22px]">
+          <Label className="cursor-pointer text-[14px] font-bold break-keep text-gray-900">{ITEM_LABEL[item]}</Label>
+          <span className="text-[12px] break-keep text-gray-500">{ITEM_HINT[item]}</span>
+        </span>
+        <Checkbox.Control className="absolute top-[12px] right-[12px] size-[18px] rounded-full border border-gray-300 in-data-[selected=true]:border-accent in-data-[selected=true]:bg-accent">
+          <Checkbox.Indicator />
+        </Checkbox.Control>
+      </Checkbox.Content>
+    </Checkbox>
+  );
+}
+
+/** 준비 상태 짧은 이름 · 색 점 — 고른 기본안 줄의 탭. */
+const PREP_SHORT: Record<PrepKey, string> = { ready: "준비 완료", made: "직접 제작", admix: "admix 제작" };
+const PREP_DOT: Record<PrepKey, string> = { ready: "bg-emerald-500", made: "bg-amber-400", admix: "bg-primary-500" };
+
+/**
+ * 준비 상태 — HeroUI Tabs 기본 모양(회색 판 · 고른 칸 흰 바탕 + 그림자)을 라디오로. 칸은 글자 너비만큼 붙여 둔다.
+ * Tabs 는 늘 하나를 고르게 만들어서(빈 값 불가) 라디오로 그린다 — 광고주는 비워 보낼 수 있다.
+ */
+function PrepSegment({ label, value, onChange }: { label: string; value: PrepKey | null; onChange: (k: PrepKey) => void }) {
+  return (
+    <RadioGroup
+      aria-label={`${label} 준비 상태`}
+      orientation="horizontal"
+      value={value}
+      onChange={(v) => onChange(v as PrepKey)}
+      className="inline-flex flex-nowrap gap-0 rounded-[17px] bg-default p-[4px]"
+    >
+      {PREP_KEYS.map((k) => (
+        <Radio key={k} value={k} className="group mt-0">
+          <Radio.Content className="flex h-[32px] cursor-pointer items-center gap-[6px] rounded-[13px] px-[12px] transition-[background-color,box-shadow] group-data-[selected=true]:bg-segment group-data-[selected=true]:shadow-surface">
+            <Radio.Control className="hidden">
+              <Radio.Indicator />
+            </Radio.Control>
+            <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", PREP_DOT[k])} />
+            <Label className="cursor-pointer text-[13px] font-medium whitespace-nowrap text-muted group-data-[hovered=true]:text-gray-700 group-data-[selected=true]:font-semibold group-data-[selected=true]:text-segment-foreground">
+              {PREP_SHORT[k]}
+            </Label>
+          </Radio.Content>
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/**
+ * 고른 기본안 한 줄 — 이름 · 준비 상태 / 세부 구성 체크 · 직접 입력 / 세부 설명. 세 줄에 그 기본안 내용이 다 보인다.
+ * 입력 칸은 이름 없이 placeholder 로(줄이 짧아지게) — aria-label 은 붙인다.
+ */
+function ItemRow({
+  label,
+  kinds,
+  detail,
+  onDetail,
+  customPlaceholder,
+  detailPlaceholder,
+  prep,
+  onPrep,
+  prepError,
+  noteError,
+  extra,
+}: {
+  label: string;
+  kinds: string[];
+  detail: ItemDetail;
+  onDetail: (patch: Partial<ItemDetail>) => void;
+  customPlaceholder: string;
+  detailPlaceholder: string;
+  prep: PrepKey | null;
+  onPrep: (k: PrepKey) => void;
+  prepError?: string;
+  noteError?: string;
+  /** 줄 맨 아래 덧붙임 — 관리자가 쓸 때 admix 제작 가능 확인. */
+  extra?: ReactNode;
+}) {
+  return (
+    <li className="flex flex-col gap-[8px] px-[14px] py-[12px] not-first:border-t not-first:border-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px]">
+        <span className="text-[14px] font-bold text-gray-900">{label}</span>
+        <PrepSegment label={label} value={prep} onChange={onPrep} />
+      </div>
+      {prepError && (
+        <span role="alert" className="text-[12px] font-semibold text-error">
+          {prepError}
+        </span>
+      )}
+      <div className="flex flex-wrap items-center gap-[6px]">
+        <div role="group" aria-label={`${label} 세부 구성`} className="flex flex-wrap gap-[6px]">
+          {kinds.map((k) => (
+            <KindCheck
+              key={k}
+              label={k}
+              selected={detail.kinds.includes(k)}
+              onChange={(v) => onDetail({ kinds: kinds.filter((x) => (x === k ? v : detail.kinds.includes(x))) })}
+            />
+          ))}
+        </div>
+        {/* 곡률은 옆 세부 구성 칩과 같게 — 입력칸 공통 17px 규칙(globals.css)이 층 밖이라 style 로 덮는다. */}
+        <Input
+          aria-label={`${label} 세부 구성 직접 입력`}
+          style={{ borderRadius: 12 }}
+          className="h-[32px] min-w-[180px] flex-1 text-[13px]"
+          value={detail.custom}
+          maxLength={MAX_LEN.custom}
+          placeholder={customPlaceholder}
+          onChange={(e) => onDetail({ custom: e.target.value })}
+        />
+      </div>
+      <Input
+        aria-label={`${label} 세부 설명`}
+        aria-invalid={!!noteError}
+        className="h-[36px] w-full text-[13px]"
+        value={detail.detail}
+        maxLength={MAX_LEN.note}
+        placeholder={detailPlaceholder}
+        onChange={(e) => onDetail({ detail: e.target.value })}
+      />
+      {noteError && (
+        <span role="alert" className="text-[12px] font-semibold text-error">
+          {noteError}
+        </span>
+      )}
+      {extra}
+    </li>
   );
 }
 
@@ -687,13 +969,30 @@ export function RequestForm({
     setD((x) => ({ ...x, [k]: v }));
     if (err) setErrors((e) => ({ ...e, [err]: undefined }));
   };
+  // 일정 추천(맨 위 달력 카드) — 추천을 고르면 그 일정으로 기간 · 모집 코스를 채운다. 달력에서 고르거나 코스를 바꾸면 직접 선택.
+  const [mode, setMode] = useState<ScheduleMode>("direct");
+  // 진행 일수 — 기간을 골랐으면 그 일수를 보이고, 고치면 끝날을 옮긴다. 기간이 없을 땐 추천에 쓸 값(처음 14일).
+  const [days, setDays] = useState(DEFAULT_PERIOD_DAYS);
+  const [daysText, setDaysText] = useState<string | null>(null);
+  // 기본안 세부 구성 · 직접 입력 · 세부 설명 — 칸 값은 여기, 서버로 보낼 글은 d.itemNotes(noteOf)에 같이 적는다.
+  const [details, setDetails] = useState<Partial<Record<BaseItem, ItemDetail>>>({});
+  const detailFor = (i: BaseItem) => details[i] ?? detailOf(i, d.itemNotes[i] ?? "");
+  const setDetail = (i: BaseItem, patch: Partial<ItemDetail>) => {
+    const next = { ...detailFor(i), ...patch };
+    setDetails((m) => ({ ...m, [i]: next }));
+    setD((x) => ({ ...x, itemNotes: { ...x.itemNotes, [i]: noteOf(next) } }));
+    setErrors((e) => ({ ...e, [`note-${i}`]: undefined }));
+  };
 
   const real = sources.stores.map(refOfStore);
   const avg = averageFee(real);
-  const est = estimateOf(d.preferred, d.targetStores, avg);
+  // 목표 매장 수를 비웠으면 계산은 기본값(10곳, 지정 매장이 더 많으면 그 수)으로 — 보낼 때도 이 값으로 채운다.
+  const target = d.targetStores || Math.max(DEFAULT_TARGET, d.preferred.length);
+  const dd: AdvCollab = { ...d, targetStores: target };
+  const est = estimateOf(d.preferred, target, avg);
   // 진행 기간을 아직 안 골랐으면 계산만 기본 기간(45일 뒤부터 14일)으로 하고, 예상 일정 · 경고는 보이지 않는다.
   const hasPeriod = !!(d.startDate && d.endDate);
-  const plan = requestPlanPreviewOf(hasPeriod ? d : { ...d, startDate: addDays(PREVIEW_TODAY, 45), endDate: addDays(PREVIEW_TODAY, 58) });
+  const plan = requestPlanPreviewOf(hasPeriod ? dd : { ...dd, startDate: addDays(PREVIEW_TODAY, 45), endDate: addDays(PREVIEW_TODAY, 58) });
   const { s } = plan;
   const tooSoon = hasPeriod && plan.tooSoon;
   // 제작이 있는데 준비 기간이 짧을 때 — 예상 일정과 보내기 전 확인 창에 같은 글로.
@@ -757,9 +1056,47 @@ export function RequestForm({
   const len = d.startDate && d.endDate && d.endDate >= d.startDate ? periodDays(d.startDate, d.endDate) : 0;
 
   // 고를 수 있는 첫날 — 7일 코스 · 지금 목표 매장 수의 설치 일수로(목표를 늘리면 하루씩 늦어질 수 있다).
-  const earliestStart = earliestRequestStart(PREVIEW_TODAY, d.targetStores);
+  const earliestStart = earliestRequestStart(PREVIEW_TODAY, target);
   // 14일 코스로는 준비 기간이 모자라는 시작일이면 7일 코스만(11-16 사용자 "최소로 했을 땐 모집 코스를 7일만 선택할 수 있게").
-  const standardOk = !hasPeriod || courseFits(d, "standard");
+  const standardOk = !hasPeriod || courseFits(dd, "standard");
+  /** 추천을 고르면 그 일정으로 — admix 제작 포함이면 고른 기본안을 모두 admix 제작으로. */
+  const pickMode = (m: ScheduleMode) => {
+    setMode(m);
+    // 추천을 골랐다가 직접 선택으로 오면 추천 기간 · 코스를 지운다 — 달력에서 새로 고른다(기본안 준비 상태 · 진행 일수는 그대로).
+    if (m === "direct") {
+      setD((x) => ({ ...x, startDate: "", endDate: "", course: "standard" }));
+      setErrors((e) => ({ ...e, start: undefined, end: undefined }));
+      return;
+    }
+    const n = len || days;
+    setD((x) => {
+      const y = withPresetDates(x, m, n);
+      return m === "make" ? withPrep(y, y.items, { ...y.itemPrep, ...admixPrepOf(y.items) }) : y;
+    });
+    setDays(n);
+    setDaysText(null);
+    setErrors((e) => ({ ...e, start: undefined, end: undefined, ...(m === "make" ? prepErrorsCleared(d.items) : {}) }));
+  };
+  /** 진행 일수를 고치면 시작일은 두고 끝날만 옮긴다. */
+  const applyDays = (n: number) => {
+    setDays(n);
+    if (!d.startDate) return;
+    setD((x) => (x.startDate ? { ...x, endDate: addDays(x.startDate, n - 1) } : x));
+    setErrors((e) => ({ ...e, start: undefined, end: undefined }));
+  };
+  const changeDays = (raw: string) => {
+    const t = raw.replace(/\D/g, "").slice(0, 2);
+    setDaysText(t);
+    const n = Number(t);
+    if (n >= MIN_PERIOD_DAYS && n <= MAX_PERIOD_DAYS) applyDays(n);
+  };
+  // 최소보다 적거나 비우고 나가면 범위 안으로 돌려 놓는다.
+  const blurDays = () => {
+    if (daysText == null) return;
+    const n = Math.min(MAX_PERIOD_DAYS, Math.max(MIN_PERIOD_DAYS, Number(daysText) || len || days));
+    setDaysText(null);
+    applyDays(n);
+  };
   // 맨 위 달력 — 제자리 카드와 스크롤했을 때 위에 붙는 줄(펼치면)이 같은 값을 쓴다.
   const calendar = (
     <ScheduleCalendar
@@ -775,11 +1112,16 @@ export function RequestForm({
         minReason: "admix 검토 · 매장 모집 · 확정 · 준비 · 설치 기간이 필요해요.",
         minDays: MIN_PERIOD_DAYS,
         // 기간을 고르면 모집 코스를 맞춘다 — 14일로 모자라면 7일, 여유가 있으면 다시 기본값 14일(11-16 사용자).
+        // 달력에서 고르면 직접 선택 — 진행 일수도 고른 기간으로.
         onChange: (startDate, endDate) => {
           setD((x) => {
             const next = { ...x, startDate, endDate };
-            return { ...next, course: courseFits(next, "standard") ? "standard" : "rush" };
+            const fit = { ...next, targetStores: next.targetStores || Math.max(DEFAULT_TARGET, next.preferred.length) };
+            return { ...next, course: courseFits(fit, "standard") ? "standard" : "rush" };
           });
+          setMode("direct");
+          setDays(periodDays(startDate, endDate));
+          setDaysText(null);
           setErrors((x) => ({ ...x, start: undefined, end: undefined }));
         },
       }}
@@ -860,29 +1202,28 @@ export function RequestForm({
     // 어드민은 광고주 · 브랜드를 어드민 화면이 검사하고(필수), 담당자는 비워도 된다(11-27 사용자) — 적은 전화번호는 형식만 본다.
     const e: Partial<Record<ErrorKey, string>> = admin ? { ...admin.validate() } : {};
     if (!admin && !d.brand.trim()) e.brand = "브랜드를 골라 주세요.";
-    if (!d.title.trim()) e.title = "캠페인명을 적어 주세요.";
-    if (!admin && !contact.name.trim()) e.contactName = "담당자 이름을 적어 주세요.";
-    if (!contact.phone) {
-      if (!admin) e.contactPhone = "전화번호를 적어 주세요.";
-    } else if (!isValidPhone(contact.phone)) e.contactPhone = "전화번호를 9~11자리 숫자로 적어 주세요.";
-    if (!admin && !contact.role.trim()) e.contactRole = "직책 또는 소속팀을 적어 주세요.";
-    if (!d.items.length) e.items = "콜라보 기본안을 하나 이상 골라 주세요.";
-    for (const i of d.items) {
-      if (!d.itemPrep?.[i]) e[`prep-${i}`] = `${ITEM_LABEL[i]} 준비 상태를 골라 주세요.`;
-      if (!d.itemNotes[i]?.trim()) e[`note-${i}`] = `${ITEM_LABEL[i]} 조건을 적어 주세요.`;
-      if (admin && d.itemPrep?.[i]?.byAdmix && makeChecks[i]?.status === "hard" && !makeChecks[i]?.note?.trim())
-        e[`make-${i}`] = "제작이 어려운 이유를 적어 주세요.";
+    // 광고주는 필수 칸을 비워 보내도 된다 — 비운 칸은 추천 값으로 채워 보내고 admix가 기획안에서 정한다(fillBlanks).
+    // 여기선 적은 값의 형식 · 범위만 본다. 관리자가 쓰는 의뢰서는 예전처럼 다 채운다.
+    if (admin && !d.title.trim()) e.title = "캠페인명을 적어 주세요.";
+    if (contact.phone && !isValidPhone(contact.phone)) e.contactPhone = "전화번호를 9~11자리 숫자로 적어 주세요.";
+    if (admin) {
+      if (!d.items.length) e.items = "콜라보 기본안을 하나 이상 골라 주세요.";
+      for (const i of d.items) {
+        if (!d.itemPrep?.[i]) e[`prep-${i}`] = `${ITEM_LABEL[i]} 준비 상태를 골라 주세요.`;
+        if (d.itemPrep?.[i]?.byAdmix && makeChecks[i]?.status === "hard" && !makeChecks[i]?.note?.trim())
+          e[`make-${i}`] = "제작이 어려운 이유를 적어 주세요.";
+      }
+      if (!hasPeriod) e.start = "진행 기간을 골라 주세요.";
+      if (!d.targetStores) e.stores = "목표 매장 수를 적어 주세요.";
     }
-    // 진행 기간은 비워 두고 시작하므로(11-11) 안 골랐으면 그것부터 알린다.
-    if (!hasPeriod) e.start = "진행 기간을 골라 주세요.";
-    else {
+    if (hasPeriod) {
       if (d.startDate <= PREVIEW_TODAY) e.start = "시작일은 오늘 뒤로 골라 주세요.";
       else if (tooSoon) e.start = `모집 · 준비 기간이 부족해요. ${mdw(plan.earliest)} 이후로 ${laterHint}.`;
       if (d.endDate < d.startDate) e.end = "종료일은 시작일과 같거나 뒤여야 해요.";
       else if (periodDays(d.startDate, d.endDate) < MIN_PERIOD_DAYS) e.end = `진행 기간은 최소 ${MIN_PERIOD_DAYS}일이에요.`;
     }
-    if (d.minStores < 1 || d.targetStores < d.minStores) e.stores = "최소 매장 수는 1곳 이상, 목표는 최소보다 같거나 많아야 해요.";
-    else if (d.preferred.length > d.targetStores) e.stores = `지정 희망 매장(${d.preferred.length}곳)보다 목표가 적어요.`;
+    if (d.minStores && d.targetStores && d.minStores > d.targetStores) e.minStores = "최소 매장 수는 목표와 같거나 적어야 해요.";
+    else if (d.preferred.length > target) e.stores = `지정 희망 매장(${d.preferred.length}곳)보다 목표가 적어요.`;
     setErrors(e);
     // 진행 기간이 걸렸는데 달력을 접어 두었으면 펼친다. 스크롤해 위 줄만 보이는 중이면 줄의 달력도 펼친다.
     if (e.start ?? e.end) {
@@ -892,8 +1233,40 @@ export function RequestForm({
     return e;
   };
 
+  /**
+   * 비운 칸 채우기 — 캠페인명은 "브랜드 콜라보", 목표 매장 수는 기본값, 최소 매장 수는 1곳,
+   * 진행 기간은 추천 일정(제작하는 기본안이 있으면 admix 제작 포함, 없으면 여유로운 시작)과 진행 일수로 채운다.
+   * 어떤 칸을 비웠는지(left)도 함께 보내 어드민 의뢰서에 보인다. 관리자가 쓰는 의뢰서는 최소 매장 수만 채운다.
+   */
+  const fillBlanks = (): { next: AdvCollab; left: LeftKey[] } => {
+    const left: LeftKey[] = [];
+    let x: AdvCollab = { ...d };
+    if (!x.title.trim()) {
+      left.push("title");
+      x.title = `${x.brand.trim()} 콜라보`.slice(0, MAX_LEN.title);
+    }
+    if (!contact.name.trim() || !contact.phone || !contact.role.trim()) left.push("contact");
+    if (!x.items.length) left.push("items");
+    else if (x.items.some((i) => !x.itemPrep?.[i])) left.push("prep");
+    if (!x.targetStores) {
+      left.push("stores");
+      x.targetStores = target;
+    }
+    if (!x.minStores) {
+      left.push("minStores");
+      x.minStores = 1;
+    }
+    if (!hasPeriod) {
+      left.push("period");
+      x = withPresetDates(x, makeItems(x).length ? "make" : "relaxed", days);
+    }
+    return { next: x, left: admin ? [] : left };
+  };
+
   // 보내기 전 확인 창(11-11 사용자) — 검사를 통과하면 열고, "확실해요" 체크 뒤 send.
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 확인 창에 보일 · 보낼 값 — 비운 칸을 채운 의뢰와 비운 칸 이름.
+  const [filled, setFilled] = useState<{ next: AdvCollab; left: LeftKey[] } | null>(null);
   const [sending, setSending] = useState(false);
   const rememberSent = useRememberSentRequest();
   const submit = async () => {
@@ -902,15 +1275,21 @@ export function RequestForm({
       say(invalidToastOf(e));
       return;
     }
+    const f = fillBlanks();
     // 어드민 — 확인 창은 짧게(광고주의 "확실해요" 체크 · 비용 안내 대신), 어드민 확인 창으로.
     if (admin) {
-      if (await admin.confirm(d.title.trim())) void send();
+      if (await admin.confirm(f.next.title.trim())) void send(f);
       return;
     }
+    setFilled(f);
     setConfirmOpen(true);
   };
-  /** 서버에 보낼 값(081) — 화면이 보여 준 예상 비용 · 일정도 참고로 함께. */
-  const payloadOf = (next: AdvCollab, brandId: string): CollabRequestPayload => ({
+  /** 서버에 보낼 값(081) — 화면이 보여 준 예상 비용 · 일정도 참고로 함께. 일정 · 비용은 보내는 값(비운 칸을 채운 값)으로 다시 센다. */
+  const payloadOf = (next: AdvCollab, brandId: string, left: LeftKey[]): CollabRequestPayload => {
+    const pl = requestPlanPreviewOf(next);
+    const ps = pl.s;
+    const pe = estimateOf(next.preferred, next.targetStores, avg);
+    return {
     brand_id: brandId,
     title: next.title,
     summary: next.summary || null,
@@ -918,7 +1297,8 @@ export function RequestForm({
     end_date: next.endDate,
     contact: { name: next.contact?.name ?? "", phone: next.contact?.phone ?? "", role: next.contact?.role ?? "" },
     items: next.items.map((i) => {
-      const prep = prepKeyOf(next.itemPrep?.[i]) ?? "ready";
+      // 준비 상태를 비웠으면 "" — admix가 기획안에서 정한다.
+      const prep = prepKeyOf(next.itemPrep?.[i]) ?? "";
       const check = admin && prep === "admix" ? makeChecks[i] : undefined;
       return {
         key: i,
@@ -933,49 +1313,51 @@ export function RequestForm({
     target_stores: next.targetStores,
     preferred_store_ids: next.preferred.map((p) => p.id),
     memo: next.memo?.trim() || null,
-    estimate: { total: est.total, preferred: est.preferred, rest: est.rest, avg: est.avg, negotiable: est.negotiable },
+    estimate: { total: pe.total, preferred: pe.preferred, rest: pe.rest, avg: pe.avg, negotiable: pe.negotiable },
     schedule: {
       requestDate: PREVIEW_TODAY,
-      reviewEnd: addDays(s.noticeDate, -1),
-      noticeDate: s.noticeDate,
-      recruitEnd: s.recruitEnd,
-      confirmDue: s.confirmDue,
-      installStart: s.installStart,
-      installDays: s.installDays,
-      startDate: s.startDate,
-      endDate: s.endDate,
-      removalDate: s.removalDate,
-      prepBusinessDays: Math.max(0, plan.prep),
-      makeItems: plan.make,
+      reviewEnd: addDays(ps.noticeDate, -1),
+      noticeDate: ps.noticeDate,
+      recruitEnd: ps.recruitEnd,
+      confirmDue: ps.confirmDue,
+      installStart: ps.installStart,
+      installDays: ps.installDays,
+      startDate: ps.startDate,
+      endDate: ps.endDate,
+      removalDate: ps.removalDate,
+      prepBusinessDays: Math.max(0, pl.prep),
+      makeItems: pl.make,
       // 준비 기간이 빠듯한데 보냈다 = 확인 창에서 "권한 날짜보다 일찍 진행하는 데 동의"를 체크했다(체크해야 보낼 수 있음, 11-12 사용자).
-      ...(tightStart ? { earlyStartAgreed: true, recommendedStart: plan.makeReady } : {}),
+      ...(tightStart && !left.includes("period") ? { earlyStartAgreed: true, recommendedStart: plan.makeReady } : {}),
+      ...(left.length ? { leftToAdmix: left } : {}),
     },
     keep_plan_file: !!next.extraPlanFile,
-  });
-  const send = async () => {
-    const brandId = admin ? "" : brands.find((b) => b.name === d.brand.trim())?.id;
+    };
+  };
+  const send = async ({ next: x, left }: { next: AdvCollab; left: LeftKey[] }) => {
+    const brandId = admin ? "" : brands.find((b) => b.name === x.brand.trim())?.id;
     if (brandId == null || (!admin && !brandId)) {
       say("브랜드를 다시 골라 주세요.");
       return;
     }
     const next: AdvCollab = {
-      ...d,
-      brand: d.brand.trim(),
+      ...x,
+      brand: x.brand.trim(),
       // 브랜드 전환(사이드바)으로 거를 때 쓴다 — 이름을 나중에 바꿔도 같은 브랜드로 묶이게.
       brandId,
-      title: d.title.trim(),
-      summary: d.summary.trim(),
+      title: x.title.trim(),
+      summary: x.summary.trim(),
       contact: { ...contact, name: contact.name.trim(), role: contact.role.trim() },
-      extraPlan: d.extraPlan?.trim() || undefined,
-      itemPrep: Object.fromEntries(d.items.map((i) => [i, d.itemPrep?.[i]]).filter(([, v]) => v)),
-      itemNotes: Object.fromEntries(Object.entries(d.itemNotes).filter(([k, v]) => d.items.includes(k as BaseItem) && v?.trim())),
+      extraPlan: x.extraPlan?.trim() || undefined,
+      itemPrep: Object.fromEntries(x.items.map((i) => [i, x.itemPrep?.[i]]).filter(([, v]) => v)),
+      itemNotes: Object.fromEntries(Object.entries(x.itemNotes).filter(([k, v]) => x.items.includes(k as BaseItem) && v?.trim())),
       estimateAvg: avg,
     };
     if (admin) {
       setSending(true);
       try {
         // 브랜드 · 남길 말 · 첨부 유지는 어드민 화면이 정한다 — 의뢰서 칸만 넘긴다.
-        const full = payloadOf(next, "");
+        const full = payloadOf(next, "", left);
         const fields: AdminRequestFields = {
           title: full.title,
           summary: full.summary,
@@ -1003,7 +1385,7 @@ export function RequestForm({
     }
     setSending(true);
     try {
-      const payload = payloadOf(next, brandId);
+      const payload = payloadOf(next, brandId, left);
       const saved = next.requestId
         ? await partnersApi.updateCollabRequest(next.requestId, payload)
         : await partnersApi.createCollabRequest(payload);
@@ -1026,14 +1408,38 @@ export function RequestForm({
     }
   };
 
+  // admix 제작 포함 일정이면 새로 고른 기본안도 admix 제작으로.
   const toggleItem = (i: BaseItem, on: boolean) => {
-    setD((x) => withPrep(x, on ? ITEMS.filter((y) => y === i || x.items.includes(y)) : x.items.filter((y) => y !== i), x.itemPrep));
+    setD((x) =>
+      withPrep(
+        x,
+        on ? ITEMS.filter((y) => y === i || x.items.includes(y)) : x.items.filter((y) => y !== i),
+        on && mode === "make" ? { ...x.itemPrep, [i]: PREP_OF.admix } : x.itemPrep,
+      ),
+    );
     setErrors((e) => ({ ...e, items: undefined, start: undefined, ...(on ? {} : { [`note-${i}`]: undefined, [`prep-${i}`]: undefined }) }));
   };
+  // admix 제작 포함 일정에서 다른 준비 상태로 바꾸면 더는 그 추천이 아니다(기간은 그대로).
   const setPrep = (i: BaseItem, next: ItemPrep) => {
     setD((x) => withPrep(x, x.items, { ...x.itemPrep, [i]: next }));
+    if (mode === "make" && !next.byAdmix) setMode("direct");
     setErrors((e) => ({ ...e, [`prep-${i}`]: undefined, start: undefined }));
   };
+  /** 전부 admix 제작 맡기기 — 고른 기본안을 모두 admix 제작으로. */
+  const allToAdmix = () => {
+    setD((x) => withPrep(x, x.items, { ...x.itemPrep, ...admixPrepOf(x.items) }));
+    setErrors((e) => ({ ...e, start: undefined, ...prepErrorsCleared(d.items) }));
+  };
+  /** 업종별 추천 — 그 업종에 어울리는 기본안으로 바꿔 고른다(적어 둔 세부 내용은 남는다). */
+  const applyIndustry = (items: BaseItem[]) => {
+    setD((x) => {
+      const picked = ITEMS.filter((i) => items.includes(i));
+      return withPrep(x, picked, mode === "make" ? { ...x.itemPrep, ...admixPrepOf(picked) } : x.itemPrep);
+    });
+    setErrors((e) => ({ ...e, items: undefined, start: undefined }));
+  };
+  const industry =
+    INDUSTRY_PRESETS.find((p) => p.items.length === d.items.length && p.items.every((i) => d.items.includes(i)))?.id ?? null;
 
   const pickPlanFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1071,6 +1477,15 @@ export function RequestForm({
       {d.reviewNote && (
         <p className="rounded-[18px] bg-error-bg/70 px-[16px] py-[12px] text-[14px] break-keep text-error ring-1 ring-red-200 ring-inset dark:ring-red-900/60">
           <b>admix 보완 요청</b> · {d.reviewNote}
+        </p>
+      )}
+      {/* 빈 칸으로 보내도 된다는 안내 — 맨 위에 잘 보이게. 회색은 묻히고 보라는 화면에 이미 많아서 옅은 하늘색 상자 · 한 단계 큰 글자. */}
+      {!admin && (
+        <p className="flex items-start gap-[10px] rounded-[16px] bg-sky-50 px-[16px] py-[13px] text-[15px] leading-[22px] break-keep text-sky-800 ring-1 ring-sky-100 ring-inset dark:bg-sky-400/10 dark:text-sky-200 dark:ring-sky-400/20">
+          <MaskIcon src="/icons/info.svg" className="mt-[2px] size-[18px] shrink-0 text-sky-500 dark:text-sky-300" />
+          <span>
+            <b className="font-bold">필수 칸을 비워 보내도 괜찮아요.</b> admix가 알아서 채워 기획안으로 전달드려요.
+          </span>
         </p>
       )}
 
@@ -1120,8 +1535,64 @@ export function RequestForm({
               calOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
             )}
           >
-            <div className="min-h-0 overflow-hidden">
-              <div className="pt-[10px]">
+            {/* 양옆 6px 여유 — 새 UI 칩 테두리(바깥 그림자)가 접기용 overflow-hidden 에 잘리지 않게. 안쪽 위치는 그대로. */}
+            <div className="-mx-[6px] min-h-0 overflow-hidden px-[6px]">
+              {/* 일정 추천 · 진행 일수 — 추천을 고르면 달력에 기간이 칠해지고, 진행 일수를 고치면 끝날이 옮겨진다. */}
+              <div className="flex flex-wrap items-end gap-x-[16px] gap-y-[10px] pt-[12px]">
+                {/* 작은 카드 네 칸(휴대폰 · 좁으면 2×2) — 이름 · 시작일(굵게) · 모집 코스. 고른 카드는 진한 회색 테두리 + 동그라미.
+                    data-schedule-presets — 새 UI는 카드 테두리를 그림자로 그려서 고른 테두리만 ui-next.css 에서 다시 그린다. */}
+                <div className="flex min-w-0 flex-col gap-[6px] max-sm:w-full sm:flex-1">
+                  <span className="text-[13px] font-semibold text-gray-700">일정 추천</span>
+                  <RadioGroup
+                    aria-label="일정 추천"
+                    data-schedule-presets
+                    orientation="horizontal"
+                    value={mode}
+                    onChange={(v) => pickMode(v as ScheduleMode)}
+                    className={cn(NEUTRAL_ACCENT, "grid grid-cols-2 gap-[6px] md:grid-cols-4")}
+                  >
+                    {SCHEDULE_MODES.map((m) => {
+                      const p = m === "direct" ? null : SCHEDULE_PRESET[m];
+                      return (
+                        <Radio key={m} value={m} className="group mt-0 w-full">
+                          <Radio.Content className="relative flex h-full w-full cursor-pointer flex-col items-start gap-[1px] rounded-[14px] border border-gray-200 bg-surface px-[12px] py-[8px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-gray-800 group-data-[selected=true]:bg-gray-50 group-data-[selected=true]:data-[hovered=true]:border-gray-800">
+                            <Radio.Control className="absolute top-[9px] right-[10px] size-[14px]">
+                              <Radio.Indicator />
+                            </Radio.Control>
+                            <Label className="cursor-pointer pr-[18px] text-[12px] font-semibold break-keep text-gray-500 group-data-[selected=true]:text-gray-800">
+                              {p ? p.label : "직접 선택"}
+                            </Label>
+                            <span className="text-[14px] font-bold text-gray-900">
+                              {p ? `${mdw(presetStart(p.course, p.prep, target))} 시작` : "달력에서 고르기"}
+                            </span>
+                            <span className="text-[11px] text-gray-400 group-data-[selected=true]:text-gray-600">
+                              {p ? `${COURSE[p.course].label} 모집 코스` : "원하는 날짜로"}
+                            </span>
+                          </Radio.Content>
+                        </Radio>
+                      );
+                    })}
+                  </RadioGroup>
+                </div>
+                <label className="flex shrink-0 flex-col gap-[6px]">
+                  <span className="text-[13px] font-semibold text-gray-700">진행 일수</span>
+                  <span className="flex items-center gap-[8px] text-[13px] text-gray-500">
+                    <Input
+                      aria-label="진행 일수"
+                      inputMode="numeric"
+                      className={cn(INPUT, "w-[60px] px-[8px] text-center")}
+                      value={daysText ?? String(len || days)}
+                      onChange={(e) => changeDays(e.target.value)}
+                      onBlur={blurDays}
+                    />
+                    일
+                  </span>
+                </label>
+              </div>
+              {mode === "make" && (
+                <p className="pt-[8px] text-[12px] break-keep text-gray-500">고른 기본안은 모두 admix 제작으로 맡겨요.</p>
+              )}
+              <div className="pt-[12px]">
                 {calendar}
               </div>
             </div>
@@ -1218,10 +1689,11 @@ export function RequestForm({
                 />
               </Field>
               )}
-              <Field label="캠페인명" required error={errors.title} className={admin ? "sm:col-span-2" : undefined}>
+              {/* 광고주는 비워도 된다 — admix가 정해 기획안으로 보낸다. */}
+              <Field label="캠페인명" required={!!admin} error={errors.title} className={admin ? "sm:col-span-2" : undefined}>
                 <Input
                   aria-label="캠페인명"
-                  aria-required
+                  aria-required={!!admin}
                   aria-invalid={!!errors.title}
                   className={INPUT}
                   value={d.title}
@@ -1307,69 +1779,140 @@ export function RequestForm({
             </div>
           </Section>
 
-          {/* 제목 옆에 "1개 이상 선택"(11-11 사용자) — 진행 기간의 "최소 3일"과 같은 모양. */}
-          <Section step={2} title="콜라보 기본안" hint="1개 이상 선택">
-            {/* 모두가 알고 있어야 하는 안내 — 작은 설명보다는 크게, 경고처럼 세지는 않게(11-11). */}
-            <p className="flex items-start gap-[8px] rounded-[14px] bg-gray-50 px-[14px] py-[10px] text-[13px] leading-[20px] font-medium break-keep text-gray-700 ring-1 ring-gray-100">
-              <MaskIcon src="/icons/info.svg" className="mt-[2px] size-[16px] shrink-0 text-gray-500" />
-              {/* 한 덩어리로 감싸야 flex gap 이 문장 사이에 끼지 않는다. 핵심 문장에 밑줄(11-11 사용자). */}
-              <span>
-                기본안을 골라도{" "}
-                <span className="underline decoration-gray-400 underline-offset-[3px]">모든 매장에서 다 할 수 있는 건 아니에요.</span> 매장마다
-                가능한 구성이 달라요.
-              </span>
-            </p>
-            <div className="flex flex-col gap-[8px]">
-              {ITEMS.map((i) => {
-                const prep = d.itemPrep?.[i];
-                return (
-                  <BaseItemCard
-                    key={i}
-                    label={ITEM_LABEL[i]}
-                    hint={ITEM_HINT[i]}
-                    on={d.items.includes(i)}
-                    onToggle={(v) => toggleItem(i, v)}
-                    prep={prepKeyOf(prep)}
-                    onPrep={(k) => setPrep(i, PREP_OF[k])}
-                    note={d.itemNotes[i] ?? ""}
-                    onNote={(v) => set("itemNotes", { ...d.itemNotes, [i]: v }, `note-${i}`)}
-                    noteMax={MAX_LEN.note}
-                    notePlaceholder={ITEM_PLACEHOLDER[i]}
-                    prepError={errors[`prep-${i}`]}
-                    noteError={errors[`note-${i}`]}
-                    prepNote={
-                      prep?.byAdmix &&
-                      // 관리자가 쓸 때는 제작 가능 확인(12-01), 광고주에겐 기간 · 비용 · 확인 안내.
-                      (admin ? (
-                        <MakeCheckInput
-                          label={ITEM_LABEL[i]}
-                          value={makeChecks[i]}
-                          error={errors[`make-${i}`]}
-                          onChange={(v) => {
-                            setMakeChecks((m) => {
-                              const { [i]: _drop, ...rest } = m;
-                              void _drop;
-                              return v ? { ...rest, [i]: v } : rest;
-                            });
-                            setErrors((x) => ({ ...x, [`make-${i}`]: undefined }));
-                          }}
-                        />
-                      ) : (
-                        <span className="text-[12px] leading-[1.5] font-medium break-keep text-gray-600">
-                          admix 제작은 <b className="font-bold text-gray-800">영업일 약 {MAKE_DAYS}일</b> 걸려요. 제작 비용은 콜라보 비용과 별도로
-                          견적을 안내드립니다. 제작 가능 여부는 admix가 확인해 기획안으로 알려 드려요.
-                        </span>
-                      ))
-                    }
-                  />
-                );
-              })}
+          {/* 제목 옆에 "1개 이상 선택"(11-11 사용자) — 진행 기간의 "최소 3일"과 같은 모양. 광고주는 안 골라도 된다(admix가 정한다). */}
+          <Section
+            step={2}
+            title="콜라보 기본안"
+            hint={admin ? "1개 이상 선택" : undefined}
+            action={
+              <Button
+                size="sm"
+                variant="tertiary"
+                isDisabled={!d.items.length}
+                onPress={allToAdmix}
+                className="h-[30px] min-w-0 rounded-[11px] px-[10px] text-[13px] font-semibold text-gray-700"
+              >
+                전부 admix 제작 맡기기
+              </Button>
+            }
+          >
+            {/* 업종별 추천 — 누르면 어울리는 기본안을 골라 준다. 지금 고른 기본안이 그 묶음과 같으면 그 칩이 골라진 모양. */}
+            <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
+              <span className="text-[13px] font-semibold text-gray-700">업종별 추천</span>
+              <RadioGroup
+                aria-label="업종별 추천"
+                orientation="horizontal"
+                value={industry}
+                onChange={(v) => {
+                  const p = INDUSTRY_PRESETS.find((x) => x.id === v);
+                  if (p) applyIndustry(p.items);
+                }}
+                className={cn(NEUTRAL_ACCENT, "flex flex-wrap gap-[6px]")}
+              >
+                {INDUSTRY_PRESETS.map((p) => (
+                  <Radio key={p.id} value={p.id} className="group mt-0">
+                    <Radio.Content className="flex cursor-pointer items-center rounded-[12px] border border-gray-200 bg-surface px-[12px] py-[6px] transition-colors data-[hovered=true]:border-gray-300 group-data-[selected=true]:border-gray-700 group-data-[selected=true]:bg-gray-50 group-data-[selected=true]:data-[hovered=true]:border-gray-700">
+                      <Radio.Control className="hidden">
+                        <Radio.Indicator />
+                      </Radio.Control>
+                      <Label className="cursor-pointer text-[12px] font-semibold text-gray-500 group-data-[selected=true]:text-gray-900">
+                        {p.label}
+                      </Label>
+                    </Radio.Content>
+                  </Radio>
+                ))}
+              </RadioGroup>
+            </div>
+            {/* 고르기 전에 알아야 할 것 — 매장마다 가능한 구성이 다르다는 안내(핵심 문장 밑줄) + admix 제작 조건을 짧게 나눠서. */}
+            <div className="flex flex-col gap-[8px] rounded-[14px] bg-gray-50 px-[14px] py-[10px] ring-1 ring-gray-100">
+              <p className="flex items-start gap-[8px] text-[13px] leading-[20px] font-medium break-keep text-gray-700">
+                <MaskIcon src="/icons/info.svg" className="mt-[2px] size-[16px] shrink-0 text-gray-500" />
+                {/* 한 덩어리로 감싸야 flex gap 이 문장 사이에 끼지 않는다. */}
+                <span>
+                  기본안을 골라도{" "}
+                  <span className="underline decoration-gray-400 underline-offset-[3px]">모든 매장에서 다 할 수 있는 건 아니에요.</span> 매장마다
+                  가능한 구성이 달라요.
+                </span>
+              </p>
+              {!admin && (
+                <div className="flex flex-wrap items-center gap-[6px] pl-[24px] text-[12px]">
+                  <span className="mr-[2px] font-semibold text-gray-700">admix 제작</span>
+                  {(
+                    [
+                      ["/icons/clock.svg", "text-sky-500", `영업일 약 ${MAKE_DAYS}일`],
+                      ["/icons/tag.svg", "text-amber-500", "제작비 별도 견적"],
+                      ["/icons/stroke-square-check.svg", "text-emerald-500", "가능 여부는 기획안에서 안내"],
+                    ] as const
+                  ).map(([icon, tone, text]) => (
+                    <span key={text} className="flex items-center gap-[4px] rounded-[9px] bg-surface px-[8px] py-[3px] font-medium text-gray-700 ring-1 ring-gray-100">
+                      <MaskIcon src={icon} className={cn("size-[13px] shrink-0", tone)} />
+                      {text}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* 고르기는 여섯 칸 한눈에(PC 3열 · 휴대폰 2열), 고른 기본안만 아래 목록에서 세부 구성 · 준비 상태 · 설명을 정한다. */}
+            <div className="flex flex-col gap-[6px]">
+              <div role="group" aria-label="콜라보 기본안" className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
+                {ITEMS.map((i) => (
+                  <ItemTile key={i} item={i} on={d.items.includes(i)} onChange={(v) => toggleItem(i, v)} />
+                ))}
+              </div>
               {errors.items && (
                 <span role="alert" className="text-[12px] font-semibold text-error">
                   {errors.items}
                 </span>
               )}
             </div>
+            {d.items.length ? (
+              <div className="flex flex-col gap-[6px]">
+                <span className="text-[13px] font-semibold text-gray-700">
+                  고른 기본안 {d.items.length}개
+                  {admin && <span className="ml-[6px] text-[12px] font-medium text-gray-400">준비 상태 필수</span>}
+                </span>
+                <ul className="flex flex-col rounded-[16px] ring-1 ring-gray-200 ring-inset">
+                  {d.items.map((i) => (
+                    <ItemRow
+                      key={i}
+                      label={ITEM_LABEL[i]}
+                      kinds={ITEM_KINDS[i]}
+                      detail={detailFor(i)}
+                      onDetail={(patch) => setDetail(i, patch)}
+                      customPlaceholder={`직접 입력 (예: ${CUSTOM_EXAMPLE[i]})`}
+                      detailPlaceholder={`세부 설명 (예: ${ITEM_EXAMPLE[i]})`}
+                      prep={prepKeyOf(d.itemPrep?.[i])}
+                      onPrep={(k) => setPrep(i, PREP_OF[k])}
+                      prepError={errors[`prep-${i}`]}
+                      noteError={errors[`note-${i}`]}
+                      extra={
+                        // 관리자가 쓸 때는 admix 제작 기본안마다 제작 가능 확인(12-01).
+                        admin &&
+                        d.itemPrep?.[i]?.byAdmix && (
+                          <MakeCheckInput
+                            label={ITEM_LABEL[i]}
+                            value={makeChecks[i]}
+                            error={errors[`make-${i}`]}
+                            onChange={(v) => {
+                              setMakeChecks((m) => {
+                                const { [i]: _drop, ...rest } = m;
+                                void _drop;
+                                return v ? { ...rest, [i]: v } : rest;
+                              });
+                              setErrors((x) => ({ ...x, [`make-${i}`]: undefined }));
+                            }}
+                          />
+                        )
+                      }
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="rounded-[16px] border border-dashed border-gray-200 px-[14px] py-[14px] text-center text-[13px] break-keep text-gray-400">
+                기본안을 고르면 여기서 세부 구성 · 준비 상태를 정해요.{!admin && " 고르지 않고 보내면 admix가 정해요."}
+              </p>
+            )}
             <div className="flex flex-col gap-[8px] border-t border-gray-100 pt-[14px]">
               <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px] text-[13px]">
                 <span className="font-semibold text-gray-700">추가 기획 (선택)</span>
@@ -1386,7 +1929,7 @@ export function RequestForm({
                 className="resize-none rounded-[19px]"
                 value={d.extraPlan ?? ""}
                 maxLength={MAX_LEN.extraPlan}
-                placeholder={`원하는 기획이 있다면 자유롭게 작성해 주세요. (${maxText(MAX_LEN.extraPlan)})`}
+                placeholder={`원하는 기획이 있다면 자유롭게 작성해 주세요. 원하는 디자인이나 계획 중인 것이 있다면 함께 적어 주세요. (${maxText(MAX_LEN.extraPlan)})`}
                 onChange={(e) => set("extraPlan", e.target.value)}
               />
               <input ref={planFileInput} type="file" hidden accept={PLAN_FILE_ACCEPT} onChange={pickPlanFile} />
@@ -1423,7 +1966,16 @@ export function RequestForm({
                 className="sm:col-span-2"
                 hint={standardOk ? undefined : "시작일이 가까워 7일 코스로만 모집할 수 있어요"}
               >
-                <RadioGroup aria-label="모집 코스" value={d.course} onChange={(v) => set("course", v as Course, "start")} className="grid gap-[8px] sm:grid-cols-2">
+                <RadioGroup
+                  aria-label="모집 코스"
+                  value={d.course}
+                  // 코스를 직접 바꾸면 일정 추천은 직접 선택으로(기간은 그대로).
+                  onChange={(v) => {
+                    set("course", v as Course, "start");
+                    setMode("direct");
+                  }}
+                  className="grid gap-[8px] sm:grid-cols-2"
+                >
                   {(["standard", "rush"] as const).map((k) => (
                     <Radio key={k} value={k} isDisabled={k === "standard" && !standardOk} className="group mt-0 w-full data-[disabled=true]:opacity-50">
                       <Radio.Content className="flex w-full cursor-pointer items-center gap-[10px] rounded-[16px] border border-gray-200 bg-surface px-[14px] py-[11px] transition-colors data-[hovered=true]:border-gray-300 group-data-[disabled=true]:cursor-not-allowed group-data-[selected=true]:border-primary-200 group-data-[selected=true]:bg-primary-50 group-data-[selected=true]:data-[hovered=true]:border-primary-200">
@@ -1440,42 +1992,45 @@ export function RequestForm({
                   ))}
                 </RadioGroup>
               </Field>
-              <Field label="매장 수" required error={errors.stores}>
-                {/* 칸 너비는 세 자리(최대 200)에 맞춰 84 → 60px(11-16 사용자 "Input의 너비를 줄여줘"). */}
-                <div className="flex flex-wrap items-center gap-[8px] text-[13px] text-gray-500">
-                  최소
-                  <Input
-                    aria-label="최소 매장 수"
-                    aria-invalid={!!errors.stores}
-                    inputMode="numeric"
-                    className={cn(INPUT, "w-[60px] px-[8px] text-center")}
-                    value={String(d.minStores || "")}
-                    onChange={(e) => set("minStores", Math.min(200, num(e.target.value)), "stores")}
-                    // 1곳 아래로는 못 내린다 — 지우거나 0을 적고 나가면 1로 돌아간다. 목표가 최소보다 적어지면 목표도 같이 올린다(11-11).
-                    onBlur={() => {
-                      const min = Math.max(1, d.minStores);
-                      setD((x) => ({ ...x, minStores: min, targetStores: Math.max(x.targetStores, min) }));
-                      setErrors((e) => ({ ...e, stores: undefined }));
-                    }}
-                  />
-                  곳 · 목표
+              {/* 목표만 필수, 최소는 따로 선택(비우면 admix가 정한다). 칸 너비는 세 자리(최대 200)에 맞춰 60px(11-16 사용자). */}
+              <Field label="목표 매장 수" required error={errors.stores}>
+                <div className="flex items-center gap-[8px] text-[13px] text-gray-500">
                   <Input
                     aria-label="목표 매장 수"
                     aria-invalid={!!errors.stores}
                     inputMode="numeric"
                     className={cn(INPUT, "w-[60px] px-[8px] text-center")}
                     value={String(d.targetStores || "")}
-                    // 목표가 늘어 설치가 길어져 14일 코스로 모자라면 7일로 바꾼다(11-16).
+                    // 목표가 늘어 설치가 길어져 14일 코스로 모자라면 7일로 바꾼다(11-16). 일정 추천을 골라 두었으면 그 추천을 다시 센다.
                     onChange={(e) => {
                       const targetStores = Math.min(200, num(e.target.value));
                       setD((x) => {
                         const next = { ...x, targetStores };
-                        return next.startDate && next.endDate && next.course === "standard" && !courseFits(next, "standard") ? { ...next, course: "rush" } : next;
+                        if (mode !== "direct") return withPresetDates(next, mode, len || days);
+                        const fit = { ...next, targetStores: targetStores || Math.max(DEFAULT_TARGET, next.preferred.length) };
+                        return next.startDate && next.endDate && next.course === "standard" && !courseFits(fit, "standard") ? { ...next, course: "rush" } : next;
                       });
-                      setErrors((x) => ({ ...x, stores: undefined }));
+                      setErrors((x) => ({ ...x, stores: undefined, minStores: undefined }));
                     }}
-                    // 최소보다 낮게 적고 나가면 최소로 돌아간다(11-11).
-                    onBlur={() => d.targetStores < Math.max(1, d.minStores) && set("targetStores", Math.max(1, d.minStores), "stores")}
+                    // 최소보다 낮게 적고 나가면 최소로 돌아간다(11-11). 비운 채로 두면 admix가 정한다.
+                    onBlur={() => d.targetStores && d.targetStores < d.minStores && set("targetStores", d.minStores, "stores")}
+                  />
+                  곳
+                </div>
+              </Field>
+              <Field label="최소 매장 수" error={errors.minStores} hint="비워 두면 admix가 정해요.">
+                <div className="flex items-center gap-[8px] text-[13px] text-gray-500">
+                  <Input
+                    aria-label="최소 매장 수"
+                    aria-invalid={!!errors.minStores}
+                    inputMode="numeric"
+                    className={cn(INPUT, "w-[60px] px-[8px] text-center")}
+                    value={String(d.minStores || "")}
+                    onChange={(e) => set("minStores", Math.min(200, num(e.target.value)), "minStores")}
+                    // 목표보다 많이 적고 나가면 목표도 같이 올린다(11-11).
+                    onBlur={() => {
+                      if (d.minStores && d.targetStores && d.minStores > d.targetStores) set("targetStores", d.minStores, "minStores");
+                    }}
                   />
                   곳
                 </div>
@@ -1487,7 +2042,7 @@ export function RequestForm({
                   // 글자는 한 단계 작게(11-16 사용자 "폰트 사이즈를 줄여줘").
                   className={cn(INPUT, "flex items-center bg-gray-50 px-[16px] text-[13px] font-semibold text-gray-900")}
                 >
-                  콜라보 시작 전 {installDays(d.targetStores)}일 · 물품 설치
+                  콜라보 시작 전 {installDays(target)}일 · 물품 설치
                 </div>
               </Field>
             </div>
@@ -1672,7 +2227,10 @@ export function RequestForm({
       </div>
 
       <div className="lg:hidden">
-        <ActionBar title={`예상 ${estimateText(est.total, est.negotiable)}`} sub={`목표 ${d.targetStores}곳 · ${d.startDate ? `${mdw(d.startDate)} 시작` : "기간 미정"}`}>
+        <ActionBar
+          title={`예상 ${estimateText(est.total, est.negotiable)}`}
+          sub={`목표 ${d.targetStores ? `${d.targetStores}곳` : "미정"} · ${d.startDate ? `${mdw(d.startDate)} 시작` : "기간 미정"}`}
+        >
           <Button onPress={() => void submit()} isPending={sending} className={BAR_BUTTON}>
             <MaskIcon src={SEND_ICON} className="size-[16px]" />
             {admin ? "의뢰서 올리기" : editing ? "다시 보내기" : "의뢰 보내기"}
@@ -1684,15 +2242,16 @@ export function RequestForm({
       <RequestConfirmModal
         isOpen={confirmOpen}
         onOpenChange={setConfirmOpen}
-        d={d}
+        d={filled?.next ?? d}
+        left={filled?.left}
         contact={contact}
-        estimate={est}
+        estimate={filled ? estimateOf(filled.next.preferred, filled.next.targetStores, avg) : est}
         editing={editing}
         sending={sending}
         sendIcon={SEND_ICON}
         tightStart={tightStart}
         admixTalk={admixTalk}
-        onSend={send}
+        onSend={() => filled && void send(filled)}
       />
     </div>
   );
@@ -1747,6 +2306,8 @@ function Loaded({ editId, brands }: { editId?: string; brands: AdvertiserBrand[]
     // 진행 기간도 비워 두고 시작한다(11-11 사용자: "처음에 값 초기화") — 고르기 전엔 예상 일정 대신 안내.
     startDate: "",
     endDate: "",
+    // 최소 매장 수는 선택 — 비워 두고 시작한다.
+    minStores: 0,
   };
   return <AdvertiserRequestForm key={initial.id} initial={initial} editing={!!editing} brands={brands} />;
 }

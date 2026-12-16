@@ -23,16 +23,17 @@ def test_body_matches_alimtalk():
         ["카페<A>", "카페 B"], "브랜드", "겨울 & 콜라보", "설치 일정 변경 안내", at,
         base="https://www.admix.co.kr", collab_id="c-1",
     )
-    assert subject == "[admix] <겨울 & 콜라보> 콜라보 공지가 등록되었습니다"
-    assert "참여를 확정하신 콜라보에 새 공지가 등록되었습니다." in text
-    assert "- 매장명 : 카페<A>, 카페 B" in text and "- 공지 제목 : 설치 일정 변경 안내" in text
-    assert "- 등록 일시 : 12월 10일(목) 15:40" in text
+    assert subject == "[admix] <겨울 & 콜라보> 콜라보 진행 안내가 등록되었습니다"
+    assert "참여하신 콜라보의 admix 담당자가 매장에 메시지를 보냈습니다." in text
+    assert "- 매장명 : 카페<A>, 카페 B" in text and "설치 일정 변경 안내" not in text  # 알림톡처럼 제목은 넣지 않음
+    assert "- 보낸 일시 : 12월 10일(목) 15:40" in text
+    assert "안녕하세요" not in text and "감사합니다" not in text
     assert "카페&lt;A&gt;" in html and "&lt;겨울 &amp; 콜라보&gt;" in html and "<A>" not in html
     assert "[확인했어요]" in html
-    assert 'href="https://www.admix.co.kr/partners/collabs/c-1?tab=notices"' in html and "공지 확인하러 가기" in html
+    assert 'href="https://www.admix.co.kr/partners/collabs/c-1?tab=notices"' in html and "메시지 보기" in html
     assert "linear-gradient" not in html
     _, text, html = m.build_notice_email(["카페"], "브랜드", "캠페인", "제목", at, base="", collab_id="c-1")
-    assert "href" not in html and "확인하러 가기" not in text
+    assert "href" not in html and "메시지 보기" not in text
 
 
 @pytest.fixture

@@ -256,6 +256,8 @@ export interface AdminAdvCollabRequestDetail
     /** 준비 기간이 빠듯한데 권한 날짜(recommendedStart)보다 일찍 진행하는 데 동의(광고주 확인 창 체크, 11-12). */
     earlyStartAgreed?: boolean;
     recommendedStart?: string;
+    /** 광고주가 비워 보낸 칸(title · period · contact · items · prep · stores · minStores) — 화면이 추천 값으로 채워 보냈다. */
+    leftToAdmix?: string[];
   } | null;
   brand: { id: string; name: string; imageUrl: string | null } | null;
   viewedAt: string | null;

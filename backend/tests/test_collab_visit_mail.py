@@ -49,7 +49,7 @@ def _part(store_name, *users, status="confirmed", at=AT):
     ("kind", "subject", "row"),
     [
         ("install", "[admix] <겨울 콜라보> 설치 방문 안내", "설치 방문"),
-        ("removal", "[admix] <겨울 콜라보> 철수 · 회수 방문 안내", "철수 · 회수 방문"),
+        ("removal", "[admix] <겨울 콜라보> 철수·회수 방문 안내", "철수 방문"),
     ],
 )
 def test_mail_and_kakao_text(monkeypatch, kind, subject, row):

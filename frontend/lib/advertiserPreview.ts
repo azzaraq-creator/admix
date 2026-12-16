@@ -743,6 +743,19 @@ export function earliestRequestStart(today = PREVIEW_TODAY, targetStores = 1, re
   ).earliest;
 }
 
+/**
+ * 의뢰서 일정 추천 — 오늘 보내면 그 모집 코스로 매장 확정까지 마친 뒤 준비 영업일 prepDays 를 채우고 설치(목표 매장 수로)를 마친 다음 날.
+ * 가장 빠르게 = 7일 코스 + MIN_PREP_DAYS(earliestRequestStart 와 같다), 여유로운 시작 = 7일 코스 + MAKE_DAYS,
+ * admix 제작 포함 = 14일 코스 + MAKE_DAYS.
+ */
+export function presetStart(course: Course, prepDays: number, targetStores: number, today = PREVIEW_TODAY) {
+  const { s } = requestPlanPreviewOf(
+    { type: "ready", course, startDate: today, endDate: today, prepDays: MIN_PREP_DAYS, targetStores, items: [] },
+    today,
+  );
+  return addDays(addBusinessDays(s.confirmDue, prepDays), 1 + s.installDays);
+}
+
 /** 이 의뢰를 그 모집 코스로 했을 때 준비 기간(MIN_PREP_DAYS)이 남는지 — 의뢰서 14일 코스 막기 · 기본값 되돌리기(11-16 사용자). */
 export function courseFits(d: SchedulePlan, course: Course, today = PREVIEW_TODAY) {
   return !requestPlanPreviewOf({ ...d, course }, today).tooSoon;
@@ -1938,7 +1951,10 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
   const course = c?.course ?? r.course;
   const rows = (c?.items ?? r.items).filter((x) => isBaseItem(x.key));
   const items = rows.map((x) => x.key as BaseItem);
-  const itemPrep = Object.fromEntries(rows.map((x) => [x.key, PREP_OF[x.prep] ?? PREP_OF.ready])) as AdvCollab["itemPrep"];
+  // 준비 상태를 비워 보낸 기본안("" — admix가 정한다)은 준비 상태 없이 둔다.
+  const itemPrep = Object.fromEntries(
+    rows.flatMap((x) => (x.prep ? [[x.key, PREP_OF[x.prep]]] : [])),
+  ) as AdvCollab["itemPrep"];
   const preferred = c?.preferred ?? r.preferred;
   const avg = c?.estimate?.avg || r.estimate?.avg;
   return plan({

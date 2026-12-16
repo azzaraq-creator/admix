@@ -2076,7 +2076,8 @@ def admin_withdraw(db: Session, participant_id: str) -> dict:
 def admin_apply_candidates(
     db: Session, collab_id: str, keyword: str | None = None, page: int = 1, page_size: int = 30
 ) -> dict:
-    """대신 신청 창 — 협업 확정 매장마다 이 콜라보에 신청할 수 있는지(APPLY_BLOCK_LABEL · overlap · ok)."""
+    """대신 신청 창 — 협업 확정 매장마다 이 콜라보에 신청할 수 있는지(APPLY_BLOCK_LABEL · overlap · ok),
+    가능 범위, 지금 잡혀 있는 다른 콜라보(engaged — 확정 요청 · 확정, 아직 철수 전)."""
     c = _get_collab(db, collab_id)
     q = (
         db.query(PartnersStore)
@@ -2101,10 +2102,17 @@ def admin_apply_candidates(
     }
     holds = _holdings(db, ids)
     closed = _closed_store_ids(db, ids)
+    today = today_kst()
     items = []
     for s in stores:
         p = parts.get(s.id)
-        state, hit = _apply_state(c, s, p, holds.get(s.id, []), closed)
+        held = holds.get(s.id, [])
+        state, hit = _apply_state(c, s, p, held, closed)
+        engaged = [
+            dict(**_short_collab(h), status=hp.status, overlap=_overlaps(c, h, hp))
+            for h, hp in sorted(held, key=lambda x: x[0].install_date)
+            if h.id != c.id and _held_span(h, hp)[1] >= today
+        ]
         items.append(
             dict(
                 id=str(s.id),
@@ -2114,8 +2122,11 @@ def admin_apply_candidates(
                 storeType=s.store_type.name if s.store_type is not None else None,
                 hidden=s.status != "active",
                 members=[member_name(m.user) for m in s.members if m.user is not None and member_name(m.user)],
+                linked=any(m.user is not None for m in s.members),
+                scope=ps.clean_scope(s.scope),
                 state=state,
                 overlap=_short_collab(hit),
+                engaged=engaged,
                 status=p.status if p is not None else None,
                 participantId=str(p.id) if p is not None else None,
             )

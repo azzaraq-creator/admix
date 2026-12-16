@@ -124,9 +124,9 @@ def test_create_and_admin_read(db: Session, advertiser: User):
         ({"title": "가" * 31}, 400),
         ({"summary": "가" * 101}, 400),
         ({"start_date": "2020-01-01", "end_date": "2020-01-10"}, 400),
-        ({"items": []}, 400),
-        ({"items": [{"key": "promo", "prep": "ready", "note": ""}]}, 400),
         ({"items": [{"key": "nope", "prep": "ready", "note": "x"}]}, 400),
+        ({"items": [{"key": "promo", "prep": "slow", "note": "x"}]}, 400),
+        ({"items": [{"key": "promo", "prep": "ready", "note": "가" * 201}]}, 400),
         ({"contact": {"name": "김", "phone": "123", "role": "팀"}}, 400),
         ({"contact": {"name": "가" * 11, "phone": "01012345678", "role": "팀"}}, 400),
         ({"course": "slow"}, 400),
@@ -155,6 +155,24 @@ def test_unverified_advertiser_cannot_create(db: Session, reg_status: str | None
     finally:
         db.delete(u)
         db.commit()
+
+
+def test_blank_fields_left_to_admix(db: Session, advertiser: User):
+    """광고주는 기본안 · 준비 상태 · 세부 설명 · 담당자를 비워 보내도 된다 — admix가 기획안에서 채운다."""
+    brand = bs.create(db, advertiser, {"name": f"빈칸-{uuid.uuid4().hex[:6]}"})
+    out = rs.create(db, advertiser, _payload(brand["id"], items=[], contact={"name": "", "phone": "", "role": ""}))
+    req = db.get(AdvertiserCollabRequest, uuid.UUID(out["id"]))
+    assert req.items == []
+    assert (req.contact_name, req.contact_phone, req.contact_role) == ("", "", "")
+
+    blank = _payload(
+        brand["id"],
+        items=[{"key": "promo", "prep": "", "note": ""}, {"key": "goods", "prep": None, "note": "샘플"}],
+        schedule={"leftToAdmix": ["title", "prep", "bogus"]},
+    )
+    req = db.get(AdvertiserCollabRequest, uuid.UUID(rs.create(db, advertiser, blank)["id"]))
+    assert req.items == [{"key": "promo", "prep": "", "note": ""}, {"key": "goods", "prep": "", "note": "샘플"}]
+    assert req.schedule["leftToAdmix"] == ["title", "prep"]
 
 
 def test_short_period_and_brand_owner(db: Session, advertiser: User):
@@ -410,6 +428,9 @@ def test_plan_round_validation(db: Session, advertiser: User):
         {"course": "slow"},
         {"minStores": 5, "targetStores": 4},
         {"items": []},
+        # 의뢰서와 달리 기획안은 준비 상태 · 조건을 꼭 채운다.
+        {"items": [{"key": "promo", "prep": "", "note": "포스터"}]},
+        {"items": [{"key": "promo", "prep": "ready", "note": ""}]},
     ]
     for over in bad:
         with pytest.raises(HTTPException) as e:

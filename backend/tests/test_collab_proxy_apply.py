@@ -171,6 +171,8 @@ def test_proxy_apply_overlap_needs_force(db: Session, partner: User):  # noqa: F
 
     cand = next(i for i in cs.admin_apply_candidates(db, cid, store.name)["items"] if i["id"] == sid)
     assert cand["state"] == "overlap" and cand["overlap"]["id"] == held
+    # 창의 "콜라보 참여" 칸 — 잡혀 있는 다른 콜라보(겹침 표시).
+    assert [(e["id"], e["status"], e["overlap"]) for e in cand["engaged"]] == [(held, "confirmed", True)]
     rec = next(i for i in cs.admin_store_recruiting(db, sid)["items"] if i["collabId"] == cid)
     assert rec["state"] == "overlap" and rec["overlap"]["id"] == held
 
@@ -189,6 +191,7 @@ def test_candidates_and_store_recruiting(db: Session, partner: User):  # noqa: F
 
     items = cs.admin_apply_candidates(db, cid, store.store_code)["items"]
     assert [i["id"] for i in items] == [sid] and items[0]["state"] == "ok" and items[0]["participantId"] is None
+    assert items[0]["linked"] is True and items[0]["engaged"] == [] and isinstance(items[0]["scope"], dict)
     rec = cs.admin_store_recruiting(db, sid)
     assert rec["partnered"] is True
     row = next(i for i in rec["items"] if i["collabId"] == cid)

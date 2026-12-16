@@ -1,12 +1,12 @@
 """콜라보 공지 알림 메일 — 어드민이 콜라보 공지를 올렸을 때 그 콜라보에 확정한 매장의 회원에게.
 
 제목 · 본문 · 버튼(이름 · 색 · 모양)은 어드민 메일 템플릿(notice) — 기본은 아래 상수로 만들고 버튼은 단색 보라.
-카카오톡(partner_kakao)은 기본 문구만 같고(매장명 · 브랜드명 · 콜라보명 · 공지 제목 · 등록 일시, 버튼 "공지 확인하러 가기") 어드민 메일 · 카카오톡 메뉴에서 따로 고친다.
+카카오톡(partner_kakao)은 알림톡 — 카카오에 등록한 문구(매장명 · 브랜드명 · 콜라보명 · 보낸 일시, 버튼 "메시지 보기")라 공지 제목은 들어가지 않는다.
 공지 내용은 넣지 않는다 — 화면에서 읽고 "확인했어요"를 눌러야 어드민이 확인을 본다.
 버튼은 콜라보 상세 진행 안내함의 공지 탭(/partners/collabs/<id>?tab=notices).
 
-받는 사람: 그 콜라보에 확정(confirmed)한 매장에 연결된 활동 중 제휴사 회원. 메일은 마케팅 수신 동의와 상관없이,
-카카오톡은 그중 마케팅 정보를 카카오톡으로 받는 회원에게 더 간다.
+받는 사람: 그 콜라보에 확정(confirmed)한 매장에 연결된 활동 중 제휴사 회원. 메일 · 알림톡 모두 마케팅 수신 동의와 상관없이
+(알림톡은 휴대폰 번호가 있는 회원).
 한 사람이 같은 콜라보에 매장 여럿으로 확정했으면 공지 하나에 한 통(매장명은 "A, B"). 저장(commit)이 끝난 뒤 notify_notice 를 부른다.
 """
 from __future__ import annotations
@@ -25,13 +25,13 @@ logger = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
 _WEEKDAYS = "월화수목금토일"
 
-LEAD = "참여를 확정하신 콜라보에 새 공지가 등록되었습니다."
-AFTER = ("공지를 읽고 [확인했어요]를 눌러 주세요.",)
-LINK_LABEL = "공지 확인하러 가기"
+LEAD = "참여하신 콜라보의 admix 담당자가 매장에 메시지를 보냈습니다."
+AFTER = ("메시지는 콜라보 화면에서 보실 수 있습니다. 읽으신 뒤 [확인했어요]를 눌러 주세요.",)
+LINK_LABEL = "메시지 보기"
 
 
 def title_of(campaign: str) -> str:
-    return f"[admix] <{campaign}> 콜라보 공지가 등록되었습니다"
+    return f"[admix] <{campaign}> 콜라보 진행 안내가 등록되었습니다"
 
 
 def when_text(at: datetime) -> str:
@@ -105,7 +105,7 @@ def notify_notice(db: Session, notice: CollabNotice) -> None:
 
         partner_kakao.queue_notice(members(notice), info)
     except Exception:
-        logger.exception("콜라보 공지 브랜드메시지를 줄 세우지 못했어요")
+        logger.exception("콜라보 진행 안내 카카오톡을 줄 세우지 못했어요")
 
 
 def _dispatch(to: list[tuple[str, list[str]]], info: tuple) -> None:

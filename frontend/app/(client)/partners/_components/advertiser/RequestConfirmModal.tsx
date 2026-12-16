@@ -39,11 +39,15 @@ export function RequestConfirmModal({
   sendIcon,
   tightStart,
   admixTalk = false,
+  left = [],
   onSend,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 보낼 의뢰 — 비운 칸(left)은 추천 값으로 채워져 있다. */
   d: AdvCollab;
+  /** 광고주가 비운 칸 — 그 줄은 "admix가 정해요"로 보인다. */
+  left?: readonly string[];
   contact: CollabContact;
   estimate: { total: number; negotiable: number };
   editing: boolean;
@@ -73,6 +77,7 @@ export function RequestConfirmModal({
             sendIcon={sendIcon}
             tightStart={tightStart}
             admixTalk={admixTalk}
+            left={left}
             onCancel={() => onOpenChange(false)}
             onSend={onSend}
           />
@@ -91,10 +96,12 @@ function ConfirmBody({
   sendIcon,
   tightStart,
   admixTalk,
+  left,
   onCancel,
   onSend,
 }: {
   d: AdvCollab;
+  left: readonly string[];
   contact: CollabContact;
   estimate: { total: number; negotiable: number };
   editing: boolean;
@@ -109,6 +116,7 @@ function ConfirmBody({
   const [early, setEarly] = useState(false);
   const course = COURSE[d.course];
   const canSend = sure && (!tightStart || early);
+  const isLeft = (k: string) => left.includes(k);
   return (
     <>
       <Modal.Header className="flex flex-col items-start gap-[4px] pr-[40px]">
@@ -117,19 +125,33 @@ function ConfirmBody({
         </Modal.Heading>
       </Modal.Header>
       <Modal.Body className="flex flex-col gap-[14px]">
+        {left.length > 0 && (
+          <p className="rounded-[14px] bg-gray-50 px-[14px] py-[10px] text-[13px] break-keep text-gray-700">
+            비운 칸은 admix가 채워 기획안으로 전달드려요.
+          </p>
+        )}
         <Group title="콜라보 기본">
           <Row label="브랜드">{d.brand}</Row>
-          <Row label="캠페인명">{d.title}</Row>
+          <Row label="캠페인명">{isLeft("title") ? <ByAdmix /> : d.title}</Row>
           <Row label="진행 기간">
-            {mdw(d.startDate)} ~ {mdw(d.endDate)} · 총 {periodDays(d.startDate, d.endDate)}일
+            {isLeft("period") ? (
+              <ByAdmix />
+            ) : (
+              <>
+                {mdw(d.startDate)} ~ {mdw(d.endDate)} · 총 {periodDays(d.startDate, d.endDate)}일
+              </>
+            )}
           </Row>
           {d.summary.trim() && <Row label="한 줄 소개">{d.summary}</Row>}
           <Row label="콜라보 담당자">
-            {[contact.name, contact.role, formatPhone(contact.phone)].filter(Boolean).join(" · ")}
+            {[contact.name, contact.role, formatPhone(contact.phone)].filter(Boolean).join(" · ") || (
+              <span className="text-gray-400">계정 정보로 연락드려요</span>
+            )}
           </Row>
         </Group>
 
         <Group title="콜라보 기본안">
+          {isLeft("items") && <ByAdmix />}
           <ul className="flex flex-col gap-[6px]">
             {d.items.map((i) => {
               const key = prepKeyOf(d.itemPrep?.[i]);
@@ -137,9 +159,11 @@ function ConfirmBody({
                 <li key={i} className="flex flex-col gap-[1px] rounded-[12px] bg-gray-50 px-[12px] py-[8px]">
                   <span className="flex flex-wrap items-center gap-x-[6px] text-[13px] font-semibold text-gray-900">
                     {ITEM_LABEL[i]}
-                    {key && <span className="text-[12px] font-medium text-gray-500">· {PREP_LABEL[key]}</span>}
+                    <span className="text-[12px] font-medium text-gray-500">
+                      · {key ? PREP_LABEL[key] : "준비 상태는 admix가 정해요"}
+                    </span>
                   </span>
-                  <span className="text-[13px] break-keep text-gray-700">{d.itemNotes[i]}</span>
+                  {d.itemNotes[i] && <span className="text-[13px] break-keep text-gray-700">{d.itemNotes[i]}</span>}
                 </li>
               );
             })}
@@ -159,9 +183,15 @@ function ConfirmBody({
             {course.label} <span className="text-gray-500">({course.detail})</span>
           </Row>
           <Row label="매장 수">
-            최소 {d.minStores}곳 · 목표 {d.targetStores}곳
+            {isLeft("stores") ? (
+              <ByAdmix />
+            ) : (
+              <>
+                {!isLeft("minStores") && `최소 ${d.minStores}곳 · `}목표 {d.targetStores}곳
+              </>
+            )}
           </Row>
-          <Row label="매장 설치 기간">콜라보 시작 전 {installDays(d.targetStores)}일</Row>
+          {!isLeft("stores") && <Row label="매장 설치 기간">콜라보 시작 전 {installDays(d.targetStores)}일</Row>}
           <Row label="지정 희망 매장">
             {d.preferred.length ? d.preferred.map((p) => p.name).join(", ") : <span className="text-gray-400">없음</span>}
           </Row>
@@ -173,7 +203,11 @@ function ConfirmBody({
         </Group>
 
         <p className="flex items-baseline justify-between gap-[8px] rounded-[14px] bg-gray-50 px-[14px] py-[10px]">
-          <span className="text-[13px] font-semibold text-gray-700">예상 비용</span>
+          <span className="text-[13px] font-semibold text-gray-700">
+            예상 비용
+            {/* 목표 매장 수를 비웠으면 기본값으로 센 값. */}
+            {isLeft("stores") && <span className="ml-[6px] text-[12px] font-medium text-gray-500">목표 {d.targetStores}곳 기준</span>}
+          </span>
           <strong className="text-[17px] font-extrabold text-gray-900">
             {estimateText(estimate.total, estimate.negotiable)}
           </strong>
@@ -277,6 +311,11 @@ function AgreeCheck({
       </Checkbox.Content>
     </Checkbox>
   );
+}
+
+/** 광고주가 비운 칸 — admix가 기획안에서 정한다. */
+function ByAdmix() {
+  return <span className="text-gray-400">admix가 정해요</span>;
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {

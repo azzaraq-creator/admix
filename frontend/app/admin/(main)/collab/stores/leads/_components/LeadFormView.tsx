@@ -549,7 +549,7 @@ function LeadForm({
             isDisabled={remove.isPending || closeLead.isPending}
           >
             <Trash2 className="size-[15px]" />
-            {closed ? "삭제" : "삭제 · 폐업"}
+            {closed ? "삭제" : "삭제 / 폐업"}
           </Button>
         )}
         {/* 협업 확정 — 회원을 이어도 되고(아래 "제휴사 회원 연결"), 가입 전이면 이 버튼으로 회원 없이(130).
