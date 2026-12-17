@@ -1,4 +1,4 @@
-import { Spinner } from "@heroui/react";
+import { Button, Spinner } from "@heroui/react";
 import { useState } from "react";
 
 import { ChevronRightIcon, CollectionIcon } from "@/components/icons";
@@ -24,11 +24,11 @@ export function ProposalChoiceList({
       {proposals.map((p) => {
         const pending = pendingId === p.id;
         return (
-          <button
+          <Button
             key={p.id}
-            type="button"
-            disabled={pendingId != null}
-            onClick={async () => {
+            variant="ghost"
+            isDisabled={pendingId != null}
+            onPress={async () => {
               setPendingId(p.id);
               try {
                 await onPick(p);
@@ -37,8 +37,9 @@ export function ProposalChoiceList({
               }
             }}
             // 줄 높이 52px 안팎 → 곡률 12px.
+            // 잠긴 동안 누른 줄은 흐리지 않는다 — HeroUI 잠금 투명도를 opacity-100 으로 덮고 다른 줄만 50%.
             className={cn(
-              "flex w-full items-center gap-[12px] rounded-[12px] px-[10px] py-[9px] text-left transition-colors",
+              "flex h-auto w-full transform-none items-center gap-[12px] rounded-[12px] bg-transparent px-[10px] py-[9px] text-left leading-[inherit] [font-weight:inherit] whitespace-normal text-inherit opacity-100 transition-colors",
               "hover:bg-tone-f7f7f8 disabled:cursor-default",
               pending && "bg-primary-50",
               pendingId != null && !pending && "opacity-50",
@@ -46,7 +47,7 @@ export function ProposalChoiceList({
           >
             {/* 아이콘 칸 34px → 곡률 13px — 현재 기획안 패널의 기획안 선택 칸과 같은 모양. */}
             <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[13px] border border-tone-ececef bg-surface text-gray-700">
-              <CollectionIcon className="size-[17px]" />
+              <CollectionIcon className="m-0 size-[17px]" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
               <span className="truncate text-[14px] font-semibold text-zinc-900">
@@ -59,9 +60,9 @@ export function ProposalChoiceList({
             {pending ? (
               <Spinner size="sm" className="shrink-0" />
             ) : (
-              <ChevronRightIcon className="size-[16px] shrink-0 text-zinc-400" />
+              <ChevronRightIcon className="m-0 size-[16px] shrink-0 text-zinc-400" />
             )}
-          </button>
+          </Button>
         );
       })}
     </div>

@@ -66,9 +66,9 @@ export function ProposalCard({ proposal }: { proposal: V2ProposalRef }) {
       ) : count === 0 ? (
         // 매체 없이 만든 기획안 — 다음에 할 일을 알려 준다.
         <p className="rounded-[12px] border border-dashed border-zinc-200 bg-gray-50 px-[12px] py-[14px] text-center text-[12px] leading-[1.6] break-keep text-zinc-500">
-          아직 담긴 매체가 없어요.
+          담긴 매체 없음
           <br />
-          믹시에게 매체를 추천받아 이 기획안에 담아 보세요.
+          믹시에게 매체를 추천받아 이 기획안에 담을 수 있습니다.
         </p>
       ) : (
         items.length > 0 && (

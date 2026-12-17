@@ -256,7 +256,7 @@ export function SignaturePad({
           aria-label={
             done
               ? `${label} 완료`
-              : `${label} 칸 — 마우스나 손가락으로 그려 주세요`
+              : `${label} 칸 — 마우스나 손가락으로 그려 주시기 바랍니다`
           }
           // 손가락으로 그릴 때 화면이 같이 움직이지 않게. 완료하면 더 그리지 않는다.
           className={cn(
@@ -295,7 +295,7 @@ export function SignaturePad({
             aria-hidden
             className="pointer-events-none absolute inset-0 flex items-center justify-center text-[13px] text-gray-400"
           >
-            여기에 서명해 주세요
+            여기에 서명
           </span>
         )}
       </div>

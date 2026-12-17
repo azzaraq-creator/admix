@@ -69,15 +69,15 @@ export function PhotoGrid({
     const picked = files.slice(0, Math.max(room, 0));
     if (picked.length < files.length)
       error(
-        `한 단계에 사진은 ${max}장까지예요.`,
-        picked.length ? `앞의 ${picked.length}장만 올려요.` : undefined,
+        `한 단계에 사진 최대 ${max}장`,
+        picked.length ? `앞의 ${picked.length}장만 올림` : undefined,
       );
     for (const [i, file] of picked.entries()) {
       setBusy(picked.length - i);
       try {
         await onUpload(await shrinkImage(file, { maxSide: 1600 }));
       } catch (err) {
-        error("사진을 올리지 못했어요.", extractApiError(err));
+        error("사진 올리기 실패", extractApiError(err));
         break;
       }
     }
@@ -86,12 +86,12 @@ export function PhotoGrid({
 
   const remove = async (id: string) => {
     const ok = await confirm({
-      title: "사진을 지울까요?",
-      description: `${label} 사진 1장 — 지우면 되돌릴 수 없어요.`,
+      title: "사진을 지우시겠습니까?",
+      description: `${label} 사진 1장 — 지우면 되돌릴 수 없습니다.`,
       confirmText: "지우기",
     });
     if (!ok) return;
-    await onDelete(id).catch((err) => error("지우지 못했어요.", extractApiError(err)));
+    await onDelete(id).catch((err) => error("삭제 실패", extractApiError(err)));
   };
 
   const showAdd = !readOnly && (room > 0 || busy > 0);

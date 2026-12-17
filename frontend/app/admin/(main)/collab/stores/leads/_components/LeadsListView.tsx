@@ -209,8 +209,8 @@ export function LeadsListView() {
 
       {metaError || isError ? (
         <ErrorState
-          title="영업 기록을 불러오지 못했어요"
-          message="잠시 후 다시 시도해 주세요."
+          title="영업 기록 불러오기 실패"
+          message="잠시 후 다시 시도해 주시기 바랍니다."
           homeHref={LEADS_HREF}
         />
       ) : !ready ? (
@@ -356,8 +356,8 @@ export function LeadsListView() {
                       renderEmptyState={() => (
                         <p className="py-[48px] text-center text-sm font-medium text-disabled">
                           {searching
-                            ? "조건에 맞는 영업 기록이 없어요."
-                            : "영업 기록이 없어요."}
+                            ? "조건에 맞는 영업 기록 없음"
+                            : "영업 기록 없음"}
                         </p>
                       )}
                     >
@@ -441,7 +441,7 @@ export function LeadsListView() {
             <ul className="flex flex-col gap-[10px]">
               {rows.length === 0 && (
                 <li className="rounded-[16px] bg-surface py-[40px] text-center shadow-surface text-sm text-disabled">
-                  영업 기록이 없어요.
+                  영업 기록 없음
                 </li>
               )}
               {rows.map((lead) => (

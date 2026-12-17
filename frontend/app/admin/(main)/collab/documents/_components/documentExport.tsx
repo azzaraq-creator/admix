@@ -121,7 +121,7 @@ async function storeContractPdf(doc: SignedDocumentDetail) {
     );
     const paper = host.firstElementChild;
     if (!(paper instanceof HTMLElement))
-      throw new Error("계약서를 그리지 못했어요.");
+      throw new Error("계약서를 그리지 못했습니다.");
     await Promise.all(
       Array.from(paper.querySelectorAll("img"), (img) =>
         img.decode().catch(() => undefined),
@@ -176,7 +176,7 @@ export async function downloadDocuments(
     onProgress?.(i + 1, docs.length);
     await yieldToPaint();
   }
-  if (entries.length === 0) throw new Error("PDF를 만들지 못했어요.");
+  if (entries.length === 0) throw new Error("PDF를 만들지 못했습니다.");
   if (docs.length === 1) {
     saveBlob(
       new Blob([entries[0].data as BlobPart], { type: "application/pdf" }),

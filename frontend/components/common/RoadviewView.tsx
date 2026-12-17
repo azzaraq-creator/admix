@@ -148,8 +148,8 @@ export function RoadviewView({
           {status === "loading"
             ? "로드뷰를 불러오는 중…"
             : status === "none"
-              ? `${placeLabel} ${ROADVIEW_RADIUS_M}m 안에 로드뷰가 없어요.`
-              : "로드뷰를 불러오지 못했어요."}
+              ? `${placeLabel} ${ROADVIEW_RADIUS_M}m 안에 로드뷰 없음`
+              : "로드뷰를 불러오지 못했습니다."}
         </p>
       )}
     </div>

@@ -122,15 +122,15 @@ function InquiryForm({
 
   const validate = (): InquiryErrors => {
     const e: InquiryErrors = {};
-    if (!name.trim()) e.name = "이름을 입력해 주세요.";
-    if (!email.trim()) e.email = "이메일을 입력해 주세요.";
+    if (!name.trim()) e.name = "이름을 입력해 주시기 바랍니다.";
+    if (!email.trim()) e.email = "이메일을 입력해 주시기 바랍니다.";
     else if (!EMAIL_PATTERN.test(email.trim()))
       e.email = "이메일 형식이 올바르지 않습니다.";
-    if (!phone.trim()) e.phone = "전화번호를 입력해 주세요.";
+    if (!phone.trim()) e.phone = "전화번호를 입력해 주시기 바랍니다.";
     else if (!isValidPhone(phone))
-      e.phone = "전화번호를 9~11자리 숫자로 입력해 주세요.";
-    if (!title.trim()) e.title = "제목을 입력해 주세요.";
-    if (!content.trim()) e.content = "내용을 입력해 주세요.";
+      e.phone = "전화번호를 9~11자리 숫자로 입력해 주시기 바랍니다.";
+    if (!title.trim()) e.title = "제목을 입력해 주시기 바랍니다.";
+    if (!content.trim()) e.content = "내용을 입력해 주시기 바랍니다.";
     return e;
   };
 
@@ -171,7 +171,7 @@ function InquiryForm({
           문의하기
         </Modal.Heading>
         <p className="text-[12px] leading-[1.5] break-keep text-tone-888888 max-sm:hidden">
-          광고 집행·매체 관련 궁금한 점을 남겨 주시면 확인 후 연락드릴게요
+          광고 집행·매체 관련 궁금한 점을 남겨 주시면 확인 후 연락드리겠습니다
         </p>
       </Modal.Header>
 
@@ -189,7 +189,7 @@ function InquiryForm({
               required
               value={name}
               onChange={setName}
-              placeholder="이름을 입력해 주세요"
+              placeholder="이름 입력"
               error={errors.name}
             />
             <Field
@@ -197,7 +197,7 @@ function InquiryForm({
               required
               value={email}
               onChange={setEmail}
-              placeholder="이메일 형식으로 입력해 주세요"
+              placeholder="이메일 형식으로 입력"
               error={errors.email}
               inputMode="email"
             />
@@ -217,7 +217,7 @@ function InquiryForm({
               label="회사"
               value={company}
               onChange={setCompany}
-              placeholder="회사명을 입력해 주세요"
+              placeholder="회사명 입력"
             />
           </div>
         </section>
@@ -234,7 +234,7 @@ function InquiryForm({
               required
               value={title}
               onChange={setTitle}
-              placeholder="제목을 입력해 주세요"
+              placeholder="제목 입력"
               error={errors.title}
             />
             <TextField
@@ -262,7 +262,7 @@ function InquiryForm({
         {/* 안내(i) 아이콘은 public/icons/info.svg와 같은 도형 — 글자색(currentColor)을 따른다. */}
         <p className="mr-auto flex items-center gap-[4px] text-[12px] text-zinc-400 max-sm:hidden">
           <InfoIcon className="size-[13px] shrink-0" />
-          영업일 기준 1~2일 내 답변드려요
+          영업일 기준 1~2일 내 답변
         </p>
         <Button
           variant="ghost"

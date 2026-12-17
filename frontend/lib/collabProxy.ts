@@ -90,4 +90,4 @@ export const canProxyApply = (c: Pick<AdminCollab, "status" | "recruitClosedAt">
   c.status === "published" && !c.recruitClosedAt;
 
 export const WITHDRAW_NOTE =
-  "미참여로 바뀌어요. 매장 화면엔 admix가 대신 취소한 걸로 보여요.";
+  "미참여로 바뀝니다. 매장 화면엔 admix가 대신 취소한 것으로 보입니다.";

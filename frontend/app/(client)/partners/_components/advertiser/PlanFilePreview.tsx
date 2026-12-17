@@ -137,19 +137,19 @@ export function PlanFilePreview({
       const got = blob ?? (await fileQuery.refetch({ throwOnError: true })).data;
       if (got) saveBlob(got, file.name);
     } catch (err) {
-      say(extractApiError(err) || "파일을 내려받지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "파일을 내려받지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     }
   };
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
+      <Button
+        variant="ghost"
+        onPress={() => {
           setWanted(true);
           setOpen(true);
         }}
-        className="group flex w-full max-w-[360px] min-w-0 cursor-pointer items-center gap-[10px] self-start rounded-[14px] bg-surface p-[6px] pr-[14px] ring-1 ring-gray-200/70 transition-colors ring-inset outline-none hover:ring-gray-300 focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="group flex h-auto w-full max-w-[360px] min-w-0 cursor-pointer transform-none items-center justify-start gap-[10px] self-start rounded-[14px] bg-surface p-[6px] pr-[14px] leading-[inherit] [font-weight:inherit] ring-1 ring-gray-200/70 transition-colors ring-inset outline-none hover:ring-gray-300 focus-visible:ring-2 focus-visible:ring-primary/40"
       >
         {thumb}
         {label}
@@ -157,7 +157,7 @@ export function PlanFilePreview({
           <MaskIcon src="/icons/stroke-search.svg" className="size-[13px]" />
           미리보기
         </span>
-      </button>
+      </Button>
       <Modal.Backdrop isOpen={open} onOpenChange={setOpen}>
         <Modal.Container placement="center" size="lg" scroll="inside">
           <Modal.Dialog aria-label={`${file.name} 미리보기`} className="max-w-[880px]">
@@ -192,16 +192,16 @@ function PreviewBody({ kind, blob, name, failed }: { kind: Kind; blob?: Blob; na
       <div className={cn(box, "flex-col gap-[10px] px-[20px] text-center")}>
         <MaskIcon src="/icons/file-text.svg" className="size-[28px] text-gray-400" />
         <p className="text-[14px] leading-[1.6] break-keep text-gray-600">
-          이 파일은 여기서 미리 볼 수 없어요.
+          이 파일은 여기서 미리 볼 수 없습니다.
           <br />
-          내려받아서 확인해 주세요.
+          내려받아서 확인해 주시기 바랍니다.
         </p>
       </div>
     );
   if (failed)
     return (
       <div className={box}>
-        <p className="text-[14px] break-keep text-gray-600">파일을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.</p>
+        <p className="text-[14px] break-keep text-gray-600">파일을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.</p>
       </div>
     );
   if (!blob)

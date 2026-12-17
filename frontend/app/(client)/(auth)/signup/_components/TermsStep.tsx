@@ -158,7 +158,7 @@ export function TermsStep({
   const submit = () => {
     if (!partner || !marketing) return onSubmit(marketing);
     if (!channels.length) {
-      setChannelError("카카오톡이나 이메일 중 하나는 골라 주세요.");
+      setChannelError("카카오톡이나 이메일 중 하나는 골라 주시기 바랍니다.");
       return;
     }
     onSubmit(true, {
@@ -170,7 +170,7 @@ export function TermsStep({
   const submitButton = (
     <PrimaryAction
       label="가입 완료"
-      note="필수 약관에 모두 동의해야 가입을 완료할 수 있어요"
+      note="필수 약관에 모두 동의해야 가입을 완료할 수 있습니다"
       disabled={!requiredDone}
       pending={pending}
       onPress={submit}
@@ -180,8 +180,8 @@ export function TermsStep({
   return (
     <SignupCard>
       <CardHeading
-        title="약관에 동의해 주세요"
-        description="서비스 이용을 위해 아래 약관을 확인해주세요."
+        title="약관 동의"
+        description="서비스 이용을 위해 아래 약관을 확인해 주시기 바랍니다."
       />
 
       <CheckboxGroup
@@ -269,7 +269,7 @@ export function TermsStep({
               </span>
               {!partner && (
                 <span className="text-[12px] text-gray-400">
-                  신규 매체, 이벤트 및 서비스 소식을 이메일로 받아보실 수 있어요
+                  신규 매체, 이벤트 및 서비스 소식을 이메일로 받아보실 수 있습니다
                 </span>
               )}
             </span>

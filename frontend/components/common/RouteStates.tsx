@@ -19,8 +19,8 @@ export function LoadingState() {
  * 바로 다시 시도하거나 홈으로 빠져나갈 수 있게 한다. 입력칸·버튼 모서리는 높이/2-3px.
  */
 export function ErrorState({
-  title = "페이지를 불러오지 못했어요",
-  message = "일시적인 문제일 수 있어요. 잠시 후 다시 시도해 주세요.",
+  title = "페이지를 불러오지 못했습니다",
+  message = "일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
   onRetry,
   homeHref = "/",
   digest,

@@ -30,17 +30,17 @@ export function ProceedControl({ c }: { c: AdminCollabDetail }) {
   const press = async () => {
     if (!ready) {
       await alert({
-        title: "아직 진행을 확정할 수 없어요",
+        title: "진행 확정 불가",
         description:
           confirmed === 0
-            ? "확정한 매장이 있어야 진행을 확정할 수 있어요."
-            : `확정 요청에 답하지 않은 매장이 ${requested}곳 있어요. 모두 답하면 확정할 수 있어요.`,
+            ? "확정한 매장이 있어야 진행을 확정할 수 있습니다."
+            : `확정 요청에 답하지 않은 매장이 ${requested}곳 있습니다. 모두 답하면 확정할 수 있습니다.`,
       });
       return;
     }
     const ok = await confirm({
-      title: "광고주 대신 진행을 확정할까요?",
-      description: `확정 매장 ${confirmed}곳으로 모집을 마감하고 광고주 계약서와 매장 계약서를 만들어요. 광고주에게 확정을 받은 경우에만 눌러 주세요.`,
+      title: "광고주 대신 진행을 확정하시겠습니까?",
+      description: `확정 매장 ${confirmed}곳으로 모집을 마감하고 광고주 계약서와 매장 계약서를 만듭니다. 광고주에게 확정을 받은 경우에만 눌러 주시기 바랍니다.`,
       confirmText: "진행 확정",
       cancelText: "닫기",
     });
@@ -49,9 +49,9 @@ export function ProceedControl({ c }: { c: AdminCollabDetail }) {
       await actions.proceed.mutateAsync();
       // 단계 · 모집 관리 · 목록도 다시 불러온다.
       await qc.invalidateQueries({ queryKey: [...adminCollabKeys.all] });
-      success("진행을 확정했어요. 모집을 마감했어요.");
+      success("진행 확정 · 모집 마감 완료");
     } catch (err) {
-      error("처리하지 못했어요", extractApiError(err));
+      error("처리 실패", extractApiError(err));
     }
   };
 

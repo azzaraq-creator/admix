@@ -146,7 +146,7 @@ function loadFonts(urls: readonly string[]) {
     fonts = Promise.all(
       urls.map(async (url) => {
         const res = await fetch(url);
-        if (!res.ok) throw new Error(`글꼴을 받지 못했어요(${res.status})`);
+        if (!res.ok) throw new Error(`글꼴을 받지 못했습니다(${res.status})`);
         return res.arrayBuffer();
       }),
     ).catch((err) => {
@@ -645,7 +645,7 @@ export async function buildAgreementPdf(
             partner.text = "";
             partner.image = sigImage;
             partner.src = sigSrc;
-          } else partner.text = "전자 서명(그림을 불러오지 못했어요)";
+          } else partner.text = "전자 서명(그림을 불러오지 못함)";
         }
       });
     }

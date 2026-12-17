@@ -126,7 +126,7 @@ function Body({ memberId, onClose }: { memberId: string; onClose: () => void }) 
               }
             />
           ) : (
-            <p className="text-xs text-disabled">올린 사업자등록증이 없어요.</p>
+            <p className="text-xs text-disabled">올린 사업자등록증 없음</p>
           )}
           {member.bizStatus === "rejected" && member.bizRejectReason && (
             <p className="text-xs text-[#ef4444]">
@@ -179,7 +179,7 @@ function Part({
 
 function Brands({ member }: { member: AdminAdvertiserMember }) {
   if (!member.brands.length)
-    return <p className="text-sm text-disabled">아직 등록한 브랜드가 없어요.</p>;
+    return <p className="text-sm text-disabled">등록한 브랜드 없음</p>;
   return (
     <ul className="grid grid-cols-1 gap-[8px] sm:grid-cols-2">
       {member.brands.map((b) => (

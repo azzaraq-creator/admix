@@ -45,15 +45,15 @@ export function LeadRemoveDialog({
   }
   const deleteNote =
     lead.fromStore && lead.storeId
-      ? "매장도 같이 지워져요. 되돌릴 수 없어요."
-      : "되돌릴 수 없어요.";
+      ? "매장도 같이 지워집니다. 되돌릴 수 없습니다."
+      : "되돌릴 수 없습니다.";
   const options: { value: LeadRemoveChoice; label: string; note: string }[] = [
     {
       value: "close",
       label: "폐업 처리",
       note: lead.storeId
-        ? "기록은 남고 매장은 비공개로 바뀌어요."
-        : "기록은 남고 지도에서 빠져요.",
+        ? "기록은 남고 매장은 비공개로 바뀝니다."
+        : "기록은 남고 지도에서 빠집니다.",
     },
     { value: "delete", label: "삭제", note: deleteNote },
   ];

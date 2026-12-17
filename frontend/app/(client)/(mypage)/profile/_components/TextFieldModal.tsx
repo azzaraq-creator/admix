@@ -1,11 +1,11 @@
 "use client";
 
+import { Input } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { authKeys, useUpdateProfile } from "@/hooks/auth";
 import { useSonner } from "@/hooks/useSonner";
-import { cn } from "@/lib/utils";
 
 import { MODAL_INPUT_CLASS, ProfileModalShell } from "./ProfileModalShell";
 
@@ -65,7 +65,7 @@ export function TextFieldModal({
       setError(
         status === 409
           ? "이미 사용 중인 전화번호입니다."
-          : "변경에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+          : "변경에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       );
     }
   };
@@ -85,7 +85,7 @@ export function TextFieldModal({
       onSubmit={handleSubmit}
     >
       <div className="flex flex-col gap-[6px]">
-        <input
+        <Input
           type="text"
           inputMode={inputMode}
           maxLength={maxLength}
@@ -95,10 +95,8 @@ export function TextFieldModal({
             if (error) setError(null);
           }}
           placeholder={placeholder}
-          className={cn(
-            MODAL_INPUT_CLASS,
-            error && "border-[#ff2c20] bg-tone-fff2f1 focus:border-[#ff2c20]",
-          )}
+          aria-invalid={error ? true : undefined}
+          className={MODAL_INPUT_CLASS}
         />
         {error && (
           <p className="text-sm font-medium leading-[20px] text-[#ff2c20]">

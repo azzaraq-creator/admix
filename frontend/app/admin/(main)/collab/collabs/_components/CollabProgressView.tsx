@@ -1,8 +1,7 @@
 "use client";
 
-import { Chip } from "@heroui/react";
+import { Chip, Meter } from "@heroui/react";
 import { ChevronRight } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 
@@ -16,7 +15,6 @@ import {
   COLLAB_TYPE_LABEL,
   ITEM_PREP_LABEL,
 } from "@/lib/adminCollab";
-import { isOptimizable, mediaSrc } from "@/lib/media";
 import type { CollabPhase } from "@/lib/partners";
 import { todayKst } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
@@ -25,6 +23,7 @@ import { collabHref } from "../../_components/collabStage";
 import {
   DayText,
   PhaseChip,
+  TestChip,
   dLabel,
   dayDiff,
 } from "../../_components/collabUi";
@@ -34,12 +33,13 @@ import {
   admixTodosOf,
   dealTurnsOf,
 } from "../../_components/dealTurns";
+import { BrandThumb } from "../../advertisers/_components/CollabAdvertisersListView";
 
 /** "콜라보 진행" 목록 탭 — 계약 · 준비 = 진행 확정 ~ 설치 전, 진행 = 설치 ~ 철수. */
 type ProgressStage = "prepare" | "run";
 const STAGE: Record<ProgressStage, { phase: CollabPhase; empty: string }> = {
-  prepare: { phase: "preparing", empty: "계약 · 준비 중인 콜라보가 없어요." },
-  run: { phase: "running", empty: "진행 중인 콜라보가 없어요." },
+  prepare: { phase: "preparing", empty: "계약 · 준비 중인 콜라보 없음" },
+  run: { phase: "running", empty: "진행 중인 콜라보 없음" },
 };
 
 /** 다른 쪽이 할 차례 — 계약 · 입금의 광고주 · 제휴사 차례 · 제작 중. */
@@ -51,7 +51,7 @@ function waitingOf(deal: CollabDeal | undefined): string[] {
 }
 
 /**
- * "콜라보 진행" 목록 계약 · 준비 / 진행 탭 — 그 단계 콜라보만, 카드마다 admix 할 일을 먼저.
+ * "콜라보 진행" 목록 계약 · 준비 / 진행 탭 — 그 단계 콜라보만, 콜라보 하나가 가로 카드 한 장(한 줄에 하나).
  * 계약 · 준비는 설치일이 가까운 순, 진행은 다음 일정이 가까운 순. 만들 것은 "admix 제작" 메뉴에서 모아 본다.
  */
 export function CollabProgressView({ stage }: { stage: ProgressStage }) {
@@ -83,7 +83,7 @@ export function CollabProgressView({ stage }: { stage: ProgressStage }) {
       ) : (
         <>
           {rows.length ? (
-            <div className="grid grid-cols-1 gap-[16px] xl:grid-cols-2">
+            <div className="flex flex-col gap-[16px]">
               {rows.map((c) => (
                 <ProgressCard
                   key={c.id}
@@ -104,28 +104,6 @@ export function CollabProgressView({ stage }: { stage: ProgressStage }) {
         </>
       )}
     </div>
-  );
-}
-
-/** 브랜드 사진 — 둥근 사각, 없으면 옅은 회색 칸. */
-function BrandThumb({ url, size }: { url: string | null; size: number }) {
-  const src = url ? mediaSrc(url) : null;
-  return (
-    <span
-      className="relative shrink-0 overflow-hidden rounded-[10px] bg-zinc-100"
-      style={{ width: size, height: size }}
-    >
-      {src && (
-        <Image
-          src={src}
-          alt=""
-          fill
-          sizes={`${size}px`}
-          unoptimized={!isOptimizable(src)}
-          className="object-cover"
-        />
-      )}
-    </span>
   );
 }
 
@@ -169,19 +147,45 @@ function MakeChip({ d, className = "mt-[4px]" }: { d: CollabDeal | undefined; cl
   );
 }
 
-/** 이름 · 값 한 줄 — 이름은 고정 폭 회색, 값은 본문 글자. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** 숫자 칸 하나 — 이름 위 · 값 아래(그 아래 D-day · 막대). 옆으로 놓일 땐 칸 사이에 옅은 세로선. */
+function Stat({
+  label,
+  children,
+  sub,
+}: {
+  label: string;
+  children: ReactNode;
+  sub?: ReactNode;
+}) {
   return (
-    <div className="flex items-baseline gap-[12px]">
-      <dt className={cn(LABEL, "w-[76px] shrink-0")}>{label}</dt>
-      <dd className="min-w-0 flex-1 text-black">{children}</dd>
+    <div className="flex min-w-0 flex-col gap-[6px] sm:border-l sm:border-gray-100 sm:px-[16px] sm:first:border-l-0 sm:first:pl-0 xl:px-[20px]">
+      <dt className={LABEL}>{label}</dt>
+      <dd className="flex min-w-0 flex-col gap-[6px]">
+        <span className="flex flex-wrap items-baseline gap-x-[6px] gap-y-[2px] text-[16px] font-semibold text-black">
+          {children}
+        </span>
+        {sub}
+      </dd>
     </div>
   );
 }
 
+/** 몇 곳 중 몇 곳 — 가는 막대. 셀 곳이 없으면 그리지 않는다. */
+function Bar({ value, max, label }: { value: number; max: number; label: string }) {
+  if (max <= 0) return null;
+  return (
+    <Meter aria-label={label} value={Math.min(value, max)} maxValue={max} size="sm" color="accent" className="max-w-[120px]">
+      <Meter.Track>
+        <Meter.Fill />
+      </Meter.Track>
+    </Meter>
+  );
+}
+
 /**
- * 콜라보 한 장 — 머리(브랜드 · 캠페인명 · 단계) → admix 할 일(있을 때만, 회색 칸 하나에 모음) → 이름 · 값 줄 → (계약 · 준비만) 준비할 것.
- * 줄은 그 단계에 필요한 것만 — 계약 · 준비는 설치 · 매장 · admix 제작, 콜라보 진행은 다음 일정 · 매장 · 설치 사진 · 철수.
+ * 콜라보 한 줄(가로 카드) — 왼쪽 브랜드 · 캠페인명 · 단계 | 가운데 숫자 칸 | 오른쪽 admix 할 일 · 기다리는 중.
+ * 계약 · 준비는 아래에 준비할 것을 한 줄로 더한다. 좁은 화면에선 세 칸이 위아래로 쌓인다.
+ * 숫자 칸은 그 단계에 필요한 것만 — 계약 · 준비는 설치 · 철수 · 매장 · admix 제작, 진행은 다음 일정 · 매장 · 설치 사진 · 철수.
  */
 function ProgressCard({
   c,
@@ -204,131 +208,143 @@ function ProgressCard({
   );
   const hasMake = c.items.some((it) => it.prep === "admix");
   const detail = collabHref(c.id);
+  const confirmed = c.counts.confirmed;
 
   return (
     <AdminPanel contentClassName="gap-0">
-      <Link href={detail} className="group flex items-center gap-[12px] pb-[16px]">
-        <BrandThumb url={c.brandImageUrl} size={44} />
-        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-          <span className={LABEL}>
-            {c.brandName} · {COLLAB_TYPE_LABEL[c.type] ?? c.type}
+      <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)_minmax(260px,1.1fr)] xl:items-center xl:gap-[24px]">
+        {/* 브랜드 · 캠페인 — 누르면 상세 */}
+        <Link href={detail} className="group flex min-w-0 items-center gap-[12px]">
+          <BrandThumb brand={{ name: c.brandName, imageUrl: c.brandImageUrl }} size={48} className="rounded-[12px]" />
+          <span className="flex min-w-0 flex-1 flex-col gap-[4px]">
+            <span className={cn(LABEL, "truncate")}>
+              {c.brandName} · {COLLAB_TYPE_LABEL[c.type] ?? c.type}
+            </span>
+            <span className="line-clamp-2 break-keep text-[17px] leading-[24px] font-bold text-black group-hover:underline">
+              {c.title}
+            </span>
+            <span className="flex flex-wrap items-center gap-[6px]">
+              <PhaseChip phase={c.phase} />
+              {c.testUserIds && <TestChip />}
+            </span>
           </span>
-          <span className="truncate text-[16px] font-bold text-black group-hover:underline">
-            {c.title}
-          </span>
-        </span>
-        <PhaseChip phase={c.phase} />
-        <ChevronRight className="size-[18px] shrink-0 text-tone-4a5565" />
-      </Link>
+          <ChevronRight className="size-[18px] shrink-0 text-tone-4a5565 xl:hidden" />
+        </Link>
 
-      {/* admix 할 일 — 카드에서 먼저 볼 것만 한곳에. 줄을 누르면 처리할 상세 탭으로. */}
-      {todos.length > 0 && (
-        <section className="flex flex-col gap-[2px] rounded-[12px] bg-gray-50 p-[6px]">
+        {/* 숫자 칸 — 한 줄에 나란히(휴대폰은 두 칸씩). */}
+        <dl className="grid grid-cols-2 gap-[16px] border-t border-gray-100 pt-[18px] sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:gap-0 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-[24px]">
+          {stage === "prepare" ? (
+            <>
+              <Stat label="설치" sub={<Dday n={dayDiff(today, c.installDate)} />}>
+                <DayText d={c.installDate} />
+              </Stat>
+              <Stat label="철수">
+                <DayText d={c.removalDate} />
+              </Stat>
+              <Stat
+                label="확정 매장"
+                sub={<Bar value={confirmed} max={c.targetStores} label="목표 대비 확정 매장" />}
+              >
+                <span className="whitespace-nowrap">
+                  {confirmed}
+                  <span className="ml-[4px] text-[14px] font-medium text-tone-4a5565">/ 목표 {c.targetStores}곳</span>
+                </span>
+              </Stat>
+              {hasMake && (
+                <Stat label="admix 제작">
+                  <MakeChip d={deal} className="" />
+                </Stat>
+              )}
+            </>
+          ) : (
+            <>
+              <Stat
+                label="다음 일정"
+                sub={p.nextDate ? <Dday n={dayDiff(today, p.nextDate)} /> : undefined}
+              >
+                {p.nextDate ? (
+                  <>
+                    <span className="whitespace-nowrap">{p.nextLabel}</span>
+                    <DayText d={p.nextDate} />
+                  </>
+                ) : (
+                  <span className="font-medium text-disabled">-</span>
+                )}
+              </Stat>
+              <Stat label="진행 매장">{confirmed}곳</Stat>
+              <Stat
+                label="설치 사진"
+                sub={<Bar value={p.installed} max={confirmed} label="설치 사진을 올린 매장" />}
+              >
+                <span className="whitespace-nowrap">
+                  {p.installed}
+                  <span className="ml-[4px] text-[14px] font-medium text-tone-4a5565">/ {confirmed}곳</span>
+                </span>
+              </Stat>
+              <Stat label="철수" sub={<Dday n={dayDiff(today, c.removalDate)} />}>
+                <DayText d={c.removalDate} />
+              </Stat>
+            </>
+          )}
+        </dl>
+
+        {/* admix 할 일 · 기다리는 중 — 줄을 누르면 처리할 상세 탭으로. */}
+        <section className="flex min-w-0 flex-col gap-[2px] rounded-[14px] bg-gray-50 p-[6px]">
           <span className="flex items-center gap-[6px] px-[10px] pt-[6px] pb-[2px]">
             <span className="text-[13px] font-semibold text-tone-4a5565">admix 할 일</span>
-            <Chip
-              size="sm"
-              aria-label={`${todos.length}건`}
-              className="h-[18px] min-w-[18px] justify-center rounded-full bg-primary-400 px-[5px] text-[11px] leading-none font-bold text-white"
-            >
-              {todos.length}
-            </Chip>
+            {todos.length > 0 && (
+              <Chip
+                size="sm"
+                aria-label={`${todos.length}건`}
+                className="h-[18px] min-w-[18px] justify-center rounded-full bg-primary-400 px-[5px] text-[11px] leading-none font-bold text-white"
+              >
+                {todos.length}
+              </Chip>
+            )}
           </span>
-          {todos.map((t) => (
-            <Link
-              key={t.text}
-              href={`${detail}?tab=${t.tab}`}
-              className="flex items-center gap-[8px] rounded-[8px] px-[10px] py-[7px] transition-colors hover:bg-gray-100"
-            >
-              <span className="min-w-0 flex-1 text-[15px] font-semibold text-black">{t.text}</span>
-              <span className="shrink-0 text-[13px] text-tone-4a5565">{TODO_TAB_LABEL[t.tab]}</span>
-              <ChevronRight className="size-[14px] shrink-0 text-tone-4a5565" />
-            </Link>
-          ))}
-        </section>
-      )}
-
-      {/* 나머지는 이름 · 값 한 줄씩 — 큰 숫자 칸을 늘어놓지 않는다. */}
-      <dl
-        className={cn(
-          "flex flex-col gap-[10px] py-[16px] text-[15px]",
-          !todos.length && "border-t border-gray-100",
-          stage === "run" && "pb-0",
-        )}
-      >
-        {stage === "prepare" ? (
-          <>
-            <Row label="설치">
-              <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
-                <span className="font-semibold text-black">
-                  <DayText d={c.installDate} />
-                </span>
-                <Dday n={dayDiff(today, c.installDate)} />
-              </span>
-            </Row>
-            <Row label="매장">
-              확정 <b className="font-semibold text-black">{c.counts.confirmed}</b>
-              <span className="text-tone-4a5565"> / 목표 {c.targetStores}곳</span>
-            </Row>
-            {hasMake && (
-              <Row label="admix 제작">
-                <MakeChip d={deal} className="" />
-              </Row>
-            )}
-          </>
-        ) : (
-          <>
-            <Row label="다음 일정">
-              {p.nextDate ? (
-                <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
-                  <span className="font-semibold text-black">
-                    {p.nextLabel} · <DayText d={p.nextDate} />
-                  </span>
-                  <Dday n={dayDiff(today, p.nextDate)} />
-                </span>
-              ) : (
-                "-"
-              )}
-            </Row>
-            <Row label="매장">
-              진행 <b className="font-semibold text-black">{c.counts.confirmed}</b>곳
-            </Row>
-            {c.counts.confirmed > 0 && (
-              <Row label="설치 사진">
-                {p.installed}/{c.counts.confirmed}곳
-              </Row>
-            )}
-            <Row label="철수">
-              <DayText d={c.removalDate} />
-            </Row>
-          </>
-        )}
-        {waiting.length > 0 && (
-          <Row label="기다리는 중">
-            <span className="flex flex-col gap-[2px] text-tone-4a5565">
+          {todos.length ? (
+            todos.map((t) => (
+              <Link
+                key={t.text}
+                href={`${detail}?tab=${t.tab}`}
+                className="flex items-center gap-[8px] rounded-[8px] px-[10px] py-[6px] transition-colors hover:bg-gray-100"
+              >
+                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-black">{t.text}</span>
+                <span className="shrink-0 text-[12px] text-tone-4a5565">{TODO_TAB_LABEL[t.tab]}</span>
+                <ChevronRight className="size-[14px] shrink-0 text-tone-4a5565" />
+              </Link>
+            ))
+          ) : (
+            <span className="px-[10px] py-[6px] text-[14px] text-disabled">없음</span>
+          )}
+          {waiting.length > 0 && (
+            <span className="flex flex-col gap-[2px] border-t border-gray-100 px-[10px] pt-[8px] pb-[4px] text-[13px] text-tone-4a5565">
+              <span className="font-semibold">기다리는 중</span>
               {waiting.map((w) => (
                 <span key={w}>{w}</span>
               ))}
             </span>
-          </Row>
-        )}
-      </dl>
+          )}
+        </section>
+      </div>
 
-      {/* 준비할 것은 설치 전까지만 — 진행 중엔 이미 끝난 일이다. */}
+      {/* 준비할 것은 설치 전까지만 — 진행 중엔 이미 끝난 일이다. 항목을 옆으로 잇는다. */}
       {stage === "prepare" && (
-        <section className="flex flex-col gap-[10px] border-t border-gray-100 pt-[16px]">
-          <span className={LABEL}>준비할 것</span>
+        <section className="mt-[18px] flex flex-col gap-[10px] border-t border-gray-100 pt-[16px] md:flex-row md:items-start md:gap-[16px]">
+          <span className={cn(LABEL, "shrink-0 md:w-[72px] md:pt-[6px]")}>준비할 것</span>
           {items.length ? (
-            <ul className="flex flex-col gap-[8px]">
+            <ul className="flex min-w-0 flex-1 flex-wrap gap-[8px]">
               {items.map((it) => (
                 <li
                   key={it.label}
-                  className="flex items-center gap-[10px] text-[15px]"
+                  className="flex max-w-full items-center gap-[8px] rounded-[12px] bg-gray-50 py-[5px] pr-[6px] pl-[12px] text-[14px]"
                 >
                   <span className="shrink-0 font-semibold text-black">{it.label}</span>
-                  <span className="min-w-0 flex-1 truncate text-tone-4a5565">
-                    {it.note}
-                  </span>
+                  {it.note && (
+                    <span className="max-w-[240px] truncate text-tone-4a5565" title={it.note}>
+                      {it.note}
+                    </span>
+                  )}
                   <Chip
                     size="sm"
                     variant="soft"
@@ -341,7 +357,7 @@ function ProgressCard({
               ))}
             </ul>
           ) : (
-            <span className="text-[15px] text-tone-4a5565">진행 항목이 없어요.</span>
+            <span className="text-[14px] text-tone-4a5565 md:pt-[6px]">진행 항목 없음</span>
           )}
         </section>
       )}

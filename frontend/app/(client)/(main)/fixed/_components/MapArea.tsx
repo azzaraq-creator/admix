@@ -1,6 +1,13 @@
 "use client";
 
-import { Card, Chip, Drawer, ScrollShadow, Switch } from "@heroui/react";
+import {
+  Button,
+  Card,
+  Chip,
+  Drawer,
+  ScrollShadow,
+  Switch,
+} from "@heroui/react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -343,8 +350,9 @@ export function MapArea({
       if (!layersBoxRef.current?.contains(e.target as Node))
         setLayersOpen(false);
     };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    // 캡처 단계 — HeroUI 버튼은 pointerdown 전파를 막아 버블 단계 document 까지 오지 않는다.
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
   }, [layersOpen]);
 
   // 실시간 범례(PC) — 실시간 정보 버튼 밑에 띄운다. 모바일은 띄우지 않는다.
@@ -445,15 +453,15 @@ export function MapArea({
         {(crowd || traffic) && (
           // 실시간 정보(실시간 인구·흑백·장소명·도로 현황) — 자주 쓰지 않아 지도 오른쪽 위 버튼 하나로 접어 둔다.
           // 켜진 수를 작은 숫자로. 창 밖을 누르면 닫는다.
-          <button
+          <Button
             ref={layersButtonRef}
-            type="button"
+            variant="ghost"
             data-tour="map-realtime"
-            onClick={() => setLayersOpen((v) => !v)}
+            onPress={() => setLayersOpen((v) => !v)}
             aria-expanded={layersShown}
             aria-label="실시간 정보 (서울)"
             // 모바일은 지도가 좁아 아이콘만(30px 원) — 켜진 수는 오른쪽 위 작은 숫자, 이름은 펼친 창 맨 위에.
-            className="relative flex h-[30px] items-center gap-[6px] rounded-[12px] border-[0.5px] border-white/40 bg-surface/60 pr-[12px] pl-[10px] max-sm:w-[30px] max-sm:justify-center max-sm:p-0 text-[12px] font-semibold text-zinc-900 shadow-[0px_4px_16px_rgba(0,0,0,0.14)] backdrop-blur-[6px] backdrop-saturate-[1.8]"
+            className="relative flex h-[30px] w-auto transform-none items-center gap-[6px] rounded-[12px] border-[0.5px] border-white/40 bg-surface/60 pr-[12px] pl-[10px] max-sm:w-[30px] max-sm:justify-center max-sm:p-0 text-[12px] leading-[inherit] font-semibold whitespace-normal text-zinc-900 shadow-[0px_4px_16px_rgba(0,0,0,0.14)] backdrop-blur-[6px] backdrop-saturate-[1.8]"
           >
             {/* 아이콘 모양은 public/icons/layer.svg — 글자색으로 칠한다. */}
             <span
@@ -472,11 +480,11 @@ export function MapArea({
             )}
             <ChevronDownIcon
               className={cn(
-                "size-[12px] shrink-0 transition-transform max-sm:hidden",
+                "m-0 size-[12px] shrink-0 transition-transform max-sm:hidden",
                 layersShown && "rotate-180",
               )}
             />
-          </button>
+          </Button>
         )}
         {(crowd || traffic) && layersShown && (
           <div
@@ -539,7 +547,7 @@ export function MapArea({
                   {crowd.loading
                     ? "서울시 실시간 혼잡도를 불러오는 중…"
                     : crowd.places.length === 0
-                      ? "이 지역엔 서울시 주요 장소가 없어요"
+                      ? "이 지역엔 서울시 주요 장소 없음"
                       : "서울시 주요 장소 실시간 혼잡도 · 5분마다 갱신"}
                 </span>
               </>
@@ -551,7 +559,7 @@ export function MapArea({
                   {traffic.loading
                     ? "서울시 도로 현황을 불러오는 중…"
                     : traffic.links.length === 0
-                      ? "이 지역엔 서울시 도로 정보가 없어요"
+                      ? "이 지역엔 서울시 도로 정보 없음"
                       : "서울시 실시간 도로 소통(주요 도로) · 5분마다 갱신"}
                 </span>
               </>
@@ -857,17 +865,18 @@ function CrowdPlaceHeader({
           )}
         </span>
       </div>
-      <button
-        type="button"
-        onClick={onClose}
+      <Button
+        variant="ghost"
+        isIconOnly
+        onPress={onClose}
         aria-label="닫기"
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-[13px] text-zinc-600 dark:text-[#b4b5bf] hover:bg-zinc-100",
+          "flex shrink-0 transform-none items-center justify-center rounded-[13px] bg-transparent text-zinc-600 dark:text-[#b4b5bf] hover:bg-zinc-100",
           large ? "-mr-[6px] size-[32px]" : "-mt-[2px] -mr-[4px] size-[24px]",
         )}
       >
-        <XIcon className={large ? "size-[20px]" : "size-[16px]"} />
-      </button>
+        <XIcon className={large ? "m-0 size-[20px]" : "m-0 size-[16px]"} />
+      </Button>
     </div>
   );
 }
@@ -883,7 +892,7 @@ function CrowdPlaceBody({ code }: { code: string }) {
   if (isError || !data)
     return (
       <p className="text-[12px] text-zinc-600 dark:text-[#b4b5bf]">
-        지하철·버스 승하차를 불러오지 못했어요.
+        지하철·버스 승하차 불러오기 실패
       </p>
     );
   return <CrowdTransitSections data={data} />;

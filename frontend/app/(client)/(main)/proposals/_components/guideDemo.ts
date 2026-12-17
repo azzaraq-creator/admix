@@ -187,7 +187,7 @@ export const GUIDE_DEMO_PROPOSAL_DETAIL: ProposalDetail = {
       category: "전광판/빌보드",
       ooh_type: "OOH",
       description:
-        "강남역 11번 출구 앞 사거리 건물 옥상의 대형 빌보드예요. (가이드용 예시 매체)",
+        "강남역 11번 출구 앞 사거리 건물 옥상의 대형 빌보드입니다. (가이드용 예시 매체)",
       plans: [
         plan(1, "기본 상품", 15_000_000, 1_200_000),
         plan(2, "프리미엄 상품 (야간 조명 연장)", 22_000_000, 1_200_000),
@@ -200,7 +200,7 @@ export const GUIDE_DEMO_PROPOSAL_DETAIL: ProposalDetail = {
       category: "지하철",
       ooh_type: "DOOH",
       description:
-        "신논현역 대합실의 와이드 DID예요. 출퇴근 시간 유동인구가 많아요. (가이드용 예시 매체)",
+        "신논현역 대합실의 와이드 DID입니다. 출퇴근 시간 유동인구가 많습니다. (가이드용 예시 매체)",
       plans: [
         {
           ...plan(1, "영상 15초", 8_000_000, null),
@@ -219,7 +219,7 @@ export const GUIDE_DEMO_PROPOSAL_DETAIL: ProposalDetail = {
       region: "서울 성동구",
       ooh_type: "DOOH",
       description:
-        "성수 연무장길 카페 거리의 미디어월이에요. (가이드용 예시 매체)",
+        "성수 연무장길 카페 거리의 미디어월입니다. (가이드용 예시 매체)",
       plans: [
         plan(1, "기본 상품", 12_000_000, 800_000),
         plan(2, "주말 집중 상품", 9_000_000, 800_000),

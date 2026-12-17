@@ -119,7 +119,7 @@ export function MediaOptionsPriceBox({
   const totals = mediaOptionTotals(vm, value);
 
   return (
-    <div className="flex w-full flex-col gap-[8px] rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 px-[12px] py-[10px]">
+    <div className="fields-on-gray flex w-full flex-col gap-[8px] rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 px-[12px] py-[10px]">
       {totals.plan && (
         <>
           <div className={ROW}>

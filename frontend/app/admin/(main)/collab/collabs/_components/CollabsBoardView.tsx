@@ -269,7 +269,7 @@ function AllCollabs({
         idKey="id"
         useSearch={false}
         pageSize={Math.max(data.length, 1)}
-        emptyMessage="진행 중인 콜라보가 없어요."
+        emptyMessage="진행 중인 콜라보 없음"
         onRowClick={(c) => router.push(collabHref(c.id))}
       />
     </div>

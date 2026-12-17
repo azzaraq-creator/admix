@@ -74,32 +74,32 @@ const TOUR_STEPS: TourStep[] = [
     id: "empty",
     target: "favorites-empty",
     title: "하트로 관심 매체 담기",
-    body: "AI 믹시나 매체 찾기에서 마음에 드는 매체의 하트를 누르면 여기에 모여요.",
+    body: "AI 믹시나 매체 찾기에서 마음에 드는 매체의 하트를 누르면 여기에 모입니다.",
     radius: 22,
   },
   {
     id: "search",
     target: "favorites-search",
     title: "검색·필터·정렬",
-    body: "매체명·주소로 찾고, 지역·카테고리·가격으로 거르고, 최근에 담은 순이나 가격 순으로 정렬해요.",
+    body: "매체명·주소로 찾고, 지역·카테고리·가격으로 거르고, 최근에 담은 순이나 가격 순으로 정렬합니다.",
     radius: 20,
   },
   {
     id: "pick",
     target: ["favorites-card", "favorites-row"],
     title: "매체 고르기",
-    body: "카드 왼쪽 위의 '선택'을 눌러 여러 매체를 골라요. 카드를 누르면 매체 정보를 볼 수 있어요.",
+    body: "카드 왼쪽 위의 '선택'을 눌러 여러 매체를 고릅니다. 카드를 누르면 매체 정보를 볼 수 있습니다.",
     mobileBody:
-      "사진 위 체크박스로 여러 매체를 골라요. 줄을 누르면 매체 정보를 볼 수 있어요.",
+      "사진 위 체크박스로 여러 매체를 고릅니다. 줄을 누르면 매체 정보를 볼 수 있습니다.",
     radius: 22,
   },
   {
     id: "bar",
     target: "favorites-bar",
     title: "골라서 한 번에 기획안에 담기",
-    body: "고른 매체의 개수와 총 광고비·제작비를 보고, 기획안에 한 번에 담아요. 관심 매체에서 빼는 것도 여기서 해요.",
+    body: "고른 매체의 개수와 총 광고비·제작비를 보고, 기획안에 한 번에 담습니다. 관심 매체에서 빼는 것도 여기서 합니다.",
     mobileBody:
-      "아래 바를 누르면 총 광고비·제작비를 보고, 기획안에 한 번에 담거나 관심 취소할 수 있어요.",
+      "아래 바를 누르면 총 광고비·제작비를 보고, 기획안에 한 번에 담거나 관심 취소할 수 있습니다.",
     radius: 28,
   },
 ];
@@ -210,11 +210,11 @@ export function FavoritesView({ member }: { member: boolean }) {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     removeFavorites.mutate(selectedIds, {
-      onSuccess: () => removed(`관심 매체에서 ${count}개를 뺐어요`),
+      onSuccess: () => removed(`관심 매체에서 ${count}개 빼기 완료`),
       onError: () =>
         toastError(
-          "관심 매체에서 빼지 못했어요",
-          "잠시 후 다시 시도해 주세요.",
+          "관심 매체에서 빼기 실패",
+          "잠시 후 다시 시도해 주시기 바랍니다.",
         ),
     });
     setPicked([]);
@@ -373,8 +373,8 @@ export function FavoritesView({ member }: { member: boolean }) {
         </SkeletonLoading>
       ) : isGuest ? (
         <EmptyBox
-          title="로그인하고 관심 매체를 모아 보세요"
-          description="마음에 드는 매체에 하트를 누르면 여기에 모여요."
+          title="로그인 후 관심 매체 모으기"
+          description="마음에 드는 매체에 하트를 누르면 여기에 모입니다."
           action={
             <Button
               variant="primary"
@@ -389,8 +389,8 @@ export function FavoritesView({ member }: { member: boolean }) {
         noFavorites ? (
           <EmptyBox
             tour="favorites-empty"
-            title="아직 관심 매체가 없어요"
-            description="AI 믹시나 매체 찾기에서 마음에 드는 매체에 하트를 눌러 보세요."
+            title="관심 매체 없음"
+            description="AI 믹시나 매체 찾기에서 마음에 드는 매체에 하트를 누르시기 바랍니다."
             action={
               <div className="mt-[8px] flex flex-wrap justify-center gap-[8px]">
                 <Button
@@ -412,8 +412,8 @@ export function FavoritesView({ member }: { member: boolean }) {
           />
         ) : (
           <EmptyBox
-            title="조건에 맞는 관심 매체가 없어요"
-            description="다른 검색어를 입력하거나 필터를 바꿔 보세요."
+            title="조건에 맞는 관심 매체 없음"
+            description="다른 검색어를 입력하거나 필터를 바꾸시기 바랍니다."
             action={
               <Button
                 variant="outline"
@@ -692,7 +692,7 @@ function MobileSelectionSheet({
             없으면 먼저 고르라는 안내만(화살표 없이 흐리게). */}
         {none ? (
           <span className="shrink-0 pr-[4px] text-[12px] font-medium text-white/50">
-            매체를 선택해 주세요
+            매체 선택 필요
           </span>
         ) : (
           <span className="flex shrink-0 items-center gap-[2px] pr-[2px] text-[13px] font-semibold text-white">

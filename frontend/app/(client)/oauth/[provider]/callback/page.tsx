@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
@@ -71,13 +72,13 @@ function OAuthCallback() {
       {failed ? (
         <>
           <p>{label} 로그인에 실패했습니다.</p>
-          <button
-            type="button"
-            onClick={() => router.replace("/")}
-            className="rounded-[21px] bg-primary px-[24px] py-[12px] text-white"
+          {/* 글자 크기 · 줄 높이는 바깥(16px)을 그대로 따르고, 곡률 !는 새 UI의 .button 곡률(12px)에 덮이지 않게. */}
+          <Button
+            onPress={() => router.replace("/")}
+            className="h-auto transform-none rounded-[21px] bg-primary px-[24px] py-[12px] text-[length:inherit] leading-[inherit] text-white"
           >
             홈으로
-          </button>
+          </Button>
         </>
       ) : (
         <p>{label} 로그인 처리 중...</p>

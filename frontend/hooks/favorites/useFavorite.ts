@@ -45,14 +45,14 @@ export function useFavorite(
     onSuccess: (_data, next) => {
       if (notifyName == null) return;
       // 담으면 초록 동그라미 "+", 빼면 빨간 동그라미 "-".
-      if (next) added(`${label}에 담았어요`, notifyName);
-      else removed(`${label}에서 뺐어요`, notifyName);
+      if (next) added(`${label}에 담기 완료`, notifyName);
+      else removed(`${label}에서 빼기 완료`, notifyName);
     },
     onError: (_err, next, ctx) => {
       qc.setQueryData(favoritesKeys.ids(), ctx?.prev);
       error(
-        next ? `${label}에 담지 못했어요` : `${label}에서 빼지 못했어요`,
-        "잠시 후 다시 시도해 주세요.",
+        next ? `${label}에 담지 못했습니다` : `${label}에서 빼지 못했습니다`,
+        "잠시 후 다시 시도해 주시기 바랍니다.",
       );
     },
     onSettled: () => {
@@ -62,7 +62,7 @@ export function useFavorite(
 
   const setLiked = (next: boolean) => {
     if (!me) {
-      blocked(`로그인 후 ${label}에 담을 수 있어요`);
+      blocked(`로그인 후 ${label}에 담기 가능`);
       return;
     }
     mutation.mutate(next);

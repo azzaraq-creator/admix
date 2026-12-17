@@ -157,10 +157,10 @@ function CancelRequestButton({ doc }: { doc: Doc }) {
   const { success } = useSonner();
   const run = async () => {
     const ok = await confirm({
-      title: "의뢰를 취소할까요?",
+      title: "의뢰를 취소하시겠습니까?",
       description: doc.advertiser
-        ? "취소하면 되돌릴 수 없어요. 내용은 그대로 남고, 광고주 화면에도 취소로 보여요."
-        : "취소하면 되돌릴 수 없어요. 내용은 그대로 남아요.",
+        ? "취소하면 되돌릴 수 없습니다. 내용은 그대로 남고, 광고주 화면에도 취소로 보입니다."
+        : "취소하면 되돌릴 수 없습니다. 내용은 그대로 남습니다.",
       cancelText: "닫기",
       confirmText: "의뢰 취소",
       destructive: true,
@@ -168,10 +168,10 @@ function CancelRequestButton({ doc }: { doc: Doc }) {
     if (!ok) return;
     try {
       await cancel.mutateAsync(doc.id);
-      success("의뢰를 취소했어요.");
+      success("의뢰 취소 완료");
     } catch (err) {
       await alert({
-        title: "의뢰를 취소하지 못했어요",
+        title: "의뢰 취소 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -202,10 +202,10 @@ function UnconfirmButton({ doc, onDone }: { doc: Doc; onDone: () => void }) {
   const { success } = useSonner();
   const run = async () => {
     const ok = await confirm({
-      title: "확정을 취소할까요?",
+      title: "확정을 취소하시겠습니까?",
       description: doc.advertiser
-        ? "확정 전으로 돌아가요.\n기획안을 다시 고치거나 확정할 수 있어요.\n광고주 화면에서도 확정이 풀려요."
-        : "확정 전으로 돌아가요.\n기획안을 다시 고치거나 확정할 수 있어요.",
+        ? "확정 전으로 돌아갑니다.\n기획안을 다시 고치거나 확정할 수 있습니다.\n광고주 화면에서도 확정이 풀립니다."
+        : "확정 전으로 돌아갑니다.\n기획안을 다시 고치거나 확정할 수 있습니다.",
       cancelText: "닫기",
       confirmText: "확정 취소",
       destructive: true,
@@ -214,10 +214,10 @@ function UnconfirmButton({ doc, onDone }: { doc: Doc; onDone: () => void }) {
     try {
       await unconfirm.mutateAsync(doc.id);
       onDone();
-      success("확정을 취소했어요.");
+      success("확정 취소 완료");
     } catch (err) {
       await alert({
-        title: "확정을 취소하지 못했어요",
+        title: "확정 취소 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -552,7 +552,7 @@ function DocPaper({
         `${doc.code} ${confirmed ? "확정 기획안" : round && planDoc ? docNameOf(round) : "콜라보 의뢰서"}.pdf`,
       );
     } catch (err) {
-      error("PDF를 만들지 못했어요", extractApiError(err));
+      error("PDF 만들기 실패", extractApiError(err));
     } finally {
       setPdfBusy(false);
     }
@@ -764,7 +764,7 @@ function DocPaper({
           {!content && !!doc.schedule?.leftToAdmix?.length && (
             <Note>
               광고주가 비워 보낸 칸 · {doc.schedule.leftToAdmix.map((k) => LEFT_TO_ADMIX_LABEL[k] ?? k).join(" · ")} — 화면이
-              추천 값으로 채워 보냈어요. 기획안에서 정해 주세요.
+              추천 값으로 채워 보냈습니다. 기획안에서 정해 주시기 바랍니다.
             </Note>
           )}
         </DocSection>
@@ -830,8 +830,8 @@ function DocPaper({
           />
           {hasAdmixMake && (
             <Note>
-              admix 제작 대행 항목이 있어요 — 제작 비용은 콜라보 비용과
-              따로 견적을 안내해요.
+              admix 제작 대행 항목이 있습니다 — 제작 비용은 콜라보 비용과
+              따로 견적을 안내합니다.
             </Note>
           )}
         </DocSection>
@@ -890,7 +890,7 @@ function DocPaper({
                   onOpenChange={setPreviewOpen}
                   onError={(err) =>
                     error(
-                      "첨부 파일을 받지 못했어요",
+                      "첨부 파일 받기 실패",
                       extractApiError(err),
                     )
                   }
@@ -982,9 +982,9 @@ function DocPaper({
             {!confirmed && (
               <Note>
                 {doc.estimate.negotiable > 0 &&
-                  `금액 협의 매장 ${doc.estimate.negotiable}곳이 있어 '+@'로 표시했어요. `}
+                  `금액 협의 매장 ${doc.estimate.negotiable}곳이 있어 '+@'로 표시했습니다. `}
                 최종 비용은 확정 매장 금액 합계로 정해지고, 공간 임대료는
-                따로 없어요.
+                따로 없습니다.
               </Note>
             )}
           </DocSection>
@@ -1000,18 +1000,18 @@ function DocPaper({
                   doc.schedule.recommendedStart
                     ? `(${mdw(doc.schedule.recommendedStart)} 이후 시작 권장)`
                     : ""
-                }를 보고 권한 날짜보다 일찍 진행하기로 했어요.`}
+                }를 보고 권한 날짜보다 일찍 진행하기로 했습니다.`}
               >
-                일정이 밀려도 admix에 책임을 묻지 않을게요.
+                일정이 밀려도 admix에 책임을 묻지 않겠습니다.
               </AgreedCheck>
             )}
             {/* 빠듯함 안내도 확정 기획안엔 없다(11-26 사용자 "이거 없애줘"). */}
             {tightNote && !confirmed && (
               <Note>
-                제작 항목이 있는데 준비 기간이 영업일 {prepDays}일이에요 —
-                제작은 보통 약 {MAKE_DAYS}일 걸려 빠듯할 수 있어요.
-                광고주도 보낼 때 같은 안내를 봤어요.
-                {admixTalk && " admix 제작은 일정을 광고주와 협의해 주세요."}
+                제작 항목이 있는데 준비 기간이 영업일 {prepDays}일입니다 —
+                제작은 보통 약 {MAKE_DAYS}일 걸려 빠듯할 수 있습니다.
+                광고주도 보낼 때 같은 안내를 봤습니다.
+                {admixTalk && " admix 제작은 일정을 광고주와 협의해 주시기 바랍니다."}
               </Note>
             )}
           </DocSection>
@@ -1034,14 +1034,14 @@ function DocPaper({
             <AgreedCheck
               note={
                 // 어드민이 대신 확정(11-27) — 광고주가 누른 확인이 아니라는 걸 아래에 적는다.
-                doc.confirmedBy === "admix" ? "광고주에게 확정을 받아 admix가 대신 확정했어요." : undefined
+                doc.confirmedBy === "admix" ? "광고주에게 확정을 받아 admix가 대신 확정했습니다." : undefined
               }
             >
-              {docNameOf(confirmed.v)}으로 확정했어요.
+              {docNameOf(confirmed.v)}으로 확정했습니다.
             </AgreedCheck>
           ) : (
             <AgreedCheck>
-              {planDoc ? "내용을 확인했어요. 이대로 보낼게요." : "내용을 확인했어요. 이대로 의뢰할게요."}
+              {planDoc ? "내용을 확인했습니다. 이대로 보내겠습니다." : "내용을 확인했습니다. 이대로 의뢰하겠습니다."}
             </AgreedCheck>
           )}
           <p className="text-base font-semibold">
@@ -1365,7 +1365,7 @@ function PlanFileRow({ docId, file }: { docId: string; file: PlanFile }) {
         isOpen={open}
         onOpenChange={setOpen}
         onError={(err) =>
-          error("첨부 파일을 받지 못했어요", extractApiError(err))
+          error("첨부 파일 받기 실패", extractApiError(err))
         }
       />
     </div>

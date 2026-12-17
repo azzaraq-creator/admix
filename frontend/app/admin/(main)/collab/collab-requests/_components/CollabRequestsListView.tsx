@@ -23,6 +23,7 @@ import { COURSE, estimateText } from "@/lib/advertiserPreview";
 
 import { CollabPageHead, NewMark, SimplePager } from "../../_components/collabUi";
 import { BrandThumb } from "../../advertisers/_components/CollabAdvertisersListView";
+import { IndustryPresetsButton } from "./IndustryPresetsDialog";
 import { ReadyToRecruitPanel } from "./ReadyToRecruit";
 
 type Row = AdminAdvCollabRequest & { no: string };
@@ -232,11 +233,12 @@ export function CollabRequestsListView() {
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
       {/* 안내 문구는 뺐다(11-26 사용자: "없애줘"). */}
       <CollabPageHead title="콜라보 의뢰">
+        <IndustryPresetsButton />
         {/* 의뢰서 작성(103, 11-27 사용자) — 광고주가 전화로 부탁할 때처럼 admix가 대신 써서 올린다. */}
         <Button
           variant="primary"
-          size="sm"
           onPress={() => router.push(`${advRequestHref("new")}`)}
+          className="font-semibold"
         >
           <Plus className="size-[16px]" />
           의뢰서 작성

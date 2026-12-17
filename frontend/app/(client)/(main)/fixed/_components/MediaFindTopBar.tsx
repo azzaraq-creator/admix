@@ -284,7 +284,7 @@ export function MediaFindTopBar({
               placeholder={
                 oneRow && isNarrow
                   ? `${subject}명·지역·주소 검색`
-                  : `${subject}명, 지역, 주소로 검색해 보세요`
+                  : `${subject}명, 지역, 주소로 검색`
               }
               className="min-w-0"
             />

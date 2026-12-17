@@ -1,3 +1,5 @@
+import { Button } from "@heroui/react";
+
 import { MediaThumbnail } from "@/components/common/MediaThumbnail";
 import { FolderPlusIcon, Logo } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -95,17 +97,16 @@ export function MediaItem({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onAddProposal?.();
-            }}
+          {/* HeroUI 버튼은 누름을 카드(onClick)로 올리지 않아 카드 선택이 같이 돌지 않는다. */}
+          <Button
+            isIconOnly
+            variant="ghost"
+            onPress={() => onAddProposal?.()}
             aria-label="기획안 담기"
-            className="flex shrink-0 items-center justify-center rounded-[15px] border border-tone-d3d4d6 p-[8px] text-black transition-colors hover:bg-gray-100"
+            className="flex size-auto shrink-0 items-center justify-center rounded-[15px] border border-tone-d3d4d6 bg-transparent p-[8px] text-black transition-colors transform-none hover:bg-gray-100 [&_svg]:m-0"
           >
             <FolderPlusIcon className="size-[20px]" />
-          </button>
+          </Button>
         </div>
       </div>
     </div>

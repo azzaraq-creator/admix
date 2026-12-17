@@ -201,9 +201,9 @@ function MemberDetail({ member }: { member: AdminPartnerMember }) {
     if (!member.partnerCode) return;
     try {
       await copyText(member.partnerCode);
-      success("고유번호를 복사했어요.", member.partnerCode);
+      success("고유번호 복사 완료", member.partnerCode);
     } catch {
-      error("복사하지 못했어요.");
+      error("복사 실패");
     }
   };
 
@@ -283,7 +283,7 @@ function LoginLogSection({ memberId }: { memberId: string }) {
         <LoadingState />
       ) : items.length === 0 ? (
         <p className="rounded-[14px] bg-gray-50 px-[16px] py-[18px] text-center text-sm text-disabled">
-          아직 로그인 기록이 없어요.
+          로그인 기록 없음
         </p>
       ) : (
         <div className="flex flex-col rounded-[14px] bg-gray-50 px-[16px] py-[4px]">
@@ -378,7 +378,7 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
       setReason("");
     } catch (err) {
       await alert({
-        title: "처리하지 못했어요",
+        title: "처리 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -387,23 +387,23 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
 
   const verify = async () => {
     const ok = await confirm({
-      title: "사업자 인증을 마칠까요?",
+      title: "사업자 인증을 마치시겠습니까?",
       description: hasFile
-        ? "올린 사업자등록증을 확인했다면 인증 완료로 바꿔요."
-        : "아직 올린 등록증 파일이 없어요. 실물을 확인했다면 인증 완료로 바꿔요.",
+        ? "올린 사업자등록증을 확인했다면 인증 완료로 바꿉니다."
+        : "아직 올린 등록증 파일이 없습니다. 실물을 확인했다면 인증 완료로 바꿉니다.",
       confirmText: "인증 완료",
     });
-    if (ok) await run("verify", "사업자 인증을 마쳤어요.");
+    if (ok) await run("verify", "사업자 인증 완료");
   };
   const reset = async () => {
     const ok = await confirm({
-      title: "인증 상태를 되돌릴까요?",
+      title: "인증 상태를 되돌리시겠습니까?",
       description: hasFile
-        ? "검토 대기로 돌아가요."
-        : "미등록으로 돌아가요. 이미 동의한 협약은 그대로예요.",
+        ? "검토 대기로 돌아갑니다."
+        : "미등록으로 돌아갑니다. 이미 동의한 협약은 그대로입니다.",
       confirmText: "되돌리기",
     });
-    if (ok) await run("reset", "인증 상태를 되돌렸어요.");
+    if (ok) await run("reset", "인증 상태 되돌리기 완료");
   };
 
   /** 관리자가 받은 등록증을 대신 올린다(11-19 사용자) — 검토 대기가 되고, 확인한 뒤 인증 완료를 누른다. */
@@ -411,17 +411,17 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
     if (!file) return;
     if (file.size > BIZ_FILE_MAX) {
       await alert({
-        title: "파일이 너무 커요",
-        description: "10MB 이하 파일만 올릴 수 있어요.",
+        title: "파일 용량 초과",
+        description: "10MB 이하 파일만 올릴 수 있습니다.",
         confirmText: "확인",
       });
       return;
     }
     if (status === "verified") {
       const ok = await confirm({
-        title: "등록증 파일을 바꿀까요?",
+        title: "등록증 파일을 바꾸시겠습니까?",
         description:
-          "인증을 마친 회원이에요. 파일을 바꾸면 검토 대기로 돌아가요. 확인한 뒤 인증 완료를 다시 눌러 주세요.",
+          "인증을 마친 회원입니다. 파일을 바꾸면 검토 대기로 돌아갑니다. 확인한 뒤 인증 완료를 다시 눌러 주시기 바랍니다.",
         confirmText: "바꾸기",
       });
       if (!ok) return;
@@ -429,12 +429,12 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
     try {
       await upload.mutateAsync({ id: member.id, file });
       success(
-        "등록증을 올렸어요.",
-        "파일을 확인했다면 인증 완료를 눌러 주세요.",
+        "등록증 올리기 완료",
+        "파일을 확인했다면 인증 완료를 눌러 주시기 바랍니다.",
       );
     } catch (err) {
       await alert({
-        title: "올리지 못했어요",
+        title: "올리기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -450,7 +450,7 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
       );
     } catch (err) {
       await alert({
-        title: "파일을 열지 못했어요",
+        title: "파일 열기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -521,7 +521,7 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
             </span>
           ) : (
             <span className="flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[6px]">
-              <span className="text-disabled">올린 파일이 없어요</span>
+              <span className="text-disabled">올린 파일 없음</span>
               <Button
                 size="sm"
                 variant="secondary"
@@ -603,7 +603,7 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
             fullWidth
             rows={2}
             aria-label="반려 사유"
-            placeholder="반려 사유(제휴사에게 보여요) 예: 사진이 흐려 사업자번호가 보이지 않아요."
+            placeholder="반려 사유(제휴사에게 보임) 예: 사진이 흐려 사업자번호가 보이지 않습니다."
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
@@ -615,7 +615,7 @@ function BizSection({ member }: { member: AdminPartnerMember }) {
               onPress={() =>
                 run(
                   "reject",
-                  "반려했어요.",
+                  "반려 완료",
                   undefined,
                   reason.trim() || undefined,
                 )
@@ -712,13 +712,13 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
     const ok = await confirm(
       kind === "terminate"
         ? {
-            title: "협약을 해지할까요?",
-            description: `오늘 ${dotDay(today)}까지 유효해요. ${dotDay(tomorrow)} 00:00부터 협약이 끝나요. 이미 확정된 콜라보는 그대로 진행돼요. 오늘 안에는 해지를 취소할 수 있어요.`,
+            title: "협약을 해지하시겠습니까?",
+            description: `오늘 ${dotDay(today)}까지 유효합니다. ${dotDay(tomorrow)} 00:00부터 협약이 끝납니다. 이미 확정된 콜라보는 그대로 진행됩니다. 오늘 안에는 해지를 취소할 수 있습니다.`,
             confirmText: "해지하기",
           }
         : {
-            title: "해지를 취소할까요?",
-            description: "다시 1년씩 자동 갱신돼요.",
+            title: "해지를 취소하시겠습니까?",
+            description: "다시 1년씩 자동 갱신됩니다.",
             confirmText: "해지 취소",
           },
     );
@@ -726,9 +726,9 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
     try {
       const next = await action.mutateAsync({ id: member.id, action: kind });
       success(
-        kind === "terminate" ? "협약을 해지했어요." : "해지를 취소했어요.",
+        kind === "terminate" ? "협약 해지 완료" : "해지 취소 완료",
         kind === "terminate" && next.terminationEffectiveOn
-          ? `${dotDay(next.terminationEffectiveOn)} 00:00부터 끝나요.`
+          ? `${dotDay(next.terminationEffectiveOn)} 00:00부터 종료`
           : next.agreementRenewsOn
             ? `다음 자동 갱신 ${dotDay(next.agreementRenewsOn)}`
             : undefined,
@@ -737,8 +737,8 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
       await alert({
         title:
           kind === "terminate"
-            ? "해지하지 못했어요"
-            : "해지를 취소하지 못했어요",
+            ? "해지 실패"
+            : "해지 취소 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -757,7 +757,7 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
       {!agreed ? (
         <p className="text-sm leading-[22px] text-tone-4a5565">
           {/* 사업자등록증 없이도 협약할 수 있다(11-18 사용자). */}
-          제휴사 화면에서 협약을 이어서 하면 돼요.
+          제휴사 화면에서 협약을 이어서 하면 됩니다.
         </p>
       ) : (
         <div className="flex flex-col gap-[12px] rounded-[14px] bg-gray-50 p-[12px] sm:flex-row sm:items-end sm:justify-between">
@@ -771,7 +771,7 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
             {state === "outdated" && (
               <FactRow label="새 협약서">
                 <span className="font-medium">
-                  v{AGREEMENT.version}에 아직 다시 동의하지 않았어요
+                  v{AGREEMENT.version}에 아직 다시 동의하지 않음
                 </span>
               </FactRow>
             )}
@@ -796,7 +796,7 @@ function AgreementSection({ member }: { member: AdminPartnerMember }) {
                 {/* 해지한 날(위 기간 끝)까지 유효 — 다음 날 00:00부터 끝난다. */}
                 <FactRow label="끝나는 때">
                   <span className="font-medium">
-                    {dotDay(ends)} 00:00부터 협약이 {ended ? "끝났어요" : "끝나요"}
+                    {dotDay(ends)} 00:00부터 협약 {ended ? "종료" : "종료 예정"}
                   </span>
                 </FactRow>
               </>
@@ -985,9 +985,9 @@ function AgreementPdfRow({
       </Card>
       {versionDiffers && (
         <p className="text-xs text-warning">
-          이 회원은 v{member.agreementVersion}에 서명했어요. PDF는 지금 판(v
-          {AGREEMENT.version}) 문구라 서명한 내용과 달라요. 새 판에 다시
-          동의하면 맞게 나와요.
+          이 회원은 v{member.agreementVersion}에 서명했습니다. PDF는 지금 판(v
+          {AGREEMENT.version}) 문구라 서명한 내용과 다릅니다. 새 판에 다시
+          동의하면 맞게 나옵니다.
         </p>
       )}
 
@@ -1062,9 +1062,9 @@ function LinkRequests({ memberId }: { memberId: string }) {
   const approve = async (id: string, name: string) => {
     try {
       await update.mutateAsync({ id, payload: { status: "done" } });
-      success("매장에 연결했어요.", name);
+      success("매장 연결 완료", name);
     } catch (err) {
-      error("연결하지 못했어요.", extractApiError(err));
+      error("연결 실패", extractApiError(err));
     }
   };
   return (
@@ -1125,10 +1125,10 @@ function StoresSection({ member }: { member: AdminPartnerMember }) {
     if (!store.storeCode) return;
     try {
       await link.mutateAsync({ id: member.id, storeCode: store.storeCode });
-      success("매장을 연결했어요.", `${store.storeCode} ${store.name}`);
+      success("매장 연결 완료", `${store.storeCode} ${store.name}`);
     } catch (err) {
       await alert({
-        title: "연결하지 못했어요",
+        title: "연결 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -1137,18 +1137,18 @@ function StoresSection({ member }: { member: AdminPartnerMember }) {
 
   const doUnlink = async (storeId: string, name: string) => {
     const ok = await confirm({
-      title: `${name} 연결을 끊을까요?`,
+      title: `${name} 연결을 끊으시겠습니까?`,
       description:
-        "매장은 지워지지 않고 연결 전 매장으로 남아요. 이 회원의 내 매장에서 빠져요.",
+        "매장은 지워지지 않고 연결 전 매장으로 남습니다. 이 회원의 내 매장에서 빠집니다.",
       confirmText: "연결 끊기",
     });
     if (!ok) return;
     try {
       await unlink.mutateAsync({ id: member.id, storeId });
-      success("연결을 끊었어요.", name);
+      success("연결 끊기 완료", name);
     } catch (err) {
       await alert({
-        title: "연결을 끊지 못했어요",
+        title: "연결 끊기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -1171,7 +1171,7 @@ function StoresSection({ member }: { member: AdminPartnerMember }) {
       <LinkRequests memberId={member.id} />
       {member.stores.length === 0 && (
         <p className="rounded-[14px] bg-gray-50 px-[16px] py-[18px] text-center text-sm text-disabled">
-          아직 연결한 매장이 없어요.
+          연결한 매장 없음
         </p>
       )}
       {member.stores.length > 0 && (
@@ -1267,12 +1267,12 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
         .filter(Boolean)
         .join(" · ");
       success(
-        "마케팅 수신을 바꿨어요.",
-        channels ? `${channels}로 받아요.` : "마케팅 정보를 받지 않아요.",
+        "마케팅 수신 변경 완료",
+        channels ? `${channels}로 수신` : "마케팅 정보 수신 안 함",
       );
     } catch (err) {
       await alert({
-        title: "마케팅 수신을 바꾸지 못했어요",
+        title: "마케팅 수신 변경 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -1283,8 +1283,8 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
     if (invalid) return;
     if (!digits) {
       const ok = await confirm({
-        title: "연락처를 지울까요?",
-        description: "비워 두고 저장하면 이 회원의 연락처가 없어져요.",
+        title: "연락처를 지우시겠습니까?",
+        description: "비워 두고 저장하면 이 회원의 연락처가 없어집니다.",
         confirmText: "지우기",
       });
       if (!ok) return;
@@ -1292,13 +1292,13 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
     try {
       await update.mutateAsync({ id: member.id, phone: digits || null });
       success(
-        "연락처를 바꿨어요.",
-        digits ? formatPhone(digits) : "연락처를 지웠어요.",
+        "연락처 변경 완료",
+        digits ? formatPhone(digits) : "연락처 삭제 완료",
       );
       setEditing(false);
     } catch (err) {
       await alert({
-        title: "연락처를 바꾸지 못했어요",
+        title: "연락처 변경 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -1361,7 +1361,7 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
               </form>
               {invalid && (
                 <p className="text-xs text-[#ef4444]">
-                  9 ~ 11자리 숫자로 적어 주세요.
+                  9 ~ 11자리 숫자
                 </p>
               )}
             </div>
@@ -1404,14 +1404,14 @@ function AccountSection({ member }: { member: AdminPartnerMember }) {
               isDisabled={update.isPending}
             />
             <span className="text-xs text-disabled">
-              카카오톡 알림은 admix 카카오톡 채널 친구에게만 가요.
+              카카오톡 알림은 admix 카카오톡 채널 친구에게만 갑니다.
             </span>
           </span>
         </MetaItem>
       </dl>
       <Separator />
       <p className="text-xs leading-[18px] text-disabled">
-        비밀번호는 여기서 바꿀 수 없어요. 따로 문의해 주세요.
+        비밀번호는 여기서 바꿀 수 없습니다. 따로 문의해 주시기 바랍니다.
       </p>
       {confirmDialog}
     </Section>

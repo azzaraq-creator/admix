@@ -39,9 +39,9 @@ export function StoreRecruitingPanel({ storeId }: { storeId: string }) {
     const force = it.state === "overlap";
     if (
       !(await confirm({
-        title: force ? "기간이 겹치는 콜라보가 있어요" : "대신 신청할까요?",
+        title: force ? "기간이 겹치는 콜라보 있음" : "대신 신청하시겠습니까?",
         description: force && it.overlap
-          ? `${it.overlap.brandName} ${it.overlap.title}에 참여 중이에요. 그래도 신청할까요?`
+          ? `${it.overlap.brandName} ${it.overlap.title}에 참여 중입니다. 그래도 신청하시겠습니까?`
           : `${it.brandName} ${it.title}`,
         confirmText: "신청",
       }))
@@ -49,9 +49,9 @@ export function StoreRecruitingPanel({ storeId }: { storeId: string }) {
       return;
     try {
       await apply.mutateAsync({ collabId: it.collabId, storeIds: [storeId], force });
-      success("대신 신청했어요.", it.title);
+      success("대신 신청 완료", it.title);
     } catch (err) {
-      error("신청하지 못했어요.", extractApiError(err));
+      error("신청 실패", extractApiError(err));
     }
   };
 
@@ -59,7 +59,7 @@ export function StoreRecruitingPanel({ storeId }: { storeId: string }) {
     if (
       !it.participantId ||
       !(await confirm({
-        title: "신청을 취소할까요?",
+        title: "신청을 취소하시겠습니까?",
         description: WITHDRAW_NOTE,
         confirmText: "신청 취소",
         destructive: true,
@@ -68,9 +68,9 @@ export function StoreRecruitingPanel({ storeId }: { storeId: string }) {
       return;
     try {
       await withdraw.mutateAsync(it.participantId);
-      success("신청을 취소했어요.", it.title);
+      success("신청 취소 완료", it.title);
     } catch (err) {
-      error("취소하지 못했어요.", extractApiError(err));
+      error("취소 실패", extractApiError(err));
     }
   };
 
@@ -127,7 +127,7 @@ export function StoreRecruitingPanel({ storeId }: { storeId: string }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-disabled">지금 모집 중인 콜라보가 없어요.</p>
+        <p className="text-sm text-disabled">모집 중인 콜라보 없음</p>
       )}
       {confirmDialog}
     </AdminPanel>

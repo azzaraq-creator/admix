@@ -102,8 +102,8 @@ export function KakaoTemplatesView() {
   const leave = async () =>
     !dirty ||
     (await confirm({
-      title: "저장하지 않은 내용이 있어요",
-      description: "다른 카카오톡으로 가면 고친 내용이 사라져요.",
+      title: "저장하지 않은 내용이 있습니다",
+      description: "다른 카카오톡으로 가면 고친 내용이 사라집니다.",
       confirmText: "이동",
     }));
 
@@ -215,7 +215,7 @@ function TemplateEditor({
       set({ imageMode: "upload", imageUrl: url });
     } catch (err) {
       await alert({
-        title: "사진을 올리지 못했어요",
+        title: "사진 올리기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -226,10 +226,10 @@ function TemplateEditor({
     try {
       await save.mutateAsync({ key: template.key, fields: form });
       onDirty(false);
-      success(`'${template.label}' 카카오톡을 저장했어요.`);
+      success(`'${template.label}' 카카오톡 저장 완료`);
     } catch (err) {
       await alert({
-        title: "저장하지 못했어요",
+        title: "저장 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -289,7 +289,7 @@ function TemplateEditor({
             </RadioGroup>
             {form.imageMode === "brand" && (
               <p className="text-xs text-disabled">
-                콜라보마다 해당 브랜드 사진이 붙어요.
+                콜라보마다 해당 브랜드 사진이 붙습니다.
               </p>
             )}
             {form.imageMode === "upload" && form.imageUrl && (
@@ -316,7 +316,7 @@ function TemplateEditor({
             )}
             {form.imageMode === "upload" && (
               <p className="text-xs text-disabled">
-                가로 800px 권장 · 2:1 ~ 3:4 밖은 잘려요.
+                가로 800px 권장 · 2:1 ~ 3:4 밖은 잘림
               </p>
             )}
             {/* 숨긴 파일 입력 — "사진 올리기" · "사진 바꾸기"가 연다. */}
@@ -369,7 +369,7 @@ function TemplateEditor({
                 ))}
                 {template.variables.length === 0 && (
                   <span className="text-xs text-disabled">
-                    이 상황엔 넣을 값이 없어요.
+                    이 상황엔 넣을 값 없음
                   </span>
                 )}
               </div>
@@ -506,8 +506,8 @@ function AlimtalkEditor({
     if (
       !on &&
       !(await confirm({
-        title: "자동 발송을 끌까요?",
-        description: `끄면 '${template.label}' 알림톡이 가지 않아요.`,
+        title: "자동 발송을 끄시겠습니까?",
+        description: `끄면 '${template.label}' 알림톡이 가지 않습니다.`,
         confirmText: "끄기",
         destructive: true,
       }))
@@ -520,11 +520,11 @@ function AlimtalkEditor({
         fields: { ...template.current, enabled: on },
       });
       onDirty(false);
-      success(on ? "자동 발송을 켰어요." : "자동 발송을 껐어요.");
+      success(on ? "자동 발송 켬" : "자동 발송 끔");
     } catch (err) {
       setEnabled(!on);
       await alert({
-        title: "저장하지 못했어요",
+        title: "저장 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -547,7 +547,7 @@ function AlimtalkEditor({
             [
               "받는 사람",
               template.to,
-              "알림톡은 마케팅 동의나 채널 친구가 아니어도 받아요.",
+              "알림톡은 마케팅 동의나 채널 친구가 아니어도 받습니다.",
             ],
             [
               "보내는 방식",
@@ -559,8 +559,8 @@ function AlimtalkEditor({
           ]}
         />
         <p className="text-xs text-disabled">
-          카카오 검수를 받은 문구 그대로만 보낼 수 있어 여기서는 고칠 수 없어요.
-          문구를 바꾸려면 솔라피에서 새 템플릿을 검수받아야 해요.
+          카카오 검수를 받은 문구 그대로만 보낼 수 있어 여기서는 고칠 수 없습니다.
+          문구를 바꾸려면 솔라피에서 새 템플릿을 검수받아야 합니다.
         </p>
         <Separator />
 
@@ -665,7 +665,7 @@ function FrameModal({
               공통 줄 수정
             </Modal.Heading>
             <p className="text-sm text-disabled">
-              광고 카카오톡 끝에 똑같이 붙어요. (광고) admix는 카카오가 채널 이름에 붙여요.
+              광고 카카오톡 끝에 똑같이 붙습니다. (광고) admix는 카카오가 채널 이름에 붙입니다.
             </p>
           </Modal.Header>
           {isOpen && (
@@ -698,7 +698,7 @@ function FrameBody({
     setError(null);
     try {
       await save.mutateAsync({ optOut, contact });
-      success("공통 줄을 저장했어요.");
+      success("공통 줄 저장 완료");
       onClose();
     } catch (err) {
       setError(extractApiError(err));
@@ -799,7 +799,7 @@ function KakaoPreview({
     <div className="flex flex-col gap-[8px] xl:sticky xl:top-[24px] xl:w-[340px] xl:shrink-0">
       <div className="flex flex-col gap-[2px] px-[4px]">
         <p className="text-xs font-semibold text-disabled">미리보기</p>
-        <p className="text-xs text-disabled">아래 내용은 예시 값이에요.</p>
+        <p className="text-xs text-disabled">아래 내용은 예시 값입니다.</p>
       </div>
       <div
         className={cn(
@@ -865,7 +865,7 @@ function KakaoPreview({
       </div>
       {off && (
         <p className="px-[4px] text-xs text-disabled">
-          꺼 두면 이 상황엔 카카오톡을 보내지 않아요. 메일은 그대로 가요.
+          꺼 두면 이 상황엔 카카오톡을 보내지 않습니다. 메일은 그대로 갑니다.
         </p>
       )}
     </div>
@@ -902,7 +902,7 @@ function TestSendModal({
               시험 보내기
             </Modal.Heading>
             <p className="text-sm text-disabled">
-              그 번호의 카카오톡이 admix 채널 친구여야 받아요.
+              그 번호의 카카오톡이 admix 채널 친구여야 받습니다.
             </p>
           </Modal.Header>
           {isOpen && (
@@ -944,8 +944,8 @@ function TestSendBody({
       window.localStorage.setItem(TEST_PHONE_KEY, phone);
       success(
         res.scheduledAt
-          ? "보낼 수 없는 시간이라 아침 8시에 보내요."
-          : "보냈어요. 카카오톡을 확인해 주세요.",
+          ? "보낼 수 없는 시간이라 아침 8시에 보냅니다."
+          : "보냈습니다. 카카오톡을 확인해 주시기 바랍니다.",
       );
       onClose();
     } catch (err) {

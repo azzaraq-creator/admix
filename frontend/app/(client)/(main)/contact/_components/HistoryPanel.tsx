@@ -104,7 +104,7 @@ export function HistoryPanel({
       <div className="flex flex-1 flex-col items-center justify-center gap-[12px] rounded-[20px] border border-tone-ececef bg-surface py-[72px]">
         <SpinningSymbol className="size-[40px]" />
         <p className="text-[13px] text-tone-8c8c94">
-          문의 내역을 불러오는 중이에요
+          문의 내역 불러오는 중
         </p>
       </div>
     );
@@ -114,8 +114,8 @@ export function HistoryPanel({
     return filtered ? (
       <ContactEmptyState
         icon={<SearchOutlineIcon className="size-[22px]" />}
-        title="조건에 맞는 문의가 없어요"
-        description="다른 검색어를 입력하거나 답변 상태를 바꿔 보세요"
+        title="조건에 맞는 문의 없음"
+        description="다른 검색어를 입력하거나 답변 상태를 바꾸시기 바랍니다."
       >
         <Button
           variant="outline"
@@ -128,8 +128,8 @@ export function HistoryPanel({
     ) : (
       <ContactEmptyState
         icon={<InboxIcon className="size-[24px]" />}
-        title="아직 남긴 문의가 없어요"
-        description="궁금한 점을 남겨 주시면 영업일 기준 1~2일 안에 답변드려요"
+        title="남긴 문의 없음"
+        description="궁금한 점을 남겨 주시면 영업일 기준 1~2일 안에 답변드립니다."
       >
         <Button
           variant="primary"

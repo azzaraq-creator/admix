@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
  *   다 보이면 넘기기 버튼은 없다. 크게(lg) 여러 달은 놓인 칸 너비를 보고(컨테이너 쿼리) 나란히 · 줄바꿈.
  * - 의뢰서는 이 달력에서 진행 기간을 바로 고른다(select — 시작일 → 끝날 차례로 누르기, 11-16 사용자
  *   "집행 기간을 따로 고르는 게 아니라 예상 일정에서 기간을 선택").
- * - 무슨 단계인지는 막대 안에 글자로 적는다(범례 없음). 단계마다 옅은 파스텔 색으로 조금씩만 다르게,
- *   콜라보 진행만 진한 보라(11-11 사용자: "너무 화려하지 않게, 진행은 그대로").
+ * - 무슨 단계인지는 막대 안에 글자로 적는다(범례 없음). 색은 옅게 — admix가 하는 일(의뢰 · 검토 · 확정)은 회색,
+ *   매장 모집은 하늘, 준비(제작 · 준비)는 주황, 설치는 초록, 철수는 장미 — 이어지는 세 단계가 서로 구분되게. 콜라보 진행만 진한 보라.
  * - 주마다 같은 단계가 이어지는 날을 막대 하나로 묶고, 막대마다 단계 이름을 적는다.
  * - 매장 확정 다음 날부터 설치 전날까지는 입금을 따로 떼지 않고 모두 "준비"(11-11 사용자).
  * - 의뢰한 날은 "의뢰" 하루짜리 칸, admix 검토는 다음 날부터(11-11 사용자).
@@ -52,18 +52,19 @@ const SHORT_LABEL: Partial<Record<Phase, string>> = {
   run: "진행",
   report: "보고",
 };
-/** 단계 색 — 100 단계 파스텔 + 진한 글자, 다크는 반투명. 진행만 진한 보라. */
+/** 단계 색 — 50 단계 옅은 바탕 + 700 글자, 다크는 반투명. 회색 토큰은 다크에서 알아서 뒤집힌다. 진행만 진한 보라. */
+const ADMIX_TONE = "bg-gray-100 text-gray-600";
 const PHASE_TONE: Record<Phase, string> = {
-  request: "bg-gray-100 text-gray-700",
-  admix: "bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200",
-  recruit: "bg-sky-100 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200",
-  review: "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/15 dark:text-indigo-200",
-  prep: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200",
-  install: "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200",
+  request: ADMIX_TONE,
+  admix: ADMIX_TONE,
+  recruit: "bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300",
+  review: ADMIX_TONE,
+  prep: "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
+  install: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300",
   run: "bg-primary-500 text-white",
   // 진행 막대 아래 하루 — 진행보다 옅은 보라. primary 글자색은 다크에서 밝게 뒤집혀 따로 주지 않는다.
-  report: "bg-primary-100 text-primary-700 dark:bg-primary-400/20",
-  removal: "bg-rose-100 text-rose-800 dark:bg-rose-400/15 dark:text-rose-200",
+  report: "bg-primary-50 text-primary-600 dark:bg-primary-400/15",
+  removal: "bg-rose-50 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300",
 };
 /** 영업일에만 하는 단계 — 주말 · 공휴일엔 칠하지 않는다. */
 const BUSINESS_ONLY = new Set<Phase>(["admix", "review", "prep"]);
@@ -130,6 +131,8 @@ export function ScheduleCalendar({
   className?: string;
 }) {
   const lg = size === "lg";
+  // 기간을 고르는 달력(의뢰서) — 날짜 칸 · 글자를 크게(누를 날짜가 잘 보이게).
+  const roomy = !lg && !!select;
   // 크게(상세 일정 탭)는 지금 상황 칸과 같은 "매장 검토 · 확정", 의뢰서 작은 달력은 칸이 좁아 그대로.
   const labelOf = (p: Phase) => (p === "prep" ? prepLabel : p === "review" && lg ? "매장 검토 · 확정" : PHASE_LABEL[p]);
   const rawPhaseOf = (day: string): Phase | null => {
@@ -198,6 +201,18 @@ export function ScheduleCalendar({
     const startAt = select?.start ? allMonths.indexOf(monthOf(select.start)) : -1;
     return startAt >= today + count ? startAt - count + 1 : today;
   });
+  // 밖에서 기간이 바뀌면(일정 추천 고르기) 고른 기간이 보이게 창을 옮긴다 — 이미 보이면 그대로.
+  // 끝 달을 맨 뒤에 둬서 앞선 준비 일정도 보이게, 기간이 창보다 길면 시작 달부터.
+  const selKey = select ? `${select.start}~${select.end}` : "";
+  const [seenSel, setSeenSel] = useState(selKey);
+  if (seenSel !== selKey) {
+    setSeenSel(selKey);
+    const cur = Math.min(picked, maxAt);
+    const startAt = select?.start ? allMonths.indexOf(monthOf(select.start)) : -1;
+    const endAt = select?.end ? allMonths.indexOf(monthOf(select.end)) : -1;
+    if (endAt > cur + count - 1) setPicked(Math.max(0, Math.min(maxAt, startAt, endAt - count + 1)));
+    else if (startAt >= 0 && startAt < cur) setPicked(startAt);
+  }
   // 일정이 바뀌어 달 수가 줄면 마지막 창으로 맞춘다.
   const at = Math.min(picked, maxAt);
   const shown = allMonths.slice(at, at + count);
@@ -251,7 +266,7 @@ export function ScheduleCalendar({
     </Button>
   );
 
-  /** 날짜 숫자 — 오늘은 검은 원, 고른 기간의 시작 · 끝은 보라 원, 고를 수 없는 날은 흐리게. */
+  /** 날짜 숫자 — 오늘은 검은 원(고르는 달력은 보라 테두리 원), 고른 기간의 시작 · 끝은 보라 원, 고를 수 없는 날은 흐리게. */
   const dayNumber = (day: string, opts: { edge?: boolean; disabled?: boolean } = {}) => {
     const holiday = holidayName(day);
     return (
@@ -261,11 +276,16 @@ export function ScheduleCalendar({
       // "1"의 잉크가 왼쪽으로 0.3px 쏠려 그만큼 오른쪽으로. 고정폭 숫자(tabular-nums)는 "1"이 더 쏠려 쓰지 않는다.
       <span
         title={holiday}
+        // 칠한 원(오늘 · 고른 시작 · 끝)은 마우스를 올려도 그대로 — 나머지 날만 옅은 회색 원.
+        data-fill={day === PREVIEW_TODAY || opts.edge ? "" : undefined}
         className={cn(
           "flex items-center justify-center rounded-full leading-none text-gray-600",
-          lg ? "size-[28px] text-[13px]" : "size-[20px] text-[11px]",
+          lg || roomy ? "size-[28px] text-[13px]" : "size-[20px] text-[11px]",
           (holiday || dow(day) === 0) && "text-error",
-          day === PREVIEW_TODAY && "bg-gray-900 font-bold text-gray-50",
+          day === PREVIEW_TODAY &&
+            (roomy
+              ? "font-bold text-primary-600 ring-[1.5px] ring-primary-300 ring-inset dark:text-primary-300"
+              : "bg-gray-900 font-bold text-gray-50"),
           opts.disabled && "text-gray-300",
           opts.edge && "bg-primary-500 font-bold text-white",
         )}
@@ -274,8 +294,8 @@ export function ScheduleCalendar({
           className={cn(
             // 13px(lg)은 같은 비율로 조금 더.
             "inline-block",
-            lg ? "translate-y-[0.45px]" : "translate-y-[0.375px]",
-            day.endsWith("1") && (lg ? "translate-x-[0.35px]" : "translate-x-[0.3px]"),
+            lg || roomy ? "translate-y-[0.45px]" : "translate-y-[0.375px]",
+            day.endsWith("1") && (lg || roomy ? "translate-x-[0.35px]" : "translate-x-[0.3px]"),
           )}
         >
           {Number(day.slice(8, 10))}
@@ -316,22 +336,26 @@ export function ScheduleCalendar({
         {/* 달 머리 — 맨 앞 달에만 이전, 맨 뒤 달에만 다음(한 달이면 한 줄에 둘 다). 다 펼쳐 보이면 달 이름만. */}
         <div className={cn("flex items-center", browse ? "justify-between" : "justify-center")}>
           {browse && (i === 0 ? navButton("prev") : <span aria-hidden className={lg ? "size-[32px]" : "size-[28px]"} />)}
-          <span aria-live={browse ? "polite" : undefined} className={cn("font-bold text-gray-900", lg ? "text-[16px]" : "text-[13px]")}>
+          <span aria-live={browse ? "polite" : undefined} className={cn("font-bold text-gray-900", lg ? "text-[16px]" : roomy ? "text-[14px]" : "text-[13px]")}>
             {y}년 {mo}월
           </span>
           {browse && (i === shown.length - 1 ? navButton("next") : <span aria-hidden className={lg ? "size-[32px]" : "size-[28px]"} />)}
         </div>
 
         <div aria-hidden={select ? undefined : true} className={cn("flex flex-col", lg ? "flex-1 gap-[6px]" : "gap-[6px]")}>
-          <div aria-hidden className="grid grid-cols-7 text-center">
+          {/* 고르는 달력은 요일 줄을 옅은 회색 띠로 — 날짜 칸과 구분되게. */}
+          <div aria-hidden className={cn("grid grid-cols-7 text-center", roomy && "rounded-[8px] bg-gray-50 py-[5px]")}>
             {WEEK.split("").map((w, k) => (
-              <span key={w} className={cn("font-medium text-gray-500", lg ? "text-[12px]" : "text-[11px]", k === 0 && "text-error/80")}>
+              <span
+                key={w}
+                className={cn("font-medium text-gray-500", lg || roomy ? "text-[12px]" : "text-[11px]", k === 0 && "text-error/80")}
+              >
                 {w}
               </span>
             ))}
           </div>
           {/* lg — 주마다 가는 윗줄 + 같은 높이 칸(달력 한 달 보기처럼), 남는 높이는 주 칸들이 나눠 갖는다. */}
-          <div className={cn("flex flex-col", lg ? "flex-1" : "gap-[6px]")}>
+          <div className={cn("flex flex-col", lg ? "flex-1" : roomy ? "gap-[4px]" : "gap-[6px]")}>
             {weeks.map((days, wi) => {
               // 이 달 날짜 중 같은 단계가 이어지는 칸을 막대 하나로 — 윗줄 · 아랫줄 따로.
               const barsOf = (of: (day: string) => Phase | null) => {
@@ -370,7 +394,7 @@ export function ScheduleCalendar({
                         lg ? "mx-[2px] rounded-[8px] text-[12px]" : "mx-[1px] rounded-[6px] text-[10.5px]",
                         // 석 달을 나란히 두면 칸이 좁아(27px 안팎) 하루짜리 "설치" · "철수"가 잘린다 — 안쪽 여백을 줄인다.
                         // 크게(lg)도 여러 달을 나란히 두면 하루 칸이 45px 안팎이라 "admix"가 잘리지 않게 줄인다.
-                        lg ? (count > 1 ? "px-[2px]" : "px-[6px]") : count > 1 ? "px-[1px]" : "px-[4px]",
+                        lg ? (count > 1 ? "px-[2px]" : "px-[6px]") : count > 1 ? (b.len === 1 ? "px-0 tracking-[-0.04em]" : "px-[1px]") : "px-[4px]",
                         PHASE_TONE[b.phase],
                       )}
                     >
@@ -400,11 +424,11 @@ export function ScheduleCalendar({
                   )}
                 >
                   <div className="grid grid-cols-7 text-center">
-                    {days.map((day) => {
+                    {days.map((day, col) => {
                       const inMonth = monthOf(day) === month;
                       if (!select || !inMonth)
                         return (
-                          <span key={day} className={cn("flex items-center justify-center", lg ? "h-[28px]" : "h-[20px]")}>
+                          <span key={day} className={cn("flex items-center justify-center", lg ? "h-[28px]" : roomy ? "h-[30px]" : "h-[20px]")}>
                             {inMonth && dayNumber(day)}
                           </span>
                         );
@@ -412,7 +436,7 @@ export function ScheduleCalendar({
                       // 오늘 뒤인데 일정상 아직 못 고르는 날 — 누를 수는 없고, 왜 안 되는지 툴팁으로.
                       if (disabled && select.minReason && day > PREVIEW_TODAY)
                         return (
-                          <span key={day} className="flex h-[24px] items-center justify-center">
+                          <span key={day} className="flex h-[30px] items-center justify-center">
                             <Tooltip
                               delay={0}
                               closeDelay={0}
@@ -423,7 +447,7 @@ export function ScheduleCalendar({
                                 role="button"
                                 tabIndex={0}
                                 aria-disabled="true"
-                                aria-label={`${mdw(day)} — ${mdw(select.min)}부터 고를 수 있어요`}
+                                aria-label={`${mdw(day)} — ${mdw(select.min)}부터 고를 수 있습니다`}
                                 onPointerUp={(e) => openTip(day, e.pointerType !== "mouse")}
                                 className="flex h-full w-full cursor-not-allowed items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
                               >
@@ -431,39 +455,42 @@ export function ScheduleCalendar({
                               </Tooltip.Trigger>
                               <Tooltip.Content showArrow placement="top" className="max-w-[240px] px-[10px] py-[7px] text-[12px] leading-[1.5] break-keep">
                                 <Tooltip.Arrow />
-                                <p className="font-semibold">{mdw(select.min)}부터 고를 수 있어요.</p>
+                                <p className="font-semibold">{mdw(select.min)}부터 고를 수 있습니다.</p>
                                 <p className="opacity-75">{select.minReason}</p>
                               </Tooltip.Content>
                             </Tooltip>
                           </span>
                         );
-                      // 고르는 중이면 그 미리보기, 아니면 고른 기간 — 양 끝은 보라 원, 사이는 옅은 보라 띠.
+                      // 고르는 중이면 그 미리보기, 아니면 고른 기간 — 양 끝은 보라 원, 사이는 옅은 보라 띠로 잇는다.
                       const [from, to] = preview ?? [select.start, select.end];
                       const inSpan = !!from && !!to && day >= from && day <= to;
                       const edge = !!from && (day === from || day === to);
+                      // 띠는 기간 양 끝 · 주(줄) 양 끝 · 달 양 끝에서 둥글게 끊는다.
+                      const bandStart = day === from || col === 0 || monthOf(addDays(day, -1)) !== month;
+                      const bandEnd = day === to || col === 6 || monthOf(addDays(day, 1)) !== month;
                       return (
                         <span
                           key={day}
                           className={cn(
-                            "flex h-[24px] items-center justify-center",
-                            // 띠는 고르는 중에만 — 고른 뒤엔 아래 "콜라보 진행" 막대가 기간을 보여 준다.
-                            preview && inSpan && "bg-primary-50 dark:bg-primary-500/15",
-                            preview && day === from && "rounded-l-full",
-                            preview && day === to && "rounded-r-full",
+                            "flex h-[30px] items-center justify-center",
+                            inSpan && "bg-primary-50 dark:bg-primary-500/15",
+                            inSpan && bandStart && "rounded-l-full",
+                            inSpan && bandEnd && "rounded-r-full",
                           )}
                         >
-                          <button
-                            type="button"
-                            disabled={disabled}
+                          <Button
+                            variant="ghost"
+                            isDisabled={disabled}
                             aria-label={`${mdw(day)}${edge ? (day === from ? " 시작" : " 끝") : ""}`}
                             aria-pressed={inSpan}
-                            onClick={() => pick(day)}
+                            onPress={() => pick(day)}
                             onMouseEnter={() => anchor && setHover(day)}
                             onFocus={() => anchor && setHover(day)}
-                            className="flex h-full w-full cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:cursor-default"
+                            // 못 고르는 날도 흐리게 하지 않고(숫자 색으로만) 마우스를 받는다 — HeroUI 비활성 모양을 되돌린다.
+                            className="flex h-full w-full cursor-pointer transform-none items-center justify-center rounded-full bg-transparent px-0 [font-weight:inherit] outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100 [&>span]:transition-colors data-[hovered=true]:[&>span:not([data-fill])]:bg-gray-100"
                           >
                             {dayNumber(day, { edge, disabled })}
-                          </button>
+                          </Button>
                         </span>
                       );
                     })}
@@ -486,7 +513,7 @@ export function ScheduleCalendar({
 
   return (
     <div
-      className={cn("flex flex-col", lg ? "@container gap-[12px]" : "gap-[10px]", className)}
+      className={cn("flex flex-col", lg || roomy ? "@container gap-[12px]" : "gap-[10px]", className)}
       // 고르는 중에 Esc — 시작일 고른 것을 취소.
       onKeyDown={(e) => {
         if (e.key === "Escape" && anchor) {
@@ -495,31 +522,36 @@ export function ScheduleCalendar({
         }
       }}
     >
-      {/* 기간을 다 고른 뒤의 "다른 날을 누르면 기간을 다시 골라요."는 뺐다(11-16 사용자 "이 문구는 없애줘") — 고르기 전 · 고르는 중 안내만. */}
-      {select && (anchor || !select.start) && (
-        <p aria-live="polite" className="text-[12px] break-keep text-gray-500">
-          {anchor ? (
-            <>
-              <b className="font-semibold text-gray-800">{mdw(anchor)}</b> 시작 · 끝나는 날을 눌러 주세요(최소 {select.minDays}일).
-            </>
-          ) : (
-            "시작하는 날과 끝나는 날을 차례로 눌러 주세요."
-          )}
-        </p>
-      )}
       <div
         className={cn(
-          "grid gap-x-[24px] gap-y-[18px]",
-          // 작게(의뢰서)는 화면 너비로, 크게(상세)는 놓인 칸 너비로 — 한 달이 260px 아래로 줄지 않게 나란히 놓는다.
+          "grid gap-y-[18px]",
+          // 고르는 달력은 달력 영역을 옅은 회색 테두리로 묶는다.
+          roomy ? "gap-x-[28px] rounded-[18px] border border-gray-200 px-[16px] pt-[12px] pb-[14px]" : "gap-x-[24px]",
+          // 작게는 화면 너비로, 크게(상세) · 고르는 달력(의뢰서)은 놓인 칸 너비로 — 한 달이 좁아지지 않게 나란히 놓는다.
           lg
             ? [count === 2 && "@[540px]:grid-cols-2", count >= 3 && "@[540px]:grid-cols-2 @[820px]:grid-cols-3"]
-            : [count === 2 && "sm:grid-cols-2", count >= 3 && "sm:grid-cols-3"],
+            : roomy
+              ? [count === 2 && "@[440px]:grid-cols-2", count >= 3 && "@[620px]:grid-cols-3"]
+              : [count === 2 && "sm:grid-cols-2", count >= 3 && "sm:grid-cols-3"],
           lg && "flex-1",
         )}
         onMouseLeave={() => anchor && setHover(anchor)}
       >
         {shown.map(monthView)}
       </div>
+
+      {/* 고르기 전 · 고르는 중 안내만(다 고른 뒤엔 없음). 달력 아래에 둬서 안내가 사라져도 달력이 움직이지 않는다. */}
+      {select && (anchor || !select.start) && (
+        <p aria-live="polite" className="text-[12px] break-keep text-gray-500">
+          {anchor ? (
+            <>
+              <b className="font-semibold text-gray-800">{mdw(anchor)}</b> 시작 · 끝나는 날을 눌러 주시기 바랍니다(최소 {select.minDays}일).
+            </>
+          ) : (
+            "시작하는 날과 끝나는 날을 차례로 눌러 주시기 바랍니다."
+          )}
+        </p>
+      )}
 
       {/* 화면 읽기 도구용 — 달력 대신 단계별 기간 목록. */}
       <ul className="sr-only">

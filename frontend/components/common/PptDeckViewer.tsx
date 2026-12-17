@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -81,14 +82,15 @@ export default function PptDeckViewer({ deckId, slides, title }: PptDeckViewerPr
         )}
         <div className="flex-1 overflow-y-auto p-2">
           {slides.map((slide, i) => (
-            <button
+            <Button
               key={i}
               ref={(el) => {
                 thumbRefs.current[i] = el;
               }}
-              onClick={() => goTo(i)}
+              variant="ghost"
+              onPress={() => goTo(i)}
               className={cn(
-                "mb-2 flex w-full flex-col items-stretch gap-1 rounded p-1 text-left transition-colors",
+                "mb-2 flex h-auto w-full flex-col items-stretch justify-start gap-1 rounded bg-transparent p-1 text-left [font:inherit] text-inherit transition-colors transform-none",
                 current === i
                   ? "bg-blue-500/20 ring-2 ring-blue-500"
                   : "ring-2 ring-transparent hover:bg-zinc-800",
@@ -102,7 +104,7 @@ export default function PptDeckViewer({ deckId, slides, title }: PptDeckViewerPr
                 loading="lazy"
               />
               <span className="text-xs text-zinc-400">{i + 1}</span>
-            </button>
+            </Button>
           ))}
         </div>
       </aside>
@@ -118,23 +120,25 @@ export default function PptDeckViewer({ deckId, slides, title }: PptDeckViewerPr
         </div>
 
         <div className="flex items-center justify-center gap-4 border-t border-zinc-800 bg-zinc-950 px-4 py-3">
-          <button
-            onClick={goPrev}
-            disabled={current === 0}
-            className="rounded-[11px] px-3 py-1 text-sm hover:bg-zinc-800 disabled:opacity-30"
+          <Button
+            variant="ghost"
+            onPress={goPrev}
+            isDisabled={current === 0}
+            className="h-auto rounded-[11px] bg-transparent px-3 py-1 text-sm [font-weight:inherit] text-inherit transform-none hover:bg-zinc-800 disabled:pointer-events-auto disabled:opacity-30"
           >
             ◀ 이전
-          </button>
+          </Button>
           <span className="min-w-[80px] text-center text-sm">
             {current + 1} / {total}
           </span>
-          <button
-            onClick={goNext}
-            disabled={current === total - 1}
-            className="rounded-[11px] px-3 py-1 text-sm hover:bg-zinc-800 disabled:opacity-30"
+          <Button
+            variant="ghost"
+            onPress={goNext}
+            isDisabled={current === total - 1}
+            className="h-auto rounded-[11px] bg-transparent px-3 py-1 text-sm [font-weight:inherit] text-inherit transform-none hover:bg-zinc-800 disabled:pointer-events-auto disabled:opacity-30"
           >
             다음 ▶
-          </button>
+          </Button>
         </div>
       </main>
     </div>

@@ -37,7 +37,7 @@ export function MessagesView() {
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
       <CollabPageHead
         title="메일 · 카카오톡"
-        desc="저장하면 다음 발송부터 바뀌어요."
+        desc="저장하면 다음 발송부터 바뀝니다."
       />
       <div className="flex flex-col gap-[8px]">
         <Tabs
@@ -70,7 +70,7 @@ export function MessagesView() {
           </Tabs.ListContainer>
         </Tabs>
         {tab === "kakao" && (
-          <p className="text-xs text-disabled">카카오톡은 제휴사 전용이에요.</p>
+          <p className="text-xs text-disabled">카카오톡은 제휴사 전용입니다.</p>
         )}
       </div>
       {opened.includes("mail") && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@heroui/react";
+import { Button, TextArea } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -85,11 +85,11 @@ export function AiChatPanel({
           const title =
             (choices.newName ?? "").trim() ||
             (typeof window !== "undefined"
-              ? (window.prompt("새 기획안 이름을 입력하세요")?.trim() ?? "")
+              ? (window.prompt("새 기획안 이름 입력")?.trim() ?? "")
               : "");
           if (!title) return false;
           await renameProposal.mutateAsync({ id: proposalId, title });
-          success("기획안 이름을 바꿨어요.");
+          success("기획안 이름 변경 완료");
         } else {
           const detail = await addProposalItems.mutateAsync({
             id: proposalId,
@@ -106,7 +106,7 @@ export function AiChatPanel({
         }
         return true;
       } catch {
-        error("처리하지 못했어요. 다시 시도해 주세요.");
+        error("처리하지 못했습니다. 다시 시도해 주시기 바랍니다.");
         return false;
       }
     },
@@ -230,19 +230,19 @@ export function AiChatPanel({
           </span>
         </div>
         {isLoggedIn && (
-          <button
-            type="button"
-            disabled={chat.running}
-            onClick={() => {
+          <Button
+            variant="ghost"
+            isDisabled={chat.running}
+            onPress={() => {
               setText("");
               onNewSession?.();
               void chat.newSession();
             }}
-            className="flex items-center gap-[4px] rounded-[8px] text-black disabled:opacity-50"
+            className="flex h-auto transform-none items-center gap-[4px] rounded-[8px] bg-transparent px-0 text-black disabled:opacity-50"
           >
-            <RotateCwIcon className="size-[18px]" />
+            <RotateCwIcon className="m-0 size-[18px]" />
             <span className="text-sm font-medium leading-[20px]">새 대화</span>
-          </button>
+          </Button>
         )}
       </div>
 
@@ -289,29 +289,29 @@ export function AiChatPanel({
                   AI 추천{" "}
                   <AiIcon className="inline-block size-[24px] align-text-bottom" />
                   <span className="font-semibold text-primary">믹시</span>
-                  에요.
+                  입니다.
                 </p>
-                <p>조건에 딱 맞는 매체를 찾아드릴게요.</p>
+                <p>조건에 딱 맞는 매체를 찾아 드리겠습니다.</p>
               </div>
             </div>
 
             <div className="flex flex-col gap-[8px]">
               <p className="text-[18px] font-medium leading-[28px] tracking-[-0.04px] text-black">
-                자주 물어보는 질문이에요.
+                자주 물어보는 질문
               </p>
               <div className="flex flex-col gap-[8px]">
                 {FAQS.map((faq) => (
-                  <button
+                  <Button
                     key={faq}
-                    type="button"
-                    onClick={() => void chat.submit(faq, { allowShort: true })}
-                    className="flex w-full items-start gap-[10px] rounded-[12px] border border-tone-f0f5f9 bg-tone-f9fafc px-[16px] py-[12px] text-left transition-colors hover:bg-gray-100"
+                    variant="ghost"
+                    onPress={() => void chat.submit(faq, { allowShort: true })}
+                    className="flex h-auto w-full transform-none items-start gap-[10px] rounded-[12px] border border-tone-f0f5f9 bg-tone-f9fafc px-[16px] py-[12px] text-left whitespace-normal transition-colors hover:bg-gray-100"
                   >
-                    <SparkleIcon className="size-[24px] shrink-0 text-primary" />
+                    <SparkleIcon className="m-0 size-[24px] shrink-0 self-auto text-primary" />
                     <span className="flex-1 text-base font-medium leading-[24px] text-black">
                       {faq}
                     </span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -323,48 +323,49 @@ export function AiChatPanel({
         {chat.lastConfirmingId && (
           <div className="flex w-full items-center gap-[8px] rounded-[12px] border border-stroke bg-tone-f9fafc px-[16px] py-[10px]">
             <span className="flex-1 text-sm font-medium text-gray-500">
-              기존 조건에 어떻게 반영할까요?
+              기존 조건에 어떻게 반영하시겠습니까?
             </span>
-            <button
-              type="button"
-              disabled={chat.running}
-              onClick={() => void chat.submit("추가", { allowShort: true })}
-              className="rounded-[8px] bg-primary px-[12px] py-[6px] text-sm font-medium text-white disabled:opacity-50"
+            <Button
+              variant="ghost"
+              isDisabled={chat.running}
+              onPress={() => void chat.submit("추가", { allowShort: true })}
+              className="h-auto transform-none rounded-[8px] bg-primary px-[12px] py-[6px] text-sm font-medium whitespace-normal text-white disabled:opacity-50"
             >
               추가
-            </button>
-            <button
-              type="button"
-              disabled={chat.running}
-              onClick={() => void chat.submit("교체", { allowShort: true })}
-              className="rounded-[8px] border border-stroke px-[12px] py-[6px] text-sm font-medium text-black disabled:opacity-50"
+            </Button>
+            <Button
+              variant="ghost"
+              isDisabled={chat.running}
+              onPress={() => void chat.submit("교체", { allowShort: true })}
+              className="h-auto transform-none rounded-[8px] border border-stroke bg-transparent px-[12px] py-[6px] text-sm font-medium whitespace-normal text-black disabled:opacity-50"
             >
               교체
-            </button>
-            <button
-              type="button"
-              disabled={chat.running}
-              onClick={() => void chat.submit("취소", { allowShort: true })}
-              className="rounded-[8px] border border-stroke px-[12px] py-[6px] text-sm font-medium text-black disabled:opacity-50"
+            </Button>
+            <Button
+              variant="ghost"
+              isDisabled={chat.running}
+              onPress={() => void chat.submit("취소", { allowShort: true })}
+              className="h-auto transform-none rounded-[8px] border border-stroke bg-transparent px-[12px] py-[6px] text-sm font-medium whitespace-normal text-black disabled:opacity-50"
             >
               취소
-            </button>
+            </Button>
           </div>
         )}
         {chat.limitReached && chat.limitAction && (
-          <button
-            type="button"
-            onClick={handleLimitCta}
-            className="flex w-full items-center justify-center rounded-[12px] bg-primary px-[16px] py-[12px] text-sm font-semibold text-white"
+          <Button
+            variant="ghost"
+            onPress={handleLimitCta}
+            className="flex h-auto w-full transform-none items-center justify-center rounded-[12px] bg-primary px-[16px] py-[12px] text-sm font-semibold whitespace-normal text-white"
           >
             {chat.limitCta ??
               (chat.limitAction === "login"
                 ? "로그인하고 계속"
                 : "사업자 등록하기")}
-          </button>
+          </Button>
         )}
         <div className="flex w-full items-center gap-[12px] rounded-[24px] border border-primary bg-surface px-[24px] py-[10px]">
-          <textarea
+          {/* 높이는 resize()가 직접 정한다 — HeroUI 입력칸 테두리 · 바탕 · 여백 · 최소 높이 · 초점 링은 뺀다. */}
+          <TextArea
             ref={textareaRef}
             autoFocus
             rows={1}
@@ -383,13 +384,13 @@ export function AiChatPanel({
             }}
             placeholder={
               chat.limitReached
-                ? "대화 한도에 도달했어요"
+                ? "대화 한도 도달"
                 : chat.restoring
                   ? "이전 대화 복원 중..."
-                  : "매체 조건을 입력하세요"
+                  : "매체 조건 입력"
             }
             disabled={chat.restoring || chat.limitReached}
-            className="max-h-[120px] flex-1 resize-none bg-transparent text-base font-medium leading-[24px] text-black outline-none placeholder:text-gray-500 disabled:opacity-60"
+            className="max-h-[120px] min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent p-0 text-base font-medium leading-[24px] text-black shadow-none ring-0 outline-none placeholder:text-gray-500 disabled:opacity-60"
           />
           <Button
             isIconOnly

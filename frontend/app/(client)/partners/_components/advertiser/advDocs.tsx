@@ -85,7 +85,7 @@ function DocModal({
           <Modal.Footer className="flex items-center justify-between gap-[8px]">
             {sample && (
               <small className="text-[12px] text-gray-400">
-                예시 데이터 — 실제 문서가 아니에요.
+                예시 데이터 — 실제 문서가 아닙니다.
               </small>
             )}
             <Button
@@ -298,14 +298,14 @@ export function InvoiceModal({
       />
       <p>
         {b.paidAt
-          ? `${kstStamp(b.paidAt)} 입금을 확인했어요.`
+          ? `${kstStamp(b.paidAt)} 입금을 확인했습니다.`
           : b.cancelledAt
             ? `${kstStamp(b.cancelledAt)} 취소 · ${b.refund !== undefined ? `50% 공제 후 ${wonText(b.refund)} 환불` : "환불은 admix와 협의"}`
-            : `${kstStamp(b.dueAt)}까지 ${b.account ? `${accountText(b.account)} 계좌로 ` : ""}입금해 주세요. 입금이 확인되면 준비를 시작해요.`}
+            : `${kstStamp(b.dueAt)}까지 ${b.account ? `${accountText(b.account)} 계좌로 ` : ""}입금해 주시기 바랍니다. 입금이 확인되면 준비를 시작합니다.`}
       </p>
       <p className="foot text-[12px] text-gray-400">
-        매장별 금액은 매장 등급에 따른 1건 기준이에요. 공간 임대료는 따로 없어요.
-        진행 확정 뒤 취소하면 7일 이내 50% 공제 후 환불, 이후는 admix와 협의해요.
+        매장별 금액은 매장 등급에 따른 1건 기준입니다. 공간 임대료는 따로 없습니다.
+        진행 확정 뒤 취소하면 7일 이내 50% 공제 후 환불, 이후는 admix와 협의합니다.
       </p>
     </DocModal>
   );
@@ -352,8 +352,8 @@ export function ReportModal({
         />
         <p>
           {done.length === confirmed.length
-            ? "모든 매장에 설치를 마쳤어요."
-            : `${confirmed.length - done.length}곳은 설치를 확인하고 있어요.`}{" "}
+            ? "모든 매장에 설치를 마쳤습니다."
+            : `${confirmed.length - done.length}곳은 설치를 확인하고 있습니다.`}{" "}
           매장이 할 일: {c.task}
         </p>
         <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
@@ -407,8 +407,8 @@ export function ReportModal({
         />
         <p>
           {dot(c.startDate)} ~ {dot(c.endDate).slice(5)} 동안 {confirmed.length}곳에서 진행했고,{" "}
-          {mdw(s.removalDate)} admix가 철수하며 남은 물품을 모두 회수했어요. 증정 수량은 입고 수량에서
-          회수 수량을 뺀 실측이에요.
+          {mdw(s.removalDate)} admix가 철수하며 남은 물품을 모두 회수했습니다. 증정 수량은 입고 수량에서
+          회수 수량을 뺀 실측입니다.
         </p>
         <Table
           head={["매장", "입고", "회수", "증정", "소진율"]}
@@ -432,8 +432,8 @@ export function ReportModal({
         <section className="rounded-[14px] bg-gray-50 px-[14px] py-[12px]">
           <b className="text-gray-900">고객 반응</b>
           <p className="mt-[2px]">
-            이번 콜라보는 QR 설문을 쓰지 않아 고객 응답 데이터가 없어요. 매장 의견은 담당자가 확인해
-            따로 정리해 드려요.
+            이번 콜라보는 QR 설문을 쓰지 않아 고객 응답 데이터가 없습니다. 매장 의견은 담당자가 확인해
+            따로 정리해 드립니다.
           </p>
         </section>
       </>
@@ -470,9 +470,9 @@ export function ReportModal({
         />
         <p>
           {counted.length === rows.length
-            ? "모든 매장이 계획대로 운영되고 있어요."
-            : `${rows.length - counted.length}곳은 점검 사진을 확인하고 있어요 — 확인되는 대로 이 보고서에 더해져요.`}
-          {restocks ? " 소진이 빠른 매장은 admix가 재입고했어요." : ""}
+            ? "모든 매장이 계획대로 운영되고 있습니다."
+            : `${rows.length - counted.length}곳은 점검 사진을 확인하고 있습니다 — 확인되는 대로 이 보고서에 더해집니다.`}
+          {restocks ? " 소진이 빠른 매장은 admix가 재입고했습니다." : ""}
         </p>
         <Table
           head={["매장", "소진율", "상태"]}
@@ -530,8 +530,8 @@ export function ReportModal({
       />
       {body}
       <p className="foot text-[12px] text-gray-400">
-        매장 매출 · 영수증 수 같은 영업 정보는 담지 않아요. 소진율은 admix 사전 조사와 매장 점검 사진을
-        바탕으로 정리했어요(초기 입고 수량 기준).
+        매장 매출 · 영수증 수 같은 영업 정보는 담지 않습니다. 소진율은 admix 사전 조사와 매장 점검 사진을
+        바탕으로 정리했습니다(초기 입고 수량 기준).
       </p>
     </DocModal>
   );

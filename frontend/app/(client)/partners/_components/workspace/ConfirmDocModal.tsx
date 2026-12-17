@@ -67,7 +67,7 @@ export function ConfirmDocDialog({
         `${c.confirmNo ?? "콜라보"} 콜라보 확정서.pdf`,
       );
     } catch {
-      error("PDF를 만들지 못했어요.");
+      error("PDF를 만들지 못했습니다.");
     } finally {
       setPdfBusy(false);
     }

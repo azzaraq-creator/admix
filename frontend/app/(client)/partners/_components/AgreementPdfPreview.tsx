@@ -100,7 +100,7 @@ export function useDownloadAgreementPdf(
     try {
       savePdf(await qc.fetchQuery(pdfQuery(signature, party)), fileName);
     } catch {
-      toast.danger("PDF를 만들지 못했어요. 잠시 후 다시 해 주세요.", {
+      toast.danger("PDF를 만들지 못했습니다. 잠시 후 다시 시도해 주시기 바랍니다.", {
         timeout: TOAST_TIMEOUT,
       });
     } finally {
@@ -250,7 +250,7 @@ export function AgreementPdfViewer({
           aria-label="쪽 고르기"
           className="w-[280px] min-w-0 max-sm:w-auto max-sm:flex-1"
           isDisabled={!pdf}
-          placeholder="PDF를 만들고 있어요"
+          placeholder="PDF 생성 중"
           selectedKey={pdf ? String(current) : null}
           onSelectionChange={(key) => key != null && go(Number(key))}
         >
@@ -343,7 +343,7 @@ export function AgreementPdfViewer({
             >
               {isError ? (
                 <>
-                  <span>PDF를 만들지 못했어요.</span>
+                  <span>PDF를 만들지 못했습니다.</span>
                   <Button
                     size="sm"
                     variant="tertiary"
@@ -355,7 +355,7 @@ export function AgreementPdfViewer({
               ) : (
                 <>
                   <SpinningSymbol className="size-[40px]" />
-                  <span>PDF를 만들고 있어요</span>
+                  <span>PDF 생성 중</span>
                 </>
               )}
             </div>

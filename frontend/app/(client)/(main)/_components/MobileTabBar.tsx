@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -58,13 +59,13 @@ export function MobileTabBar() {
         {left.map((item) => (
           <TabLink key={item.key} item={item} />
         ))}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-label="AI 믹시"
           aria-expanded={panelOpen}
           data-mixie-toggle
-          onClick={() => setPanelOpen(true)}
-          className="flex min-w-0 flex-1 items-center justify-center"
+          onPress={() => setPanelOpen(true)}
+          className="flex h-auto w-auto min-w-0 flex-1 transform-none items-center justify-center bg-transparent px-0"
         >
           {/* 칸은 살짝 어두운 남색으로 깔아 가운데를 구분하고, 아이콘·글자만 선명한 연보라로 색 포인트를 준다 —
               밝은 칸 위의 연보라는 대비가 낮아 흐려 보여서(약 2.7:1), 칸을 어둡게 해 또렷하게 한다(약 6:1).
@@ -83,7 +84,7 @@ export function MobileTabBar() {
               AI 믹시
             </span>
           </span>
-        </button>
+        </Button>
         {right.map((item) => (
           <TabLink key={item.key} item={item} />
         ))}

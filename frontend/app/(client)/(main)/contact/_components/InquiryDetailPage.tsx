@@ -32,15 +32,15 @@ export function InquiryDetailPage({
 
   const handleDelete = async () => {
     const ok = await confirm({
-      title: "문의를 삭제할까요?",
-      description: "삭제한 문의는 되돌릴 수 없어요.",
+      title: "문의를 삭제하시겠습니까?",
+      description: "삭제한 문의는 되돌릴 수 없습니다.",
       confirmText: "삭제",
       destructive: true,
     });
     if (!ok) return;
     deleteInquiry.mutate(id, {
       onSuccess: () => {
-        success("문의를 삭제했어요.");
+        success("문의 삭제 완료");
         onBack();
       },
       onError: (err) => {
@@ -48,10 +48,10 @@ export function InquiryDetailPage({
           ?.status;
         if (status === 409) {
           // 확인하는 사이 답변이 달렸다 — 최신 상태로 다시 보여 준다.
-          error("답변이 등록된 문의는 삭제할 수 없어요.");
+          error("답변이 등록된 문의는 삭제할 수 없습니다.");
           void refetch();
         } else {
-          error("문의를 삭제하지 못했어요. 다시 시도해 주세요.");
+          error("문의를 삭제하지 못했습니다. 다시 시도해 주시기 바랍니다.");
         }
       },
     });
@@ -171,7 +171,7 @@ export function InquiryDetailPage({
                   {/* 입력 중 — 점 세 개가 차례로 튄다(움직임 줄이기 설정이면 멈춘다). */}
                   <div
                     role="status"
-                    aria-label="담당자가 확인하고 있어요"
+                    aria-label="담당자 확인 중"
                     className="flex w-fit items-center gap-[4px] rounded-[18px] rounded-tl-[4px] bg-zinc-100 px-[16px] py-[14px]"
                   >
                     {[0, 150, 300].map((delay) => (
@@ -184,7 +184,7 @@ export function InquiryDetailPage({
                     ))}
                   </div>
                   <p className="text-[12px] break-keep text-tone-8c8c94">
-                    담당자가 확인하고 있어요 · 영업일 기준 1~2일 안에 답변드려요
+                    담당자가 확인하고 있습니다 · 영업일 기준 1~2일 안에 답변드립니다
                   </p>
                 </>
               )}

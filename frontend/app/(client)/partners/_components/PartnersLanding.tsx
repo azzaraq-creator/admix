@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollShadow, Tabs } from "@heroui/react";
+import { Button, ScrollShadow, Tabs } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
@@ -23,6 +23,7 @@ import {
   ACTOR,
   BackToTop,
   bodyClass,
+  CTA_BUTTON_RESET,
   CtaArrow,
   ctaClass,
   Eyebrow,
@@ -231,22 +232,22 @@ export function PartnersLanding({ member = false }: { member?: boolean }) {
   // 가입 · 대시보드 · 회원 유형 바꾸기는 아래 보라 띠에 남는다.
   const heroActions = (
     <>
-      <button
-        type="button"
-        onClick={() => scrollToSection(FORMATS_ID)}
-        className={ctaClass(true, true)}
+      <Button
+        variant="ghost"
+        onPress={() => scrollToSection(FORMATS_ID)}
+        className={cn(ctaClass(true, true), CTA_BUTTON_RESET)}
       >
         브랜드 협업 구성 보기
         <CtaArrow />
-      </button>
-      <button
-        type="button"
-        onClick={startRequest}
-        className={ctaClass(false, true)}
+      </Button>
+      <Button
+        variant="ghost"
+        onPress={startRequest}
+        className={cn(ctaClass(false, true), CTA_BUTTON_RESET)}
       >
         콜라보 의뢰하기
         <CtaArrow />
-      </button>
+      </Button>
     </>
   );
 
@@ -328,12 +329,13 @@ function Hero({
           </p>
         )}
       </div>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        isIconOnly
         // 첫 화면 바로 아래 구역으로 — 11-25부터 콜라보 구성이 맨 위(예전엔 콜라보 소개).
-        onClick={() => scrollToSection(FORMATS_ID)}
+        onPress={() => scrollToSection(FORMATS_ID)}
         aria-label="아래로 스크롤"
-        className="absolute bottom-[20px] left-1/2 flex -translate-x-1/2 cursor-pointer text-white/90 transition-colors hover:text-white sm:bottom-[32px]"
+        className="absolute bottom-[20px] left-1/2 flex h-auto w-auto -translate-x-1/2 cursor-pointer transform-none bg-transparent text-white/90 transition-colors hover:text-white sm:bottom-[32px] [&_svg]:m-0"
       >
         {/* 홈과 같은 마우스 아이콘 + 아래 겹화살표(원래 #888 회색) — 어두운 사진 위라 선 · 옅은 칠을 글자색(흰색)으로.
             둘이 한 묶음으로 같이 오르내린다(11-19 사용자: "마우스 밑에 아래 화살표 … 같이 움직이게"). */}
@@ -344,7 +346,7 @@ function Hero({
           <ScrollMouseIcon className="size-[28px] sm:size-[32px] [&_path]:stroke-current [&_path:first-child]:fill-current" />
           <ChevronDoubleDownIcon className="h-[11px] w-[10px] sm:h-[13px] sm:w-[12px]" />
         </span>
-      </button>
+      </Button>
     </section>
   );
 }
@@ -619,14 +621,17 @@ function FormatActions({ signedIn }: { signedIn: boolean }) {
   const start = useRequestStart(signedIn);
   return (
     <Reveal className="mt-[32px] flex justify-center sm:mt-[48px]">
-      <button
-        type="button"
-        onClick={start}
-        className="group inline-flex h-[42px] cursor-pointer items-center gap-[6px] rounded-full bg-primary px-[18px] text-[13px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-primary-700 sm:h-[52px] sm:px-[26px] sm:text-[15px]"
+      <Button
+        variant="ghost"
+        onPress={start}
+        className={cn(
+          "group inline-flex h-[42px] cursor-pointer items-center gap-[6px] rounded-full bg-primary px-[18px] text-[13px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-primary-700 sm:h-[52px] sm:px-[26px] sm:text-[15px]",
+          CTA_BUTTON_RESET,
+        )}
       >
         의뢰서 작성하기
         <CtaArrow />
-      </button>
+      </Button>
     </Reveal>
   );
 }

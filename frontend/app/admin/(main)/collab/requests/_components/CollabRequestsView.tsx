@@ -169,7 +169,7 @@ export function CollabRequestsView() {
             </p>
             <p className="text-sm text-disabled">
               제휴사가 내 매장에서 매장명 · 주소 · 운영 시간 같은 정보를 고쳐
-              달라고 하면 여기에 모여요.
+              달라고 하면 여기에 모입니다.
             </p>
           </EmptyState>
         </AdminPanel>
@@ -238,10 +238,10 @@ export function CollabRequestsView() {
 }
 
 const EMPTY_TITLE: Record<StatusTab, string> = {
-  pending: "처리할 수정 요청이 없어요",
-  done: "반영한 요청이 없어요",
-  rejected: "처리 불가로 답한 요청이 없어요",
-  all: "받은 수정 요청이 없어요",
+  pending: "처리할 수정 요청 없음",
+  done: "반영한 요청 없음",
+  rejected: "처리 불가로 답한 요청 없음",
+  all: "받은 수정 요청 없음",
 };
 
 /**
@@ -308,7 +308,7 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
   const save = async (next: StoreRequestStatus) => {
     // 처리 불가는 사유가 꼭 있어야 한다 — 제휴사 수정 기록에 그대로 보인다.
     if (next === "rejected" && !reply.trim()) {
-      setReplyError("처리 불가 사유를 적어 주세요.");
+      setReplyError("처리 불가 사유를 적어 주시기 바랍니다.");
       return;
     }
     // 칸을 열고 보낼 때만 답을 같이 저장한다(처리 전으로 되돌릴 땐 남긴 사유를 그대로 둔다).
@@ -325,18 +325,18 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
       success(
         next === "done"
           ? linkStore
-            ? "매장에 연결했어요."
+            ? "매장 연결 완료"
             : fieldRequest
-              ? "매장 정보에 반영했어요."
+              ? "매장 정보 반영 완료"
               : reply.trim()
-                ? "답변하고 처리 완료로 바꿨어요."
-                : "처리 완료로 바꿨어요."
+                ? "답변 · 처리 완료"
+                : "처리 완료"
           : next === "rejected"
-            ? "처리 불가로 답했어요."
-            : "처리 전으로 되돌렸어요.",
+            ? "처리 불가 답변 완료"
+            : "처리 전으로 되돌림",
       );
     } catch (err) {
-      error("저장하지 못했어요.", extractApiError(err));
+      error("저장 실패", extractApiError(err));
     }
   };
 
@@ -348,7 +348,7 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
       await link.mutateAsync({ id: r.userId, storeCode: store.storeCode });
     } catch (err) {
       await alert({
-        title: "연결하지 못했어요",
+        title: "연결 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -360,11 +360,11 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
       .then(() => true)
       .catch(() => false);
     success(
-      "매장을 연결했어요.",
+      "매장 연결 완료",
       `${store.storeCode} ${store.name}. ${
         done
-          ? "매장 추가 요청도 처리 완료로 바꿨어요."
-          : "매장 추가 요청은 답변하기로 처리 완료로 바꿔 주세요."
+          ? "매장 추가 요청도 처리 완료로 바꿨습니다."
+          : "매장 추가 요청은 답변하기로 처리 완료로 바꿔 주시기 바랍니다."
       }`,
     );
   };
@@ -556,8 +556,8 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
             aria-label={panel === "reject" ? "처리 불가 사유" : "답변"}
             placeholder={
               panel === "reject"
-                ? "처리 불가 사유를 적어 주세요. 제휴사 수정 기록에 그대로 보여요."
-                : "답변(선택) — 제휴사 수정 기록에 그대로 보여요. 비워 두면 처리 완료만 돼요."
+                ? "처리 불가 사유를 적어 주시기 바랍니다. 제휴사 수정 기록에 그대로 보입니다."
+                : "답변(선택) — 제휴사 수정 기록에 그대로 보입니다. 비워 두면 처리 완료만 됩니다."
             }
             value={reply}
             onChange={(e) => {
@@ -608,12 +608,12 @@ function RequestCard({ request: r }: { request: AdminStoreRequest }) {
           memberId={r.userId}
           onSelect={(store) => void linkPicked(store)}
           title="등록된 매장에서 찾기"
-          description={`고르면 ${[r.partnerCode, r.userName || r.userLoginId].filter(Boolean).join(" ")} 회원에게 연결하고 요청을 처리 완료해요.`}
+          description={`고르면 ${[r.partnerCode, r.userName || r.userLoginId].filter(Boolean).join(" ")} 회원에게 연결하고 요청을 처리 완료합니다.`}
           initialKeyword={r.after ?? ""}
           footer={
             <div className="flex flex-wrap items-center justify-between gap-[8px] border-t border-stroke pt-[14px]">
               <p className="text-sm text-disabled">
-                찾는 매장이 없으면 새로 등록해요.
+                찾는 매장이 없으면 새로 등록합니다.
               </p>
               <Button
                 size="sm"

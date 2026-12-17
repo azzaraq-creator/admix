@@ -21,6 +21,7 @@ import {
   AccountSwitchSubmenu,
 } from "./AccountSwitchMenu";
 import { THEME_KEY_PREFIX, ThemeSubmenu } from "./ThemeMenu";
+import { UI_TOGGLE_KEY, UiModeMenuItem, useToggleUiMode } from "./UiModeSwitch";
 import { openLoginModal } from "./useLoginModal";
 
 // 프로필 메뉴 아이콘 — 글자보다 한 톤 옅게 둬 글자가 먼저 읽히게 한다.
@@ -34,6 +35,7 @@ const COLLAB_KEY = "collab";
  * 계정 전환은 슈퍼 계정(087)만 — admix · 콜라보 화면 모두 이 메뉴라 어디서든 바꿀 수 있다.
  * onNavigate: 이동하기 전에 할 일(모바일 사이드바 닫기 등).
  * withTheme: 맨 위에 화면 모드 줄 — 모바일 상단바만. PC는 사이드바 가이드 줄 위에 따로 있다.
+ * withUiToggle: 화면 모드 줄 아래 "새 UI 보기 / 지금 UI로" 줄 — admix 모바일 상단바 · 콜라보 모바일 위 띠(소개 페이지 빼고).
  * top: 화면 모드 줄 위에 둘 줄 — 콜라보 모바일의 광고주 브랜드 전환(BrandSwitchSubmenu, 키는 "brand"로 시작).
  * backToAdmix: 로그아웃 위에 "admix로 돌아가기" — 콜라보 모바일 위 띠만(사이드바가 없어 돌아갈 줄이 없다).
  * withCollab: 로그아웃 위에 "Collaboration ↗" — admix 모바일 상단바만(PC는 사이드바 맨 아래에 따로 있다, 11-08 사용자).
@@ -41,6 +43,7 @@ const COLLAB_KEY = "collab";
 export function ProfileMenu({
   onNavigate,
   withTheme = false,
+  withUiToggle = false,
   backToAdmix = false,
   withCollab = false,
   profileHref = "/profile",
@@ -50,6 +53,7 @@ export function ProfileMenu({
   onNavigate?: () => void;
   top?: ReactNode;
   withTheme?: boolean;
+  withUiToggle?: boolean;
   backToAdmix?: boolean;
   withCollab?: boolean;
   /** 내 정보 주소 — 콜라보 화면은 사이드바를 유지하려고 /partners/profile. */
@@ -60,12 +64,17 @@ export function ProfileMenu({
   const router = useRouter();
   const logout = useLogout();
   const openPartners = useOpenPartners();
+  const { toggle: toggleUi } = useToggleUiMode();
   return (
     <Dropdown.Menu
       aria-label="프로필 메뉴"
       onAction={(key) => {
         // 화면 모드 줄·하위 메뉴는 ThemeSubmenu가 처리한다.
         if (String(key).startsWith(THEME_KEY_PREFIX) || key === "theme") return;
+        if (key === UI_TOGGLE_KEY) {
+          toggleUi();
+          return;
+        }
         // 브랜드 전환 줄 · 하위 메뉴(top)는 스스로 처리한다.
         if (String(key).startsWith("brand")) return;
         // 계정 전환 줄 · 하위 메뉴는 AccountSwitchSubmenu가 처리한다.
@@ -88,6 +97,7 @@ export function ProfileMenu({
     >
       {top}
       {withTheme ? <ThemeSubmenu /> : null}
+      {withUiToggle ? <UiModeMenuItem /> : null}
       {/* 슈퍼 계정(087)만 — 일반 · 광고주 · 대행사 · 매체사 · 제휴사 계정 사이를 오간다. 보통 회원은 없다. */}
       <AccountSwitchSubmenu />
       <Dropdown.Item id={profileHref} textValue="내 정보">
@@ -178,12 +188,16 @@ function CollabItem() {
 export function GuestMenu({
   backToAdmix = false,
   withCollab = false,
+  withUiToggle = false,
 }: {
   backToAdmix?: boolean;
   withCollab?: boolean;
+  /** "새 UI 보기 / 지금 UI로" 줄 — admix 모바일 상단바만. */
+  withUiToggle?: boolean;
 }) {
   const router = useRouter();
   const openPartners = useOpenPartners();
+  const { toggle: toggleUi } = useToggleUiMode();
   return (
     <Dropdown.Menu
       aria-label="메뉴"
@@ -191,9 +205,11 @@ export function GuestMenu({
         if (key === "login") openLoginModal();
         if (key === "/") router.push("/");
         if (key === COLLAB_KEY) openPartners();
+        if (key === UI_TOGGLE_KEY) toggleUi();
       }}
     >
       <ThemeSubmenu />
+      {withUiToggle ? <UiModeMenuItem /> : null}
       <Dropdown.Item id="login" textValue="로그인 / 회원가입">
         <LoginDoorIcon className="h-[16px] w-[14px] shrink-0 text-gray-500" />
         <span className="text-sm font-medium text-black">

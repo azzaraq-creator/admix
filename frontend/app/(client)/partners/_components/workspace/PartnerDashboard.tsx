@@ -129,7 +129,7 @@ function ActiveCard({ c, today }: { c: PreviewCollab; today: string }) {
     const saved = await commands.addPhoto(c.id, due.step, files);
     if (saved)
       collabToast.photo(
-        `${STEP_LABEL[due.step]} 사진 ${files.length}장을 올렸어요. admix가 남은 수량을 확인해요.`,
+        `${STEP_LABEL[due.step]} 사진 ${files.length}장을 올렸습니다. admix가 남은 수량을 확인합니다.`,
       );
   };
 
@@ -819,7 +819,7 @@ function Overview() {
               <MaskIcon src="/icons/face-sleep.svg" className="size-[26px]" />
             }
           >
-            <b className="text-gray-700">진행 중인 콜라보가 없어요.</b>
+            <b className="text-gray-700">진행 중인 콜라보 없음</b>
           </EmptyBox>
         )}
       </section>
@@ -907,7 +907,7 @@ function Overview() {
               />
             }
           >
-            <b className="text-gray-700">아직 활동이 없어요.</b>
+            <b className="text-gray-700">활동 내역 없음</b>
           </EmptyBox>
         )}
       </section>

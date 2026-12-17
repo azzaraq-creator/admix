@@ -178,8 +178,8 @@ export function StoreDetailModal({
       title="매장 정보"
       hint={
         brief
-          ? "콜라보 매장 정보를 간단히 볼 수 있어요."
-          : `매장 정보를 확인하고 ${likeLabel}에 담을 수 있어요.`
+          ? "콜라보 매장 정보를 간단히 볼 수 있습니다."
+          : `매장 정보를 확인하고 ${likeLabel}에 담을 수 있습니다.`
       }
       onClose={onClose}
       narrow
@@ -194,8 +194,8 @@ export function StoreDetailModal({
         />
       ) : isError ? (
         <p className="py-[64px] text-center text-[14px] font-semibold break-keep text-gray-600">
-          지금은 매장 정보를 볼 수 없어요. 비공개로 바뀌었거나 콜라보를 쉬는
-          매장일 수 있어요.
+          지금은 매장 정보를 볼 수 없습니다. 비공개로 바뀌었거나 콜라보를 쉬는
+          매장일 수 있습니다.
         </p>
       ) : (
         <MediaDetailSkeleton />
@@ -311,16 +311,16 @@ function StoreDetailBody({
 
             {/* 위치가 있으면 주소를 누르면 위치 지도(매체 정보 팝업과 같다 — 매장은 방향이 없다). */}
             {location ? (
-              <button
-                type="button"
-                onClick={() => setMapOpen(true)}
-                className="group flex items-center gap-[3px] text-left"
+              <Button
+                variant="ghost"
+                onPress={() => setMapOpen(true)}
+                className="group flex h-auto w-auto transform-none items-center justify-start gap-[3px] rounded-none bg-transparent px-0 text-left leading-[inherit] [font-weight:inherit] whitespace-normal"
               >
-                <LocationFilledIcon className="size-[14px] shrink-0 text-tone-6c757d group-hover:text-black" />
+                <LocationFilledIcon className="m-0 size-[14px] shrink-0 text-tone-6c757d group-hover:text-black" />
                 <span className="text-[12px] text-tone-6c757d underline underline-offset-2 group-hover:text-black">
                   {address || "지도에서 위치 보기"}
                 </span>
-              </button>
+              </Button>
             ) : (
               <div className="flex items-center gap-[3px]">
                 <LocationFilledIcon className="size-[14px] shrink-0 text-tone-6c757d" />
@@ -421,15 +421,15 @@ function PhotoOverlay({
         </div>
       )}
       {expandable && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-expanded={expanded}
-          onClick={onToggle}
-          className="absolute top-[10px] right-[10px] flex items-center gap-[1px] rounded-[7px] bg-black/55 py-0 pr-[4px] pl-[8px] text-[12px] leading-[24px] font-semibold text-white transition-colors hover:bg-black/75"
+          onPress={onToggle}
+          className="absolute top-[10px] right-[10px] flex h-auto transform-none items-center gap-[1px] rounded-[7px] bg-black/55 py-0 pr-[4px] pl-[8px] text-[12px] leading-[24px] font-semibold whitespace-normal text-white transition-colors hover:bg-black/75"
         >
           {expanded ? "접기" : "펼쳐보기"}
-          <Chevron aria-hidden className="size-[14px] shrink-0" />
-        </button>
+          <Chevron aria-hidden className="m-0 size-[14px] shrink-0" />
+        </Button>
       )}
     </>
   );

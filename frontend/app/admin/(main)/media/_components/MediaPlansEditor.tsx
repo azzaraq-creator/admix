@@ -143,7 +143,7 @@ export function validatePlans(drafts: PlanDraft[]): PlanErrors {
         continue;
       }
       const n = Number(v);
-      if (!Number.isInteger(n)) e[f] = "정수를 입력해 주세요.";
+      if (!Number.isInteger(n)) e[f] = "정수를 입력해 주시기 바랍니다.";
       else if (n < (f === "contractual_duration" ? 1 : 0))
         e[f] =
           f === "contractual_duration"

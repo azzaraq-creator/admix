@@ -129,8 +129,8 @@ export function AddToProposalModal({
         }
         setNameError(
           proposalErrorReason(err) === "duplicate_name"
-            ? "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주세요."
-            : "기획안을 만들지 못했어요. 다시 시도해 주세요.",
+            ? "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주시기 바랍니다."
+            : "기획안을 만들지 못했습니다. 다시 시도해 주시기 바랍니다.",
         );
       },
       onSettled: () => {
@@ -211,11 +211,11 @@ export function AddToProposalModal({
               <p className="text-[12px] leading-[1.5] text-tone-888888">
                 {/* 모바일은 마침표 없이 두 줄로 끊는다. */}
                 {targetIds.length > 1
-                  ? `매체 ${targetIds.length}개를 담을 기획안을 골라 주세요`
-                  : "이 매체를 담을 기획안을 골라 주세요"}
+                  ? `매체 ${targetIds.length}개를 담을 기획안을 골라 주시기 바랍니다`
+                  : "이 매체를 담을 기획안을 골라 주시기 바랍니다"}
                 <span className="hidden sm:inline">. </span>
                 <br className="sm:hidden" />
-                여러 개를 함께 고를 수 있어요
+                여러 개를 함께 고를 수 있습니다
               </p>
             </Modal.Header>
 
@@ -228,7 +228,7 @@ export function AddToProposalModal({
                     event.preventDefault();
                     handleCreate();
                   }}
-                  className="flex flex-col gap-[8px] rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 p-[12px]"
+                  className="fields-on-gray flex flex-col gap-[8px] rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 p-[12px]"
                 >
                   <TextField
                     value={newName}
@@ -312,10 +312,10 @@ export function AddToProposalModal({
               ) : proposals.length === 0 ? (
                 <div className="flex flex-col items-center gap-[6px] rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 py-[28px]">
                   <p className="text-[14px] font-semibold text-zinc-900">
-                    아직 만든 기획안이 없어요
+                    아직 만든 기획안 없음
                   </p>
                   <p className="text-[12px] text-tone-888888">
-                    새 기획안을 만들어 매체를 담아 보세요.
+                    새 기획안을 만들어 매체를 담으시기 바랍니다.
                   </p>
                 </div>
               ) : (

@@ -167,10 +167,10 @@ function PickerBody({
         ) : (
           <p className="rounded-[16px] bg-gray-50 px-[14px] py-[20px] text-center text-[13px] break-keep text-gray-500">
             {word ? (
-              "찾는 매장이 없어요."
+              "찾는 매장 없음"
             ) : (
               <>
-                관심 매장이 아직 없어요.{" "}
+                관심 매장이 아직 없습니다.{" "}
                 <Link
                   href={ADV_FIND_HREF}
                   target="_blank"
@@ -182,7 +182,7 @@ function PickerBody({
                   <MaskIcon src="/icons/export.svg" className="mr-[2px] size-[12px]" />
                   <span className="sr-only">(새 탭)</span>
                 </Link>
-                에서 하트를 눌러 담아 주세요.
+                에서 하트를 눌러 담아 주시기 바랍니다.
               </>
             )}
           </p>

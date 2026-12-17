@@ -18,17 +18,12 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
-  Ban,
   CheckCircle2,
   ChevronRight,
-  CircleMinus,
-  CircleX,
   FileText,
-  Hourglass,
   Package,
   Plus,
   Trash2,
-  type LucideIcon,
 } from "lucide-react";
 import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -38,6 +33,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -76,7 +72,7 @@ import {
   periodDays,
   removalDayOf,
   stepDoneOf,
-  storeActText,
+  STORE_ACT_LABEL,
   todayKst,
   type PhotoStep,
   type PreviewCollab,
@@ -87,6 +83,7 @@ import { storeContractPath } from "@/lib/collabContract";
 import { visitWithinDays, type VisitNotice } from "@/lib/collabVisit";
 import { mediaSrc } from "@/lib/media";
 import { MARKETING_ANCHOR } from "@/lib/partners";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { COLLAB_FROM, collabListHref, type CollabFrom } from "./CollabBoard";
@@ -120,7 +117,7 @@ import {
 /*
  * /partners/collabs/[id] — 콜라보 상세(프로토타입의 기획 보기 · 진행 안내함 흉내).
  * 위에서부터 모양이 다른 칸으로 나눈다 — 브랜드 사진 · 제목(바탕 위) → 지금 상황(상태 색 카드 + 진행 흐름)
- * → 진행 안내함(확정 매장만, 흰 카드) → 콜라보 내용(누가 무엇을: 매장이 할 일 · admix가 해 줘요 · 받는 것 → 일정 → 참여 안내 회색 상자).
+ * → 진행 안내함(확정 매장만, 흰 카드) → 콜라보 내용(누가 무엇을: 매장이 할 일 · admix가 해줘요 · 받는 것 → 일정 → 참여 안내 회색 상자).
  * 단계마다 아래 고정 줄에 버튼 하나(신청 · 최종 확정 · 사진 올리기 · 재입고 요청).
  * 누른 결과는 서버에 남는다(069, 고른 매장 기준 — partnerState). 문의 탭(대화)은 없앴다(2026-11-09 사용자). 화면은 모두 HeroUI 컴포넌트.
  */
@@ -400,7 +397,7 @@ function DeletePhotoButton({ onDelete }: { onDelete: () => Promise<void> }) {
       )}
     >
       <Trash2 className="size-[14px]" />
-      {armed ? "정말 지울까요?" : "지우기"}
+      {armed ? "정말 지우시겠습니까?" : "지우기"}
     </Button>
   );
 }
@@ -506,7 +503,7 @@ function CollabGlance({ c }: { c: PreviewCollab }) {
             </span>
           ) : (
             <span className="text-[15px] leading-[1.6] text-gray-500">
-              정해지면 알려 드릴게요.
+              정해지면 알려 드립니다.
             </span>
           )}
           {f.sub && <span className="text-[13px] text-gray-500">{f.sub}</span>}
@@ -516,7 +513,209 @@ function CollabGlance({ c }: { c: PreviewCollab }) {
   );
 }
 
-/** 할 일 한 줄 — 작은 이름(있으면) 위 · 내용 아래. */
+/**
+ * 진행 순서(새 UI) 할 일 한 줄 — 앞에 "매장" · "admix" 이름표. 매장 일은 옅은 보라 줄, admix 일은 바탕 없이 회색 글자.
+ * now — 지금 단계라 머리 "지금" 칩 말고도 줄 자체를 테두리로 띄운다.
+ */
+function TimelineTask({ t, now }: { t: FlowTask; now?: boolean }) {
+  const store = t.who === "store";
+  return (
+    <li
+      className={cn(
+        "flex min-w-0 items-start gap-[10px] rounded-[14px] px-[12px] py-[10px]",
+        store && "bg-primary-50 dark:bg-primary-500/10",
+        // 지금 단계의 할 일 — 보라 테두리(매장) · 옅은 회색 판 + 테두리(admix)로 다른 단계와 가른다.
+        now &&
+          (store
+            ? "ring-1 ring-primary-300 ring-inset dark:ring-primary-500/50"
+            : "bg-gray-50 ring-1 ring-gray-200 ring-inset"),
+      )}
+    >
+      {/* 높이 20 → 곡률 7. 두 이름표 폭을 맞춰 글자 시작이 줄마다 같다. 지금 단계 매장 이름표는 꽉 찬 보라. */}
+      <span
+        className={cn(
+          "mt-[2px] flex h-[20px] w-[44px] shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold",
+          store
+            ? now
+              ? "bg-primary-500 text-white"
+              : "bg-primary-100 text-primary-700 dark:text-primary-300"
+            : "bg-gray-100 text-gray-500",
+        )}
+      >
+        {store ? "매장" : "admix"}
+      </span>
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-[2px] text-[14px] leading-[1.6] break-keep",
+          store ? "text-gray-900" : "text-gray-600",
+        )}
+      >
+        {t.title ? (
+          // 점검 — 머리(이름 · 날짜) 아래 할 일을 흰 칸에 따로(회색 사진 아이콘 · 할 일 이름 · 내용). 보라 줄 위라 아이콘은 보라를 피한다.
+          <>
+            <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
+              <b className="font-bold">{t.title}</b>
+              <span className="text-[13px] font-medium text-gray-600">{t.when}</span>
+            </span>
+            <div className="mt-[6px] flex min-w-0 items-start gap-[8px] rounded-[10px] bg-surface px-[12px] py-[9px]">
+              <MaskIcon src="/icons/camera.svg" className="mt-[3px] size-[15px] shrink-0 text-gray-500" />
+              <span className="flex min-w-0 flex-col">
+                {t.head && <b className="text-[13px] font-semibold text-gray-900">{t.head}</b>}
+                <span className="text-[13px] leading-[1.55] text-gray-600">{t.body}</span>
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            {t.head && (
+              <span className="text-[12px] leading-[1.5] font-semibold text-gray-500">{t.head}</span>
+            )}
+            <div className="min-w-0">{t.body}</div>
+            {t.note && (
+              <span className="text-[12px] leading-[1.55] text-gray-500">{t.note}</span>
+            )}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** 진행 순서 점선과 점 사이 틈(px) — 위 · 아래 같게. */
+const LINE_GAP = 6;
+
+/**
+ * 타임라인 한 단계(새 UI) — 왼쪽 점(지금 = 보라 + 링, 지남 = 옅은 보라, 남음 = 빈 원)과 다음 점까지 회색 점선(참여 이력과 같은 결).
+ * 점선은 이 점 아래 · 다음 점 위와 같은 틈(LINE_GAP). 점 가운데는 줄 위에서 12px — 오른쪽 첫 줄 높이를 24px로.
+ * 제휴사 진행 순서(FlowTimeline) · 광고주 상세 일정이 같이 쓴다.
+ */
+export function TimelineItem({
+  now,
+  past,
+  last,
+  nextNow,
+  children,
+}: {
+  now: boolean;
+  past: boolean;
+  last: boolean;
+  /** 다음 단계가 지금이면 그 점(링 포함)이 커서 점선을 더 일찍 끊는다. */
+  nextNow: boolean;
+  children: ReactNode;
+}) {
+  // 반지름 — 지금 점(12 + 링 4)은 10, 나머지는 5.
+  const radius = (isNow: boolean) => (isNow ? 10 : 5);
+  return (
+    <li
+      aria-current={now ? "step" : undefined}
+      className={cn(
+        "relative grid grid-cols-[16px_minmax(0,1fr)] gap-x-[14px]",
+        !last && "pb-[22px]",
+      )}
+    >
+      {!last && (
+        <span
+          aria-hidden
+          className="absolute left-[8px] w-px -translate-x-1/2 bg-[repeating-linear-gradient(to_bottom,var(--color-gray-300)_0_2px,transparent_2px_4px)]"
+          style={{
+            top: 12 + radius(now) + LINE_GAP,
+            bottom: radius(nextNow) + LINE_GAP - 12,
+          }}
+        />
+      )}
+      <span aria-hidden className="flex h-[24px] items-center justify-center">
+        <span
+          className={cn(
+            "rounded-full",
+            now
+              ? "size-[12px] bg-primary-500 ring-4 ring-primary-100"
+              : past
+                ? "size-[10px] bg-primary-200 dark:bg-primary-500/40"
+                : "size-[10px] border-2 border-gray-300 bg-surface",
+          )}
+        />
+      </span>
+      <div className="flex min-w-0 flex-col gap-[10px]">{children}</div>
+    </li>
+  );
+}
+
+/**
+ * 진행 순서(새 UI) — 왼쪽 점선 + 점, 단계마다 머리(이름 · 지금 칩 | 날짜) 아래 할 일 줄(TimelineTask).
+ * 빈 칸이 많던 세 칸 표 대신, 단계에 할 일이 있는 만큼만 줄이 생긴다. 지난 단계는 흐리게. 점 사이는 회색 점선(참여 이력과 같은 결).
+ */
+function FlowTimeline({ c, today }: { c: PreviewCollab; today: string }) {
+  const steps = flowStepsOf(c, today, { next: true });
+  const open = steps.findIndex((st) => st.end && st.end >= today);
+  const cur =
+    categoryOf(c, today) === "done"
+      ? steps.length - 1
+      : open >= 0
+        ? open
+        : steps.length - 2;
+  return (
+    <PanelCard className="p-[18px] sm:p-[24px]">
+      <ol aria-label="진행 순서" className="flex flex-col">
+        {steps.map((st, i) => {
+          const now = i === cur;
+          const past = i < cur;
+          return (
+            <TimelineItem
+              key={st.label}
+              now={now}
+              past={past}
+              last={i === steps.length - 1}
+              nextNow={i + 1 === cur}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[2px]">
+                <span className="flex items-center gap-[6px]">
+                  <span
+                    className={cn(
+                      "text-[16px] leading-[24px] font-bold",
+                      past ? "text-gray-400" : "text-gray-900",
+                    )}
+                  >
+                    {st.label}
+                  </span>
+                  {st.note && (
+                    <span className="text-[13px] font-medium text-gray-500">{st.note}</span>
+                  )}
+                  {now && (
+                    // 높이 18 → 곡률 6.
+                    <span className="flex h-[18px] items-center rounded-[6px] bg-primary-500 px-[5px] text-[10px] font-bold text-white">
+                      {st.start && today < st.start ? "다음" : "지금"}
+                    </span>
+                  )}
+                </span>
+                {st.when && (
+                  <span
+                    className={cn(
+                      "text-[13px] font-semibold whitespace-nowrap",
+                      past ? "text-gray-400 [&_*]:text-gray-400" : "text-gray-700",
+                    )}
+                  >
+                    {st.planned && (
+                      <span className="mr-[6px] font-medium text-gray-500">예정일</span>
+                    )}
+                    {st.when}
+                  </span>
+                )}
+              </div>
+              {st.tasks.length > 0 && (
+                <ul className={cn("flex flex-col gap-[6px]", past && "opacity-60")}>
+                  {st.tasks.map((t, j) => (
+                    <TimelineTask key={j} t={t} now={now} />
+                  ))}
+                </ul>
+              )}
+            </TimelineItem>
+          );
+        })}
+      </ol>
+    </PanelCard>
+  );
+}
+
 /**
  * 할 일 한 줄 — 첫 줄(작은 이름, 없으면 내용) 앞에 작은 점, 내용은 점 오른쪽 글자 줄에 맞춘다.
  * (11-30 사용자 "해야 할 일의 타이틀에 점 같은 거 넣는 게 좋을 거 같아" — 이름 없는 줄도 같은 자리에 점.)
@@ -528,7 +727,7 @@ function FlowTaskLine({
 }: {
   t: FlowTask;
   tone: string;
-  /** 점 색 — admix 줄은 보라. */
+  /** 점 색 — 매장 줄(보라 띠 위)은 보라. */
   dot?: string;
 }) {
   // 단계 안의 하루 일(점검) — 테두리 칸으로 묶어 위 줄들과 가른다. 이름 · 날짜가 머리, 할 일은 그 아래.
@@ -577,12 +776,10 @@ function FlowTaskLine({
 }
 
 /**
- * 진행 순서 — 모집부터 완료까지 위에서 아래로. 넓으면 표처럼 세 칸: 단계(이름 · 날짜) | 매장이 할 일 | admix가 해 줘요.
- * admix 칸은 위아래로 이어진 옅은 회색 띠라 "누가 하는지"가 칸으로 갈린다. 단계 사이는 가는 선.
- * 좁으면 단계마다 매장 줄(흰 바탕) 아래 admix 줄을 옅은 회색 상자에 — 넓을 때와 같은 규칙(admix = 회색).
- * 지난 단계는 옅게, 지금(또는 다음) 단계는 진한 점 + "지금" · "다음". 색은 회색만(11-30 사용자 "화려하지 않게").
- * 11-30 흐름: 세 칸(매장이 할 일 | admix가 해 줘요 | 받는 것) + 일정 카드 → "보기 쉽게, 구조도 바뀌어도 돼" → 한 줄 흐름 + 줄마다
- * 매장 · admix 이름표 → "UI가 너무 같아 · 구분이 잘 안 돼 · 보기 어려워" → 지금 모양(누가를 칸 · 바탕으로 가름).
+ * 진행 순서 — 모집부터 완료까지 위에서 아래로. 넓으면 표처럼 세 칸: 단계(이름 · 날짜) | 매장이 할 일 | admix가 해줘요.
+ * 매장 칸은 위아래로 이어진 옅은 보라 띠(머리는 위가 둥근 보라)라 매장이 할 일이 먼저 눈에 들어온다. admix 칸은 흰 바탕 그대로.
+ * 좁으면 단계마다 매장 줄을 옅은 보라 상자에, 그 아래 admix 줄은 바탕 없이 — 넓을 때와 같은 규칙(매장 = 보라).
+ * 지난 단계는 옅게, 지금(또는 다음) 단계는 진한 점 + "지금" · "다음".
  */
 function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
   const steps = flowStepsOf(c, today);
@@ -613,11 +810,11 @@ function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
           <span className="flex items-center border-b border-gray-200 pt-[12px] pb-[10px] pl-[28px] text-[13px] font-semibold text-gray-500">
             단계
           </span>
-          <span className="flex items-center border-b border-gray-200 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-gray-900">
+          <span className="flex items-center rounded-t-[16px] bg-primary-100 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-primary-700 dark:text-primary-300">
             매장이 할 일
           </span>
-          <span className="flex items-center rounded-t-[16px] bg-primary-100 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-primary-700 dark:text-primary-300">
-            admix가 해 줘요
+          <span className="flex items-center border-b border-gray-200 px-[20px] pt-[12px] pb-[10px] text-[15px] font-bold text-gray-900">
+            admix가 할 일
           </span>
         </div>
         <ol className="flex flex-col">
@@ -703,56 +900,55 @@ function CollabFlow({ c, today }: { c: PreviewCollab; today: string }) {
                     </Chip>
                   )}
                 </div>
-                {/* 매장이 할 일 — 좁으면 단계 아래 그대로(작은 칸 이름 위). */}
+                {/* 매장이 할 일 — 넓으면 이어진 보라 띠, 좁으면 보라 상자. */}
                 <div
                   className={cn(
-                    "pl-[28px] md:px-[20px] md:py-[16px]",
+                    "md:bg-primary-50 md:px-[20px] md:py-[16px]",
+                    !first && "md:border-t md:border-primary-100",
+                    last && "md:rounded-b-[16px]",
                     !mine.length && "max-md:hidden",
-                    ours.length ? "max-md:pb-[10px]" : "max-md:pb-[16px]",
-                    !first && "md:border-t md:border-gray-100",
+                    ours.length ? "max-md:mb-[10px]" : "max-md:mb-[16px]",
+                    "max-md:ml-[28px]",
                   )}
                 >
                   {mine.length > 0 && (
-                    <>
-                      <span className="mb-[4px] block text-[12px] font-semibold text-gray-500 md:hidden">
+                    <div className="max-md:rounded-[14px] max-md:bg-primary-50 max-md:px-[14px] max-md:py-[12px]">
+                      <span className="mb-[4px] block text-[12px] font-semibold text-primary-600 md:hidden dark:text-primary-300">
                         매장이 할 일
                       </span>
                       <ul className="flex flex-col gap-[10px] text-[15px] leading-[1.6] break-keep">
                         {mine.map((t, j) => (
-                          <FlowTaskLine key={j} t={t} tone={storeTone} />
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </div>
-                {/* admix가 해 줘요 — 넓으면 이어진 회색 띠, 좁으면 회색 상자. */}
-                <div
-                  className={cn(
-                    // admix 칸은 옅은 보라 띠(admix 색) — 11-30 사용자 "색깔이 흰색 아니면 회색이야. 다양하게"(예전 gray-50).
-                    "md:bg-primary-50 md:px-[20px] md:py-[16px]",
-                    // 단계 사이 선을 admix 칸에도(11-30 사용자 "여기에도 선을 추가해 줘") — 보라 띠 위라 보라 선.
-                    !first && "md:border-t md:border-primary-100",
-                    last && "md:rounded-b-[16px]",
-                    !ours.length && "max-md:hidden",
-                    "max-md:mb-[16px] max-md:ml-[28px]",
-                  )}
-                >
-                  {ours.length > 0 && (
-                    <div className="max-md:rounded-[14px] max-md:bg-primary-50 max-md:px-[14px] max-md:py-[12px]">
-                      <span className="mb-[4px] block text-[12px] font-semibold text-primary-600 md:hidden dark:text-primary-300">
-                        admix가 해 줘요
-                      </span>
-                      <ul className="flex flex-col gap-[10px] text-[15px] leading-[1.6] break-keep">
-                        {ours.map((t, j) => (
                           <FlowTaskLine
                             key={j}
                             t={t}
-                            tone={admixTone}
+                            tone={storeTone}
                             dot="bg-primary-300"
                           />
                         ))}
                       </ul>
                     </div>
+                  )}
+                </div>
+                {/* admix가 해줘요 — 바탕 없이. 좁으면 매장 상자 아래 작은 칸 이름 + 줄. */}
+                <div
+                  className={cn(
+                    "md:px-[20px] md:py-[16px]",
+                    !first && "md:border-t md:border-gray-100",
+                    !ours.length && "max-md:hidden",
+                    "max-md:mb-[16px] max-md:ml-[28px]",
+                  )}
+                >
+                  {ours.length > 0 && (
+                    <>
+                      <span className="mb-[4px] block text-[12px] font-semibold text-gray-500 md:hidden">
+                        admix가 할 일
+                      </span>
+                      <ul className="flex flex-col gap-[10px] text-[15px] leading-[1.6] break-keep">
+                        {ours.map((t, j) => (
+                          <FlowTaskLine key={j} t={t} tone={admixTone} />
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </div>
               </li>
@@ -772,68 +968,15 @@ function SectionGap() {
   return <div aria-hidden className="h-[4px] sm:h-[16px]" />;
 }
 
-/**
- * 지금 상황 카드 색 — 상태 칩 톤(chipOf)을 따른다.
- * 흰 카드들 사이에서 먼저 눈에 들어오게 색 바탕 + 진한 색 동그라미 아이콘 + 색 제목.
- */
-/**
- * 지금 상황 카드 색. amber · emerald · red 테두리(200)는 다크 토큰이 없어 다크 모드에서 밝게 튄다
- * — 다크는 같은 색의 어두운 단계(900, 반투명)로(11-08 사용자 "취소 테두리가 너무 밝아").
- */
-/**
- * 지금 상황 아이콘 칸 · 제목 색. 카드 바탕은 상태와 상관없이 흰색(11-30 사용자 "상태 나오는 거, 배경 색깔을 없애줘.
- * 다른 상태들도 동일하게" — 예전엔 상태마다 옅은 보라 · 하늘 · 노랑 · 초록 · 회색 · 빨강 바탕).
- */
-export const STATUS_TONE: Record<Tone, { icon: string; title: string }> = {
-  purple: { icon: "bg-primary-50 text-primary-600", title: "text-gray-900" },
-  blue: {
-    icon: "bg-sky-50 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300",
-    title: "text-gray-900",
-  },
-  amber: {
-    icon: "bg-amber-50 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300",
-    title: "text-gray-900",
-  },
-  green: {
-    icon: "bg-emerald-50 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300",
-    title: "text-gray-900",
-  },
-  gray: { icon: "bg-gray-100 text-gray-500", title: "text-gray-700" },
-  red: {
-    icon: "bg-red-50 text-red-600 dark:bg-red-400/15 dark:text-red-300",
-    title: "text-error",
-  },
+/** 지금 상황 제목 색 — 상태 칩 톤(chipOf)을 따른다. 카드 바탕은 상태와 상관없이 흰색. */
+export const STATUS_TONE: Record<Tone, { title: string }> = {
+  purple: { title: "text-gray-900" },
+  blue: { title: "text-gray-900" },
+  amber: { title: "text-gray-900" },
+  green: { title: "text-gray-900" },
+  gray: { title: "text-gray-700" },
+  red: { title: "text-error" },
 };
-
-/**
- * 지금 상황 아이콘 — 상태마다 하나(모집 확성기 · 대기 모래시계 · 확정 요청 종 · 진행 맥박 · 완료 폭죽 …).
- * 진행 중은 대시보드 "진행 중" 숫자 칸과 같은 맥박(public/icons/pulse.svg), 완료는 폭죽(public/icons/confetti.svg).
- */
-function StatusIcon({ c }: { c: PreviewCollab }) {
-  const cat = categoryOf(c);
-  if (c.standing === "confirmed" && cat === "ongoing")
-    return <MaskIcon src="/icons/pulse.svg" className="size-[22px]" />;
-  if (c.standing === "confirmed" && cat === "done")
-    return <MaskIcon src="/icons/confetti.svg" className="size-[22px]" />;
-  // 모집 중(아직 신청 안 함)
-  if (c.standing === "none")
-    return <MaskIcon src="/icons/megaphone.svg" className="size-[22px]" />;
-  // 확정 요청 받음 — 대시보드 "확정 요청" 숫자 칸과 같은 ringing.svg
-  if (c.standing === "requested")
-    return <MaskIcon src="/icons/ringing.svg" className="size-[22px]" />;
-  // 확정 · 시작 전(설치 예정)
-  if (c.standing === "confirmed")
-    return <MaskIcon src="/icons/paint.svg" className="size-[22px]" />;
-  const Icon: LucideIcon =
-    c.standing === "candidate"
-      ? Hourglass
-      : c.standing === "blocked"
-        ? Ban
-        : c.standing === "declined" || c.standing === "passed"
-          ? CircleMinus
-          : CircleX; // 취소
-  return <Icon className="size-[22px]" />;
-}
 
 type LifeStep = {
   label: string;
@@ -1026,14 +1169,104 @@ export function LifeSteps({
 }
 
 /**
+ * 지금 상황의 진행 흐름 — 단계마다 위에 가는 막대 + 이름 · 날짜. 끝난 단계는 옅은 보라, 지금 단계는 진한 보라, 남은 단계는 회색.
+ * 바탕 상자 · 점선 없이 한 줄(대시보드 "의뢰 및 매장 모집" 머리 막대와 같은 결).
+ * note — 지금 단계 아래 옅은 회색 말풍선(꼬리가 지금 단계 가운데를 가리킨다). 앞쪽 단계면 그 칸 왼쪽에서, 뒤쪽이면 그 칸 오른쪽에서 맞춘다.
+ */
+export function StatusTrack({ steps, at, note }: { steps: LifeStep[]; at: number; note?: string }) {
+  const n = steps.length;
+  const fromLeft = at < n / 2;
+  const track = (
+    <ol
+      aria-label="진행 흐름"
+      className="grid gap-x-[6px]"
+      style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
+    >
+      {steps.map((s, i) => {
+        const done = i < at;
+        const now = i === at;
+        return (
+          <li
+            key={s.label}
+            aria-current={now ? "step" : undefined}
+            className="flex min-w-0 flex-col gap-[8px]"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "h-[4px] rounded-full",
+                done ? "bg-primary-200 dark:bg-primary-500/40" : now ? "bg-primary-500" : "bg-gray-200",
+              )}
+            />
+            <span className="flex min-w-0 flex-col gap-[1px]">
+              <span
+                className={cn(
+                  "text-[12px] leading-[1.4] font-semibold break-keep sm:text-[13px]",
+                  now ? "text-primary-600 dark:text-primary-300" : done ? "text-gray-700" : "text-gray-400",
+                )}
+              >
+                <span className="sr-only">{done ? "끝남 " : now ? "지금 " : "아직 "}</span>
+                {s.short ? (
+                  <>
+                    <span className="max-sm:hidden">{s.label}</span>
+                    <span className="sm:hidden">{s.short}</span>
+                  </>
+                ) : (
+                  s.label
+                )}
+              </span>
+              <span
+                className={cn(
+                  "text-[11px] leading-[1.4] whitespace-nowrap sm:text-[12px]",
+                  now ? "font-semibold text-primary-500" : "text-gray-400",
+                )}
+              >
+                {s.date}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+  if (!note) return track;
+  const cur = Math.min(at, n - 1);
+  // 말풍선이 지금 칸 바깥쪽 끝에서 시작하도록 비우는 폭(%).
+  const gap = ((fromLeft ? cur : n - 1 - cur) / n) * 100;
+  return (
+    <div className="flex flex-col">
+      {track}
+      <div className="relative mt-[14px] flex" style={{ justifyContent: fromLeft ? "flex-start" : "flex-end" }}>
+        <span
+          aria-hidden
+          className="absolute -top-[5px] size-[10px] -translate-x-1/2 rotate-45 rounded-[2px] bg-gray-100"
+          style={{ left: `${((cur + 0.5) / n) * 100}%` }}
+        />
+        <p
+          // 휴대폰은 칸이 좁아 말풍선을 줄 전체로, 넓으면 지금 칸 끝에서 시작.
+          className={cn(
+            "relative rounded-[12px] bg-gray-100 px-[12px] py-[8px] text-[13px] leading-[1.5] break-keep text-gray-700 max-sm:w-full sm:max-w-[calc(100%-var(--note-gap))]",
+            fromLeft ? "sm:ml-(--note-gap)" : "sm:mr-(--note-gap)",
+          )}
+          style={{ "--note-gap": `${gap}%` } as CSSProperties}
+        >
+          {note}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * 지금 상황 — 상태 이름(크게, 상태 색) · 진행 흐름 · 확정서.
- * 카드는 흰 바탕 + 옅은 테두리(광고주 상세 지금 상황과 같은 틀) — 상태 색은 아이콘 칸 · 제목 글자에만(11-30 사용자 "배경 색깔을 없애줘").
+ * 새 UI는 카드 틀 없이 화면 폭에 그대로(양옆 여백 없음) + StatusTrack, 지금 UI는 유리 카드 + LifeSteps.
  * 설명 한 줄(showSub)은 아래 고정 줄이 없을 때만 — 고정 줄이 있으면 할 일을 거기서 말하므로 겹치지 않게 뺀다.
  */
 /** chipOf 의 모집 중 라벨 머리 — "모집 중 · D-1" · "모집 중 · 오늘 마감". */
 const RECRUIT_PREFIX = "모집 중 · ";
 
 function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
+  const nextUi = useUiMode() === "next";
   const [docOpen, setDocOpen] = useState(false);
   const chip = chipOf(c);
   // 모집 중이면 "모집 중 · D-1" → 제목 "모집 중" + D-day 칩.
@@ -1059,35 +1292,36 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
         : null;
   const sub =
     cat === "done"
-      ? "남은 물품은 admix가 회수했어요"
+      ? "남은 물품은 admix가 회수했습니다"
       : nextActionOf(c);
-  // 매장 하나에 회원이 여럿이라 누가 · 언제 했는지(126). 확정은 아래 확정서 줄에.
+  // 매장 하나에 회원이 여럿이라 누가 · 언제 했는지 — 머리 오른쪽(이름표 · 값). 확정은 확정서 줄에.
+  // 관리자가 대신 했으면 이름 자리에 "admix(대신)".
   const act =
-    c.storeAct && c.standing !== "confirmed" ? storeActText(c.storeAct) : null;
+    c.storeAct && c.standing !== "confirmed"
+      ? {
+          labels: STORE_ACT_LABEL[c.storeAct.kind],
+          who: c.storeAct.byAdmix ? "admix(대신)" : c.storeAct.by,
+          at: c.storeAct.at ? kstStamp(c.storeAct.at) : null,
+        }
+      : null;
   const confirmedBy = c.storeAct?.kind === "confirmed" ? c.storeAct.by : null;
   return (
     <section
       aria-label="지금 상황"
-      className={cn(
-        "flex flex-col gap-[14px] rounded-[24px] border p-[16px] sm:gap-[16px] sm:p-[22px]",
-        GLASS_CARD,
-      )}
+      className={
+        nextUi
+          ? "flex flex-col gap-[20px] pt-[4px] pb-[12px] sm:pb-[20px]"
+          : cn("flex flex-col gap-[14px] rounded-[24px] border p-[16px] sm:gap-[16px] sm:p-[22px]", GLASS_CARD)
+      }
     >
-      <div className="flex items-center gap-[12px] sm:gap-[14px]">
-        <span
-          aria-hidden
-          className={cn(
-            "flex size-[40px] shrink-0 sm:size-[44px] items-center justify-center rounded-full",
-            tone.icon,
-          )}
-        >
-          <StatusIcon c={c} />
-        </span>
+      {/* 머리 — 왼쪽 상태 제목 · 설명, 오른쪽 신청자 · 신청일시(이름표 위 값)와 마감 · 며칠째 칩. 좁으면 신청자 칸이 아래 줄로. */}
+      <div className="flex flex-wrap items-center gap-x-[20px] gap-y-[12px]">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
             <h2
               className={cn(
-                "text-[20px] leading-[1.35] font-bold break-keep sm:text-[22px]",
+                "leading-[1.35] font-bold break-keep",
+                nextUi ? "text-[22px] sm:text-[24px]" : "text-[20px] sm:text-[22px]",
                 tone.title,
               )}
             >
@@ -1111,7 +1345,8 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
               </Chip>
             )}
           </div>
-          {showSub && (
+          {/* 새 UI에서 진행 흐름이 있으면 설명은 흐름의 지금 단계 아래 말풍선으로(StatusTrack note). */}
+          {showSub && !(nextUi && life) && (
             <p className="mt-[2px] text-[14px] leading-[1.5] break-keep text-gray-700">
               {sub}
             </p>
@@ -1121,12 +1356,23 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
               사유: {c.cancelReason}
             </p>
           )}
-          {act && (
-            <p className="mt-[4px] text-[13px] leading-[1.5] break-keep text-gray-500">
-              {act}
-            </p>
-          )}
         </div>
+        {act && (act.who || act.at) && (
+          <dl className="flex shrink-0 gap-x-[20px] max-sm:order-last max-sm:basis-full max-sm:border-t max-sm:border-gray-100 max-sm:pt-[12px]">
+            {act.who && (
+              <div className="flex min-w-0 flex-col gap-[2px]">
+                <dt className="text-[12px] text-gray-500">{act.labels[0]}</dt>
+                <dd className="truncate text-[14px] font-semibold text-gray-900">{act.who}</dd>
+              </div>
+            )}
+            {act.at && (
+              <div className="flex shrink-0 flex-col gap-[2px]">
+                <dt className="text-[12px] text-gray-500">{act.labels[1]}</dt>
+                <dd className="text-[14px] font-semibold whitespace-nowrap text-gray-900">{act.at}</dd>
+              </div>
+            )}
+          </dl>
+        )}
         {meta && (
           // 높이 26px → 곡률 26/2 - 3 = 10px.
           <span className="flex h-[26px] shrink-0 items-center rounded-[10px] bg-gray-100 px-[10px] text-[12px] font-bold text-gray-800">
@@ -1134,7 +1380,12 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
           </span>
         )}
       </div>
-      {life && <LifeSteps steps={life.steps} at={life.at} className="bg-gray-50" />}
+      {life &&
+        (nextUi ? (
+          <StatusTrack steps={life.steps} at={life.at} note={showSub ? sub : undefined} />
+        ) : (
+          <LifeSteps steps={life.steps} at={life.at} className="bg-gray-50" />
+        ))}
       {c.confirmNo &&
         (c.standing === "confirmed" || c.standing === "cancelled") && (
           <div className="flex flex-col gap-[8px] border-t border-gray-100 pt-[14px]">
@@ -1197,6 +1448,7 @@ function Detail({
   const { data: me } = useMe();
   const { state, today, store, stores } = usePartnerWorkspace();
   const multiStore = stores.length > 1;
+  const nextUi = useUiMode() === "next";
   const commands = useCollabCommands();
   const [tab, setTab] = useState<InboxTab | null>(initialTab ?? null);
   // 바로가기(?tab=notices)로 왔으면 진행 안내함까지 내려간다.
@@ -1218,6 +1470,8 @@ function Detail({
   const [dialogOpen, setDialogOpen] = useState(false);
   // 최종 확정 요청 거절 창 · 사유(선택, 105).
   const [declineOpen, setDeclineOpen] = useState(false);
+  // 참여 취소 확인 창(새 UI 아래 고정 줄의 "참여 취소").
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadStep = useRef<PhotoStep | null>(null);
@@ -1253,7 +1507,7 @@ function Detail({
     if (!(await commands.addPhoto(c.id, step, files))) return;
     setTab("checklist");
     collabToast.photo(
-      `${STEP_LABEL[step]} 사진 ${files.length}장을 올렸어요. admix가 남은 수량을 확인해요.`,
+      `${STEP_LABEL[step]} 사진 ${files.length}장을 올렸습니다. admix가 남은 수량을 확인합니다.`,
     );
   };
   const finalConfirm = async () => {
@@ -1266,7 +1520,7 @@ function Detail({
     if (!no) return;
     setDialogOpen(false);
     // 초록 체크(성공 토스트) + 문구 한 줄만(11-30 사용자 — 예전엔 "최종 확정했어요. 확정서 번호").
-    toast.success("최종 확정됐어요.", { timeout: TOAST_TIMEOUT });
+    toast.success("최종 확정 완료", { timeout: TOAST_TIMEOUT });
   };
 
   // 아래 고정 줄 — 단계별 버튼 하나. 누를 게 없는 상태(취소 · 미참여 · 기간 겹침 · 신청함 · 확정 대기 · 완료)는
@@ -1278,10 +1532,18 @@ function Detail({
     | "pass"
     | "photo"
     | "restock"
+    | "withdraw"
     | null;
+  const canWithdraw =
+    c.standing === "candidate" && today <= c.recruitEnd && !c.recruitClosed;
+  // 참여 안내의 중요한 말 — 새 UI만 굵게.
+  const em = (t: string) =>
+    nextUi ? <b className="font-semibold text-gray-900">{t}</b> : t;
   let action: {
     title: string;
     sub?: string;
+    /** 이 줄이 떠 있어도 지금 상황 설명(말풍선)을 남긴다 — 줄이 다음 할 일을 말하지 않을 때. */
+    keepSub?: boolean;
     button?: string;
     kind: Kind;
     /** 큰 버튼 왼쪽 작은 버튼 — 참여 여부를 물을 때 "미참여", 확정 요청엔 "거절". */
@@ -1290,23 +1552,32 @@ function Detail({
   // 새로 열린 콜라보 — 참여 / 미참여를 묻는다(11-12 사용자). 마감까지 답이 없으면 어드민에 무응답으로 남는다.
   if (cat === "recruiting" && c.standing === "none")
     action = {
-      title: "이 콜라보에 참여할까요?",
+      title: "이 콜라보에 참여하시겠습니까?",
       // 11-26 사용자: 선착순 · 예비 순번을 뺐다 — 광고주가 신청 매장을 직접 고른다.
-      sub: `${md(c.recruitEnd)}까지 답해 주세요`,
+      sub: `${md(c.recruitEnd)}까지 답변 필요`,
       button: "참여",
       kind: "apply",
       secondary: { button: "미참여", kind: "pass" },
     };
   else if (cat === "recruiting" && c.standing === "passed")
     action = {
-      title: "미참여로 답했어요",
-      sub: `${md(c.recruitEnd)} 마감 전까지 참여로 바꿀 수 있어요`,
+      title: "미참여 응답 완료",
+      sub: `${md(c.recruitEnd)} 마감 전까지 참여로 변경 가능`,
       button: "참여로 바꾸기",
       kind: "apply",
     };
+  // 새 UI — 신청한 뒤엔 참여 취소를 아래 고정 줄로(지금 UI는 참여 안내 상자 안 버튼).
+  else if (nextUi && canWithdraw)
+    action = {
+      title: "참여 신청 완료",
+      sub: `${md(c.recruitEnd)} 마감 전까지 취소 가능`,
+      kind: null,
+      keepSub: true,
+      secondary: { button: "참여 취소", kind: "withdraw" },
+    };
   else if (c.standing === "requested")
     action = {
-      title: "최종 확정 요청이 도착했어요",
+      title: "최종 확정 요청 도착",
       sub: `${kstStamp(c.confirmDue)}까지`,
       button: "최종 확정하기",
       // 누르면 기간 · 해야 할 일 확인 창(11-30 — 예전엔 진행 항목을 하나씩 체크하는 화면을 거쳤다).
@@ -1318,7 +1589,7 @@ function Detail({
     action = {
       title: `${STEP_LABEL[dueStep.step]} · ${dueStep.day}일차`,
       // 기획안 "매장 운영"에 적은 점검 사진 요청(11-27), 없으면 예전 문구.
-      sub: c.checkPhoto?.trim() || "남은 수량이 보이게 사진 한 장이면 돼요",
+      sub: c.checkPhoto?.trim() || "남은 수량이 보이게 사진 한 장이면 됩니다",
       button: "사진 올리기",
       kind: "photo",
     };
@@ -1328,13 +1599,13 @@ function Detail({
       ? {
           title: "재입고 요청함",
           sub:
-            doneByText(c.restockBy, c.restockAt, "요청했어요") ??
-            "admix가 확인하고 방문해요",
+            doneByText(c.restockBy, c.restockAt, "요청했습니다") ??
+            "admix가 확인하고 방문합니다",
           kind: null,
         }
       : {
-          title: "남은 수량이 부족한가요?",
-          sub: "누르면 admix가 확인 후 재입고해요",
+          title: "남은 수량이 부족합니까?",
+          sub: "누르면 admix가 확인 후 재입고합니다",
           button: "재입고 요청",
           kind: "restock",
         };
@@ -1344,15 +1615,15 @@ function Detail({
     else if (kind === "declineDialog") setDeclineOpen(true);
     else if (kind === "apply") {
       const view = await commands.apply(c.id);
-      if (view) collabToast.joined("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
+      if (view) collabToast.joined("참여했습니다. 광고주가 고르면 확정 요청을 드립니다.");
     } else if (kind === "pass") {
       if (await commands.pass(c.id))
-        collabToast.passed("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
+        collabToast.passed("미참여로 답했습니다. 마감 전까지는 참여로 바꿀 수 있습니다.");
     } else if (kind === "photo" && dueStep) openPhoto(dueStep.step);
     else if (kind === "restock") {
       if (await commands.restock(c.id))
-        collabToast.restock("재입고를 요청했어요. admix가 확인 후 방문해요.");
-    }
+        collabToast.restock("재입고를 요청했습니다. admix가 확인 후 방문합니다.");
+    } else if (kind === "withdraw") setWithdrawOpen(true);
   };
 
   const photosOf = (step: PhotoStep) => c.photos.filter((p) => p.step === step);
@@ -1379,9 +1650,6 @@ function Detail({
     ["checklist", "진행 체크리스트"],
     ["notices", `진행 안내${unread ? ` ${unread}` : ""}`],
   ];
-  const canWithdraw =
-    c.standing === "candidate" && today <= c.recruitEnd && !c.recruitClosed;
-
   return (
     <div className="flex flex-col gap-[16px] pb-[24px]">
       {/* 여러 장이라 capture 없이 — 휴대폰에서 카메라 · 사진 보관함을 고를 수 있다. */}
@@ -1408,7 +1676,8 @@ function Detail({
         {multiStore && store && (
           <span className="inline-flex min-w-0 items-center gap-[6px] rounded-full bg-surface px-[12px] py-[6px] text-[13px] text-gray-500 ring-1 ring-gray-200">
             <MaskIcon src="/icons/store.svg" className="size-[14px] shrink-0" />
-            <span className="shrink-0 font-semibold">{VIEWING_STORE_LABEL}</span>
+            {/* 새 UI는 이름표 없이 매장 이름만(화면 읽기 도구에는 남김). */}
+            <span className={nextUi ? "sr-only" : "shrink-0 font-semibold"}>{VIEWING_STORE_LABEL}</span>
             <span className="min-w-0 truncate font-semibold text-gray-900">{store.name}</span>
           </span>
         )}
@@ -1453,7 +1722,7 @@ function Detail({
           — "최종 확정하기"를 누르면 기간 · 해야 할 일만 담은 확인 창이 바로 뜬다. */}
       <>
           <div className="flex flex-col gap-[16px] py-[2px] sm:py-[6px]">
-            <StatusPanel c={c} showSub={!action} />
+            <StatusPanel c={c} showSub={!action || !!action.keepSub} />
           </div>
 
           {confirmed && (
@@ -1597,7 +1866,7 @@ function Detail({
                                       ? async (photoId) => {
                                           if (!(await commands.deletePhoto(c.id, photoId)))
                                             return false;
-                                          collabToast.photoDeleted("사진을 지웠어요.");
+                                          collabToast.photoDeleted("사진 삭제 완료");
                                           return true;
                                         }
                                       : undefined
@@ -1641,7 +1910,7 @@ function Detail({
                             const readBy = c.noticeReads?.[n.id];
                             const readText =
                               read && readBy
-                                ? doneByText(readBy.by, readBy.at, "확인했어요")
+                                ? doneByText(readBy.by, readBy.at, "확인했습니다")
                                 : null;
                             return (
                               <Accordion.Item
@@ -1708,7 +1977,7 @@ function Detail({
                                           }}
                                           className="h-[32px] rounded-[13px] px-[14px] text-[13px] font-bold"
                                         >
-                                          확인했어요
+                                          확인
                                         </Button>
                                       </div>
                                     )}
@@ -1720,7 +1989,7 @@ function Detail({
                       </Accordion>
                     ) : (
                       <div className="flex flex-col items-start gap-[10px] py-[12px] text-[13px]">
-                        <p className="text-gray-500">아직 진행 안내가 없어요.</p>
+                        <p className="text-gray-500">진행 안내 없음</p>
                         <KakaoChannelAdd />
                         {/* 공지 메일은 확정 매장 회원 모두에게, 카카오톡은 마케팅 수신에서 카카오톡을 고른 채널 친구에게만 간다. */}
                         {me && !(me.marketing_consent && me.marketing_sms) && (
@@ -1744,38 +2013,56 @@ function Detail({
           {/*
            * 콜라보 내용 — 한눈에(진행 기간 · 설치 자리 · 받는 것) → 진행 순서(모집부터 완료까지 한 줄 흐름,
            * 줄마다 "매장" · "admix" 이름표) → 참여 안내(회색 상자).
-           * 11-30 사용자 "콜라보 내용을 보기 쉽게, 읽히기 쉽게 … 구조도 바뀌어도 돼" — 예전: 매장이 할 일 | admix가 해 줘요 | 받는 것
+           * 11-30 사용자 "콜라보 내용을 보기 쉽게, 읽히기 쉽게 … 구조도 바뀌어도 돼" — 예전: 매장이 할 일 | admix가 해줘요 | 받는 것
            * 세 칸 + 따로 일정 카드. "누가 무엇을"(11-08 사용자 선택)은 이름표로 남겼다.
            */}
           <section className="flex flex-col gap-[14px]">
-            <SectionHead icon="/icons/note.svg" title="콜라보 내용" />
-            <CollabGlance c={c} />
-            <CollabFlow c={c} today={today} />
+            <SectionHead icon="/icons/note.svg" title={nextUi ? "콜라보 진행" : "콜라보 내용"} />
+            {/* 새 UI는 한눈에 판 없이 진행 순서만 — 설치 자리는 진행 순서 설치 단계 줄로. */}
+            {nextUi ? (
+              <FlowTimeline c={c} today={today} />
+            ) : (
+              <>
+                <CollabGlance c={c} />
+                <CollabFlow c={c} today={today} />
+              </>
+            )}
 
+            {/* 새 UI는 글자를 한 단계 크고 진하게 + 중요한 말은 굵게. 참여 취소는 아래 고정 줄로. */}
             <div className="flex flex-col items-start gap-[10px] rounded-[20px] bg-gray-100 px-[18px] py-[16px] sm:px-[24px]">
-              <h3 className="flex items-center gap-[6px] text-[14px] font-bold text-gray-700">
-                <MaskIcon src="/icons/info.svg" className="size-[16px]" />
+              <h3
+                className={cn(
+                  "flex items-center gap-[6px] font-bold",
+                  nextUi ? "text-[16px] text-gray-900" : "text-[14px] text-gray-700",
+                )}
+              >
+                <MaskIcon src="/icons/info.svg" className={nextUi ? "size-[18px]" : "size-[16px]"} />
                 참여 안내
               </h3>
-              <ul className="flex list-disc flex-col gap-[4px] pl-[18px] text-[13px] leading-[1.6] break-keep text-gray-600">
+              <ul
+                className={cn(
+                  "flex list-disc flex-col pl-[18px] leading-[1.6] break-keep",
+                  nextUi ? "gap-[6px] text-[14px] text-gray-700" : "gap-[4px] text-[13px] text-gray-600",
+                )}
+              >
                 <li>
-                  매장 한 곳은 한 번에 콜라보 1건을 진행해요. 기간(설치~철수)이
-                  겹치는 모집에는 신청할 수 없어요.
+                  매장 한 곳은 한 번에 {em("콜라보 1건")}을 진행합니다. 기간(설치~철수)이
+                  {" "}{em("겹치는 모집에는 신청할 수 없습니다.")}
                 </li>
                 <li>
-                  신청한 순서대로 광고주에게 보여요. 광고주가 고른 매장에
-                  최종 확정 요청을 드려요.
+                  {em("신청한 순서대로")} 광고주에게 보입니다. 광고주가 고른 매장에
+                  최종 확정 요청을 드립니다.
                 </li>
                 <li>
-                  모집 마감까지 참여 · 미참여를 알려 주세요. 확정 요청 전까지는
-                  부담 없이 참여를 취소하거나 다시 참여할 수 있어요.
+                  {em("모집 마감까지")} 참여 · 미참여를 알려 주시기 바랍니다. {em("확정 요청 전까지는")}
+                  {" "}부담 없이 참여를 취소하거나 다시 참여할 수 있습니다.
                 </li>
                 <li>
-                  확정은 진행 항목을 모두 확인한 뒤 매장이 직접 해요. 확정 후
-                  진행이 어려우면 금전 책임은 없지만 이후 매칭에 참고돼요.
+                  확정은 진행 항목을 모두 확인한 뒤 {em("매장이 직접")} 합니다. 확정 후
+                  진행이 어려우면 {em("금전 책임은 없지만 이후 매칭에 참고됩니다.")}
                 </li>
               </ul>
-              {canWithdraw && (
+              {canWithdraw && !nextUi && (
                 // 높이 36 → 곡률 15.
                 <Button
                   size="sm"
@@ -1785,7 +2072,7 @@ function Detail({
                   onPress={async () => {
                     if (await commands.withdraw(c.id))
                       collabToast.undone(
-                        "참여를 취소했어요. 미참여로 바뀌었고, 마감 전까지 다시 참여할 수 있어요.",
+                        "참여를 취소했습니다. 미참여로 바뀌었고, 마감 전까지 다시 참여할 수 있습니다.",
                       );
                   }}
                 >
@@ -1851,7 +2138,7 @@ function Detail({
           <Modal.Dialog aria-label="최종 확정">
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
-                최종 확정할까요?
+                최종 확정하시겠습니까?
               </Modal.Heading>
             </Modal.Header>
             {/*
@@ -1870,10 +2157,10 @@ function Detail({
                 />
                 <span className="flex flex-col">
                   <b className="font-semibold text-gray-800">
-                    확정은 브랜드와의 약속이에요.
+                    확정은 브랜드와의 약속입니다.
                   </b>
                   {/* 11-30 사용자 "위에는 요체인데 밑에는 합니다체 … 하나로 통일" — 창에선 해요체로. 확정서 문서(ConfirmDocModal)는 합니다체 CONFIRM_SENTENCE 그대로. */}
-                  확정하면 브랜드가 바로 매장별 물량을 정하고 준비를 시작해요.
+                  확정하면 브랜드가 바로 매장별 물량을 정하고 준비를 시작합니다.
                 </span>
               </p>
             </Modal.Body>
@@ -1897,13 +2184,55 @@ function Detail({
         </Modal.Container>
       </Modal.Backdrop>
 
+      {/* 참여 취소 확인 — 누르면 바로 미참여로 바뀌어서 한 번 더 묻는다. */}
+      <Modal.Backdrop isOpen={withdrawOpen} onOpenChange={setWithdrawOpen}>
+        <Modal.Container placement="center" size="sm">
+          <Modal.Dialog aria-label="참여 취소">
+            <Modal.Header>
+              <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
+                참여를 취소하시겠습니까?
+              </Modal.Heading>
+            </Modal.Header>
+            <Modal.Body>
+              <p className="text-[14px] leading-[1.6] break-keep text-gray-700">
+                취소하면 미참여로 바뀝니다. {md(c.recruitEnd)} 마감 전까지는 다시 참여할 수 있습니다.
+              </p>
+            </Modal.Body>
+            <Modal.Footer className="flex gap-[8px]">
+              <Button
+                variant="tertiary"
+                onPress={() => setWithdrawOpen(false)}
+                className="h-[48px] shrink-0 rounded-[21px] px-[20px] text-[15px] font-semibold"
+              >
+                돌아가기
+              </Button>
+              <Button
+                variant="danger"
+                isPending={commands.pending}
+                onPress={async () => {
+                  if (await commands.withdraw(c.id)) {
+                    setWithdrawOpen(false);
+                    collabToast.undone(
+                      "참여를 취소했습니다. 미참여로 바뀌었고, 마감 전까지 다시 참여할 수 있습니다.",
+                    );
+                  }
+                }}
+                className="h-[48px] flex-1 rounded-[21px] text-[15px] font-bold"
+              >
+                참여 취소
+              </Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+
       {/* 최종 확정 요청 거절 — 사유는 선택(11-30 사용자). 거절하면 미참여로 닫히고 어드민에 사유가 남는다. */}
       <Modal.Backdrop isOpen={declineOpen} onOpenChange={setDeclineOpen}>
         <Modal.Container placement="center" size="md">
           <Modal.Dialog aria-label="최종 확정 요청 거절">
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
-                최종 확정 요청을 거절할까요?
+                최종 확정 요청을 거절하시겠습니까?
               </Modal.Heading>
             </Modal.Header>
             {/* 위 설명 문단은 뺐다 — "다시 참여하려면 …"만 사유 칸 아래 i 아이콘과(11-30 사용자). */}
@@ -1921,7 +2250,7 @@ function Detail({
                 <TextArea
                   variant="secondary"
                   rows={3}
-                  placeholder="예) 그 주에 매장 공사가 있어요."
+                  placeholder="예) 그 주에 매장 공사 예정"
                   className="resize-none"
                 />
               </TextField>
@@ -1931,7 +2260,7 @@ function Detail({
                     src="/icons/info.svg"
                     className="mt-[2px] size-[15px] shrink-0 text-gray-400"
                   />
-                  다시 참여하려면 담당자에게 알려 주세요.
+                  다시 참여하려면 담당자에게 알려 주시기 바랍니다.
                 </p>
                 <span className="shrink-0 text-[12px] leading-[19.5px] text-gray-400">
                   {declineReason.length} / {DECLINE_REASON_MAX}
@@ -1954,7 +2283,7 @@ function Detail({
                   if (await commands.decline(c.id, declineReason)) {
                     setDeclineOpen(false);
                     setDeclineReason("");
-                    collabToast.declined("최종 확정 요청을 거절했어요.");
+                    collabToast.declined("최종 확정 요청 거절 완료");
                   }
                 }}
                 className="h-[48px] flex-1 rounded-[21px] text-[15px] font-bold"
@@ -2008,7 +2337,7 @@ function OtherStoreSwitch({ id }: { id: string }) {
   return (
     <div className="mt-[4px] flex flex-col items-center gap-[10px]">
       <p className="text-[14px] break-keep text-gray-600">
-        다른 매장에서 볼 수 있어요. 매장을 바꿔 주세요.
+        다른 매장에서 볼 수 있습니다. 매장을 바꿔 주시기 바랍니다.
       </p>
       <div className="flex flex-wrap justify-center gap-[8px]">
         {seen.map((s) => (
@@ -2050,10 +2379,10 @@ function DetailById({
       <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
         <p className="text-[15px] font-semibold break-keep text-gray-900">
           {!agreed
-            ? "협약서를 작성해야 볼 수 있어요."
+            ? "협약서를 작성해야 볼 수 있습니다."
             : stores.length === 0
-              ? "매장을 연결하면 볼 수 있어요."
-              : `${store?.name ?? "이 매장"}에서 볼 수 있는 콜라보가 아니에요.`}
+              ? "매장을 연결하면 볼 수 있습니다."
+              : `${store?.name ?? "이 매장"}에서 볼 수 있는 콜라보가 아닙니다.`}
         </p>
         {agreed && stores.length > 1 && <OtherStoreSwitch id={id} />}
         <Link

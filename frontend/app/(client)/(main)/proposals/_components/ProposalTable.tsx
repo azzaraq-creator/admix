@@ -96,7 +96,7 @@ function SummaryTooltipBody({ proposal }: { proposal: Proposal }) {
     <div className="flex min-h-0 w-full flex-col gap-[12px]">
       <p className="text-[14px] font-bold text-gray-900">기획안 요약</p>
       {proposal.previews.length === 0 ? (
-        <p className="text-[12px] text-gray-500">아직 담긴 매체가 없어요.</p>
+        <p className="text-[12px] text-gray-500">담긴 매체 없음</p>
       ) : (
         // 아이패드 사파리는 흐림(mask)이 걸린 목록을 손가락으로 스크롤하는 동안 목록을 따로 그리면서
         // 바깥을 잘라 내지 못해, 카드가 Popover 밖으로 넘쳐 보였다. 감싸는 칸에서 clip-path로 확실히 자른다.
@@ -262,7 +262,7 @@ function MobileSummaryList({ proposal }: { proposal: Proposal }) {
     <>
       {proposal.previews.length === 0 ? (
         <p className="rounded-[12px] bg-tone-f7f7f8 py-[28px] text-center text-[13px] text-tone-8c8c94">
-          아직 담긴 매체가 없어요.
+          담긴 매체 없음
         </p>
       ) : (
         <ScrollShadow
@@ -854,7 +854,7 @@ export function ProposalTable({
           <div className="flex min-h-0 flex-col items-center justify-center gap-[12px] rounded-[min(32px,var(--radius-2xl))] bg-surface">
             <SpinningSymbol className="size-[40px]" />
             <p className="text-[13px] text-tone-8c8c94">
-              기획안을 불러오는 중이에요
+              기획안 불러오는 중
             </p>
           </div>
         )}

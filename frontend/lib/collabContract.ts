@@ -300,7 +300,7 @@ export const CONTRACT_FILE_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic";
 export const CONTRACT_FILE_MAX = 20 * 1024 * 1024;
 
 /** 계약서 본문 자리 — 내용이 정해지면 이 자리를 채운다. */
-export const CONTRACT_DRAFT_NOTE = "계약 조항은 준비 중이에요. 정해지면 이 자리에 들어가요.";
+export const CONTRACT_DRAFT_NOTE = "계약 조항은 준비 중입니다. 정해지면 이 자리에 들어갑니다.";
 
 /** 매장 서명 링크 화면 주소. */
 export const storeContractPath = (token: string) => `/partners/contract/${encodeURIComponent(token)}`;

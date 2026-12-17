@@ -21,6 +21,7 @@ from src.services import (
     collab_open_kakao,
     collab_open_mail,
     collab_request_service,
+    collab_request_setting_service,
     collab_service,
     kakao_template_service,
     mail_template_service,
@@ -78,6 +79,24 @@ def update_store_type(type_id: int, body: StoreTypeIn, _: Admin = Perm, db: Sess
 def delete_store_type(type_id: int, _: Admin = Perm, db: Session = Depends(get_db)) -> Response:
     partners_service.delete_store_type(db, type_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ── 의뢰서 업종별 추천(콜라보 의뢰 메뉴의 팝업, 읽기는 /partners/industry-presets) ──────
+
+
+class IndustryPresetIn(BaseModel):
+    id: str | None = Field(default=None, max_length=40)
+    label: str = Field(max_length=40)
+    items: list[str] = Field(default_factory=list, max_length=10)
+
+
+class IndustryPresetsIn(BaseModel):
+    presets: list[IndustryPresetIn] = Field(max_length=50)
+
+
+@router.put("/industry-presets")
+def save_industry_presets(body: IndustryPresetsIn, _: Admin = Perm, db: Session = Depends(get_db)) -> list[dict]:
+    return collab_request_setting_service.set_industry_presets(db, [p.model_dump() for p in body.presets])
 
 
 # ── 제휴사 회원 ────────────────────────────────────────────────────────

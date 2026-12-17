@@ -53,7 +53,7 @@ export function AiTagsPreview({ data }: { data?: AiPreview }) {
   if (!data?.in_index) {
     return (
       <div className="rounded-[12px] bg-gray-50 px-[16px] py-[14px] text-[13px] text-gray-500">
-        아직 믹시 검색 표에 없어요. 저장하면 올라가요.
+        아직 믹시 검색 표에 없습니다. 저장하면 올라갑니다.
       </div>
     );
   }
@@ -99,7 +99,7 @@ export function AutoTargets({ text }: { text?: string }) {
   return (
     <div className="flex min-h-[40px] flex-wrap items-center gap-[6px] rounded-[12px] bg-gray-50 px-[14px] py-[8px]">
       {text == null ? (
-        <span className={EMPTY_TEXT}>저장하면 계산돼요</span>
+        <span className={EMPTY_TEXT}>저장하면 계산됨</span>
       ) : values.length > 0 ? (
         values.map((v) => <Chip key={v} label={v} origin="auto" />)
       ) : (

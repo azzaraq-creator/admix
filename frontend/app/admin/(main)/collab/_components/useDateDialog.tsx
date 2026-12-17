@@ -93,12 +93,12 @@ export function useDateDialog() {
   const problem = (() => {
     for (const f of fields) {
       const v = values[f.key];
-      if (!v) return `${f.label}을(를) 골라 주세요.`;
+      if (!v) return `${f.label}을(를) 골라 주시기 바랍니다.`;
       const day = v.slice(0, 10);
-      if (f.min && day < f.min) return `${f.label}이(가) 너무 일러요.`;
-      if (f.max && day > f.max) return `${f.label}이(가) 너무 늦어요.`;
+      if (f.min && day < f.min) return `${f.label}이(가) 너무 이릅니다.`;
+      if (f.max && day > f.max) return `${f.label}이(가) 너무 늦습니다.`;
       if (f.noFuture && (f.withTime ? v.slice(0, 16) > openedAt : day > today))
-        return `${f.label}은(는) 지금보다 뒤일 수 없어요.`;
+        return `${f.label}은(는) 지금보다 뒤일 수 없습니다.`;
     }
     return opts?.validate?.(values) ?? null;
   })();

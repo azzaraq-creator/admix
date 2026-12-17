@@ -314,7 +314,7 @@ function History({ initial }: { initial?: Filter }) {
                                 {/* 콜라보 취소 — 언제 · 누가(12-01 사용자 "… 참여이력 … 에 남게"). */}
                                 {status === "cancelled" && c.collabCancelledAt && (
                                   <span className="truncate text-[12px] text-gray-500">
-                                    {kstStamp(c.collabCancelledAt)} {cancellerOf(c)}가 콜라보를 취소했어요
+                                    {kstStamp(c.collabCancelledAt)} {cancellerOf(c)}가 콜라보를 취소함
                                   </span>
                                 )}
                               </span>
@@ -343,7 +343,7 @@ function History({ initial }: { initial?: Filter }) {
             />
           }
         >
-          <b className="text-gray-700">아직 활동이 없어요.</b>
+          <b className="text-gray-700">활동 내역 없음</b>
         </EmptyBox>
       )}
       {/* 목록 끝 — 이전 · 다음 해로(그 해에 이력이 있을 때만). */}

@@ -128,7 +128,7 @@ export function BizLicenseDropzone({
           )}
         >
           <UploadIcon className="size-[20px]" />
-          <p className="text-[13px]">파일을 선택하거나 드래그하세요</p>
+          <p className="text-[13px]">파일 선택 또는 드래그</p>
           <p className="text-[11px]">PDF, PNG, JPG 파일만 가능합니다.</p>
         </div>
       )}

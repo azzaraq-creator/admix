@@ -277,7 +277,7 @@ export function PartnersStoreListView() {
       });
       saveBlob(blob, `협업_확정_매장_${todayKst().replaceAll("-", "")}.xlsx`);
     } catch {
-      error("엑셀을 받지 못했어요", "잠시 후 다시 시도해 주세요.");
+      error("엑셀 다운로드 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
     } finally {
       setExporting(false);
     }
@@ -323,8 +323,8 @@ export function PartnersStoreListView() {
 
       {isError ? (
         <ErrorState
-          title="매장 목록을 불러오지 못했어요"
-          message="잠시 후 다시 시도해 주세요."
+          title="매장 목록을 불러오지 못했습니다"
+          message="잠시 후 다시 시도해 주시기 바랍니다."
           homeHref={STORES_HREF}
         />
       ) : !data ? (
@@ -455,8 +455,8 @@ export function PartnersStoreListView() {
                     renderEmptyState={() => (
                       <p className="py-[48px] text-center text-sm font-medium text-disabled">
                         {searching
-                          ? "조건에 맞는 매장이 없어요."
-                          : "협업 확정 매장이 없어요."}
+                          ? "조건에 맞는 매장 없음"
+                          : "협업 확정 매장 없음"}
                       </p>
                     )}
                   >

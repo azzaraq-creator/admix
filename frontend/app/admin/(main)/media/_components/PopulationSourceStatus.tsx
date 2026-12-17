@@ -28,10 +28,10 @@ export function PopulationSourceStatus({
   let body: string;
 
   if (auto && sangwon) {
-    title = "서울시 상권 데이터를 써요";
-    body = `${sangwon.placeName} · 월평균 ${sangwon.populationMax.toLocaleString()}명. 아래 칸에 이 값을 채워 두었어요 — 고치면 직접 입력으로 바뀝니다.`;
+    title = "서울시 상권 데이터 사용";
+    body = `${sangwon.placeName} · 월평균 ${sangwon.populationMax.toLocaleString()}명. 아래 칸에 이 값을 채워 두었습니다 — 고치면 직접 입력으로 바뀝니다.`;
   } else if (manualCount && manual > 0) {
-    title = "직접 입력한 월평균 유동인구를 써요";
+    title = "직접 입력한 월평균 유동인구 사용";
     body = `${manual.toLocaleString()}명 — 서울시 상권 데이터보다 먼저 쓰입니다.${
       sangwon
         ? ` (서울시 상권: ${sangwon.placeName}, ${sangwon.populationMax.toLocaleString()}명)`
@@ -39,7 +39,7 @@ export function PopulationSourceStatus({
     }`;
   } else if (sangwon) {
     // 자동 값을 고치다 월평균 유동인구를 비운 경우 — 직접 입력은 인구수가 있어야 쓰인다.
-    title = "서울시 상권 데이터를 써요";
+    title = "서울시 상권 데이터 사용";
     body = `월평균 유동인구를 비워 두면 ${sangwon.placeName} · 월평균 ${sangwon.populationMax.toLocaleString()}명이 쓰입니다.`;
   } else {
     // 직접 입력도 서울시 상권도 없으면 안내하지 않는다.

@@ -39,8 +39,8 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 const SEARCH_PLACEHOLDER: Partial<Record<TabKey, string>> = {
-  history: "문의 제목으로 검색해 보세요",
-  faq: "궁금한 내용을 검색해 보세요",
+  history: "문의 제목으로 검색",
+  faq: "궁금한 내용 검색",
 };
 
 // 하이드레이션이 끝났는지 — 서버 렌더·첫 화면에서는 false, 그 뒤로는 true.
@@ -105,7 +105,7 @@ function StatusFilterDropdown({
   );
 }
 
-const LOGIN_REQUIRED = "로그인 후 이용할 수 있어요";
+const LOGIN_REQUIRED = "로그인 후 이용 가능";
 
 /**
  * 비회원의 문의 내역 탭 글자 — 왜 못 누르는지 알려 준다.
@@ -187,7 +187,7 @@ export function ContactView({ member = false }: { member?: boolean }) {
     } catch (error) {
       void error;
     }
-    success(`${what}를 복사했어요.`, text);
+    success(`${what} 복사 완료`, text);
   };
 
   return (
@@ -200,7 +200,7 @@ export function ContactView({ member = false }: { member?: boolean }) {
             문의하기
           </h1>
           <p className="text-[13px] font-light text-gray-500">
-            궁금한 점을 가장 편한 방법으로 문의해 주세요.
+            궁금한 점을 가장 편한 방법으로 문의해 주시기 바랍니다.
           </p>
         </div>
 

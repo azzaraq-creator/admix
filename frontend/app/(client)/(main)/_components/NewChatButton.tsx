@@ -48,13 +48,13 @@ export function NewChatButton() {
               <AlertDialog.Icon status="danger">
                 <RotateCwIcon className="size-[20px]" />
               </AlertDialog.Icon>
-              <AlertDialog.Heading>새 대화를 시작할까요?</AlertDialog.Heading>
+              <AlertDialog.Heading>새 대화를 시작하시겠습니까?</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <p className="text-[14px] leading-[22px] text-gray-500">
                 지금까지 믹시와 나눈 대화 기록이 모두 사라지고,
                 <br />
-                다시 볼 수 없어요.
+                다시 볼 수 없습니다.
               </p>
             </AlertDialog.Body>
             <AlertDialog.Footer>

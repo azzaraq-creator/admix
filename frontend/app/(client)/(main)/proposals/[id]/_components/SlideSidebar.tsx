@@ -138,14 +138,16 @@ export function SlideSidebar({
                   )}
                 </div>
 
-                {/* 썸네일 카드 150×95(곡률 10px) — 고르면 보라 2px 테두리. */}
-                <button
-                  type="button"
-                  onClick={() => onSelect(slide.id)}
+                {/* 썸네일 카드 150×95(곡률 10px) — 고르면 보라 2px 테두리.
+                    안에 그리는 슬라이드가 HeroUI 버튼의 글꼴 · 줄바꿈 막기 · 글자색을 물려받지 않게 되돌린다.
+                    휴지통(안쪽 span)은 click 을 멈춰 카드 onPress 가 돌지 않는다. */}
+                <Button
+                  variant="ghost"
+                  onPress={() => onSelect(slide.id)}
                   aria-label={`${index + 1}번 슬라이드 ${slide.name}`}
                   aria-current={selected || undefined}
                   className={cn(
-                    "relative flex h-[95px] max-w-[150px] min-w-0 flex-1 flex-col items-center rounded-[10px] bg-surface p-[4px] text-left transition-colors",
+                    "relative flex h-[95px] max-w-[150px] min-w-0 flex-1 flex-col items-center justify-start gap-0 rounded-[10px] bg-surface p-[4px] text-left whitespace-normal text-inherit [font:inherit] transition-colors transform-none [:where(&)_svg]:m-0 [:where(&)_svg]:self-auto",
                     selected
                       ? "border-2 border-primary-500 p-[3px]"
                       : "border border-gray-200 hover:border-zinc-300",
@@ -194,7 +196,7 @@ export function SlideSidebar({
                       <TrashOutlineIcon className="size-[14px]" />
                     </span>
                   )}
-                </button>
+                </Button>
               </div>
             </Fragment>
           );

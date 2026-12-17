@@ -84,7 +84,7 @@ type EditableKey = "name" | "phone" | "company_name";
 
 /** admix 내 정보(/profile)의 마케팅 동의 설명 — 콜라보는 CollabMarketingNote(조금 더 진한 글자). */
 const ADMIX_MARKETING_DESC =
-  "새로운 매체와 프로모션 소식을 이메일로 받아볼 수 있어요.";
+  "새로운 매체와 프로모션 소식을 이메일로 받아볼 수 있습니다.";
 
 const FIELD_LABEL: Record<EditableKey, string> = {
   name: "이름",
@@ -255,7 +255,10 @@ function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <Card className="w-full gap-0 rounded-[20px] border border-gray-200 bg-surface px-[16px] pt-[16px] pb-[4px] shadow-none sm:px-[28px] sm:pt-[24px] sm:pb-[8px]">
+    <Card
+      data-profile-card
+      className="w-full gap-0 rounded-[20px] border border-gray-200 bg-surface px-[16px] pt-[16px] pb-[4px] shadow-none sm:px-[28px] sm:pt-[24px] sm:pb-[8px]"
+    >
       <h2 className="pb-[10px] text-[15px] leading-[20px] font-bold text-gray-900 sm:pb-[12px] sm:text-[17px] sm:leading-[24px]">
         {title}
       </h2>
@@ -475,7 +478,7 @@ export function ProfileView() {
       return;
     }
     if (pickChannels && marketing && !channels.sms && !channels.email) {
-      setMarketingError("카카오톡이나 이메일 중 하나는 골라 주세요.");
+      setMarketingError("카카오톡이나 이메일 중 하나는 골라 주시기 바랍니다.");
       return;
     }
     if (marketingDraft !== null && marketingDraft !== savedMarketing)
@@ -508,25 +511,25 @@ export function ProfileView() {
       if (pendingFile) await uploadBiz.mutateAsync(pendingFile);
       await queryClient.invalidateQueries({ queryKey: authKeys.me });
       resetAll();
-      success("회원 정보를 저장했어요", savedItems.join(", "));
+      success("회원 정보 저장 완료", savedItems.join(", "));
     } catch (caught) {
       const status = (caught as { response?: { status?: number } })?.response
         ?.status;
       if (status === 409) setPhoneError("이미 사용 중인 전화번호입니다.");
       else
         toastError(
-          "회원 정보를 저장하지 못했어요",
-          extractApiError(caught, "잠시 후 다시 시도해 주세요."),
+          "회원 정보 저장 실패",
+          extractApiError(caught, "잠시 후 다시 시도해 주시기 바랍니다."),
         );
     }
   };
 
   const handleCancelBiz = async () => {
     const ok = await confirm({
-      title: "사업자등록증을 삭제할까요?",
+      title: "사업자등록증을 삭제하시겠습니까?",
       description: (
         <p>
-          검토가 취소되고 업로드한 파일이 삭제돼요.
+          검토가 취소되고 업로드한 파일이 삭제됩니다.
           <br />
           다시 등록해야 합니다.
         </p>
@@ -540,7 +543,7 @@ export function ProfileView() {
     } catch {
       await confirm({
         title: "삭제에 실패했습니다.",
-        description: "잠시 후 다시 시도해 주세요.",
+        description: "잠시 후 다시 시도해 주시기 바랍니다.",
         alertOnly: true,
       });
     }
@@ -551,14 +554,20 @@ export function ProfileView() {
       const { dueDate } = await withdraw.mutateAsync(body);
       setWithdrawOpen(false);
       const [, m, d] = dueDate.split("-").map(Number);
-      success("탈퇴를 신청했어요", `${m}월 ${d}일 전에 로그인하면 복구돼요.`);
+      success(
+        "탈퇴 신청 완료",
+        `${m}월 ${d}일 전에 로그인하면 복구됩니다.`,
+      );
       clearUserToken();
       queryClient.removeQueries({ queryKey: authKeys.me });
       router.push("/");
     } catch (caught) {
       await confirm({
         title: "회원 탈퇴에 실패했습니다.",
-        description: extractApiError(caught, "잠시 후 다시 시도해 주세요."),
+        description: extractApiError(
+          caught,
+          "잠시 후 다시 시도해 주시기 바랍니다.",
+        ),
         alertOnly: true,
       });
     }
@@ -643,26 +652,33 @@ export function ProfileView() {
   // 가입 방법을 몰라 아바타가 기본 보라로 잠깐 보인다. 그동안은 로딩만 보여 준다.
   if (!me) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-gray-50">
+      <div
+        data-profile-page
+        className="flex min-h-full items-center justify-center bg-gray-50"
+      >
         <SpinningSymbol className="size-[40px]" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-full bg-gray-50">
+    // data-profile-page · data-profile-card — 새 UI는 바탕을 비우고 이 회색을 카드에 칠한다(ui-next.css).
+    <div data-profile-page className="min-h-full bg-gray-50">
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-[12px] px-[16px] py-[16px] sm:gap-[16px] sm:px-[24px] sm:pt-[56px] sm:pb-[64px]">
         <header className="flex flex-col gap-[4px] pb-[4px] sm:gap-[6px] sm:pb-[8px]">
           <h1 className="text-[20px] leading-[28px] font-bold text-gray-900 sm:text-[26px] sm:leading-[34px]">
             회원 정보
           </h1>
           <p className="text-[12px] text-gray-500 sm:text-[14px]">
-            계정과 회원 정보를 확인하고 바꿀 수 있어요.
+            계정과 회원 정보를 확인하고 바꿀 수 있습니다.
           </p>
         </header>
 
         {/* 계정 정보 — 가입 때 정해진 값(읽기 전용)을 프로필 카드로 보여 준다. */}
-        <Card className="w-full gap-0 rounded-[20px] border border-gray-200 bg-surface p-[16px] shadow-none sm:p-[28px]">
+        <Card
+          data-profile-card
+          className="w-full gap-0 rounded-[20px] border border-gray-200 bg-surface p-[16px] shadow-none sm:p-[28px]"
+        >
           <div className="flex items-center gap-[12px] sm:gap-[20px]">
             <ProfileBadgeIcon
               aria-hidden
@@ -682,13 +698,13 @@ export function ProfileView() {
                   {category?.label ?? "-"}
                 </Badge>
                 {/* 회원 유형은 가입 후에도 언제든 직접 바꾼다. */}
-                <button
-                  type="button"
-                  onClick={() => setModal("category")}
-                  className="shrink-0 text-[12px] font-semibold text-primary underline-offset-2 hover:underline"
+                <Button
+                  variant="ghost"
+                  onPress={() => setModal("category")}
+                  className="h-auto shrink-0 transform-none bg-transparent px-0 text-[12px] leading-[inherit] font-semibold text-primary underline-offset-2 hover:underline"
                 >
                   유형 변경
-                </button>
+                </Button>
                 {/* 사업자 인증 완료 — 초록 인증 배지 아이콘만 두고 설명은 툴팁으로. 키보드로도 열리게 포커스를 받는다.
                     터치 기기(모바일)는 hover가 없어 툴팁이 뜨지 않으므로, 눌러서 여는 팝오버로 대신한다. */}
                 {bizStatus === "verified" && (
@@ -770,7 +786,7 @@ export function ProfileView() {
               value={snsProvider ? "" : "••••••••"}
               placeholder={
                 snsProvider
-                  ? `${SNS_LABEL[snsProvider] ?? "SNS"} 로그인 계정은 비밀번호가 없어요`
+                  ? `${SNS_LABEL[snsProvider] ?? "SNS"} 로그인 계정은 비밀번호 없음`
                   : undefined
               }
               readOnly
@@ -791,7 +807,7 @@ export function ProfileView() {
 
           {editableField("phone", "전화번호", {
             numeric: true,
-            placeholder: "숫자만 입력해 주세요",
+            placeholder: "숫자만 입력",
             required: true,
           })}
           {editableField("company_name", "회사 이름")}
@@ -836,11 +852,10 @@ export function ProfileView() {
                     />
                   </span>
                   <p className="text-[13px] font-semibold text-gray-900 sm:text-[14px]">
-                    사업자등록증 파일을 올려 주세요
+                    사업자등록증 파일 업로드
                   </p>
                   <p className="pb-[6px] text-[11px] text-gray-400 sm:text-[12px]">
-                    끌어다 놓거나 파일을 골라 주세요 · 최대 10MB, PDF·PNG·JPG만
-                    가능해요
+                    끌어다 놓거나 파일 선택 · 최대 10MB, PDF·PNG·JPG만 가능
                   </p>
                   <Button
                     variant="secondary"
@@ -893,7 +908,7 @@ export function ProfileView() {
                   <div className="flex flex-col gap-[4px] rounded-[14px] bg-red-50 px-[14px] py-[10px] dark:bg-error-bg">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-[8px] gap-y-[2px]">
                       <span className="text-[12px] font-semibold text-red-700 sm:text-[13px] dark:text-error">
-                        사업자등록증이 반려됐어요
+                        사업자등록증 반려
                       </span>
                       {bizReg?.rejected_at && (
                         <span className="text-[11px] text-gray-500 sm:text-[12px]">
@@ -909,7 +924,7 @@ export function ProfileView() {
                   </div>
                 )}
                 <p className="text-[11px] text-gray-400 sm:text-[12px]">
-                  저장하면 검토 후 3영업일 이내에 반영돼요.
+                  저장하면 검토 후 3영업일 이내에 반영됩니다.
                 </p>
               </div>
             </Field>
@@ -931,7 +946,7 @@ export function ProfileView() {
                   </Switch.Control>
                   <span className="flex flex-col gap-[2px] text-left">
                     <span className="text-[13px] font-medium text-gray-900 sm:text-[14px]">
-                      마케팅 정보 수신에 동의해요
+                      마케팅 정보 수신 동의
                     </span>
                     {!collab && (
                       <span className="text-[11px] text-gray-400 max-sm:hidden sm:text-[12px]">
@@ -1030,17 +1045,17 @@ export function ProfileView() {
 
         {/* 회원 탈퇴는 눈에 띄지 않게 카드 아래 작은 글자 링크로 둔다. 자세한 안내는 확인창에서. */}
         <div className="flex justify-end px-[4px]">
-          <button
-            type="button"
-            onClick={() =>
+          <Button
+            variant="ghost"
+            onPress={() =>
               me.partner_agreement_in_force
                 ? setWithdrawBlocked(true)
                 : setWithdrawOpen(true)
             }
-            className="text-[12px] text-gray-400 underline underline-offset-[3px] sm:text-[13px] transition-colors hover:text-gray-600"
+            className="h-auto transform-none bg-transparent px-0 text-[12px] leading-[inherit] font-[weight:inherit] text-gray-400 underline underline-offset-[3px] sm:text-[13px] transition-colors hover:text-gray-600"
           >
             회원 탈퇴
-          </button>
+          </Button>
         </div>
 
         <WithdrawModal
@@ -1135,11 +1150,11 @@ function ContactCard({ me, card = true }: { me: MeResponse; card?: boolean }) {
     if (!file) return;
     const name = file.name.toLowerCase();
     if (!CARD_EXTENSIONS.some((ext) => name.endsWith(ext))) {
-      setFileError("PDF · JPG · PNG · WEBP 파일만 올릴 수 있어요.");
+      setFileError("PDF · JPG · PNG · WEBP 파일만 올릴 수 있습니다.");
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
-      setFileError("파일 크기는 10MB 이하만 가능해요.");
+      setFileError("파일 크기는 10MB 이하만 가능합니다.");
       return;
     }
     setFileError(null);
@@ -1161,19 +1176,19 @@ function ContactCard({ me, card = true }: { me: MeResponse; card?: boolean }) {
       if (pendingFile) await uploadCard.mutateAsync(pendingFile);
       await queryClient.invalidateQueries({ queryKey: authKeys.me });
       reset();
-      success("담당자 정보를 저장했어요", items.join(", "));
+      success("담당자 정보 저장 완료", items.join(", "));
     } catch (caught) {
       toastError(
-        "담당자 정보를 저장하지 못했어요",
-        extractApiError(caught, "잠시 후 다시 시도해 주세요."),
+        "담당자 정보 저장 실패",
+        extractApiError(caught, "잠시 후 다시 시도해 주시기 바랍니다."),
       );
     }
   };
 
   const handleDeleteCard = async () => {
     const ok = await confirm({
-      title: "명함을 지울까요?",
-      description: "올린 명함 파일이 담당자 정보에서 빠져요.",
+      title: "명함을 지우시겠습니까?",
+      description: "올린 명함 파일이 담당자 정보에서 빠집니다.",
       confirmText: "삭제",
       destructive: true,
     });
@@ -1182,8 +1197,8 @@ function ContactCard({ me, card = true }: { me: MeResponse; card?: boolean }) {
       await deleteCard.mutateAsync();
     } catch (caught) {
       toastError(
-        "명함을 지우지 못했어요",
-        extractApiError(caught, "잠시 후 다시 시도해 주세요."),
+        "명함 삭제 실패",
+        extractApiError(caught, "잠시 후 다시 시도해 주시기 바랍니다."),
       );
     }
   };
@@ -1274,10 +1289,10 @@ function ContactCard({ me, card = true }: { me: MeResponse; card?: boolean }) {
                 <Image src="/icons/upload.svg" alt="" width={16} height={16} />
               </span>
               <p className="text-[13px] font-semibold text-gray-900 sm:text-[14px]">
-                명함 파일을 올려 주세요
+                명함 파일 업로드
               </p>
               <p className="pb-[6px] text-[11px] text-gray-400 sm:text-[12px]">
-                끌어다 놓거나 파일을 골라 주세요 · 최대 10MB, PDF·JPG·PNG·WEBP
+                끌어다 놓거나 파일 선택 · 최대 10MB, PDF·JPG·PNG·WEBP
               </p>
               <Button
                 variant="secondary"

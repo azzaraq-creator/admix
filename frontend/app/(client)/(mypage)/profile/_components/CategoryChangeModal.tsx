@@ -1,6 +1,6 @@
 "use client";
 
-import { RadioGroup } from "@heroui/react";
+import { Button, RadioGroup } from "@heroui/react";
 import { Fragment, useState } from "react";
 
 import {
@@ -50,7 +50,7 @@ export function CategoryChangeModal({
       open={open}
       onOpenChange={close}
       title="회원 유형 바꾸기"
-      description="회원 유형에 따라 이용할 수 있는 기능이 달라요."
+      description="회원 유형에 따라 이용할 수 있는 기능이 다릅니다."
       submitLabel="바꾸기"
       submitDisabled={!value || value === current}
       submitPending={update.isPending}
@@ -62,12 +62,12 @@ export function CategoryChangeModal({
           {
             onSuccess: () => {
               success(
-                `회원 유형을 ${MEMBER_CATEGORY_LABEL[value]}(으)로 바꿨어요.`,
+                `${MEMBER_CATEGORY_LABEL[value]}(으)로 회원 유형 변경 완료`,
               );
               close(false);
             },
             onError: (e) =>
-              error(extractApiError(e, "회원 유형을 바꾸지 못했어요.")),
+              error(extractApiError(e, "회원 유형 변경 실패")),
           },
         );
       }}
@@ -109,13 +109,13 @@ export function CategoryChangeModal({
           </Fragment>
         ))}
       </RadioGroup>
-      <button
-        type="button"
-        onClick={openMemberPlanModal}
-        className="mt-[12px] text-[13px] font-semibold text-primary underline-offset-2 hover:underline"
+      <Button
+        variant="ghost"
+        onPress={openMemberPlanModal}
+        className="mt-[12px] h-auto transform-none bg-transparent px-0 text-[13px] leading-[inherit] font-semibold text-primary underline-offset-2 hover:underline"
       >
         회원 유형별 이용 범위 비교하기
-      </button>
+      </Button>
     </ProfileModalShell>
   );
 }

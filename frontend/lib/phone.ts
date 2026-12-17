@@ -10,7 +10,7 @@ export const PHONE_MAX_LENGTH = 11;
 export const PHONE_INPUT_MAX_LENGTH = PHONE_MAX_LENGTH + 2;
 
 export const PHONE_ERROR_MESSAGE =
-  "전화번호는 '-' 없이 9~11자리 숫자로 입력해 주세요.";
+  "전화번호는 '-' 없이 9~11자리 숫자로 입력해 주시기 바랍니다.";
 
 export function isValidPhone(value: string): boolean {
   return PHONE_PATTERN.test(value);

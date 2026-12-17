@@ -90,7 +90,7 @@ const STAGE_DOT: Record<Tone, string> = {
 };
 
 const EMPTY: Record<AdvListTab, string> = {
-  all: "아직 의뢰한 콜라보가 없어요. 새 콜라보를 의뢰해 보세요.",
+  all: "아직 의뢰한 콜라보가 없습니다. 새 콜라보를 의뢰하시기 바랍니다.",
   ...Object.fromEntries(LIST_TABS.map((t) => [t.id, t.empty])),
 } as Record<AdvListTab, string>;
 
@@ -264,17 +264,17 @@ export function AdvCollabList({ tab }: { tab?: string }) {
         </Accordion>
       ) : searching ? (
         // 빈 칸은 남은 화면 세로 가운데에(11-11 사용자: "화면의 중간에 오게").
-        <div className="flex flex-1 flex-col justify-center pb-[48px]">
+        <div data-page-empty className="flex flex-1 flex-col justify-center pb-[48px]">
           <EmptyBox icon={<Search className="size-[26px]" />}>
-            <b className="text-gray-700">조건에 맞는 콜라보가 없어요.</b>
-            검색어나 기간, 단계를 바꿔 보세요.
+            <b className="text-gray-700">조건에 맞는 콜라보 없음</b>
+            검색어나 기간, 단계를 바꾸시기 바랍니다.
             <Button size="sm" variant="tertiary" onPress={clear} className="mt-[4px]">
               전체 콜라보 보기
             </Button>
           </EmptyBox>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col justify-center pb-[48px]">
+        <div data-page-empty className="flex flex-1 flex-col justify-center pb-[48px]">
           <EmptyBox
             icon={
               segment === "done" ? (

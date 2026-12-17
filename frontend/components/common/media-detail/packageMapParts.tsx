@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@heroui/react";
+
 import type { KakaoCustomOverlay, KakaoMap, KakaoMaps } from "@/lib/kakaoMap";
 import { cn } from "@/lib/utils";
 
@@ -171,12 +173,13 @@ export function MemberList({
       <ul className="flex min-h-0 flex-1 flex-col divide-y divide-tone-ececef overflow-y-auto overscroll-contain">
         {rows.map((m) => (
           <li key={m.id}>
-            <button
-              type="button"
-              disabled={m.lat == null || m.lng == null}
-              onClick={() => onFocus(m.id)}
+            {/* 좌표 없는 줄은 누를 수만 없고 생김새는 그대로(HeroUI 기본은 흐리게). */}
+            <Button
+              variant="ghost"
+              isDisabled={m.lat == null || m.lng == null}
+              onPress={() => onFocus(m.id)}
               className={cn(
-                "flex w-full items-center gap-[6px] py-[8px] text-left text-[13px] text-black enabled:hover:text-primary",
+                "flex h-auto w-full items-center justify-start gap-[6px] bg-transparent px-0 py-[8px] text-left text-[13px] leading-[inherit] font-normal whitespace-normal text-black transform-none enabled:hover:text-primary disabled:pointer-events-auto disabled:opacity-100",
                 focusId === m.id && "font-semibold text-primary",
               )}
             >
@@ -186,7 +189,7 @@ export function MemberList({
                 </span>
               )}
               <span className="min-w-0">{m.name}</span>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

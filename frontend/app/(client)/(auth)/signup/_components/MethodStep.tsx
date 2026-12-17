@@ -34,7 +34,7 @@ export function MethodStep({
   return (
     <SignupCard>
       <CardHeading
-        title="가입 방식을 선택해 주세요"
+        title="가입 방식 선택"
         description="선택하신 방식으로 admix 계정을 만듭니다."
       />
 

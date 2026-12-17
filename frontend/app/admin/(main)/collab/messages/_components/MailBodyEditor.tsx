@@ -483,7 +483,7 @@ function ImageButton({ editor, image }: { editor: Editor; image: MailImageOption
               <Dropdown.Item id="brand" textValue="콜라보 브랜드 사진">
                 <span className="flex flex-col">
                   <span className="text-sm">콜라보 브랜드 사진</span>
-                  <span className="text-xs text-disabled">콜라보마다 해당 브랜드 사진이 들어가요.</span>
+                  <span className="text-xs text-disabled">콜라보마다 해당 브랜드 사진이 들어갑니다.</span>
                 </span>
               </Dropdown.Item>
             </Dropdown.Menu>

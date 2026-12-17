@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollShadow, Tabs } from "@heroui/react";
+import { Button, ScrollShadow, Tabs } from "@heroui/react";
 import { useSearchParams } from "next/navigation";
 import {
   useEffect,
@@ -654,13 +654,14 @@ export function MediaFindPanel({
   }, [location, onlyCategory, onlyLinked]);
 
   // 드롭다운 바깥 클릭 시 닫기.
+  // 캡처 단계 — HeroUI 버튼은 mousedown 전파를 막아 버블 단계 document 까지 오지 않는다.
   useEffect(() => {
     if (!showSug) return;
     const onDown = (e: MouseEvent) => {
       if (!searchBoxRef.current?.contains(e.target as Node)) setShowSug(false);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("mousedown", onDown, true);
+    return () => document.removeEventListener("mousedown", onDown, true);
   }, [showSug]);
 
   // 어떤 좌표 ±반경 bbox로 리스트/지도를 스코프 + 지도 이동.
@@ -930,19 +931,19 @@ export function MediaFindPanel({
                         {only ? "매장" : "매체"}
                       </div>
                       {mediaSug.map((m, i) => (
-                        <button
+                        <Button
                           key={`media-${m.id}`}
-                          type="button"
+                          variant="ghost"
                           data-sug-index={i}
-                          onClick={() => selectMediaSug(m)}
+                          onPress={() => selectMediaSug(m)}
                           onMouseMove={() => setActiveSug(i)}
                           className={cn(
-                            "flex w-full px-[16px] py-[8px] text-left text-[14px] max-sm:text-[13px] text-black",
+                            "flex h-auto w-full transform-none justify-start rounded-none bg-transparent px-[16px] py-[8px] text-left text-[14px] max-sm:text-[13px] leading-[inherit] [font-weight:inherit] whitespace-normal text-black",
                             activeSug === i && "bg-gray-100",
                           )}
                         >
                           {m.name}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
@@ -952,14 +953,14 @@ export function MediaFindPanel({
                         장소
                       </div>
                       {placeSug.map((p, i) => (
-                        <button
+                        <Button
                           key={`place-${i}`}
-                          type="button"
+                          variant="ghost"
                           data-sug-index={mediaSug.length + i}
-                          onClick={() => selectPlace(p)}
+                          onPress={() => selectPlace(p)}
                           onMouseMove={() => setActiveSug(mediaSug.length + i)}
                           className={cn(
-                            "flex w-full flex-col items-start gap-[2px] px-[16px] py-[8px] text-left",
+                            "flex h-auto w-full transform-none flex-col items-start justify-start gap-[2px] rounded-none bg-transparent px-[16px] py-[8px] text-left leading-[inherit] [font-weight:inherit] whitespace-normal",
                             activeSug === mediaSug.length + i && "bg-gray-100",
                           )}
                         >
@@ -971,24 +972,24 @@ export function MediaFindPanel({
                               {p.address}
                             </span>
                           )}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
                 </ScrollShadow>
                 {/* 후보를 고르지 않고 친 글자 그대로 매체명·주소 검색. */}
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   data-sug-index={sugCount}
-                  onClick={() => searchAsTyped(location.trim())}
+                  onPress={() => searchAsTyped(location.trim())}
                   onMouseMove={() => setActiveSug(sugCount)}
                   className={cn(
-                    "flex w-full items-center justify-center gap-[6px] border-t border-gray-200 px-[16px] py-[10px] text-[13px] font-medium text-gray-600 max-sm:text-[12px]",
+                    "flex h-auto w-full transform-none items-center justify-center gap-[6px] rounded-none border-t border-gray-200 bg-transparent px-[16px] py-[10px] text-[13px] leading-[inherit] font-medium whitespace-normal text-gray-600 max-sm:text-[12px]",
                     activeSug === sugCount && "bg-gray-100 text-black",
                   )}
                 >
                   선택 안 하고 검색하기
-                </button>
+                </Button>
               </div>
             ) : null
           }
@@ -1188,8 +1189,8 @@ export function MediaFindPanel({
                 <MediaEmptyResults
                   description={
                     searched
-                      ? "검색어를 바꾸거나, 지도를 옮겨 다시 찾아보세요."
-                      : "지도를 옮기거나 축소해 다른 지역을 찾아보세요."
+                      ? "검색어를 바꾸거나, 지도를 옮겨 다시 찾아보시기 바랍니다."
+                      : "지도를 옮기거나 축소해 다른 지역을 찾아보시기 바랍니다."
                   }
                   // 장소로 찾은 뒤 지도를 옮기면 장소 칩(place)은 떨어지지만 검색창 글자·고른 매체는
                   // 남아 있다 — 그때도 초기화 버튼을 둔다.
@@ -1232,15 +1233,16 @@ export function MediaFindPanel({
         )}
         {!mapExpanded && (
           // 목록 맨 위로 — 목록 칸 아래 가운데(모바일은 가운데 지도 보기 버튼과 겹치지 않게 오른쪽 아래).
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            isIconOnly
             aria-label="목록 맨 위로 스크롤"
-            tabIndex={showScrollTop ? 0 : -1}
-            onClick={() =>
+            excludeFromTabOrder={!showScrollTop}
+            onPress={() =>
               scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
             }
             className={cn(
-              "absolute bottom-[16px] z-10 flex size-[36px] items-center justify-center rounded-[15px] bg-gray-800/90 text-surface shadow-[0_4px_12px_rgba(0,0,0,0.18)] backdrop-blur transition-all duration-200 hover:bg-gray-900 max-sm:right-0 max-sm:bottom-[calc(var(--tabbar-space)+22px)] sm:-translate-x-1/2",
+              "absolute bottom-[16px] z-10 flex size-[36px] transform-none items-center justify-center rounded-[15px] bg-gray-800/90 text-surface shadow-[0_4px_12px_rgba(0,0,0,0.18)] backdrop-blur transition-all duration-200 hover:bg-gray-900 max-sm:right-0 max-sm:bottom-[calc(var(--tabbar-space)+22px)] sm:-translate-x-1/2",
               // 목록 칸 아래 가운데 — 목록 폭(반 · 460px · 전체)을 따른다.
               listExpanded
                 ? "sm:left-1/2"
@@ -1252,8 +1254,8 @@ export function MediaFindPanel({
                 : "pointer-events-none translate-y-[6px] opacity-0",
             )}
           >
-            <ArrowUpIcon strokeWidth={1.8} className="size-[16px]" />
-          </button>
+            <ArrowUpIcon strokeWidth={1.8} className="m-0 size-[16px]" />
+          </Button>
         )}
         {!isDesktop && popGrid && (
           // 모바일 유동인구 창 Drawer — 늘 붙여 두고 열림만 바꾼다(닫힐 때 내려가는 움직임이 보이게).
@@ -1288,18 +1290,18 @@ export function MediaFindPanel({
         </div>
 
         {/* 모바일은 목록과 지도를 한 화면씩 보여 주므로, 아래 가운데(하단 탭 바 위)에 전환 버튼을 띄운다. */}
-        <button
-          type="button"
-          onClick={() => setMapExpanded((v) => !v)}
-          className="absolute bottom-[calc(var(--tabbar-space)+20px)] left-1/2 z-20 flex h-[40px] -translate-x-1/2 items-center gap-[6px] rounded-[17px] bg-gray-800 px-[18px] text-[13px] max-sm:text-[12px] font-medium whitespace-nowrap text-white shadow-[0px_4px_12px_rgba(0,0,0,0.2)] transition-colors active:bg-gray-900 sm:hidden dark:bg-gray-200 dark:active:bg-gray-300"
+        <Button
+          variant="ghost"
+          onPress={() => setMapExpanded((v) => !v)}
+          className="absolute bottom-[calc(var(--tabbar-space)+20px)] left-1/2 z-20 flex h-[40px] -translate-x-1/2 transform-none items-center gap-[6px] rounded-[17px] bg-gray-800 px-[18px] text-[13px] max-sm:text-[12px] leading-[inherit] font-medium whitespace-nowrap text-white shadow-[0px_4px_12px_rgba(0,0,0,0.2)] transition-colors active:bg-gray-900 sm:hidden dark:bg-gray-200 dark:active:bg-gray-300"
         >
           {mapExpanded ? (
-            <ListIcon className="size-[18px] shrink-0" />
+            <ListIcon className="m-0 size-[18px] shrink-0" />
           ) : (
-            <MapOutlineIcon className="size-[18px] shrink-0" />
+            <MapOutlineIcon className="m-0 size-[18px] shrink-0" />
           )}
           {mapExpanded ? "목록 보기" : "지도 보기"}
-        </button>
+        </Button>
       </div>
       {isDesktop && popGrid && (
         // PC·태블릿 유동인구 창 — 위쪽 줄 바로 밑, 오른쪽 끝을 유동인구·지도 크게 보기 버튼 줄에 맞춘다.

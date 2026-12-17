@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Button,
   Calendar,
   DateField,
   DatePicker,
@@ -502,16 +503,16 @@ function StartDatePicker({
             </Calendar.Grid>
           </Calendar>
           {!empty && (
-            <button
-              type="button"
-              onClick={() => {
+            <Button
+              variant="ghost"
+              onPress={() => {
                 onChange?.("");
                 setOpen(false);
               }}
-              className="mt-[8px] w-full rounded-[10px] py-[8px] text-[13px] font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+              className="mt-[8px] h-auto w-full rounded-[10px] bg-transparent px-0 py-[8px] text-[13px] leading-[inherit] font-medium text-gray-500 transition-colors transform-none hover:bg-gray-100 hover:text-gray-800"
             >
               미정으로 되돌리기
-            </button>
+            </Button>
           )}
         </DatePicker.Popover>
       </DatePicker>

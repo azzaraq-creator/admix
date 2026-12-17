@@ -280,8 +280,8 @@ function CollabForm({
     dirty,
     () =>
       confirm({
-        title: "고치던 내용이 있어요",
-        description: "지금 나가면 고친 내용이 사라져요.\n그래도 나갈까요?",
+        title: "고치던 내용이 있습니다",
+        description: "지금 나가면 고친 내용이 사라집니다.\n그래도 나가시겠습니까?",
         cancelText: "계속 고치기",
         confirmText: "나가기",
       }),
@@ -320,24 +320,29 @@ function CollabForm({
 
   const validate = () => {
     const e: Partial<Record<ErrorKey, string>> = {};
-    if (!form.brandName.trim()) e.brandName = "브랜드를 적어 주세요.";
-    if (!form.title.trim()) e.title = "캠페인명을 적어 주세요.";
-    if (!form.startDate || !form.endDate) e.period = "진행 기간을 골라 주세요.";
-    if (form.targetStores < 1) e.targetStores = "1곳 이상 적어 주세요.";
+    if (!form.brandName.trim()) e.brandName = "브랜드를 적어 주시기 바랍니다.";
+    if (!form.title.trim()) e.title = "캠페인명을 적어 주시기 바랍니다.";
+    if (!form.startDate || !form.endDate)
+      e.period = "진행 기간을 골라 주시기 바랍니다.";
+    if (form.targetStores < 1) e.targetStores = "1곳 이상 적어 주시기 바랍니다.";
     else if (form.minStores > form.targetStores)
-      e.targetStores = "최소 매장 수는 목표보다 많을 수 없어요.";
+      e.targetStores = "최소 매장 수는 목표보다 많을 수 없습니다.";
     if (!form.items.some((r) => r.on))
-      e.items = "콜라보 기본안을 하나 이상 골라 주세요.";
+      e.items = "콜라보 기본안을 하나 이상 골라 주시기 바랍니다.";
     form.items.forEach((r, i) => {
       if (!r.on) return;
-      if (!r.prep) e[`prep-${i}`] = `${r.label} 준비 상태를 골라 주세요.`;
-      if (!r.note.trim()) e[`note-${i}`] = `${r.label} 조건을 적어 주세요.`;
+      if (!r.prep)
+        e[`prep-${i}`] = `${r.label} 준비 상태를 골라 주시기 바랍니다.`;
+      if (!r.note.trim())
+        e[`note-${i}`] = `${r.label} 조건을 적어 주시기 바랍니다.`;
     });
     setErrors(e);
     const first = Object.values(e).find(Boolean);
     if (first) {
       const n = Object.values(e).filter(Boolean).length;
-      error(n > 1 ? `${first} 외 ${n - 1}칸을 확인해 주세요.` : first);
+      error(
+        n > 1 ? `${first} 외 ${n - 1}칸을 확인해 주시기 바랍니다.` : first,
+      );
     }
     return !first;
   };
@@ -377,16 +382,16 @@ function CollabForm({
     try {
       const res = await save.mutateAsync({ id, payload });
       success(
-        "콜라보를 저장했어요.",
+        "콜라보를 저장했습니다.",
         res.status === "draft"
-          ? "비공개 상태라 제휴사 화면에는 아직 보이지 않아요."
+          ? "비공개 상태라 제휴사 화면에는 아직 보이지 않습니다."
           : undefined,
       );
       setSaved(true);
       void leave(`/admin/collab/collabs/${res.id}`, { force: true });
     } catch (err) {
       await alert({
-        title: "저장하지 못했어요",
+        title: "저장 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -530,7 +535,7 @@ function CollabForm({
                 {errors.period ??
                   (len
                     ? `${mdw(form.startDate)} ~ ${mdw(form.endDate)} · ${len}일`
-                    : "아직 고르지 않았어요.")}
+                    : "아직 고르지 않음")}
               </span>
               <Button
                 size="sm"
@@ -768,7 +773,7 @@ function CollabForm({
               {/* 취소는 상세의 "취소하기"로만(매장 알림까지) — 여기선 비공개 · 공개만, 취소한 콜라보는 글로만. */}
               {detail.status === "cancelled" ? (
                 <p className="text-[14px] text-tone-4a5565">
-                  <b className="font-semibold text-gray-900">취소</b> · 취소한 콜라보는 상태를 바꿀 수 없어요.
+                  <b className="font-semibold text-gray-900">취소</b> · 취소한 콜라보는 상태를 바꿀 수 없습니다.
                 </p>
               ) : (
               <RadioGroup
@@ -793,7 +798,7 @@ function CollabForm({
               </RadioGroup>
               )}
             </Field>
-            <Field label="관리자 메모" hint="제휴사에게는 보이지 않아요.">
+            <Field label="관리자 메모" hint="제휴사에게는 보이지 않음">
               <TextArea
                 aria-label="관리자 메모"
                 rows={3}
@@ -985,7 +990,7 @@ function BrandImageField({
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setErr("이미지 파일만 올릴 수 있어요.");
+      setErr("이미지 파일만 올릴 수 있습니다.");
       return;
     }
     setErr(null);
@@ -993,7 +998,7 @@ function BrandImageField({
       const small = await shrinkImage(file, { maxSide: 1200 });
       onChange(await upload.mutateAsync(small));
     } catch (e) {
-      setErr(extractApiError(e, "사진을 올리지 못했어요."));
+      setErr(extractApiError(e, "사진을 올리지 못했습니다."));
     }
   };
 

@@ -49,7 +49,7 @@ export function CustomProposalWriteView() {
     if (!staged) return;
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setError("맞춤기획안 명을 입력해주세요.");
+      setError("맞춤기획안 명을 입력해 주시기 바랍니다.");
       return;
     }
     const ok = await confirm({
@@ -69,7 +69,7 @@ export function CustomProposalWriteView() {
       success("맞춤제안이 전송되었습니다.");
       router.push(`/admin/proposals/${params.id}`);
     } catch {
-      setError("전송에 실패했습니다. 다시 시도해주세요.");
+      setError("전송에 실패했습니다. 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -148,7 +148,7 @@ export function CustomProposalWriteView() {
             }`}
           >
             <p className="text-base font-bold leading-[24px] text-black">
-              파일을 드래그해주시거나 PC에서 직접 선택해주세요
+              파일을 드래그하거나 PC에서 직접 선택
             </p>
             <p className="text-sm font-medium leading-[20px] text-disabled">
               확장자 : PPT, PPTX (최대 100MB)

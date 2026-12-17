@@ -394,7 +394,7 @@ export function BasicInfoTab({
               aria-label="운영자 메모"
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
-              placeholder="해당 회원에 대한 운영자 메모를 입력해주세요."
+              placeholder="해당 회원에 대한 운영자 메모 입력"
               className="h-[162px] resize-none p-[20px] text-base leading-[24px]"
             />
           </Card>

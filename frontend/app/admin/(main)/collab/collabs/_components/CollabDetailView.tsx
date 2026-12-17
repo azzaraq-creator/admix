@@ -235,15 +235,15 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
   // 광고주 대신 취소 — 지우지 않고 상태만 취소(확정 매장이 있어도 된다). 닫는 버튼은 "취소하기"와 헷갈리지 않게 "닫기".
   const handleCancel = async () => {
     const ok = await confirm({
-      title: "콜라보를 취소할까요?",
+      title: "콜라보를 취소하시겠습니까?",
       description: (
         <div className="flex flex-col gap-[12px] whitespace-normal">
           <p>
-            참여 기록 · 사진 · 진행 안내는 그대로 남고 상태만 취소로 바뀌어요.
+            참여 기록 · 사진 · 진행 안내는 그대로 남고 상태만 취소로 바뀝니다.
           </p>
           <p className="rounded-[12px] bg-gray-50 px-[14px] py-[12px]">
             확정한 매장의 회원에게 광고주가 콜라보를 취소했다고 메일 · 카카오톡으로
-            바로 알려요.
+            바로 알립니다.
           </p>
         </div>
       ),
@@ -254,10 +254,10 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
     if (!ok) return;
     try {
       await cancel.mutateAsync(c.id);
-      success("콜라보를 취소했어요.");
+      success("콜라보 취소 완료");
     } catch (err) {
       await alert({
-        title: "취소하지 못했어요",
+        title: "취소 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -312,7 +312,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
                 <span className="text-xs font-medium text-disabled">
                   {`받는 회원 ${c.testUsers
                     .map((u) => `${u.name ?? u.email}(${u.partnerCode ?? "-"})`)
-                    .join(", ")}에게만 보이고 알림이 가요.`}
+                    .join(", ")}에게만 보이고 알림이 갑니다.`}
                 </span>
               )}
             </span>
@@ -398,7 +398,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           {c.requestId ? (
             <CollabRequestDocView id={c.requestId} embedded />
           ) : (
-            <StageNote>의뢰서 없이 만든 콜라보예요.</StageNote>
+            <StageNote>의뢰서 없이 만든 콜라보입니다.</StageNote>
           )}
         </Tabs.Panel>
         <Tabs.Panel id="recruit" className={panelClass}>
@@ -413,7 +413,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           {hasField ? (
             <FieldSection c={c} />
           ) : (
-            <StageNote>매장을 확정하면 여기서 설치 · 점검 사진 · 철수를 챙겨요.</StageNote>
+            <StageNote>매장을 확정하면 여기서 설치 · 점검 사진 · 철수를 챙깁니다.</StageNote>
           )}
           <NoticesSection c={c} />
         </Tabs.Panel>
@@ -421,7 +421,7 @@ function Detail({ collab: c }: { collab: AdminCollabDetail }) {
           {ended ? (
             <CollabReportPanel c={c} />
           ) : (
-            <StageNote>콜라보가 끝나면 여기서 결과 보고서를 보고 PDF로 저장해요.</StageNote>
+            <StageNote>콜라보가 끝나면 여기서 결과 보고서를 보고 PDF로 저장합니다.</StageNote>
           )}
         </Tabs.Panel>
         <Tabs.Panel id="log" className={panelClass}>
@@ -1059,7 +1059,7 @@ function FieldSection({ c }: { c: AdminCollabDetail }) {
         useSearch={false}
         pageSize={200}
         framed={false}
-        emptyMessage="확정한 매장이 없어요."
+        emptyMessage="확정한 매장 없음"
         onRowClick={(p) => setOpenId(p.id)}
       />
       <ParticipantModal
@@ -1252,7 +1252,7 @@ function ParticipantsSection({ c }: { c: AdminCollabDetail }) {
         useSearch={false}
         pageSize={200}
         framed={false}
-        emptyMessage="아직 신청한 매장이 없어요."
+        emptyMessage="신청한 매장 없음"
         onRowClick={(p) => setOpenId(p.id)}
       />
       {passed.length > 0 && (
@@ -1340,7 +1340,7 @@ function ReplacementPicker({
         <ListBox
           renderEmptyState={() => (
             <p className="px-[12px] py-[8px] text-sm text-disabled">
-              {list.isFetching ? "찾는 중이에요." : "찾는 매장이 없어요."}
+              {list.isFetching ? "찾는 중…" : "찾는 매장 없음"}
             </p>
           )}
         >
@@ -1405,10 +1405,10 @@ function DropStoreForm({
     const text = reason.trim();
     if (!text) return;
     const ok = await confirm({
-      title: `${name}, 진행 불가로 처리할까요?`,
+      title: `${name}, 진행 불가로 처리하시겠습니까?`,
       description: picked
-        ? `참여가 취소돼요. 대신 ${storeLabel(picked)} 매장을 광고주에게 제안해요.`
-        : "참여가 취소돼요. 대체 매장은 나중에 제안해도 돼요.",
+        ? `참여가 취소됩니다. 대신 ${storeLabel(picked)} 매장을 광고주에게 제안합니다.`
+        : "참여가 취소됩니다. 대체 매장은 나중에 제안해도 됩니다.",
       confirmText: "진행 불가 처리",
       destructive: true,
     });
@@ -1419,10 +1419,10 @@ function DropStoreForm({
         reason: text,
         proposedStoreCode: picked?.storeCode ?? null,
       });
-      success("매장 변동을 남겼어요.");
+      success("매장 변동 기록 완료");
       onClose();
     } catch (err) {
-      error("남기지 못했어요.", extractApiError(err));
+      error("기록 실패", extractApiError(err));
     }
   };
 
@@ -1447,8 +1447,8 @@ function DropStoreForm({
           onPick={setPicked}
         />
         <p className="text-xs text-disabled">
-          고른 매장은 광고주에게 제안해요. 광고주가 수락하면 그 매장에 확정
-          요청이 가요.
+          고른 매장은 광고주에게 제안합니다. 광고주가 수락하면 그 매장에 확정
+          요청이 갑니다.
         </p>
       </div>
       <div className="flex justify-end gap-[8px]">
@@ -1488,7 +1488,7 @@ function changeStatus(x: AdminStoreChange): {
     case "proposed":
       return { text: `${proposed} 제안 · 광고주 답 기다림` };
     case "rejected":
-      return { text: `광고주가 ${proposed} 제안을 거절했어요`, alert: true };
+      return { text: `광고주가 ${proposed} 제안 거절`, alert: true };
     case "requested":
       return {
         text: `${rep} 확정 요청 · ${dotDateTime(x.replacement?.confirmDue ?? null)}까지`,
@@ -1584,8 +1584,8 @@ function ProposeReplacement({
   const submit = async () => {
     if (!picked?.storeCode) return;
     const ok = await confirm({
-      title: `${storeLabel(picked)}을(를) 대체 매장으로 제안할까요?`,
-      description: "광고주가 수락하면 그 매장에 확정 요청이 가요.",
+      title: `${storeLabel(picked)}을(를) 대체 매장으로 제안하시겠습니까?`,
+      description: "광고주가 수락하면 그 매장에 확정 요청이 갑니다.",
       confirmText: "제안하기",
     });
     if (!ok) return;
@@ -1594,10 +1594,10 @@ function ProposeReplacement({
         changeId: change.id,
         storeCode: picked.storeCode,
       });
-      success("대체 매장을 제안했어요.", storeLabel(picked));
+      success("대체 매장 제안 완료", storeLabel(picked));
       setPicked(null);
     } catch (err) {
-      error("제안하지 못했어요.", extractApiError(err));
+      error("제안 실패", extractApiError(err));
     }
   };
   return (
@@ -1866,10 +1866,10 @@ function ChangeReasonEditor({
   const save = async () => {
     try {
       await edit.mutateAsync({ changeId, reason: text.trim() });
-      success("사유를 고쳤어요.");
+      success("사유 수정 완료");
       onDone();
     } catch (err) {
-      error("고치지 못했어요.", extractApiError(err));
+      error("수정 실패", extractApiError(err));
     }
   };
   return (
@@ -1960,7 +1960,7 @@ function ParticipantBody({
       await update.mutateAsync({ id: p.id, payload });
       success(done);
     } catch (err) {
-      error("저장하지 못했어요.", extractApiError(err));
+      error("저장 실패", extractApiError(err));
     }
   };
 
@@ -1968,7 +1968,7 @@ function ParticipantBody({
   const withdrawApply = async () => {
     if (
       !(await confirm({
-        title: "신청을 취소할까요?",
+        title: "신청을 취소하시겠습니까?",
         description: WITHDRAW_NOTE,
         confirmText: "신청 취소",
         destructive: true,
@@ -1978,9 +1978,9 @@ function ParticipantBody({
     try {
       await withdraw.mutateAsync(p.id);
       setStatus("passed");
-      success("신청을 취소했어요.");
+      success("신청 취소 완료");
     } catch (err) {
-      error("취소하지 못했어요.", extractApiError(err));
+      error("취소 실패", extractApiError(err));
     }
   };
 
@@ -2067,7 +2067,7 @@ function ParticipantBody({
                     ? { confirmer: confirmer.trim() || null }
                     : {}),
                 },
-                `${PARTICIPANT_STATUS_LABEL[status]}(으)로 바꿨어요.`,
+                `${PARTICIPANT_STATUS_LABEL[status]}(으)로 변경 완료`,
               )
             }
           >
@@ -2110,7 +2110,7 @@ function ParticipantBody({
             variant="secondary"
             isDisabled={update.isPending}
             onPress={() =>
-              patch({ restock_done: true }, "재입고 요청을 처리했어요.")
+              patch({ restock_done: true }, "재입고 요청 처리 완료")
             }
           >
             처리 완료
@@ -2157,7 +2157,7 @@ function ParticipantBody({
           className="self-end"
           isDisabled={memo.trim() === (p.adminMemo ?? "") || update.isPending}
           onPress={() =>
-            patch({ admin_memo: memo.trim() || null }, "메모를 저장했어요.")
+            patch({ admin_memo: memo.trim() || null }, "메모 저장 완료")
           }
         >
           메모 저장
@@ -2199,9 +2199,9 @@ function PhotoStepGroup({
   const setPublished = async (photoId: string, published: boolean) => {
     try {
       await publish.mutateAsync({ photoId, published });
-      success(published ? "광고주에게 공개했어요." : "공개를 취소했어요.");
+      success(published ? "광고주에게 공개 완료" : "공개 취소 완료");
     } catch (err) {
-      error("바꾸지 못했어요.", extractApiError(err));
+      error("변경 실패", extractApiError(err));
     }
   };
   return (
@@ -2282,7 +2282,7 @@ function NoticeReads({
   if (!targets.length)
     return (
       <p className="mt-[8px] border-t border-gray-200 pt-[10px] text-xs text-disabled">
-        확정한 매장이 아직 없어 진행 안내를 받은 곳이 없어요.
+        확정한 매장이 아직 없어 진행 안내를 받은 곳이 없습니다.
       </p>
     );
   const at = new Map(reads.map((r) => [r.participantId, r.at]));
@@ -2292,8 +2292,8 @@ function NoticeReads({
   const unread = targets.filter((p) => !at.has(p.id));
   const total = targets.length;
   const summary = unread.length
-    ? `${unread.length}곳이 아직 확인하지 않았어요`
-    : `${total}곳 모두 확인했어요`;
+    ? `${unread.length}곳 아직 확인 안 함`
+    : `${total}곳 모두 확인`;
 
   return (
     <div className="mt-[8px] flex flex-col gap-[10px] border-t border-gray-200 pt-[10px]">
@@ -2468,7 +2468,7 @@ function AdvertiserLogSection({ c }: { c: AdminCollabDetail }) {
     >
       {rows.length === 0 ? (
         <p className="text-[14px] text-tone-4a5565">
-          아직 광고주 기록이 없어요.
+          광고주 기록 없음
         </p>
       ) : (
         <ol aria-label="광고주 기록" className="flex flex-col">
@@ -2525,12 +2525,12 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
         collabId: c.id,
         payload: { title: title.trim(), body: body.trim() },
       });
-      success("진행 안내를 올렸어요.");
+      success("진행 안내 올리기 완료");
       setTitle("");
       setBody("");
     } catch (err) {
       await alert({
-        title: "올리지 못했어요",
+        title: "올리기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -2539,17 +2539,17 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
 
   const del = async (id: string, t: string) => {
     const ok = await confirm({
-      title: "진행 안내를 지울까요?",
+      title: "진행 안내를 지우시겠습니까?",
       description: t,
       confirmText: "지우기",
     });
     if (!ok) return;
     try {
       await remove.mutateAsync(id);
-      success("진행 안내를 지웠어요.");
+      success("진행 안내 삭제 완료");
     } catch (err) {
       await alert({
-        title: "지우지 못했어요",
+        title: "삭제 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -2594,7 +2594,7 @@ function NoticesSection({ c }: { c: AdminCollabDetail }) {
           variant="secondary"
           fullWidth
           aria-label="진행 안내 제목"
-          placeholder="제목 예: 설치를 마쳤어요"
+          placeholder="제목 예: 설치 완료"
           maxLength={200}
           value={title}
           onChange={(e) => setTitle(e.target.value)}

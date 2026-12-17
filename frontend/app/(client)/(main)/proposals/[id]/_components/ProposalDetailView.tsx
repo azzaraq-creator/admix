@@ -86,21 +86,21 @@ const TOUR_STEPS: TourStep[] = [
     id: "rename",
     target: "detail-title",
     title: "이름 수정",
-    body: "연필 아이콘을 눌러 기획안 이름을 바꿔요.",
+    body: "연필 아이콘을 눌러 기획안 이름을 바꿉니다.",
     radius: 16,
   },
   {
     id: "tools",
     target: "detail-tools",
     title: "PPT 다운로드·삭제",
-    body: "기획안을 PPT로 내려받거나 삭제해요.",
+    body: "기획안을 PPT로 내려받거나 삭제합니다.",
     radius: 21,
   },
   {
     id: "summary",
     target: "detail-preview",
     title: "서머리에서 바로 수정",
-    body: "상품명, 개월 수, 집행 기간을 표에서 바로 고쳐요. 집행 기간은 비워 둬도 돼요.",
+    body: "상품명, 개월 수, 집행 기간을 표에서 바로 고칩니다. 집행 기간은 비워 둬도 됩니다.",
     radius: 6,
   },
   {
@@ -108,28 +108,28 @@ const TOUR_STEPS: TourStep[] = [
     target: "detail-media-slides",
     targetAll: true,
     title: "슬라이드 편집",
-    body: "매체 순서를 끌어서 바꾸고 휴지통으로 빼요. 매체 슬라이드에서도 상품을 고를 수 있어요.",
+    body: "매체 순서를 끌어서 바꾸고 휴지통으로 뺍니다. 매체 슬라이드에서도 상품을 고를 수 있습니다.",
     radius: 14,
   },
   {
     id: "favorites",
     target: "detail-favorites",
     title: "관심 매체에서 추가",
-    body: "관심 매체에 담아 둔 매체를 골라 바로 추가해요.",
+    body: "관심 매체에 담아 둔 매체를 골라 바로 추가합니다.",
     radius: 30,
   },
   {
     id: "save",
     target: "detail-save",
     title: "자동 저장",
-    body: "고친 내용은 2초 뒤 자동으로 저장돼요. 저장 아이콘으로 바로 저장할 수도 있어요.",
+    body: "고친 내용은 2초 뒤 자동으로 저장됩니다. 저장 아이콘으로 바로 저장할 수도 있습니다.",
     radius: 14,
   },
   {
     id: "submit",
     target: "detail-submit",
     title: "제출하기",
-    body: "다 되면 제출해요. 검토 후 맞춤 제안이나 집행 가능 여부를 알려 드려요.",
+    body: "다 되면 제출합니다. 검토 후 맞춤 제안이나 집행 가능 여부를 알려 드립니다.",
     radius: 21,
   },
 ];
@@ -196,7 +196,7 @@ export function ProposalDetailView({ id }: { id: string }) {
       >
         <SpinningSymbol className="size-[40px]" />
         <p className="text-[13px] text-tone-8c8c94">
-          기획안을 불러오는 중이에요
+          기획안 불러오는 중
         </p>
       </div>
     );
@@ -456,9 +456,9 @@ function ProposalEditorView({ id }: { id: string }) {
   // 아직 저장되지 않은 수정(자동 저장 전 몇 초·저장 실패)이 있으면 뒤로 가기(화면 버튼·브라우저) 전에 묻는다.
   const { leave } = useUnsavedChangesGuard(!locked && dirty, () =>
     confirm({
-      title: "수정한 내용이 저장되지 않았어요.",
+      title: "수정한 내용이 저장되지 않았습니다.",
       description:
-        "페이지를 나가면 수정한 내용이 사라져요.\n저장하지 않고 나가시겠습니까?",
+        "페이지를 나가면 수정한 내용이 사라집니다.\n저장하지 않고 나가시겠습니까?",
       confirmText: "나가기",
       icon: <SaveIcon className="size-[22px]" />,
       iconTone: "danger",
@@ -514,10 +514,12 @@ function ProposalEditorView({ id }: { id: string }) {
       cancelRename();
     } catch (err) {
       if (proposalErrorReason(err) === "duplicate_name") {
-        setRenameError("이미 사용 중인 이름이에요. 다른 이름을 입력해 주세요.");
+        setRenameError(
+          "이미 사용 중인 이름입니다. 다른 이름을 입력해 주시기 바랍니다.",
+        );
       } else {
         cancelRename();
-        error("이름을 변경하지 못했어요.");
+        error("이름 변경 실패");
       }
     }
   };
@@ -546,7 +548,7 @@ function ProposalEditorView({ id }: { id: string }) {
         },
         onError: () => {
           setMediaOrder(null);
-          error("순서를 바꾸지 못했어요", "잠시 후 다시 시도해 주세요.");
+          error("순서 변경 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
         },
       },
     );
@@ -612,7 +614,7 @@ function ProposalEditorView({ id }: { id: string }) {
         keepUnsaved(prev, productionCounts),
       );
     } catch {
-      error("저장하지 못했어요", "잠시 후 다시 시도해 주세요.");
+      error("저장 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
     } finally {
       setSavingLinger(true);
       window.setTimeout(() => setSavingLinger(false), SAVING_LINGER_MS);
@@ -674,9 +676,9 @@ function ProposalEditorView({ id }: { id: string }) {
   const handleDownload = async () => {
     if (!isMember()) {
       const ok = await confirm({
-        title: "로그인 후 다운로드 할 수 있어요.",
+        title: "로그인 후 다운로드 가능",
         description:
-          "기획안 다운로드는 회원 전용 기능이에요.\n로그인 후 기획안을 저장하고 관리해 보세요.",
+          "기획안 다운로드는 회원 전용 기능입니다.\n로그인 후 기획안을 저장하고 관리하시기 바랍니다.",
         confirmText: "로그인 화면으로",
       });
       if (ok) openLoginModal();
@@ -695,7 +697,7 @@ function ProposalEditorView({ id }: { id: string }) {
       a.remove();
       URL.revokeObjectURL(url);
     } catch {
-      error("다운로드하지 못했어요", "잠시 후 다시 시도해 주세요.");
+      error("다운로드 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
     } finally {
       setDownloading(false);
     }
@@ -704,9 +706,9 @@ function ProposalEditorView({ id }: { id: string }) {
   const handleSubmit = async () => {
     if (!isMember()) {
       const ok = await confirm({
-        title: "기획안 제출은 로그인 후 이용 가능해요.",
+        title: "기획안 제출은 로그인 후 이용 가능",
         description:
-          "기획안을 제출하고 맞춤 제안을 받으시려면 회원가입을 진행해 주세요.",
+          "기획안을 제출하고 맞춤 제안을 받으시려면 회원가입을 진행해 주시기 바랍니다.",
         confirmText: "로그인 화면으로",
       });
       if (ok) openLoginModal();
@@ -735,7 +737,7 @@ function ProposalEditorView({ id }: { id: string }) {
     // 시안 "제출 완료" — 완료 알림.
     success(
       "제출이 완료되었습니다.",
-      "담당자가 검토한 뒤 빠른 시일 내에 연락드릴게요.",
+      "담당자가 검토한 뒤 빠른 시일 내에 연락드리겠습니다.",
     );
   };
 
@@ -777,11 +779,11 @@ function ProposalEditorView({ id }: { id: string }) {
     try {
       await deleteMutation.mutateAsync(id);
       // 알림은 화면 전체(Toast.Provider)에 떠서 목록으로 넘어가도 이어서 보인다.
-      deleted("기획안을 삭제했어요", title);
+      deleted("기획안 삭제 완료", title);
       router.push("/proposals");
     } catch {
       setDeleting(false);
-      error("기획안을 삭제하지 못했어요", "잠시 후 다시 시도해 주세요.");
+      error("기획안 삭제 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -791,7 +793,7 @@ function ProposalEditorView({ id }: { id: string }) {
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-[12px] bg-surface/80">
           <SpinningSymbol className="size-[40px]" />
           <p className="text-[13px] text-tone-8c8c94">
-            기획안을 삭제하는 중이에요
+            기획안 삭제 중
           </p>
         </div>
       )}
@@ -804,21 +806,22 @@ function ProposalEditorView({ id }: { id: string }) {
             data-tour="detail-title"
             className="flex h-[34px] min-w-0 items-center gap-[10px]"
           >
-            <button
-              type="button"
-              onClick={() => leave("/proposals")}
+            <HeroButton
+              variant="ghost"
+              onPress={() => leave("/proposals")}
               aria-label="내 기획안으로 돌아가기"
-              className="shrink-0 rounded-[10px] transition-opacity hover:opacity-80"
+              className="h-auto shrink-0 rounded-[10px] bg-transparent px-0 transition-opacity transform-none hover:opacity-80"
             >
               {/* 40×28 흰 칸 + 회색 테두리·화살표 — 다크 모드에서 어둡게 바뀌도록 그림 파일 대신 토큰 색으로 그린다. */}
               <span className="flex h-[28px] w-[40px] items-center justify-center rounded-[12px] border border-gray-200 bg-surface text-gray-500">
+                {/* HeroUI 버튼이 안쪽 svg 크기 · 여백을 바꾸므로 크기를 클래스로 다시 적는다. */}
                 <svg
                   width="11"
                   height="10"
                   viewBox="14.5 9.5 11 10"
                   fill="none"
                   aria-hidden
-                  className="translate-y-[0.5px]"
+                  className="m-0 h-[10px] w-[11px] translate-y-[0.5px]"
                 >
                   <path
                     d="M25 14.5H15M19.2857 10L15 14.5L19.2857 19"
@@ -828,7 +831,7 @@ function ProposalEditorView({ id }: { id: string }) {
                   />
                 </svg>
               </span>
-            </button>
+            </HeroButton>
             {editing ? (
               // 이름 수정 — 새 기획안 만들기 창과 같은 HeroUI 기본 입력칸.
               // 높이는 제목 줄(24px × 1.4 ≈ 34px)과 같게 해 수정을 눌러도 아래 줄이 움직이지 않는다.
@@ -891,11 +894,12 @@ function ProposalEditorView({ id }: { id: string }) {
               </h1>
             )}
             {!locked && !editing && (
-              <button
-                type="button"
-                onClick={startRename}
+              <HeroButton
+                isIconOnly
+                variant="ghost"
+                onPress={startRename}
                 aria-label="기획안명 수정"
-                className="shrink-0 transition-opacity hover:opacity-70"
+                className="size-auto shrink-0 rounded-none bg-transparent transition-opacity transform-none hover:opacity-70"
               >
                 <Image
                   src="/icons/proposal-detail/edit.svg"
@@ -903,7 +907,7 @@ function ProposalEditorView({ id }: { id: string }) {
                   width={14}
                   height={16.8}
                 />
-              </button>
+              </HeroButton>
             )}
           </div>
           {/* 이름이 겹치면 이 줄 자리에 안내를 띄운다(칸 아래 따로 띄우면 이 줄과 겹친다). */}
@@ -1143,13 +1147,13 @@ function ProposalEditorView({ id }: { id: string }) {
               데스크톱으로 이용해주시기 바랍니다.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => router.push("/proposals")}
-            className="w-full border-t border-stroke py-[12px] text-center text-base font-semibold text-black"
+          <HeroButton
+            variant="ghost"
+            onPress={() => router.push("/proposals")}
+            className="h-auto w-full rounded-none border-t border-stroke bg-transparent px-0 py-[12px] text-center text-base font-semibold text-black transform-none"
           >
             닫기
-          </button>
+          </HeroButton>
         </div>
       </div>
     </div>

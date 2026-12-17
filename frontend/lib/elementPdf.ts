@@ -107,7 +107,7 @@ export async function elementPdfBytes(
     slice.width = canvas.width;
     slice.height = Math.ceil(h * PIXEL_RATIO);
     const ctx = slice.getContext("2d");
-    if (!ctx) throw new Error("PDF를 만들지 못했어요.");
+    if (!ctx) throw new Error("PDF를 만들지 못했습니다.");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, slice.width, slice.height);
     ctx.drawImage(

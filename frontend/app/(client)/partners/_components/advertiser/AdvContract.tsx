@@ -50,9 +50,9 @@ function statusOf(k: AdvertiserContract): { title: string; sub: string; done: bo
   const p = k.payment;
   if (b.status === "confirmed")
     return {
-      title: p.paidAt ? "입금까지 확인했어요" : p.noticedAt ? "계약을 마쳤어요. 입금해 주세요" : "admix가 계약서를 확인했어요",
+      title: p.paidAt ? "입금 확인 완료" : p.noticedAt ? "계약을 마쳤습니다. 입금해 주시기 바랍니다" : "admix 계약서 확인 완료",
       sub: p.paidAt
-        ? `${kstStamp(p.paidAt)} 입금 확인 · 준비를 시작해요`
+        ? `${kstStamp(p.paidAt)} 입금 확인 · 준비 시작`
         : p.noticedAt
           ? `${payLine(p)} · ${accountText(p.account)}`
           : `${kstStamp(b.confirmedAt!)} 확인`,
@@ -60,12 +60,12 @@ function statusOf(k: AdvertiserContract): { title: string; sub: string; done: bo
     };
   // 보내기 전 — 금액 · 입금 기한을 admix가 정하는 중이라 서명 · 올리기는 아직.
   if (!p.noticedAt)
-    return { title: "admix가 계약서를 준비하고 있어요", sub: "금액과 입금 기한을 적어 보내 드려요", done: false };
+    return { title: "admix 계약서 준비 중", sub: "금액과 입금 기한을 적어 보내 드립니다", done: false };
   if (b.status === "submitted")
     return b.receivedVia === "direct"
-      ? { title: "원본이 도착하면 admix가 확인해요", sub: `원본 직접 전달로 골랐어요 · 확인되면 ${payLine(p)}`, done: false }
-      : { title: "admix가 스캔본을 확인하고 있어요", sub: `${kstStamp(b.submittedAt!)}에 올렸어요 · 확인되면 ${payLine(p)}`, done: false };
-  return { title: "서명한 계약서를 보내 주세요", sub: `${payLine(p)} · 내려받아 서명 · 날인한 뒤 스캔본을 올리거나 원본을 전해 주세요`, done: false };
+      ? { title: "원본이 도착하면 admix가 확인합니다", sub: `원본 직접 전달 선택 · 확인되면 ${payLine(p)}`, done: false }
+      : { title: "admix 스캔본 확인 중", sub: `${kstStamp(b.submittedAt!)} 제출 · 확인되면 ${payLine(p)}`, done: false };
+  return { title: "서명한 계약서를 보내 주시기 바랍니다", sub: `${payLine(p)} · 내려받아 서명 · 날인한 뒤 스캔본을 올리거나 원본을 전해 주시기 바랍니다`, done: false };
 }
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -167,7 +167,7 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
     try {
       await downloadElementPdf(paperRef.current, `${c.brand}_${c.title || "콜라보"}_광고주계약서.pdf`);
     } catch {
-      say("내려받지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say("내려받지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setPdfBusy(false);
     }
@@ -178,23 +178,23 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
     e.target.value = "";
     if (!file) return;
     if (file.size > CONTRACT_FILE_MAX) {
-      say("20MB 이하 파일만 올릴 수 있어요.");
+      say("20MB 이하 파일만 올릴 수 있습니다.");
       return;
     }
     try {
       await actions.upload.mutateAsync(file);
-      say("스캔본을 올렸어요. admix가 확인하면 알려 드려요.");
+      say("스캔본을 올렸습니다. admix가 확인하면 알려 드립니다.");
     } catch (err) {
-      say(extractApiError(err) || "올리지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "올리지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     }
   };
 
   const sendDirect = async () => {
     try {
       await actions.direct.mutateAsync();
-      say("원본 직접 전달로 바꿨어요. 원본이 도착하면 admix가 확인해요.");
+      say("원본 직접 전달로 바꿨습니다. 원본이 도착하면 admix가 확인합니다.");
     } catch (err) {
-      say(extractApiError(err) || "바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "바꾸지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -202,7 +202,7 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
     try {
       saveBlob(await contractApi.mineFile(c.requestId!), b.fileName || "계약서");
     } catch (err) {
-      say(extractApiError(err) || "파일을 받지 못했어요.");
+      say(extractApiError(err) || "파일 받기 실패");
     }
   };
 
@@ -270,7 +270,7 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
           <SectionHead
             icon="/icons/square-pen.svg"
             title="서명한 계약서 보내기"
-            description="내려받은 계약서에 서명 · 날인한 뒤 둘 중 하나로 보내 주세요."
+            description="내려받은 계약서에 서명 · 날인한 뒤 둘 중 하나로 보내 주시기 바랍니다."
           />
           <div className="grid gap-[12px] sm:grid-cols-2">
             <PanelCard
@@ -283,16 +283,16 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
                 <FileUp className="size-[16px] text-gray-500" />
                 스캔본 올리기
               </h3>
-              <p className="text-[13px] leading-[1.6] break-keep text-gray-500">PDF나 사진으로 올려 주세요. 20MB까지 돼요.</p>
+              <p className="text-[13px] leading-[1.6] break-keep text-gray-500">PDF나 사진으로 올려 주시기 바랍니다. 20MB까지 됩니다.</p>
               {b.hasFile && (
-                <button
-                  type="button"
-                  onClick={() => void openFile()}
-                  className="flex w-fit max-w-full items-center gap-[6px] text-left text-[13px] font-semibold text-gray-800 underline-offset-[3px] hover:underline"
+                <Button
+                  variant="ghost"
+                  onPress={() => void openFile()}
+                  className="flex h-auto w-fit max-w-full transform-none items-center justify-start gap-[6px] bg-transparent px-0 text-left text-[13px] leading-[inherit] font-semibold text-gray-800 underline-offset-[3px] hover:underline [&_svg]:m-0"
                 >
                   <Paperclip className="size-[14px] shrink-0 text-gray-500" />
                   <span className="truncate">{b.fileName}</span>
-                </button>
+                </Button>
               )}
               {!locked && (
                 <Button
@@ -316,11 +316,11 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
                 원본 직접 전달
               </h3>
               <p className="text-[13px] leading-[1.6] break-keep text-gray-500">
-                admix 담당자에게 원본을 전해 주세요. 원본이 도착하면 확인 완료로 바뀌어요.
+                admix 담당자에게 원본을 전해 주시기 바랍니다. 원본이 도착하면 확인 완료로 바뀝니다.
               </p>
               {!locked &&
                 (b.receivedVia === "direct" ? (
-                  <p className="mt-auto text-[13px] font-semibold text-gray-800">원본 직접 전달로 골랐어요</p>
+                  <p className="mt-auto text-[13px] font-semibold text-gray-800">원본 직접 전달 선택</p>
                 ) : (
                   <Button
                     variant="secondary"
@@ -328,12 +328,12 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
                     isDisabled={busy}
                     className="mt-auto h-[44px] self-start rounded-[19px] px-[18px] font-bold"
                   >
-                    원본을 직접 전달할게요
+                    원본 직접 전달하기
                   </Button>
                 ))}
             </PanelCard>
           </div>
-          {locked && <p className="text-[13px] text-gray-500">admix가 확인한 계약서는 바꿀 수 없어요. 고칠 게 있으면 담당자에게 알려 주세요.</p>}
+          {locked && <p className="text-[13px] text-gray-500">admix가 확인한 계약서는 바꿀 수 없습니다. 고칠 게 있으면 담당자에게 알려 주시기 바랍니다.</p>}
         </section>
         </>
       )}
@@ -345,7 +345,7 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
             전자 서명 {contract.storeCount.signed}/{contract.storeCount.total}곳
           </p>
           <p className="text-[13px] leading-[1.6] break-keep text-gray-500">
-            매장 계약서는 admix가 확정 매장마다 서명 링크를 보내요. 매장이 서명하면 여기 숫자가 바뀌어요.
+            매장 계약서는 admix가 확정 매장마다 서명 링크를 보냅니다. 매장이 서명하면 여기 숫자가 바뀝니다.
           </p>
         </PanelCard>
       </section>
@@ -356,7 +356,7 @@ function Body({ c, contract }: { c: AdvCollab; contract: AdvertiserContract }) {
 function NotYet({ c }: { c: AdvCollab }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
-      <p className="text-[15px] font-semibold text-gray-900">진행을 확정하면 계약서를 쓸 수 있어요.</p>
+      <p className="text-[15px] font-semibold text-gray-900">진행을 확정하면 계약서를 쓸 수 있습니다.</p>
       <Link href={advCollabHref(c.id)} className="text-[14px] font-semibold">
         콜라보 상세로
       </Link>
@@ -373,7 +373,7 @@ export function AdvContract({ id }: { id: string }) {
   if (!c) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
-        <p className="text-[15px] font-semibold text-gray-900">찾는 콜라보가 없어요.</p>
+        <p className="text-[15px] font-semibold text-gray-900">찾는 콜라보 없음</p>
         <Link href="/partners/collabs" className="text-[14px] font-semibold">
           내 콜라보로
         </Link>

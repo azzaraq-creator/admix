@@ -67,16 +67,16 @@ export function MediaTargetSelect({
             {targets.map((t) => {
               const isOn = t.id === value;
               return (
-                <button
+                <Button
                   key={t.id}
-                  type="button"
+                  variant="ghost"
                   aria-pressed={isOn}
-                  onClick={() => {
+                  onPress={() => {
                     onChange(isOn ? null : t);
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex w-full items-center gap-[10px] rounded-[12px] px-[12px] py-[10px] text-left transition-colors hover:bg-gray-100",
+                    "flex h-auto w-full transform-none items-center justify-start gap-[10px] rounded-[12px] bg-transparent px-[12px] py-[10px] text-left leading-[inherit] [font-weight:inherit] whitespace-normal transition-colors hover:bg-gray-100",
                     isOn && "bg-primary-50 hover:bg-primary-100",
                   )}
                 >
@@ -94,9 +94,9 @@ export function MediaTargetSelect({
                     </span>
                   </span>
                   {isOn && (
-                    <SmallCheckIcon className="size-[18px] shrink-0 text-primary" />
+                    <SmallCheckIcon className="m-0 size-[18px] shrink-0 text-primary" />
                   )}
-                </button>
+                </Button>
               );
             })}
           </ScrollShadow>

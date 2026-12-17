@@ -71,12 +71,12 @@ export function PartnerMemberField({
         >
           <div className="min-w-0 flex-1">
             {!code ? (
-              <span className="text-disabled">연결된 회원이 없어요</span>
+              <span className="text-disabled">연결된 회원 없음</span>
             ) : isFetching && !member ? (
               <span className="text-disabled">회원 정보를 불러오는 중…</span>
             ) : isError ? (
               <span className={HERO_ERROR_CLASS}>
-                {extractApiError(error, "회원을 찾지 못했어요.")}
+                {extractApiError(error, "회원을 찾지 못했습니다.")}
               </span>
             ) : member ? (
               <MemberLine member={member} link />
@@ -137,7 +137,7 @@ export function PartnerMembersField({
       <div className="flex flex-col gap-[8px]">
         {value.length === 0 && (
           <div className="flex min-h-[36px] items-center rounded-[12px] bg-[var(--default)] px-[12px] text-sm text-disabled">
-            연결된 회원이 없어요
+            연결된 회원 없음
           </div>
         )}
         {value.map((code) => (
@@ -185,7 +185,7 @@ function MemberRow({ code, onRemove }: { code: string; onRemove: () => void }) {
           <span className="text-disabled">회원 정보를 불러오는 중…</span>
         ) : isError ? (
           <span className={HERO_ERROR_CLASS}>
-            {extractApiError(error, "회원을 찾지 못했어요.")}
+            {extractApiError(error, "회원을 찾지 못했습니다.")}
           </span>
         ) : member ? (
           <MemberLine member={member} link />
@@ -245,7 +245,7 @@ function MemberSearchModal({
   onOpenChange,
   selectedCode,
   onSelect,
-  help = "이 매장에 연결할 제휴사 회원을 골라 주세요.",
+  help = "이 매장에 연결할 제휴사 회원을 골라 주시기 바랍니다.",
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -336,11 +336,11 @@ function MemberSearchBody({
       <div className="-mx-[6px] min-h-[120px] flex-1 overflow-y-auto px-[6px] py-[4px]">
         {isError ? (
           <p className={cn(HERO_ERROR_CLASS, "py-[16px]")}>
-            {extractApiError(error, "회원을 불러오지 못했어요.")}
+            {extractApiError(error, "회원을 불러오지 못했습니다.")}
           </p>
         ) : items.length === 0 ? (
           <p className="py-[16px] text-sm text-disabled">
-            {isFetching ? "찾는 중…" : "찾는 회원이 없어요."}
+            {isFetching ? "찾는 중…" : "찾는 회원 없음"}
           </p>
         ) : (
           <ul className="flex flex-col gap-[10px]">

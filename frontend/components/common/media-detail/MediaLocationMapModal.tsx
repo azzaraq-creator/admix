@@ -219,7 +219,7 @@ function LocationMap({
         <p className="absolute inset-0 flex items-center justify-center text-[13px] text-tone-6c757d">
           {status === "loading"
             ? "지도를 불러오는 중…"
-            : "지도를 불러오지 못했어요."}
+            : "지도를 불러오지 못했습니다."}
         </p>
       )}
       {/* 방향 안내 — 지도 왼쪽 위. */}
@@ -239,8 +239,8 @@ function LocationMap({
             </svg>
           )}
           {allAround
-            ? "모든 방향에서 보이는 매체예요"
-            : `${directionName(direction)}쪽을 바라보는 매체예요`}
+            ? "모든 방향에서 보이는 매체"
+            : `${directionName(direction)}쪽을 바라보는 매체`}
         </span>
       )}
     </div>

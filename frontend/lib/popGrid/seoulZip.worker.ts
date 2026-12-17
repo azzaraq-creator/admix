@@ -62,7 +62,7 @@ ctx.onmessage = (e) => {
     .catch((err: unknown) => {
       const aborted = ac.signal.aborted;
       const message = aborted
-        ? "취소했어요"
+        ? "취소 완료"
         : err instanceof Error
           ? err.message
           : String(err);

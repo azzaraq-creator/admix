@@ -1,3 +1,5 @@
+import { Button } from "@heroui/react";
+
 import { MediaThumbnail } from "@/components/common/MediaThumbnail";
 import { cn } from "@/lib/utils";
 import { MediaBadgeChip } from "@/components/common/MediaBadgeChip";
@@ -20,10 +22,13 @@ export function MovingMediaCard({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Button
+      variant="ghost"
+      onPress={onClick}
       className={cn(
+        // HeroUI 버튼 기본 모양(크기 · 가운데 정렬 · 곡률 · 누를 때 줄어듦 · 아이콘 여백)을 끄고 격자 칸을 채우는 카드 그대로.
+        // 곡률 ! — 새 UI의 .button 곡률(12px)도 덮는다.
+        "h-auto w-auto transform-none items-stretch justify-start rounded-none [&_svg]:m-0",
         "flex min-w-0 flex-col gap-[12px] px-6 py-3 text-left transition-colors sm:min-w-[228px]",
         selected ? "bg-gray-50" : "bg-surface",
       )}
@@ -48,6 +53,6 @@ export function MovingMediaCard({
           {data.price}
         </p>
       </div>
-    </button>
+    </Button>
   );
 }

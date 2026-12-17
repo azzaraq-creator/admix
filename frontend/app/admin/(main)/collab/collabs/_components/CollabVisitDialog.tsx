@@ -111,10 +111,10 @@ function VisitForm({
         kind,
         rows: picked.map((p) => ({ participantId: p.id, days: daysOf(draft(p)) ?? DEFAULT_DAYS })),
       });
-      success(`${picked.length}곳에 ${KIND_LABEL[kind]} 안내를 보냈어요.`);
+      success(`${picked.length}곳에 ${KIND_LABEL[kind]} 안내 발송 완료`);
       onDone();
     } catch (err) {
-      error("보내지 못했어요.", extractApiError(err));
+      error("발송 실패", extractApiError(err));
     }
   };
 
@@ -125,8 +125,8 @@ function VisitForm({
           방문 안내 보내기
         </Modal.Heading>
         <p className="text-sm text-tone-4a5565">
-          매장 콜라보 화면과 대시보드 다음 일정에 보이고, 매장 회원에게 메일 · 카카오톡도 가요. 다시
-          보내면 오늘부터 다시 세요.
+          매장 콜라보 화면과 대시보드 다음 일정에 보이고, 매장 회원에게 메일 · 카카오톡도 갑니다. 다시
+          보내면 오늘부터 다시 셉니다.
         </p>
       </Modal.Header>
 
@@ -209,7 +209,7 @@ function VisitForm({
       <Modal.Footer className="flex items-center justify-end gap-[8px] p-0">
         {incomplete && (
           <span className="mr-auto text-xs text-tone-4a5565">
-            고른 매장의 날 수를 1~{DAYS_MAX}일로 적어 주세요.
+            고른 매장의 날 수를 1~{DAYS_MAX}일로 적어 주시기 바랍니다.
           </span>
         )}
         <Button variant="secondary" onPress={onDone}>
@@ -221,7 +221,7 @@ function VisitForm({
           onPress={() => void submit()}
           className="font-semibold"
         >
-          {picked.length ? `${picked.length}곳에 보내기` : "보낼 매장을 골라 주세요"}
+          {picked.length ? `${picked.length}곳에 보내기` : "보낼 매장 선택 필요"}
         </Button>
       </Modal.Footer>
     </>

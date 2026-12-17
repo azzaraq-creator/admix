@@ -309,7 +309,7 @@ export function MediaListView() {
         );
       }
     } catch {
-      error("다운로드에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      error("다운로드에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -349,7 +349,7 @@ export function MediaListView() {
         confirmText: "확인",
       });
     } catch {
-      error("일괄 등록에 실패했습니다. 엑셀 양식을 확인해 주세요.");
+      error("일괄 등록에 실패했습니다. 엑셀 양식을 확인해 주시기 바랍니다.");
     }
   };
 

@@ -34,6 +34,7 @@ import {
   type AdvCollab,
   type BoardStep,
 } from "@/lib/advertiserPreview";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { LifeSteps, PeriodTicket } from "../workspace/CollabDetail";
@@ -135,7 +136,7 @@ function boardNoteOf(
       if (pay === "contract" && c.billing) {
         const step = contractStepOf(c.billing);
         return step === "sign"
-          ? { text: "계약서를 보내 주세요", warn: true }
+          ? { text: "계약서 발송 필요", warn: true }
           : { text: step === "review" ? "admix 계약서 확인 중" : "admix 계약서 준비 중" };
       }
       if (pay === "awaiting" && c.billing) return { text: `${md(kstDate(c.billing.dueAt))}까지 입금`, warn: true };
@@ -150,12 +151,23 @@ function boardNoteOf(
 /** 모집 중 카드 아래 — 마감 칩(D-day) + 신청 막대(목표 대비, 넘으면 꽉 참). 칩 · 막대는 은은하게 보라 한 가지. */
 function RecruitNote({ due, applied, target }: { due: string; applied: number; target: number }) {
   const pct = target > 0 ? Math.min(100, (applied / target) * 100) : 0;
+  // 새 UI는 한 줄(18px)로 — 다른 카드의 상태 줄과 높이를 맞춰 "없음" 칸과 카드 높이가 같다. 지금 UI는 칩 · 막대 두 줄.
+  const nextUi = useUiMode() === "next";
   return (
-    <span className="mt-[4px] flex flex-col gap-[8px]">
-      <StatusChip tone="purple" className="self-start">
+    <span className={nextUi ? "flex h-[18px] min-w-0 items-center gap-[6px]" : "mt-[4px] flex flex-col gap-[8px]"}>
+      <StatusChip
+        tone="purple"
+        className={nextUi ? "h-[18px] rounded-[6px] px-[6px] text-[10px]" : "self-start"}
+      >
         마감 {due}
       </StatusChip>
-      <span className="flex items-center gap-[8px] text-[11px] text-gray-500" aria-label={`신청 ${applied}곳 · 목표 ${target}곳`}>
+      <span
+        className={cn(
+          "flex items-center text-[11px] text-gray-500",
+          nextUi ? "min-w-0 flex-1 gap-[6px]" : "gap-[8px]",
+        )}
+        aria-label={`신청 ${applied}곳 · 목표 ${target}곳`}
+      >
         <span aria-hidden className="shrink-0">신청</span>
         <span aria-hidden className="relative h-[4px] min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100">
           <span className="absolute inset-y-0 left-0 rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
@@ -258,7 +270,8 @@ function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
                 })}
               </ul>
             ) : (
-              <span className="flex h-[44px] items-center justify-center rounded-[16px] border border-dashed border-gray-200 text-[12px] text-gray-400">
+              // 높이는 콜라보 카드와 같게 — 위아래 여백 22 + 브랜드 줄 20 + 제목 19.5 + 상태 18 + 사이 8.
+              <span className="flex h-[87.5px] items-center justify-center rounded-[16px] border border-dashed border-gray-200 text-[12px] text-gray-400">
                 없음
               </span>
             )}
@@ -339,6 +352,7 @@ function Overview() {
   // 서버에 보낸 의뢰를 합친다 — 다른 탭 · 다시 로그인해도 보이게(11-12).
   const synced = useAdvServerSync();
   const todos = todosOf(collabs);
+  const nextUi = useUiMode() === "next";
   // 진행 중인 콜라보 = 입금을 마친 준비 · 진행 단계(위 네 칸과 겹치지 않게 boardStepOf 로 나눈다).
   const running = collabs
     .filter((c) => isUnderwayStep(boardStepOf(c)))
@@ -380,7 +394,11 @@ function Overview() {
           <PanelCard className={cn("gap-0 p-[6px]", SHADOW_FLOAT)}>
             <ul className="flex flex-col">
               {todos.map(({ c, todo }, i) => (
-                <li key={c.id} className={cn(i > 0 && "border-t border-gray-100")}>
+                <li
+                  key={c.id}
+                  // 새 UI는 구분선 위아래로 여백 — 누를 때 회색 바탕이 선에 붙지 않게.
+                  className={cn(i > 0 && "border-t border-gray-100", i > 0 && nextUi && "mt-[6px] pt-[6px]")}
+                >
                   <Link
                     href={advCollabHref(c.id, "dashboard")}
                     className="flex w-full items-center gap-[12px] rounded-[18px] px-[12px] py-[12px] no-underline transition-colors hover:bg-gray-50 hover:no-underline"
@@ -390,12 +408,11 @@ function Overview() {
                       name={c.brand}
                       className="size-[36px] rounded-[12px] border border-gray-200 bg-surface text-[20px]"
                     />
-                    {/* 브랜드 · 캠페인 줄은 뺐다(11-18 사용자 "이거 없애줘") — 화면 읽기 도구에만 남긴다. */}
+                    {/* 어느 콜라보 일인지 — 캠페인명을 할 일 앞에 회색으로. 브랜드는 화면 읽기 도구에만. */}
                     <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                      <span className="sr-only">
-                        {c.brand} · {c.title}
-                      </span>
+                      <span className="sr-only">{c.brand}</span>
                       <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
+                        <span className="text-gray-500">{c.title} · </span>
                         {todo.text}
                       </b>
                     </span>
@@ -414,7 +431,7 @@ function Overview() {
         ) : (
           // 아이콘 = 종(stroke-notification)에 face-sleep 의 zZ 를 얹은 것.
           <EmptyBox icon={<MaskIcon src="/icons/stroke-notification-sleep.svg" className="size-[26px]" />}>
-            <b className="text-gray-700">지금 확인할 일이 없어요.</b>
+            <b className="text-gray-700">지금 확인할 일 없음</b>
           </EmptyBox>
         )}
       </section>
@@ -433,8 +450,8 @@ function Overview() {
           </div>
         ) : (
           <EmptyBox icon={<MaskIcon src="/icons/face-sleep.svg" className="size-[26px]" />}>
-            <b className="text-gray-700">진행 중인 콜라보가 없어요.</b>
-            입금을 마친 콜라보가 준비 · 설치에 들어가면 이곳에 보여요.
+            <b className="text-gray-700">진행 중인 콜라보 없음</b>
+            입금을 마친 콜라보가 준비 · 설치에 들어가면 이곳에 보입니다.
             {/* 빈 칸 아래 새 콜라보 의뢰(11-11 사용자 — 머리 오른쪽 버튼을 없애며 여기로). 모바일은 위 "의뢰 및 매장 모집"
                 아래에 같은 버튼이 있어 PC 에서만. */}
             <Button

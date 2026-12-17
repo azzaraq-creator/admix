@@ -707,38 +707,38 @@ export function planErrorsOf(
   opts: { requireMakeCheck?: boolean } = {},
 ): Partial<Record<PlanFieldKey, string>> {
   const e: Partial<Record<PlanFieldKey, string>> = {};
-  if (!c.title.trim()) e.title = "캠페인명을 적어 주세요.";
-  else if (c.title.trim().length > 30) e.title = "캠페인명은 30자까지예요.";
-  if (blank(c.summary).length > 100) e.summary = "한 줄 소개는 100자까지예요.";
+  if (!c.title.trim()) e.title = "캠페인명을 적어 주시기 바랍니다.";
+  else if (c.title.trim().length > 30) e.title = "캠페인명은 30자까지입니다.";
+  if (blank(c.summary).length > 100) e.summary = "한 줄 소개는 100자까지입니다.";
   {
     // 담당자 — 비워도 되고 적은 칸만 본다(서버 _contact required=False 와 같다).
     const ct = contactOf(c);
-    if (ct.name.length > 10) e.contact = "담당자 이름은 10자까지예요.";
-    else if (ct.role.length > 20) e.contact = "직책 또는 소속팀은 20자까지예요.";
-    else if (ct.phone && (ct.phone.length < 9 || ct.phone.length > 11)) e.contact = "전화번호를 9~11자리 숫자로 적어 주세요.";
+    if (ct.name.length > 10) e.contact = "담당자 이름은 10자까지입니다.";
+    else if (ct.role.length > 20) e.contact = "직책 또는 소속팀은 20자까지입니다.";
+    else if (ct.phone && (ct.phone.length < 9 || ct.phone.length > 11)) e.contact = "전화번호를 9~11자리 숫자로 적어 주시기 바랍니다.";
   }
-  if (!c.startDate || !c.endDate) e.period = "진행 기간을 골라 주세요.";
+  if (!c.startDate || !c.endDate) e.period = "진행 기간을 골라 주시기 바랍니다.";
   else if (fieldValue(c, "period") !== fieldValue(before, "period") && c.startDate <= PREVIEW_TODAY)
-    e.period = "시작일은 내일부터 고를 수 있어요.";
-  else if (c.endDate < c.startDate || periodDays(c.startDate, c.endDate) < 3) e.period = "진행 기간은 최소 3일이에요.";
-  else if (chosenMidReports(c).length > MID_REPORT_MAX) e.midReport = `중간 보고는 ${MID_REPORT_MAX}번까지예요.`;
+    e.period = "시작일은 내일부터 고를 수 있습니다.";
+  else if (c.endDate < c.startDate || periodDays(c.startDate, c.endDate) < 3) e.period = "진행 기간은 최소 3일입니다.";
+  else if (chosenMidReports(c).length > MID_REPORT_MAX) e.midReport = `중간 보고는 ${MID_REPORT_MAX}번까지입니다.`;
   else if (chosenMidReports(c).some((m) => m < c.startDate || m > c.endDate))
-    e.midReport = "중간 보고 날은 진행 기간 안에서 골라 주세요.";
+    e.midReport = "중간 보고 날은 진행 기간 안에서 골라 주시기 바랍니다.";
   if (c.minStores < 1 || c.targetStores < c.minStores)
-    e.stores = "최소 매장 수는 1곳 이상, 목표는 최소보다 같거나 많아야 해요.";
-  else if (c.preferred.length > c.targetStores) e.preferred = `지정 희망 매장(${c.preferred.length}곳)보다 목표가 적어요.`;
-  if (!c.items.length) e[itemKey(BASE_ITEMS[0])] = "콜라보 기본안을 하나 이상 넣어 주세요.";
-  for (const x of c.items) if (!x.note.trim()) e[itemKey(x.key as BaseItem)] = "조건을 적어 주세요.";
+    e.stores = "최소 매장 수는 1곳 이상, 목표는 최소보다 같거나 많아야 합니다.";
+  else if (c.preferred.length > c.targetStores) e.preferred = `지정 희망 매장(${c.preferred.length}곳)보다 목표가 적습니다.`;
+  if (!c.items.length) e[itemKey(BASE_ITEMS[0])] = "콜라보 기본안을 하나 이상 넣어 주시기 바랍니다.";
+  for (const x of c.items) if (!x.note.trim()) e[itemKey(x.key as BaseItem)] = "조건을 적어 주시기 바랍니다.";
   for (const x of c.items) {
     if (x.prep !== "admix") continue;
-    if (opts.requireMakeCheck && !x.makeCheck) e[itemKey(x.key as BaseItem)] ??= "제작 가능 여부를 골라 주세요.";
+    if (opts.requireMakeCheck && !x.makeCheck) e[itemKey(x.key as BaseItem)] ??= "제작 가능 여부를 골라 주시기 바랍니다.";
     else if (x.makeCheck?.status === "hard" && !blank(x.makeCheck.note))
-      e[itemKey(x.key as BaseItem)] ??= "제작이 어려운 이유를 적어 주세요.";
+      e[itemKey(x.key as BaseItem)] ??= "제작이 어려운 이유를 적어 주시기 바랍니다.";
   }
   for (const k of OPS_KEYS)
-    if (blank(opsOf(c)[k]).length > OPS_MAX[k]) e[opsKey(k)] = `${OPS_LABEL[k]}은(는) ${OPS_MAX[k]}자까지예요.`;
+    if (blank(opsOf(c)[k]).length > OPS_MAX[k]) e[opsKey(k)] = `${OPS_LABEL[k]}은(는) ${OPS_MAX[k]}자까지입니다.`;
   if (blank(opsOf(c).benefitWhen).length > OPS_MAX.benefitWhen)
-    e[opsKey("benefit")] = `지급 시점은 ${OPS_MAX.benefitWhen}자까지예요.`;
-  if (blank(c.extraPlan).length > 1000) e.extraPlan = "추가 기획은 1000자까지예요.";
+    e[opsKey("benefit")] = `지급 시점은 ${OPS_MAX.benefitWhen}자까지입니다.`;
+  if (blank(c.extraPlan).length > 1000) e.extraPlan = "추가 기획은 1000자까지입니다.";
   return e;
 }

@@ -36,7 +36,10 @@ import { BrandSwitchSubmenu } from "./advertiser/BrandSwitch";
 // 더보기 — 가로 점 세 개(more.svg, 11-08 사용자).
 const MoreIcon = maskIcon("/icons/more.svg");
 
-/** 위 띠 왼쪽 프로필 — 회원이면 프로필 메뉴, 비회원이면 화면 모드 · 로그인. 받는 동안 스피너. */
+/**
+ * 위 띠 왼쪽 프로필 — 회원이면 프로필 메뉴, 비회원이면 화면 모드 · 로그인. 받는 동안 스피너.
+ * 메뉴에 "새 UI 보기 / 지금 UI로" 줄도 있다.
+ */
 function AccountButton({ member }: { member: boolean }) {
   const { me, meLoading } = usePartnersNav(member);
   const BUTTON =
@@ -80,12 +83,13 @@ function AccountButton({ member }: { member: boolean }) {
             // 광고주 브랜드가 둘 이상이면 화면 모드 위에 브랜드 전환 + 구분선(11-12 사용자).
             top={<BrandSwitchSubmenu />}
             withTheme
+            withUiToggle
             backToAdmix
             profileHref="/partners/profile"
             helpHref="/partners/help"
           />
         ) : (
-          <GuestMenu backToAdmix />
+          <GuestMenu backToAdmix withUiToggle />
         )}
       </Dropdown.Popover>
     </Dropdown>

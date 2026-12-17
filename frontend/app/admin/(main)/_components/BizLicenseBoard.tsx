@@ -186,7 +186,7 @@ export function BizLicenseBoard({
     try {
       await openFileInNewTab(() => loadFile(item), item.downloadName);
     } catch (err) {
-      await failed("파일을 열지 못했어요", err);
+      await failed("파일 열기 실패", err);
     }
   };
 
@@ -197,7 +197,7 @@ export function BizLicenseBoard({
     try {
       saveBlob(await load(), name);
     } catch (err) {
-      await failed("다운로드하지 못했어요", err);
+      await failed("다운로드 실패", err);
     } finally {
       setSaving(null);
     }
@@ -234,12 +234,12 @@ export function BizLicenseBoard({
         setProgress({ done: i + 1, total: selected.length });
       }
       if (entries.length === 0) {
-        error("다운로드하지 못했어요", "파일을 하나도 받지 못했어요.");
+        error("다운로드 실패", "파일을 하나도 받지 못했습니다.");
         return;
       }
       saveBlob(makeZip(entries), `사업자등록증_선택_${today()}.zip`);
       if (failedCount > 0)
-        error(`${failedCount}장은 받지 못했어요`, "나머지는 내려받았어요.");
+        error(`${failedCount}장은 받지 못했습니다`, "나머지는 내려받았습니다.");
     } finally {
       setSaving(null);
       setProgress(undefined);
@@ -388,8 +388,8 @@ export function BizLicenseBoard({
 
       {isError ? (
         <ErrorState
-          title="사업자등록증을 불러오지 못했어요"
-          message="잠시 후 다시 시도해 주세요."
+          title="사업자등록증을 불러오지 못했습니다"
+          message="잠시 후 다시 시도해 주시기 바랍니다."
           homeHref={homeHref}
         />
       ) : !data ? (
@@ -479,7 +479,7 @@ export function BizLicenseBoard({
                     : "전체 다운로드"}
                 </Button>
                 <Tooltip.Content>
-                  검토 완료된 사업자등록증만 다운로드해요.
+                  검토 완료된 사업자등록증만 다운로드합니다.
                 </Tooltip.Content>
               </Tooltip>
             </div>
@@ -487,8 +487,8 @@ export function BizLicenseBoard({
           {data.items.length === 0 ? (
             <p className="rounded-[14px] bg-gray-50 px-[16px] py-[40px] text-center text-sm text-disabled">
               {searching
-                ? "조건에 맞는 사업자등록증이 없어요."
-                : "아직 올라온 사업자등록증이 없어요."}
+                ? "조건에 맞는 사업자등록증 없음"
+                : "올라온 사업자등록증 없음"}
             </p>
           ) : view === "list" ? (
             <>

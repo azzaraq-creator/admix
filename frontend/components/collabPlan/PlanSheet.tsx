@@ -236,11 +236,11 @@ function FileUpload({
     e.target.value = ""; // 같은 파일을 다시 골라도 바뀌게
     if (!picked.length) return;
     if (count + picked.length > PLAN_FILE_MAX_COUNT) {
-      setError(`첨부 파일은 ${PLAN_FILE_MAX_COUNT}개까지예요.`);
+      setError(`첨부 파일은 ${PLAN_FILE_MAX_COUNT}개까지입니다.`);
       return;
     }
     if (picked.some((f) => f.size > PLAN_FILE_MAX)) {
-      setError("20MB 이하 파일만 올릴 수 있어요.");
+      setError("20MB 이하 파일만 올릴 수 있습니다.");
       return;
     }
     setError(null);
@@ -249,7 +249,7 @@ function FileUpload({
     try {
       for (const f of picked) added.push(await onUpload(f));
     } catch (err) {
-      setError(extractApiError(err) || "파일을 올리지 못했어요.");
+      setError(extractApiError(err) || "파일을 올리지 못했습니다.");
     } finally {
       setBusy(false);
       if (added.length) addRef.current(added);
@@ -271,7 +271,7 @@ function FileUpload({
           파일 첨부
         </Button>
         <span className="text-xs text-disabled">
-          PDF · PPT · 문서 · 이미지, 파일마다 20MB · {PLAN_FILE_MAX_COUNT}개까지 · 보내면 광고주가 받아 볼 수 있어요
+          PDF · PPT · 문서 · 이미지, 파일마다 20MB · {PLAN_FILE_MAX_COUNT}개까지 · 보내면 광고주가 받아 볼 수 있음
         </span>
       </div>
       {error && (
@@ -913,7 +913,7 @@ export function PlanCompare({
       <DocLook.Provider value>
         <div className="flex flex-col gap-[12px]">
           {!changed.size && (
-            <p className="text-sm font-medium text-gray-700">바꾼 항목이 없어요 — {roundLabel(before, authorLabels)} 내용 그대로예요.</p>
+            <p className="text-sm font-medium text-gray-700">바꾼 항목 없음 — {roundLabel(before, authorLabels)} 내용 그대로</p>
           )}
           <CompareTable rows={tableRows} beforeLabel={beforeLabel} afterLabel={afterLabel} />
         </div>
@@ -925,7 +925,7 @@ export function PlanCompare({
       <div className="flex flex-col">
         {before && !changed.size && (
           <p className="py-[12px] text-sm font-medium text-gray-700">
-            바꾼 항목이 없어요 — {roundLabel(before, authorLabels)} 내용 그대로예요.
+            바꾼 항목 없음 — {roundLabel(before, authorLabels)} 내용 그대로
           </p>
         )}
         {doc ? (
@@ -991,7 +991,7 @@ function EditRow({
   note,
   onNote,
   onReset,
-  notePlaceholder = "수정 이유(선택) — 상대 화면에서 이 항목 아래에 보여요",
+  notePlaceholder = "수정 이유(선택) — 상대 화면에서 이 항목 아래에 표시",
   children,
 }: {
   label: string;
@@ -1152,7 +1152,7 @@ function MidReportSelect({
       aria-label="중간 보고 날"
       variant="secondary"
       className="w-full max-w-[320px]"
-      placeholder="진행 기간을 먼저 정해 주세요"
+      placeholder="진행 기간 먼저 설정"
       isDisabled={!ok}
       isInvalid={invalid}
       selectedKey={value && days.includes(value) ? value : null}
@@ -1557,7 +1557,7 @@ function PreferredInput({
           <ComboBox.Trigger />
         </ComboBox.InputGroup>
         <ComboBox.Popover>
-          <ListBox renderEmptyState={() => <p className="px-[12px] py-[8px] text-sm text-disabled">넣을 수 있는 매장이 없어요.</p>}>
+          <ListBox renderEmptyState={() => <p className="px-[12px] py-[8px] text-sm text-disabled">넣을 수 있는 매장 없음</p>}>
             {left.map((o) => (
               <ListBox.Item key={o.id} id={o.id} textValue={o.name}>
                 <span className="flex min-w-0 flex-col">
@@ -1744,7 +1744,7 @@ export function PlanEditor({
         aria-label="한 줄 소개"
         value={draft.summary ?? ""}
         maxLength={100}
-        placeholder="비워 둘 수 있어요"
+        placeholder="비워 둘 수 있음"
         onChange={(e) => set({ summary: e.target.value })}
         className="w-full"
       />,
@@ -1968,7 +1968,7 @@ export function PlanEditor({
           value={draft.extraPlan ?? ""}
           maxLength={1000}
           // 어드민은 안내 글 없이(11-18 사용자: "Placeholder 없애줘"), 광고주 화면은 그대로.
-          placeholder={admin ? undefined : "비워 둘 수 있어요"}
+          placeholder={admin ? undefined : "비워 둘 수 있음"}
           onChange={(e) => set({ extraPlan: e.target.value })}
           className="w-full"
         />
@@ -2006,7 +2006,7 @@ export function PlanEditor({
       <section aria-label="예상 비용 · 일정" className="flex flex-col gap-[10px] pt-[16px]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
           <h3 className="text-sm font-bold text-black">예상 비용 · 일정</h3>
-          <p className="text-xs text-disabled">지금 보낼 때 기준으로 다시 계산했어요.</p>
+          <p className="text-xs text-disabled">지금 보낼 때 기준으로 다시 계산했습니다.</p>
         </div>
         <div className="grid gap-[10px] sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="flex flex-col gap-[6px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
@@ -2023,7 +2023,7 @@ export function PlanEditor({
         </div>
         {d.tooSoon && (
           <p role="alert" className="text-xs font-semibold text-danger">
-            모집 · 준비 기간이 부족해요 — {mdw(d.earliest)} 이후 시작을 권해요.
+            모집 · 준비 기간이 부족합니다 — {mdw(d.earliest)} 이후 시작을 권합니다.
           </p>
         )}
       </section>

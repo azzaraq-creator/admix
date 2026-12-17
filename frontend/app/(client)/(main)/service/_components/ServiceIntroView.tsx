@@ -84,7 +84,7 @@ export function ServiceIntroView() {
               서비스 소개
             </p>
             <p className="text-[14px] font-medium leading-[20px] text-disabled sm:text-base sm:leading-[24px]">
-              회사 및 서비스 소개를 확인하세요
+              회사 및 서비스 소개를 확인하시기 바랍니다
             </p>
           </div>
           {/* 사진 위 배너는 시안 그대로 — 다크 모드에서도 라이트 색으로 그린다(.light). */}
@@ -135,7 +135,7 @@ export function ServiceIntroView() {
             <h2 className="text-center text-[20px] font-semibold leading-[28px] tracking-[-0.08px] text-black sm:text-[40px] sm:leading-[48px] sm:tracking-[-0.4px]">
               광고 캠페인 플래닝부터 계약까지
               <br/>
-              차별점을 직접 확인해 보세요
+              차별점을 직접 확인하시기 바랍니다
             </h2>
           </div>
           <div className="grid w-full grid-cols-2 gap-x-[8px] gap-y-[8px] sm:gap-x-[24px]">
@@ -235,7 +235,7 @@ export function ServiceIntroView() {
                   <span className="text-primary">첫 캠페인</span>이 완성됩니다.
                 </p>
                 <p className="text-[14px] font-normal leading-[20px] text-gray-200 sm:text-base sm:leading-[24px]">
-                  복잡한 기획 없이 지금 바로 시작해 보세요.
+                  복잡한 기획 없이 지금 바로 시작하시기 바랍니다.
                 </p>
               </div>
               <Link

@@ -394,23 +394,24 @@ function LocationHintCallout({
         className="max-w-[min(320px,calc(100vw-24px))] rounded-[20px] border-0 bg-scrim/75 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)] backdrop-blur-[8px] [&_[data-slot=popover-overlay-arrow]]:fill-scrim/75"
       >
         <Popover.Arrow />
-        <button
+        {/* 좁은 화면에서 말풍선 글이 줄바꿈되게 whitespace-normal(HeroUI 기본은 줄바꿈 막기). */}
+        <Button
           ref={calloutRef}
-          type="button"
-          onClick={() => {
+          variant="ghost"
+          onPress={() => {
             setOpen(false);
             onPress();
           }}
-          className="flex items-center gap-[6px] px-[14px] py-[10px] text-left outline-none"
+          className="flex h-auto w-auto items-center justify-start gap-[6px] bg-transparent px-[14px] py-[10px] text-left whitespace-normal [font:inherit] outline-none transform-none [&_svg]:m-0"
         >
           <MousePointerClick
             aria-hidden
             className="size-[15px] shrink-0 text-white/80"
           />
           <span className="text-[13px] font-medium break-keep text-white">
-            눌러서 매체 위치와 방향을 확인해 보세요
+            눌러서 매체 위치와 방향 확인
           </span>
-        </button>
+        </Button>
       </Popover.Content>
     </Popover>
   );
@@ -493,18 +494,19 @@ function MediaDetailBody({
           {/* 좌표가 있는 고정 매체는 주소를 누르면 위치 지도(매체 자리·방향)를 띄운다. */}
           {vm.location ? (
             // data-tour — 매체 찾기 가이드 "위치·방향 지도" 단계가 밝히는 자리.
-            <button
+            // 긴 주소는 줄바꿈되게 whitespace-normal, 글자 굵기 · 줄 높이는 HeroUI 기본 대신 물려받는다.
+            <Button
               ref={addressRef}
-              type="button"
+              variant="ghost"
               data-tour="detail-location"
-              onClick={() => setMapOpen(true)}
-              className="group flex items-center gap-[3px] text-left"
+              onPress={() => setMapOpen(true)}
+              className="group flex h-auto items-center justify-start gap-[3px] bg-transparent px-0 text-left whitespace-normal [font:inherit] transform-none [&_svg]:m-0"
             >
               <LocationFilledIcon className="size-[14px] shrink-0 text-tone-6c757d group-hover:text-black" />
               <span className="text-[12px] text-tone-6c757d underline underline-offset-2 group-hover:text-black">
                 {vm.address ?? "지도에서 위치 보기"}
               </span>
-            </button>
+            </Button>
           ) : (
             <div className="flex items-center gap-[3px]">
               {/* 이동 매체는 주소 대신 운행 지역이라 목록 카드처럼 "이동" 칩을 앞에 붙인다. */}
@@ -951,18 +953,18 @@ export function ImageGallery({
               : "h-[240px] md:h-auto md:min-h-[240px] md:flex-1",
           )}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-label="이미지 크게 보기"
-            onClick={() => (onOpen ? onOpen(index) : setLightboxOpen(true))}
-            className="group absolute inset-0 cursor-zoom-in"
+            onPress={() => (onOpen ? onOpen(index) : setLightboxOpen(true))}
+            className="group absolute inset-0 h-auto w-auto cursor-zoom-in rounded-none bg-transparent px-0 transform-none"
           >
             <MediaThumbnail
               src={current}
               sizes="440px"
               className="size-full transition-transform duration-300 group-hover:scale-[1.02]"
             />
-          </button>
+          </Button>
           {captions?.[index]}
         </div>
       ) : (
@@ -988,15 +990,15 @@ export function ImageGallery({
             {images.map((src, i) => {
               const selected = i === index;
               return (
-                <button
+                <Button
                   key={`${src}-${i}`}
-                  type="button"
+                  variant="ghost"
                   aria-label={`${i + 1}번째 이미지`}
                   aria-pressed={selected}
-                  onClick={() => setIndex(i)}
+                  onPress={() => setIndex(i)}
                   // 선택 표시는 색 없이 — 고른 장은 그대로, 나머지만 흐리게 둔다(화면에 보라가 많아서).
                   className={cn(
-                    "relative shrink-0 snap-start overflow-hidden rounded-[10px] transition-opacity",
+                    "relative shrink-0 snap-start overflow-hidden rounded-[10px] bg-transparent px-0 transition-opacity transform-none",
                     landscape ? "h-[78px] w-[104px]" : "h-[60px] w-[104px]",
                     selected ? "opacity-100" : "opacity-40 hover:opacity-70",
                   )}
@@ -1011,7 +1013,7 @@ export function ImageGallery({
                       {thumbLabels[i]}
                     </span>
                   )}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -1054,14 +1056,15 @@ function StripArrow({
           : "right-0 justify-end bg-gradient-to-l",
       )}
     >
-      <button
-        type="button"
+      <Button
+        isIconOnly
+        variant="ghost"
         aria-label={side === "left" ? "이전 이미지들" : "다음 이미지들"}
-        onClick={onPress}
-        className="pointer-events-auto flex size-[28px] items-center justify-center rounded-[11px] border border-tone-ececef bg-surface text-zinc-700 shadow-[0px_2px_6px_rgba(0,0,0,0.12)] hover:bg-tone-f7f7f8"
+        onPress={onPress}
+        className="pointer-events-auto flex size-[28px] items-center justify-center rounded-[11px] border border-tone-ececef bg-surface text-zinc-700 shadow-[0px_2px_6px_rgba(0,0,0,0.12)] transform-none hover:bg-tone-f7f7f8 [&_svg]:m-0"
       >
         <Icon className="size-[16px]" />
-      </button>
+      </Button>
     </div>
   );
 }

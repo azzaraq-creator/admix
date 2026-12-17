@@ -171,17 +171,17 @@ function RecruitForm({ c, onDone }: { c: AdminCollabDetail; onDone: () => void }
     (!confirmClosing && dueDate !== savedDue);
 
   const error = !shownStart || !shownEnd || !shownDue
-    ? "모집 시작 · 마감일과 매장 확정 기한을 모두 적어 주세요."
+    ? "모집 시작 · 마감일과 매장 확정 기한을 모두 적어 주시기 바랍니다."
     : !recruitClosing && start > end
-      ? "모집 마감이 모집 시작보다 빨라요."
+      ? "모집 마감이 모집 시작보다 빠릅니다."
       : !recruitClosing && end >= c.installDate
-        ? `모집 마감은 설치일(${md(c.installDate)}) 앞이어야 해요.`
+        ? `모집 마감은 설치일(${md(c.installDate)}) 앞이어야 합니다.`
         : !recruitClosing && today > end
-          ? "모집을 열려면 모집 마감일을 오늘 이후로 늘려 주세요."
+          ? "모집을 열려면 모집 마감일을 오늘 이후로 늘려 주시기 바랍니다."
           : shownDue < shownEnd
-            ? "매장 확정 기한은 모집 마감일보다 빠를 수 없어요."
+            ? "매장 확정 기한은 모집 마감일보다 빠를 수 없습니다."
             : !confirmClosing && c.confirmClosedAt && today > dueDate
-              ? "확정을 다시 받으려면 매장 확정 기한을 오늘 이후로 늘려 주세요."
+              ? "확정을 다시 받으려면 매장 확정 기한을 오늘 이후로 늘려 주시기 바랍니다."
               : "";
 
   const submit = async () => {
@@ -189,8 +189,8 @@ function RecruitForm({ c, onDone }: { c: AdminCollabDetail; onDone: () => void }
     setServerError("");
     if (closingConfirmNow && waiting > 0) {
       const ok = await confirm({
-        title: "확정을 마감할까요?",
-        description: `답을 기다리는 매장 ${waiting}곳이 미참여가 돼요. 마감한 뒤엔 이 매장들이 확정할 수 없어요.`,
+        title: "확정을 마감하시겠습니까?",
+        description: `답을 기다리는 매장 ${waiting}곳이 미참여가 됩니다. 마감한 뒤엔 이 매장들이 확정할 수 없습니다.`,
         confirmText: "확정 마감",
         cancelText: "닫기",
       });
@@ -198,9 +198,9 @@ function RecruitForm({ c, onDone }: { c: AdminCollabDetail; onDone: () => void }
     }
     if (c.recruitClosedAt && !recruitClosing && proceeded) {
       const ok = await confirm({
-        title: "모집을 다시 열까요?",
+        title: "모집을 다시 여시겠습니까?",
         description:
-          "다시 열면 진행 확정이 취소돼요. 광고주 계약서와 보낸 금액 · 입금 기한, 서명 전 매장 계약서가 지워지고, 다시 진행 확정해야 계약 · 입금을 이어 갈 수 있어요.",
+          "다시 열면 진행 확정이 취소됩니다. 광고주 계약서와 보낸 금액 · 입금 기한, 서명 전 매장 계약서가 지워지고, 다시 진행 확정해야 계약 · 입금을 이어 갈 수 있습니다.",
         confirmText: "다시 열기",
         cancelText: "닫기",
       });
@@ -221,10 +221,10 @@ function RecruitForm({ c, onDone }: { c: AdminCollabDetail; onDone: () => void }
       void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
       const changed: string[] = [];
       if (Boolean(c.recruitClosedAt) !== recruitClosing)
-        changed.push(recruitClosing ? "모집을 마감했어요." : "모집을 다시 열었어요.");
+        changed.push(recruitClosing ? "모집 마감" : "모집 다시 열기");
       if (Boolean(c.confirmClosedAt) !== confirmClosing)
-        changed.push(confirmClosing ? "확정을 마감했어요." : "확정을 다시 받아요.");
-      success(changed.length ? changed.join(" ") : "모집 일정을 바꿨어요.");
+        changed.push(confirmClosing ? "확정 마감" : "확정 다시 받기");
+      success(changed.length ? `${changed.join(" · ")} 완료` : "모집 일정 변경 완료");
       onDone();
     } catch (err) {
       setServerError(extractApiError(err));

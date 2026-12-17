@@ -1,6 +1,13 @@
 "use client";
 
-import { Description, Label, Radio, RadioGroup, Tooltip } from "@heroui/react";
+import {
+  Button,
+  Description,
+  Label,
+  Radio,
+  RadioGroup,
+  Tooltip,
+} from "@heroui/react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { openMemberPlanModal } from "@/components/common/MemberPlanModal";
@@ -29,7 +36,7 @@ export const CATEGORY_GROUPS: MemberCategory[][] = [
 
 /** 고르면 다음 버튼 위 말풍선으로 알려 주는 유형. */
 const CATEGORY_HINT: Partial<Record<MemberCategory, string>> = {
-  general: "회원 유형은 나중에 변경할 수 있어요.",
+  general: "회원 유형은 나중에 변경할 수 있습니다.",
 };
 
 /**
@@ -52,7 +59,7 @@ export function collabAllows(category: MemberCategory | null) {
 }
 
 const COLLAB_ONLY_TIP =
-  "콜라보 전용 가입이라 광고주 · 제휴사(콜라보)만 고를 수 있어요.";
+  "콜라보 전용 가입이라 광고주 · 제휴사(콜라보)만 고를 수 있습니다.";
 /** 제휴사(콜라보) 기본협약 동의 — 가입 완료 화면의 "기본협약 하기"로 간다. */
 export const PARTNER_AGREEMENT_HREF = "/partners/join/agreement";
 
@@ -78,8 +85,8 @@ export function CategoryStep({
     <SignupCard>
       {/* "유형 비교"는 제목 줄 오른쪽 끝(11-13 사용자, 모바일 · PC 같이). */}
       <CardHeading
-        title="회원 유형을 선택해 주세요"
-        description="가입 후에도 회원 정보에서 언제든 회원 유형을 바꿀 수 있어요."
+        title="회원 유형 선택"
+        description="가입 후에도 회원 정보에서 언제든 회원 유형을 바꿀 수 있습니다."
         titleAside={<PlanCompareButton className="shrink-0" />}
       />
 
@@ -138,17 +145,18 @@ export function CategoryStep({
 /** 유형별로 쓸 수 있는 기능 — 플랜 비교 표 창을 여는 알약(아이콘 + 짧은 문구). 자리는 className으로. */
 function PlanCompareButton({ className }: { className?: string }) {
   return (
-    <button
-      type="button"
-      onClick={openMemberPlanModal}
+    <Button
+      variant="ghost"
+      onPress={openMemberPlanModal}
       className={cn(
-        "inline-flex items-center gap-[4px] rounded-[10px] bg-gray-100 py-[5px] pr-[10px] pl-[8px] text-[12px] font-semibold text-gray-600 transition-colors hover:bg-gray-200",
+        // h-auto · leading-[inherit] · transform-none · [&_svg]:m-0 — HeroUI 버튼 기본 높이 · 줄 높이 · 누를 때 줄어듦 · 아이콘 여백을 끈다.
+        "inline-flex h-auto transform-none items-center gap-[4px] rounded-[10px] bg-gray-100 py-[5px] pr-[10px] pl-[8px] text-[12px] leading-[inherit] font-semibold text-gray-600 transition-colors hover:bg-gray-200 [&_svg]:m-0",
         className,
       )}
     >
       <CircleQuestionIcon aria-hidden className="size-[14px]" />
       유형 비교
-    </button>
+    </Button>
   );
 }
 

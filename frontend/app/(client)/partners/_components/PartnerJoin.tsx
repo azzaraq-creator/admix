@@ -66,14 +66,14 @@ export function PartnerJoin() {
           <h1 className="mt-[6px] text-[24px] leading-[1.3] font-bold tracking-[-0.03em] break-keep text-gray-900 sm:mt-[10px] sm:text-[36px] xl:text-[44px]">
             가입하고, 협약 확인하면
             <br />
-            함께 시작해요
+            함께 시작합니다
             <span
               aria-hidden
               className="ml-[5px] inline-block size-[7px] rounded-full bg-primary align-baseline sm:ml-[6px] sm:size-[10px] xl:size-[12px]"
             />
           </h1>
           <p className="mt-[6px] text-[14px] leading-[1.6] break-keep text-gray-500 sm:mt-[12px] sm:text-[16px] lg:mt-[16px] lg:leading-[1.7]">
-            브랜드 협업 제안을 받고, 매장에 맞는 캠페인을 골라요.
+            브랜드 협업 제안을 받고, 매장에 맞는 캠페인을 고릅니다.
           </p>
 
           {/* 가입 순서 — 카드 없이 흰 유리 동그라미 번호를 연보라 점선으로 가로로 잇는 흐름
@@ -147,7 +147,7 @@ export function PartnerJoin() {
           </h2>
           {/* 설명 — 한 줄로 줄였다(11-08 사용자: "문구를 줄이거나 없애줘"). 모바일은 높이를 아끼려 뺀다. */}
           <p className="mt-[8px] hidden text-[14px] leading-[1.7] break-keep text-gray-600 sm:block">
-            아래 {AGREEMENT_TOPICS.length}개 조항에 동의하면 가입이 끝나요.
+            아래 {AGREEMENT_TOPICS.length}개 조항에 동의하면 가입이 끝납니다.
           </p>
 
           {/* 주제 — PC와 모바일은 한 줄에 하나씩(PC 줄 높이 48px → 곡률 21px, 모바일 40px → 17px),
@@ -187,7 +187,7 @@ export function PartnerJoin() {
           </Button>
           {/* 모바일은 뺀다(11-08 사용자). */}
           <p className="mt-[8px] text-center text-[12px] leading-[1.6] break-keep text-gray-500 max-sm:hidden sm:mt-[12px]">
-            개별 콜라보는 매장이 신청하고 최종 확정해야 진행돼요.
+            개별 콜라보는 매장이 신청하고 최종 확정해야 진행됩니다.
           </p>
         </section>
       </div>

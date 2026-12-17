@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollShadow } from "@heroui/react";
+import { Button, ScrollShadow } from "@heroui/react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { ChevronLeftIcon, XIcon } from "@/components/icons";
@@ -53,27 +53,29 @@ export function SlideLightbox({
       className="fixed inset-0 z-[70] flex flex-col gap-[16px] bg-scrim/90 p-[36px]"
     >
       <div className="flex items-center justify-end">
-        <button
-          type="button"
-          onClick={onClose}
+        <Button
+          isIconOnly
+          variant="ghost"
+          onPress={onClose}
           aria-label="닫기"
-          className="flex size-[48px] items-center justify-center text-white"
+          className="flex size-[48px] items-center justify-center bg-transparent text-white transform-none [&_svg]:m-0"
         >
           <XIcon className="size-[32px]" />
-        </button>
+        </Button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-[16px]">
         <div className="flex min-h-0 flex-1 items-center gap-[24px]">
-          <button
-            type="button"
-            onClick={() => onIndexChange((i) => Math.max(0, i - 1))}
-            disabled={index === 0}
+          <Button
+            isIconOnly
+            variant="ghost"
+            onPress={() => onIndexChange((i) => Math.max(0, i - 1))}
+            isDisabled={index === 0}
             aria-label="이전 슬라이드"
-            className="flex size-[48px] shrink-0 items-center justify-center text-white disabled:opacity-30"
+            className="flex size-[48px] shrink-0 items-center justify-center bg-transparent text-white transform-none disabled:pointer-events-auto disabled:opacity-30 [&_svg]:m-0"
           >
             <ChevronLeftIcon className="size-[48px]" />
-          </button>
+          </Button>
           <div className="flex h-full min-w-0 flex-1 items-center justify-center">
             <div
               className="relative aspect-[1920/1080] max-h-full overflow-hidden rounded-[8px] bg-surface"
@@ -82,17 +84,18 @@ export function SlideLightbox({
               {renderSlide(slides[index], true)}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() =>
+          <Button
+            isIconOnly
+            variant="ghost"
+            onPress={() =>
               onIndexChange((i) => Math.min(slides.length - 1, i + 1))
             }
-            disabled={index === slides.length - 1}
+            isDisabled={index === slides.length - 1}
             aria-label="다음 슬라이드"
-            className="flex size-[48px] shrink-0 items-center justify-center text-white disabled:opacity-30"
+            className="flex size-[48px] shrink-0 items-center justify-center bg-transparent text-white transform-none disabled:pointer-events-auto disabled:opacity-30 [&_svg]:m-0"
           >
             <ChevronLeftIcon className="size-[48px] rotate-180" />
-          </button>
+          </Button>
         </div>
 
         <div className="flex justify-center">
@@ -111,20 +114,22 @@ export function SlideLightbox({
         className="flex [justify-content:safe_center] gap-[8px]"
       >
         {slides.map((slide, idx) => (
-          <button
+          // 안에 그리는 슬라이드가 HeroUI 버튼의 글꼴 · 줄바꿈 막기 · 글자색을 물려받지 않게 되돌린다.
+          // 너비는 aspect 로 정해지게 w-auto(HeroUI 기본 w-fit 이면 비율이 안 먹는다).
+          <Button
             key={slide.id}
             ref={idx === index ? activeThumbRef : undefined}
-            type="button"
-            onClick={() => onIndexChange(() => idx)}
+            variant="ghost"
+            onPress={() => onIndexChange(() => idx)}
             className={cn(
-              "relative aspect-[1920/1080] h-[68px] shrink-0 overflow-hidden rounded-[4px] bg-surface transition-opacity",
+              "relative block aspect-[1920/1080] h-[68px] w-auto shrink-0 overflow-hidden rounded-[4px] bg-surface px-0 whitespace-normal text-inherit [font:inherit] transition-opacity transform-none [:where(&)_svg]:m-0 [:where(&)_svg]:self-auto",
               idx === index
                 ? "ring-2 ring-white"
                 : "opacity-50 hover:opacity-80",
             )}
           >
             {renderSlide(slide, false)}
-          </button>
+          </Button>
         ))}
       </ScrollShadow>
     </div>

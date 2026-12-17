@@ -255,12 +255,14 @@ export const fadeLabel = (collapsed: boolean) =>
  * symbol={false} — 모바일 위 띠: 심볼 없이 글자 로고 + Collaboration만(11-08 사용자).
  * compact — 모바일 위 띠: 글자 로고 13px · Collaboration 11px("모바일에서 로고 더 작게", 11-08 사용자).
  * center — 모바일 위 띠: 글자 로고와 Collaboration을 가운데 정렬(띠 가운데에 놓는다, 11-08 사용자).
+ * small — 새 UI 사이드 메뉴(PartnersSideNav, 여백 12px): 심볼 30 → 접힘 24px, 가운데를 그 메뉴 아이콘 열 x=34px에.
  */
 export function PartnersLogo({
   collapsed = false,
   symbol = true,
   compact = false,
   center = false,
+  small = false,
   onNavigate,
   href = "/partners",
   className,
@@ -270,6 +272,7 @@ export function PartnersLogo({
   symbol?: boolean;
   compact?: boolean;
   center?: boolean;
+  small?: boolean;
   onNavigate?: () => void;
   className?: string;
 }) {
@@ -282,8 +285,16 @@ export function PartnersLogo({
         "flex items-center gap-[10px] overflow-hidden",
         // 접힌 사이드바(78px)에선 심볼을 36 → 28px로(11-30 사용자 "닫았을 때 이미지를 좀 줄여줘").
         // 가운데는 메뉴 아이콘과 같은 x=39px 열 그대로(pl 11 → 15), 높이는 36으로 묶어 아래 메뉴가 들썩이지 않게.
-        symbol && "min-h-[36px] transition-[padding] duration-300 ease-in-out",
-        symbol && (collapsed ? "pl-[15px]" : "pl-[11px]"),
+        symbol && "transition-[padding] duration-300 ease-in-out",
+        symbol && (small ? "min-h-[30px]" : "min-h-[36px]"),
+        symbol &&
+          (small
+            ? collapsed
+              ? "pl-[10px]"
+              : "pl-[7px]"
+            : collapsed
+              ? "pl-[15px]"
+              : "pl-[11px]"),
         className,
       )}
     >
@@ -296,7 +307,13 @@ export function PartnersLogo({
           priority
           className={cn(
             "w-auto shrink-0 transition-[height] duration-300 ease-in-out",
-            collapsed ? "h-[28px]" : "h-[36px]",
+            small
+              ? collapsed
+                ? "h-[24px]"
+                : "h-[30px]"
+              : collapsed
+                ? "h-[28px]"
+                : "h-[36px]",
           )}
         />
       )}
@@ -304,25 +321,25 @@ export function PartnersLogo({
         className={cn(
           "flex shrink-0 flex-col",
           center ? "items-center" : "items-start",
-          compact ? "gap-[1px]" : "gap-[5px]",
+          compact ? "gap-[1px]" : small ? "gap-[4px]" : "gap-[5px]",
           fadeLabel(collapsed),
         )}
       >
         <Image
           src="/service/admix-text-logo.svg"
-          alt=""
+          alt="애드믹스(ADMIX)"
           width={56}
           height={16}
           priority
           className={cn(
             "w-auto dark:brightness-0 dark:invert",
-            compact ? "h-[13px]" : "h-[16px]",
+            compact ? "h-[13px]" : small ? "h-[14px]" : "h-[16px]",
           )}
         />
         <span
           className={cn(
             "leading-none font-medium tracking-[0.04em] whitespace-nowrap text-gray-400",
-            compact ? "text-[11px]" : "text-[13px]",
+            compact || small ? "text-[11px]" : "text-[13px]",
             // "C" 왼쪽 여백(약 0.05em)만큼 당겨 글자 로고 "a" 왼쪽 끝과 맞춘다(11-19 사용자). 가운데 정렬(위 띠)은 그대로.
             !center && "-ml-[0.05em]",
           )}

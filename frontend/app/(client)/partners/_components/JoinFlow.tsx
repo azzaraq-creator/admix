@@ -92,7 +92,7 @@ export function JoinAccount({ className }: { className?: string }) {
       )}
     >
       <span className="truncate font-semibold text-gray-900">{me.email}</span>
-      <span className="shrink-0">계정으로 등록 중이에요</span>
+      <span className="shrink-0">계정으로 등록 중</span>
     </p>
   );
 }

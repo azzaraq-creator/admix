@@ -73,12 +73,13 @@ export interface StoreAct {
   /** 관리자가 매장 대신 한 신청 · 신청 취소. */
   byAdmix?: boolean;
 }
-export const STORE_ACT_VERB: Record<StoreAct["kind"], string> = {
-  applied: "참여했어요",
-  passed: "미참여로 답했어요",
-  withdrawn: "참여를 취소했어요",
-  confirmed: "확정했어요",
-  declined: "거절했어요",
+/** 매장 동작 이름표 — [누가, 언제]. 콜라보 상세 지금 상황 아래 줄에 "신청자 OOO · 신청일시 12.16 18:02"처럼. */
+export const STORE_ACT_LABEL: Record<StoreAct["kind"], [string, string]> = {
+  applied: ["신청자", "신청일시"],
+  passed: ["답변자", "답변일시"],
+  withdrawn: ["취소자", "취소일시"],
+  confirmed: ["확정자", "확정일시"],
+  declined: ["거절자", "거절일시"],
 };
 
 /** admix 방문 안내(118) — 방문 일시(ISO) · 보낸 때 · 설치는 예상 소요 분 · 매장에 알린 "n일 이내". */
@@ -246,13 +247,6 @@ export const doneByText = (
   at: string | null | undefined,
   verb: string,
 ) => (by && at ? `${by}님이 ${kstStamp(at)}에 ${verb}.` : null);
-/** 지금 상태를 만든 매장 동작 한 줄 — 관리자가 대신 했으면 "admix가 … 대신 …". */
-export const storeActText = (a: StoreAct) =>
-  a.byAdmix
-    ? a.at
-      ? `admix가 ${kstStamp(a.at)}에 대신 ${STORE_ACT_VERB[a.kind]}.`
-      : null
-    : doneByText(a.by, a.at, STORE_ACT_VERB[a.kind]);
 /** 요일 한 글자 — "2026-11-05" → "목". */
 export const dow = (d: string) =>
   "일월화수목금토"[toDate(d.slice(0, 10)).getUTCDay()];
@@ -347,7 +341,7 @@ export function recruitBadgeOf(c: PreviewCollab, today = todayKst()) {
   return {
     blocked: "신청 불가",
     passed: "미참여",
-    applied: "참여 신청함",
+    applied: "신청함",
     closing: left === 0 ? "오늘 마감" : `마감 임박 D-${left}`,
     open: `모집 중 · D-${left}`,
   }[recruitKindOf(c, today)];
@@ -372,7 +366,7 @@ export function chipOf(
       if (c.cancelKind === "store") return { label: "참여 취소", tone: "gray" };
       return { label: c.collabCancelledBy === "admix" ? "admix 취소" : "광고주 취소", tone: "red" };
     case "blocked":
-      return { label: "기간이 겹쳐요", tone: "gray" };
+      return { label: "기간 겹침", tone: "gray" };
     case "candidate":
       return c.selectionClosed
         ? { label: "미선정", tone: "gray" }
@@ -423,40 +417,40 @@ export function dueStepOf(c: PreviewCollab, today = todayKst()) {
 export function nextActionOf(c: PreviewCollab, today = todayKst()) {
   const cat = categoryOf(c, today);
   const due = dueStepOf(c, today);
-  if (due) return `${STEP_LABEL[due.step]} 사진을 올려 주세요`;
+  if (due) return `${STEP_LABEL[due.step]} 사진을 올려 주시기 바랍니다`;
   switch (c.standing) {
     case "blocked":
-      return "진행 중인 콜라보와 기간(설치~철수)이 겹쳐 신청할 수 없어요";
+      return "진행 중인 콜라보와 기간(설치~철수)이 겹쳐 신청할 수 없습니다";
     case "candidate":
       return c.selectionClosed
-        ? "모집이 끝나 이번 콜라보에는 선정되지 않았어요"
-        : "광고주가 신청 매장을 보고 고르면 확정 요청을 드려요";
+        ? "모집이 끝나 이번 콜라보에는 선정되지 않았습니다"
+        : "광고주가 신청 매장을 보고 고르면 확정 요청을 드립니다";
     case "requested":
-      return `${kstStamp(c.confirmDue)}까지 진행 항목을 확인하고 최종 확정해 주세요`;
+      return `${kstStamp(c.confirmDue)}까지 진행 항목을 확인하고 최종 확정해 주시기 바랍니다`;
     case "declined":
       return c.declinedByStore
-        ? "최종 확정 요청을 거절했어요"
-        : "이번 콜라보에는 참여하지 않았어요";
+        ? "최종 확정 요청을 거절했습니다"
+        : "이번 콜라보에는 참여하지 않았습니다";
     case "passed":
       return cat === "recruiting"
-        ? `미참여로 답했어요. 모집 마감(${md(c.recruitEnd)}) 전까지 참여로 바꿀 수 있어요`
-        : "이번 콜라보에는 참여하지 않았어요";
+        ? `미참여로 답했습니다. 모집 마감(${md(c.recruitEnd)}) 전까지 참여로 바꿀 수 있습니다`
+        : "이번 콜라보에는 참여하지 않았습니다";
     case "cancelled":
-      if (c.cancelKind === "request") return "광고주가 확정 요청을 취소했어요. 이번 콜라보엔 참여하지 않아요";
-      if (c.cancelKind === "store") return "admix가 참여를 취소했어요. 궁금한 점은 담당자에게 문의해 주세요";
-      return "광고주 사정으로 취소됐어요. 매장 책임은 없어요";
+      if (c.cancelKind === "request") return "광고주가 확정 요청을 취소했습니다. 이번 콜라보엔 참여하지 않습니다";
+      if (c.cancelKind === "store") return "admix가 참여를 취소했습니다. 궁금한 점은 담당자에게 문의해 주시기 바랍니다";
+      return "광고주 사정으로 취소되었습니다. 매장 책임은 없습니다";
     case "confirmed":
-      if (cat === "done") return "admix가 철수를 마쳤어요. 콜라보가 끝났어요";
+      if (cat === "done") return "admix가 철수를 마쳤습니다. 콜라보가 끝났습니다";
       if (cat === "ongoing") {
         const next = c.checks.find((k) => k.date > today);
         if (next) return `다음 점검 ${md(next.date)} · ${next.day}일차 사진`;
         return c.removalVisit
           ? visitMessageOf("removal", c.removalVisit)
-          : `철수 ${md(c.removalDate)} · admix가 회수해요`;
+          : `철수 ${md(c.removalDate)} · admix 회수`;
       }
-      return c.installVisit ? visitMessageOf("install", c.installVisit) : `admix가 방문 세팅해요`;
+      return c.installVisit ? visitMessageOf("install", c.installVisit) : `admix 방문 세팅`;
     default:
-      return `${md(c.recruitEnd)}까지 참여 · 미참여를 알려 주세요`;
+      return `${md(c.recruitEnd)}까지 참여 · 미참여를 알려 주시기 바랍니다`;
   }
 }
 
@@ -488,7 +482,7 @@ export function confirmItemsOf(c: PreviewCollab) {
     {
       id: "duty",
       label: "확정 후 책임",
-      value: "확정 후 진행이 어려우면 금전 책임은 없지만 이후 매칭에 참고돼요",
+      value: "확정 후 진행이 어려우면 금전 책임은 없지만 이후 매칭에 참고됩니다",
     },
   ];
 }

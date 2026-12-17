@@ -84,7 +84,7 @@ async function readBytes(
 /** 중앙 디렉터리만 읽어 항목 목록을 만든다(파일 끝 몇십 KB만 읽음). */
 export async function readZipEntries(blob: Blob): Promise<ZipEntry[]> {
   const size = blob.size;
-  if (size < 22) throw new Error("zip 파일이 아니에요 (파일이 너무 작아요)");
+  if (size < 22) throw new Error("zip 파일이 아닙니다 (파일이 너무 작습니다)");
   // EOCD는 끝에서 22바이트 + 주석(최대 65535) 안에 있다
   const tailStart = Math.max(0, size - 22 - 65535);
   const tail = await readBytes(blob, tailStart, size);
@@ -96,7 +96,7 @@ export async function readZipEntries(blob: Blob): Promise<ZipEntry[]> {
       break;
     }
   }
-  if (eocd < 0) throw new Error("zip 파일이 아니에요 (끝 정보를 못 찾았어요)");
+  if (eocd < 0) throw new Error("zip 파일이 아닙니다 (끝 정보를 찾지 못했습니다)");
   const count = tv.getUint16(eocd + 10, true);
   const cdSize = tv.getUint32(eocd + 12, true);
   const cdOffset = tv.getUint32(eocd + 16, true);
@@ -108,7 +108,7 @@ export async function readZipEntries(blob: Blob): Promise<ZipEntry[]> {
     (eocd >= 20 && tv.getUint32(eocd - 20, true) === 0x07064b50)
   ) {
     throw new Error(
-      "4GB 넘는 zip(ZIP64)은 아직 못 읽어요. 열린데이터광장에서 받은 원본 zip을 그대로 넣어 주세요",
+      "4GB 넘는 zip(ZIP64)은 아직 읽지 못합니다. 열린데이터광장에서 받은 원본 zip을 그대로 넣어 주시기 바랍니다",
     );
   }
   const cd = await readBytes(blob, cdOffset, cdOffset + cdSize);
@@ -118,7 +118,7 @@ export async function readZipEntries(blob: Blob): Promise<ZipEntry[]> {
   let p = 0;
   for (let k = 0; k < count; k++) {
     if (p + 46 > cd.length || dv.getUint32(p, true) !== 0x02014b50) {
-      throw new Error("zip 목록이 깨져 있어요. 파일을 다시 받아 주세요");
+      throw new Error("zip 목록이 깨져 있습니다. 파일을 다시 받아 주시기 바랍니다");
     }
     const flags = dv.getUint16(p + 8, true);
     const method = dv.getUint16(p + 10, true);
@@ -135,7 +135,7 @@ export async function readZipEntries(blob: Blob): Promise<ZipEntry[]> {
       localOffset === 0xffffffff
     ) {
       throw new Error(
-        "4GB 넘는 zip(ZIP64)은 아직 못 읽어요. 열린데이터광장에서 받은 원본 zip을 그대로 넣어 주세요",
+        "4GB 넘는 zip(ZIP64)은 아직 읽지 못합니다. 열린데이터광장에서 받은 원본 zip을 그대로 넣어 주시기 바랍니다",
       );
     }
     entries.push({ name, method, flags, compSize, size: usize, localOffset });
@@ -149,16 +149,16 @@ export async function openZipEntry(
   blob: Blob,
   e: ZipEntry,
 ): Promise<ReadableStream<Uint8Array>> {
-  if (e.flags & 1) throw new Error(`암호가 걸린 zip은 못 읽어요 (${e.name})`);
+  if (e.flags & 1) throw new Error(`암호가 걸린 zip은 읽지 못합니다 (${e.name})`);
   if (e.method !== 0 && e.method !== 8) {
     throw new Error(
-      `지원하지 않는 zip 압축 방식이에요 (${e.name}, 방식 ${e.method})`,
+      `지원하지 않는 zip 압축 방식입니다 (${e.name}, 방식 ${e.method})`,
     );
   }
   const lh = await readBytes(blob, e.localOffset, e.localOffset + 30);
   const lv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
   if (lv.getUint32(0, true) !== 0x04034b50)
-    throw new Error(`zip 항목 머리가 깨져 있어요 (${e.name})`);
+    throw new Error(`zip 항목 머리가 깨져 있습니다 (${e.name})`);
   const start =
     e.localOffset + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
   const raw = blob
@@ -397,28 +397,28 @@ class CsvSink {
     if (this.a.kind === "live") {
       if (joined.includes("체류")) {
         throw new Error(
-          "생활인구 칸에 체류인구 파일을 넣은 것 같아요. 두 파일 자리를 바꿔 주세요",
+          "생활인구 칸에 체류인구 파일을 넣은 것 같습니다. 두 파일 자리를 바꿔 주시기 바랍니다",
         );
       }
       if (cols.length < 33 || !/250M\s*격자/i.test(cols[3] ?? "")) {
         throw new Error(
-          `생활인구 250m 내국인 파일이 아닌 것 같아요 (${this.fileName}: 칸 ${cols.length}개)`,
+          `생활인구 250m 내국인 파일이 아닌 것 같습니다 (${this.fileName}: 칸 ${cols.length}개)`,
         );
       }
     } else {
       if (!joined.includes("체류")) {
         if (/250M\s*격자/i.test(joined)) {
           throw new Error(
-            "체류인구 칸에 생활인구 파일을 넣은 것 같아요. 두 파일 자리를 바꿔 주세요",
+            "체류인구 칸에 생활인구 파일을 넣은 것 같습니다. 두 파일 자리를 바꿔 주시기 바랍니다",
           );
         }
         throw new Error(
-          `체류인구 250m 내국인 파일이 아닌 것 같아요 (${this.fileName})`,
+          `체류인구 250m 내국인 파일이 아닌 것 같습니다 (${this.fileName})`,
         );
       }
       if (cols.length < 24) {
         throw new Error(
-          `체류인구 파일 칸 수가 모자라요 (${this.fileName}: 칸 ${cols.length}개)`,
+          `체류인구 파일 칸 수가 모자랍니다 (${this.fileName}: 칸 ${cols.length}개)`,
         );
       }
     }
@@ -771,7 +771,7 @@ function daysInMonth(ym: string): number {
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new DOMException("취소했어요", "AbortError");
+  if (signal?.aborted) throw new DOMException("취소 완료", "AbortError");
 }
 
 async function processZip(
@@ -793,7 +793,7 @@ async function processZip(
   const entries = (await readZipEntries(zip)).filter(
     (e) => /\.csv$/i.test(e.name) && !e.name.endsWith("/"),
   );
-  if (!entries.length) throw new Error(`zip 안에 CSV가 없어요 (${zipName})`);
+  if (!entries.length) throw new Error(`zip 안에 CSV가 없습니다 (${zipName})`);
   // 일별 파일 이름에 고른 연월이 들어 있어야 한다
   const wrong = entries.filter((e) => !e.name.includes(ym));
   if (wrong.length) {
@@ -809,7 +809,7 @@ async function processZip(
       .map((x) => ymLabel(x!))
       .join(", ");
     throw new Error(
-      `고른 파일이 ${ymLabel(ym)} 자료가 아니에요 (${zipName}${found ? `: ${found}` : ""})`,
+      `고른 파일이 ${ymLabel(ym)} 자료가 아닙니다 (${zipName}${found ? `: ${found}` : ""})`,
     );
   }
   entries.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
@@ -845,12 +845,12 @@ async function processZip(
   onProgress?.({ stage: kind, file: zipName, done: total, total });
   const days = a.dayCounts();
   if (days[0] + days[1] === 0)
-    throw new Error(`데이터 줄이 하나도 없어요 (${zipName})`);
+    throw new Error(`데이터 줄이 하나도 없습니다 (${zipName})`);
   // 날짜 열에 다른 달이 섞였으면 잘못 고른 파일
   for (const d of a.dates.keys()) {
     if (String(d).slice(0, 6) !== ym) {
       throw new Error(
-        `고른 파일이 ${ymLabel(ym)} 자료가 아니에요 (${zipName}: ${String(d).slice(0, 6)} 날짜가 섞여 있어요)`,
+        `고른 파일이 ${ymLabel(ym)} 자료가 아닙니다 (${zipName}: ${String(d).slice(0, 6)} 날짜가 섞여 있습니다)`,
       );
     }
   }
@@ -863,9 +863,9 @@ export async function summarizeSeoulZips(
   opts: SummarizeOptions,
 ): Promise<SummarizeResult> {
   const { ym, cells, live, stay, onProgress, signal } = opts;
-  if (!/^\d{6}$/.test(ym)) throw new Error(`연월 형식이 이상해요 (${ym})`);
+  if (!/^\d{6}$/.test(ym)) throw new Error(`연월 형식이 잘못되었습니다 (${ym})`);
   if (!live && !stay)
-    throw new Error("생활인구나 체류인구 zip을 하나 이상 골라 주세요");
+    throw new Error("생활인구나 체류인구 zip을 하나 이상 골라 주시기 바랍니다");
   const cellIndex = new Map<string, number>();
   cells.forEach((c, i) => cellIndex.set(c, i));
   const n = cells.length;

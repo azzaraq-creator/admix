@@ -541,20 +541,20 @@ export const MEDIA_SECTIONS: MediaFieldSection[] = [
         key: "is_popular_yn",
         label: "인기 매체",
         type: "boolean",
-        help: "예로 하면 점수와 상관없이 '인기' 뱃지가 붙고 매체 찾기 '인기순' 맨 앞에 보여요. 아니오면 인기 점수 상위 5%일 때만 자동으로 붙어요.",
+        help: "예로 하면 점수와 상관없이 '인기' 뱃지가 붙고 매체 찾기 '인기순' 맨 앞에 보입니다. 아니오면 인기 점수 상위 5%일 때만 자동으로 붙습니다.",
       },
       {
         key: "is_newly_built_yn",
         label: "신규 매체",
         type: "boolean",
         emptyLabel: "자동 (등록 후 14일)",
-        help: "신규 기준: 등록일로부터 14일 동안 자동으로 '신규' 뱃지가 붙어요. 예/아니오를 고르면 기간과 상관없이 그 값으로 고정됩니다. 인기 뱃지가 있으면 인기가 먼저 보여요.",
+        help: "신규 기준: 등록일로부터 14일 동안 자동으로 '신규' 뱃지가 붙습니다. 예/아니오를 고르면 기간과 상관없이 그 값으로 고정됩니다. 인기 뱃지가 있으면 인기가 먼저 보입니다.",
       },
       {
         key: "popularity_summary",
         label: "인기 점수",
         type: "readonly",
-        help: "최근 90일 고객 반응으로 계산해요(같은 사람은 1번). 매체 찾기 '인기순'과 '인기' 뱃지가 이 점수를 씁니다. '인기 매체'를 예로 한 매체는 점수와 상관없이 뱃지가 붙어요.",
+        help: "최근 90일 고객 반응으로 계산합니다(같은 사람은 1번). 매체 찾기 '인기순'과 '인기' 뱃지가 이 점수를 씁니다. '인기 매체'를 예로 한 매체는 점수와 상관없이 뱃지가 붙습니다.",
       },
       {
         key: "popular_type",
@@ -575,13 +575,13 @@ export const MEDIA_SECTIONS: MediaFieldSection[] = [
         key: "ai_auto_targets",
         label: "자동 추천 타깃",
         type: "readonly",
-        help: "타깃을 비워 두면 쓰는 값입니다. 저장된 인구·카테고리 기준이에요.",
+        help: "타깃을 비워 두면 쓰는 값입니다. 저장된 인구·카테고리 기준입니다.",
       },
       {
         key: "ai_tags_preview",
         label: "AI 검색 태그",
         type: "readonly",
-        help: "믹시(AI)가 이 매체를 찾을 때 쓰는 태그입니다. 저장하면 다시 계산돼요.",
+        help: "믹시(AI)가 이 매체를 찾을 때 쓰는 태그입니다. 저장하면 다시 계산됩니다.",
       },
       {
         key: "loc_label",
@@ -749,7 +749,7 @@ export const MEDIA_SECTIONS: MediaFieldSection[] = [
     hidden: true,
     title: "원천 데이터",
     description:
-      "원천 시스템에서 가져온 값입니다. 원본 상세 ID는 상권 유동인구 연결에 쓰이니 고치지 마세요.",
+      "원천 시스템에서 가져온 값입니다. 원본 상세 ID는 상권 유동인구 연결에 쓰이니 고치지 마시기 바랍니다.",
     collapsed: true,
     fields: [
       { key: "source_detail_id", label: "원본 상세 ID", type: "number" },

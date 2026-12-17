@@ -263,14 +263,14 @@ export function StartActions({
     );
   if (otherMember)
     return (
-      <button
-        type="button"
-        onClick={onChangeCategory}
-        className={ctaClass(true, onPhoto)}
+      <Button
+        variant="ghost"
+        onPress={onChangeCategory}
+        className={cn(ctaClass(true, onPhoto), CTA_BUTTON_RESET)}
       >
         회원 유형 바꾸기
         <CtaArrow />
-      </button>
+      </Button>
     );
   return (
     <>
@@ -326,6 +326,11 @@ export function ctaClass(solid: boolean, onPhoto: boolean) {
         : "border-gray-200 bg-white text-[#16131f] hover:border-transparent hover:bg-primary hover:text-white",
   );
 }
+
+/**
+ * ctaClass 를 HeroUI Button 에 씌울 때 — 링크(CtaLink)와 똑같아 보이게 눌림 축소 · 줄 높이 · 아이콘 여백을 되돌린다.
+ */
+export const CTA_BUTTON_RESET = "transform-none leading-[inherit] [&_svg]:m-0";
 
 export function CtaArrow() {
   return (

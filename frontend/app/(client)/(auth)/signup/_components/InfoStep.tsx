@@ -168,32 +168,39 @@ export function InfoStep({
 
   const errors = {
     password:
-      needPassword && !passwordOk ? "비밀번호 조건을 모두 충족해 주세요." : "",
+      needPassword && !passwordOk
+        ? "비밀번호 조건을 모두 충족해 주시기 바랍니다."
+        : "",
     passwordConfirm:
       needPassword && !passwordMatch
         ? confirmFilled
           ? "비밀번호가 일치하지 않습니다."
-          : "비밀번호를 한번 더 입력해 주세요."
+          : "비밀번호를 한번 더 입력해 주시기 바랍니다."
         : "",
-    name: values.name.trim() ? "" : "이름을 입력해 주세요.",
+    name: values.name.trim() ? "" : "이름을 입력해 주시기 바랍니다.",
     // 공용 PHONE_ERROR_MESSAGE는 "'-' 없이"라 자동 '-' 입력칸과 맞지 않아 따로 쓴다.
     phone: isValidPhone(values.phone)
       ? ""
-      : "전화번호를 9~11자리 숫자로 입력해 주세요.",
+      : "전화번호를 9~11자리 숫자로 입력해 주시기 바랍니다.",
     // 제휴사(콜라보) 매장 정보 — 상세 주소만 선택이고 나머지는 필수(11-13 사용자: "상세 주소는 선택 입력").
     storeName:
-      partner && !values.storeName.trim() ? "상호를 입력해 주세요." : "",
+      partner && !values.storeName.trim()
+        ? "상호를 입력해 주시기 바랍니다."
+        : "",
     bizNo: !partner
       ? ""
       : values.bizNo.length !== BIZ_NO_DIGITS
-        ? "사업자 번호 10자리를 입력해 주세요."
+        ? "사업자 번호 10자리를 입력해 주시기 바랍니다."
         : // admix 번호로는 가입하지 못한다(11-18 사용자) — 서버도 같은 검사를 한다.
           isAdmixBizNo(values.bizNo)
-          ? "admix 사업자 번호예요. 매장의 사업자 번호를 입력해 주세요."
+          ? "admix 사업자 번호입니다. 매장의 사업자 번호를 입력해 주시기 바랍니다."
           : "",
     ceoName:
-      partner && !values.ceoName.trim() ? "대표자명을 입력해 주세요." : "",
-    address: partner && !values.address ? "주소를 검색해 주세요." : "",
+      partner && !values.ceoName.trim()
+        ? "대표자명을 입력해 주시기 바랍니다."
+        : "",
+    address:
+      partner && !values.address ? "주소를 검색해 주시기 바랍니다." : "",
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -282,7 +289,7 @@ export function InfoStep({
   return (
     <SignupCard>
       <CardHeading
-        title="회원정보를 입력해 주세요"
+        title="회원정보 입력"
         description="가입 후 회원 정보에서 언제든 수정할 수 있습니다."
       />
 
@@ -364,7 +371,7 @@ export function InfoStep({
             >
               <FieldLabel required>비밀번호 확인</FieldLabel>
               <InputGroup fullWidth className="h-[44px] rounded-[19px]">
-                <InputGroup.Input placeholder="비밀번호를 한번 더 입력해 주세요." />
+                <InputGroup.Input placeholder="비밀번호 한번 더 입력" />
                 <InputGroup.Suffix>
                   <PasswordToggle
                     shown={showPasswordConfirm}
@@ -399,7 +406,7 @@ export function InfoStep({
         >
           <FieldLabel required>이름</FieldLabel>
           <Input
-            placeholder="이름을 입력해 주세요."
+            placeholder="이름 입력"
             className="h-[44px] rounded-[19px]"
           />
           <FieldError>{errors.name}</FieldError>
@@ -450,7 +457,7 @@ export function InfoStep({
             >
               <FieldLabel required>상호</FieldLabel>
               <Input
-                placeholder="상호를 입력해 주세요."
+                placeholder="상호 입력"
                 maxLength={200}
                 className="h-[44px] rounded-[19px]"
               />
@@ -491,7 +498,7 @@ export function InfoStep({
             >
               <FieldLabel required>대표자명</FieldLabel>
               <Input
-                placeholder="대표자명을 입력해 주세요."
+                placeholder="대표자명 입력"
                 maxLength={100}
                 className="h-[44px] rounded-[19px]"
               />
@@ -508,7 +515,7 @@ export function InfoStep({
               <FieldLabel required>주소</FieldLabel>
               <div className="flex w-full gap-[12px] max-sm:gap-[8px]">
                 <Input
-                  placeholder="주소를 검색해 주세요."
+                  placeholder="주소 검색"
                   onClick={() => setAddressOpen(true)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -539,7 +546,7 @@ export function InfoStep({
               className="-mt-[8px]"
             >
               <Input
-                placeholder="상세 주소를 입력해 주세요. (선택)"
+                placeholder="상세 주소 입력 (선택)"
                 maxLength={200}
                 className="h-[44px] rounded-[19px]"
               />
@@ -569,7 +576,7 @@ export function InfoStep({
             >
               <FieldLabel>회사명</FieldLabel>
               <Input
-                placeholder="회사명을 입력해 주세요."
+                placeholder="회사명 입력"
                 className="h-[44px] rounded-[19px]"
               />
             </TextField>
@@ -582,7 +589,7 @@ export function InfoStep({
             >
               <FieldLabel>직함</FieldLabel>
               <Input
-                placeholder="직함을 입력해 주세요."
+                placeholder="직함 입력"
                 maxLength={50}
                 className="h-[44px] rounded-[19px]"
               />
@@ -596,7 +603,7 @@ export function InfoStep({
             >
               <FieldLabel>소속팀</FieldLabel>
               <Input
-                placeholder="소속팀을 입력해 주세요."
+                placeholder="소속팀 입력"
                 maxLength={50}
                 className="h-[44px] rounded-[19px]"
               />

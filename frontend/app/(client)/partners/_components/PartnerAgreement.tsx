@@ -1,6 +1,6 @@
 "use client";
 
-import { Checkbox, Label, ScrollShadow, toast } from "@heroui/react";
+import { Button, Checkbox, Label, ScrollShadow, toast } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -225,13 +225,13 @@ function AgreementBody({
 
   /** "완료" 전 남은 일 — 다 없어야 켜진다(사업자등록증은 선택, 11-18). */
   const blockers = [
-    !topicsDone && "협약 내용을 쪽마다 읽고 확인해 주세요.",
+    !topicsDone && "협약 내용을 쪽마다 읽고 확인해 주시기 바랍니다.",
     !signed &&
       (!askSignerName
-        ? "서명하고 완료를 눌러 주세요."
+        ? "서명하고 완료를 눌러 주시기 바랍니다."
         : role === "delegate"
-          ? "담당자 이름을 적고 서명해 주세요."
-          : "서명자 이름을 적고 서명해 주세요."),
+          ? "담당자 이름을 적고 서명해 주시기 바랍니다."
+          : "서명자 이름을 적고 서명해 주시기 바랍니다."),
   ].filter((v): v is string => !!v);
 
   /* 진행 상태 저장 — 바뀌면 0.6초 모았다가 서버에 남긴다(동의를 마치면 서버가 지운다). 실패해도 진행은 막지 않는다. */
@@ -345,7 +345,7 @@ function AgreementBody({
         });
       } catch (e) {
         setSubmitting(false);
-        toast.danger(extractApiError(e, "협약서를 접수하지 못했어요."), {
+        toast.danger(extractApiError(e, "협약서를 접수하지 못했습니다."), {
           timeout: TOAST_TIMEOUT,
         });
         return;
@@ -354,10 +354,10 @@ function AgreementBody({
       void queryClient.invalidateQueries({ queryKey: authKeys.me });
     }
     setSubmitted(true);
-    toast("협약서 작성을 마쳤어요", {
+    toast("협약서 작성 완료", {
       description: storeRegistered
-        ? "작성한 협약서는 협약서 메뉴에서 볼 수 있어요."
-        : "매장을 연결하면 콜라보에 참여할 수 있어요.",
+        ? "작성한 협약서는 협약서 메뉴에서 볼 수 있습니다."
+        : "매장을 연결하면 콜라보에 참여할 수 있습니다.",
       timeout: TOAST_TIMEOUT,
     });
     // 가입 03 매장 연결 — 매장 ID로 연결 요청하거나 담당자에게 맡긴다(094). 매장이 이미 있으면 작성한 협약서 화면으로.
@@ -381,7 +381,7 @@ function AgreementBody({
         detail: submitted
           ? "작성 완료"
           : signerDone
-            ? "완료를 눌러 마쳐요"
+            ? "완료를 눌러 마무리"
             : "당사자 정보와 서명",
         done: submitted,
       },
@@ -443,12 +443,12 @@ function AgreementBody({
                   // 휴대폰은 그대로 글자 폭 + 가로로 넘기기(모자라면 늘지 않는다).
                   <div key={st.id} className="flex shrink-0 flex-col sm:flex-1">
                     {/* 줄 높이 52px → 곡률 23px. 모바일은 44px → 19px · 글자 한 단계 작게(11-08 사용자). */}
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
                       aria-current={current ? "step" : undefined}
-                      onClick={() => goStage(st.id)}
+                      onPress={() => goStage(st.id)}
                       className={cn(
-                        "flex h-[52px] w-full items-center gap-[10px] rounded-[23px] border px-[12px] text-left whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-[44px] max-sm:gap-[8px] max-sm:rounded-[19px] max-sm:px-[10px]",
+                        "flex h-[52px] w-full transform-none items-center justify-start gap-[10px] rounded-[23px] border bg-transparent px-[12px] text-left leading-[inherit] [font-weight:inherit] whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-[44px] max-sm:gap-[8px] max-sm:rounded-[19px] max-sm:px-[10px] [&_svg]:m-0",
                         current
                           ? "border-white bg-surface/70 shadow-[0_4px_14px_rgba(42,20,89,0.08)] backdrop-blur-md dark:border-gray-100"
                           : "border-transparent enabled:hover:bg-surface/60",
@@ -476,7 +476,7 @@ function AgreementBody({
                           {st.detail}
                         </small>
                       </span>
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -502,13 +502,13 @@ function AgreementBody({
               {/* 쪽 줄 — 확인 체크 + 쪽 이름(제1조~제2조). 두 쪽이라 모바일도 이름까지 보인다. */}
               <div className="mb-[14px] flex flex-wrap gap-[6px] lg:mb-[20px]">
                 {PAGES.map((pg, pi) => (
-                  <button
+                  <Button
                     key={pg.id}
-                    type="button"
+                    variant="ghost"
                     aria-label={`${pageRange(pg)} ${pg.title}${read.includes(pg.id) ? " (확인함)" : ""}`}
-                    onClick={() => goTopic(pi)}
+                    onPress={() => goTopic(pi)}
                     className={cn(
-                      "flex h-[32px] items-center gap-[6px] rounded-[13px] px-[12px] text-[12px] font-semibold transition-colors lg:px-[14px] lg:text-[13px]",
+                      "flex h-[32px] transform-none items-center gap-[6px] rounded-[13px] px-[12px] text-[12px] leading-[inherit] font-semibold transition-colors lg:px-[14px] lg:text-[13px] [&_svg]:m-0",
                       topic === pi
                         ? "bg-surface text-gray-900 shadow-[0_4px_14px_rgba(42,20,89,0.12)]"
                         : read.includes(pg.id)
@@ -518,7 +518,7 @@ function AgreementBody({
                   >
                     <CheckMark on={read.includes(pg.id)} />
                     {pageRange(pg)}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
@@ -556,7 +556,7 @@ function AgreementBody({
                     <Checkbox.Indicator />
                   </Checkbox.Control>
                   <Label className="text-[15px] font-bold break-keep text-gray-900">
-                    {pageRange(page)} 내용을 읽고 확인했어요
+                    {pageRange(page)} 내용을 읽고 확인했습니다
                   </Label>
                 </Checkbox.Content>
               </Checkbox>

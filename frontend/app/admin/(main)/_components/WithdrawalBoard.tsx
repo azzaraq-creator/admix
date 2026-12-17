@@ -193,7 +193,7 @@ export function WithdrawalBoard({
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
       <CollabPageHead
         title="탈퇴 회원"
-        desc="탈퇴를 신청하면 30일 뒤에 확정돼 계정이 지워져요. 그 전에 회원이 로그인하면 복구돼요. 확정 뒤엔 이름 · 연락처를 가려 10년 동안 남겨요."
+        desc="탈퇴를 신청하면 30일 뒤에 확정되어 계정이 지워집니다. 그 전에 회원이 로그인하면 복구됩니다. 확정 뒤엔 이름 · 연락처를 가려 10년 동안 남깁니다."
       />
       <Tabs
         selectedKey={state}

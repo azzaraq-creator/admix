@@ -41,8 +41,10 @@ export function SlideScaler({
 
   return (
     // 슬라이드는 인쇄물이라 다크 모드에서도 라이트 색으로 그린다(.light).
+    // 새 UI의 공통 모양도 안쪽엔 걸지 않는다(data-ui-ignore, app/ui-next.css).
     <div
       ref={ref}
+      data-ui-ignore
       style={style}
       className={cn("light overflow-hidden", className)}
     >

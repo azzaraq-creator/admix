@@ -42,7 +42,7 @@ export default function FindAccountPage() {
       setErrorMsg(
         isAxiosError(err) && err.response?.status === 404
           ? "가입되지 않은 이메일입니다."
-          : "전송에 실패했어요. 잠시 후 다시 시도해 주세요.",
+          : "전송에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       );
       return false;
     }
@@ -51,7 +51,7 @@ export default function FindAccountPage() {
   const handleSubmit = async () => {
     const target = email.trim();
     if (!target) {
-      setErrorMsg("이메일을 입력해 주세요.");
+      setErrorMsg("이메일을 입력해 주시기 바랍니다.");
       return;
     }
     if (!EMAIL_PATTERN.test(target)) {
@@ -64,12 +64,12 @@ export default function FindAccountPage() {
 
   const handleResend = async () => {
     if (!sentTo || requestMutation.isPending) return;
-    if (await send(sentTo)) success("재설정 메일을 다시 보냈어요", sentTo);
+    if (await send(sentTo)) success("재설정 메일 재전송 완료", sentTo);
   };
 
   if (sentTo) {
     return (
-      <SignupShell loginPrompt="비밀번호가 기억나셨나요?">
+      <SignupShell loginPrompt="비밀번호가 기억나셨습니까?">
         <SignupCard className="items-center">
           {/* 모바일은 카드가 화면 아래까지 늘어나므로 안내는 가운데, 버튼은 아래에 붙인다. */}
           <div className="flex w-full flex-col items-center gap-[16px] max-sm:flex-1 max-sm:justify-center max-sm:gap-[12px]">
@@ -79,8 +79,8 @@ export default function FindAccountPage() {
             </span>
             <CardHeading
               center
-              title="메일을 보냈어요"
-              description="받은 메일의 링크를 눌러 새 비밀번호를 설정해 주세요."
+              title="메일 발송 완료"
+              description="받은 메일의 링크를 눌러 새 비밀번호를 설정해 주시기 바랍니다."
             />
             {/* 보낸 주소 — 요약 줄 52px → 곡률 23px. */}
             <div className="flex w-full flex-col items-center gap-[4px] rounded-[23px] bg-primary-50 px-[16px] py-[14px] text-center">
@@ -90,7 +90,7 @@ export default function FindAccountPage() {
               </span>
             </div>
             <p className="flex flex-wrap items-center justify-center gap-x-[6px] text-[12px] text-zinc-400">
-              메일이 오지 않았나요? 스팸함을 확인하거나
+              메일이 오지 않았습니까? 스팸함을 확인하거나
               <Button
                 variant="ghost"
                 size="sm"
@@ -115,11 +115,11 @@ export default function FindAccountPage() {
   }
 
   return (
-    <SignupShell loginPrompt="비밀번호가 기억나셨나요?">
+    <SignupShell loginPrompt="비밀번호가 기억나셨습니까?">
       <SignupCard>
         <CardHeading
-          title="비밀번호를 잊으셨나요?"
-          description="가입한 이메일 주소를 입력하시면 비밀번호 재설정 안내 메일을 보내드려요."
+          title="비밀번호를 잊으셨습니까?"
+          description="가입한 이메일 주소를 입력하시면 비밀번호 재설정 안내 메일을 보내 드립니다."
         />
         <form
           noValidate

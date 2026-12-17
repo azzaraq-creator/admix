@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollShadow, Tabs } from "@heroui/react";
+import { Button, ScrollShadow, Tabs } from "@heroui/react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -190,7 +190,7 @@ export function HelpView({
           </h1>
           <p className="text-[12px] leading-[18px] text-gray-500 max-sm:break-keep sm:text-[14px] sm:leading-[inherit]">
             admix 서비스 이용과 개인정보·위치정보 처리에 관한 약관을 확인할 수
-            있어요.
+            있습니다.
           </p>
         </header>
 
@@ -279,12 +279,14 @@ export function HelpView({
               {articles.map((s) => {
                 const active = s.id === activeId;
                 return (
-                  <button
+                  <Button
                     key={s.id}
-                    type="button"
+                    variant="ghost"
                     aria-current={active ? "location" : undefined}
-                    onClick={() => jumpTo(s.id)}
+                    onPress={() => jumpTo(s.id)}
                     className={cn(
+                      // HeroUI 버튼 기본 모양(크기 · 가운데 정렬 · 글자 굵기 · 줄바꿈 막기 · 바탕 · 누를 때 줄어듦)을 끄고 목차 줄 그대로.
+                      "h-auto w-auto transform-none items-stretch justify-start bg-transparent font-[weight:inherit] whitespace-normal",
                       "flex shrink-0 gap-[6px] rounded-[10px] px-[8px] py-[6px] text-left text-[13px] leading-[18px] transition-colors hover:bg-gray-50 hover:text-gray-900",
                       active
                         ? "bg-gray-50 font-semibold text-gray-900"
@@ -293,7 +295,7 @@ export function HelpView({
                   >
                     <span className="shrink-0 text-gray-400">{s.num}</span>
                     <span className="min-w-0 break-keep">{s.title}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </ScrollShadow>

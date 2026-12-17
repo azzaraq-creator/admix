@@ -1,19 +1,22 @@
 "use client";
 
-import { Drawer } from "@heroui/react";
+import { Button, Drawer } from "@heroui/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon, MixieIcon, XIcon } from "@/components/icons";
 import { useCloseOnBack } from "@/hooks/useCloseOnBack";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
 
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { HomeChat } from "./HomeChat";
 import { MixiePanelPreview } from "./MixiePanelPreview";
 import { NewChatButton } from "./NewChatButton";
 import { useLnbCollapsed } from "./useLnb";
+import { nextPanelClass } from "./next/layout";
 import { useMixieChat } from "./useMixieChat";
+
 
 /**
  * LNB의 "AI 믹시"로 여닫는 대화 패널. (main) 레이아웃에 붙어 있어 어느 화면에서든
@@ -43,6 +46,7 @@ export function MixieChatPanel() {
   // 데스크톱에서 LNB가 접히면(78px) 패널도 그 오른쪽에 붙는다.
   const lnbCollapsed = useLnbCollapsed();
   const isDesktop = useIsDesktop();
+  const next = useUiMode() === "next";
   // 뒤로가기 — 페이지를 옮기지 않고 패널을 닫는다(안드로이드 태블릿). 모바일 시트는 Drawer라 BackCloseOverlays가 맡는다.
   useCloseOnBack(panelOpen && isDesktop, () => setPanelOpen(false));
 
@@ -132,10 +136,17 @@ export function MixieChatPanel() {
         // 나오는 LNB(z-40)보다는 아래.
         className={cn(
           "fixed inset-0 z-50 flex flex-col bg-surface transition-[opacity,translate,left] duration-300 ease-in-out sm:inset-y-0 sm:right-auto sm:z-[35] sm:w-[400px] sm:border-r sm:border-gray-200 sm:opacity-100 sm:shadow-[4px_0_16px_0_rgba(0,0,0,0.08)]",
-          lnbCollapsed ? "sm:left-[78px]" : "sm:left-[180px]",
+          next
+            ? nextPanelClass(lnbCollapsed)
+            : lnbCollapsed
+              ? "sm:left-[78px]"
+              : "sm:left-[180px]",
           entered
             ? "opacity-100 sm:translate-x-0"
-            : "pointer-events-none opacity-0 sm:-translate-x-full sm:shadow-none",
+            : cn(
+                "pointer-events-none opacity-0 sm:shadow-none",
+                next ? "sm:-translate-x-[16px] sm:opacity-0" : "sm:-translate-x-full",
+              ),
           !shown && "hidden",
         )}
       >
@@ -150,16 +161,20 @@ export function MixieChatPanel() {
             </div>
             <div className="flex items-center gap-[12px]">
               {chat.messages.length > 0 && <NewChatButton />}
-              <button
-                type="button"
+              <Button
+                isIconOnly
+                variant="ghost"
                 aria-label="AI 믹시 닫기"
-                onClick={() => setPanelOpen(false)}
-                className="flex size-[28px] items-center justify-center rounded-[11px] text-gray-500 transition-colors hover:bg-gray-50 hover:text-black"
+                onPress={() => setPanelOpen(false)}
+                className="flex size-[28px] transform-none items-center justify-center rounded-[11px] bg-transparent text-gray-500 transition-colors hover:bg-gray-50 hover:text-black [&_svg]:m-0"
               >
-                {/* PC는 패널이 LNB 쪽(왼쪽)으로 미끄러져 들어가므로 왼쪽 화살표, 모바일은 화면을 덮는 창이라 X. */}
-                <XIcon className="size-[16px] sm:hidden" />
-                <ChevronLeftIcon className="hidden size-[16px] sm:block" />
-              </button>
+                {/* PC는 패널이 LNB 쪽(왼쪽)으로 미끄러져 들어가므로 왼쪽 화살표, 모바일은 화면을 덮는 창이라 X.
+                    새 UI는 본문 위에 떠 있다가 사라지는 카드라 PC도 X. */}
+                <XIcon className={cn("size-[16px]", !next && "sm:hidden")} />
+                {!next && (
+                  <ChevronLeftIcon className="hidden size-[16px] sm:block" />
+                )}
+              </Button>
             </div>
           </div>
           {/* 대화 영역은 옅은 회색으로 깔아 흰 말풍선이 떠 보이게 한다. */}
@@ -233,14 +248,15 @@ function MobileMixieSheet({
             </div>
             <div className="flex items-center gap-[12px]">
               {chat.messages.length > 0 && <NewChatButton />}
-              <button
-                type="button"
+              <Button
+                isIconOnly
+                variant="ghost"
                 aria-label="AI 믹시 닫기"
-                onClick={onClose}
-                className="flex size-[28px] items-center justify-center rounded-[11px] text-gray-500"
+                onPress={onClose}
+                className="flex size-[28px] transform-none items-center justify-center rounded-[11px] bg-transparent text-gray-500 [&_svg]:m-0"
               >
                 <XIcon className="size-[16px]" />
-              </button>
+              </Button>
             </div>
           </div>
           {/* Drawer.Body 기본 글자색·여백·스크롤은 빼고, 스크롤은 대화(HomeChat)가 맡는다. */}

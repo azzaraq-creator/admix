@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useRef, useState } from "react";
 
 import { LicenseFileInfo } from "@/components/common/LicenseFileInfo";
@@ -76,8 +77,8 @@ export function BusinessRegisterModal({
         <div className="flex flex-col gap-[16px]">
           <p className="text-sm font-medium leading-[20px] text-gray-500">
             {isRegister
-              ? "사업자등록증을 업로드해주세요."
-              : "새로운 사업자등록증을 업로드해주세요."}
+              ? "사업자등록증을 업로드해 주시기 바랍니다."
+              : "새로운 사업자등록증을 업로드해 주시기 바랍니다."}
           </p>
 
           <input
@@ -95,19 +96,19 @@ export function BusinessRegisterModal({
                 uploadedAt={new Date(file.lastModified).toISOString()}
                 className="flex-1"
               />
-              <button
-                type="button"
+              <Button
+                isIconOnly
+                variant="ghost"
                 aria-label="파일 삭제"
-                onClick={clearFile}
-                className="shrink-0 cursor-pointer text-gray-500"
+                onPress={clearFile}
+                className="h-auto w-auto shrink-0 cursor-pointer transform-none bg-transparent text-gray-500 [&_svg]:m-0"
               >
                 <XIcon className="size-[24px]" />
-              </button>
+              </Button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
+            // 끌어 놓기 이벤트는 HeroUI Button이 넘기지 않아 감싼 칸이 받는다.
+            <div
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);
@@ -118,20 +119,26 @@ export function BusinessRegisterModal({
                 setDragging(false);
                 pickFile(event.dataTransfer.files?.[0] ?? null);
               }}
-              className={`flex h-[162px] w-full flex-col items-center justify-center gap-[12px] rounded-[8px] border border-dashed ${
-                dragging ? "border-primary bg-primary-50" : "border-stroke"
-              }`}
             >
-              <BusinessUploadIcon className="size-[80px]" />
-              <div className="flex flex-col items-center gap-[6px]">
-                <p className="text-sm font-medium leading-[20px] text-black">
-                  파일을 드래그하거나 클릭하여 업로드
-                </p>
-                <p className="text-xs font-medium leading-[16px] text-disabled">
-                  PDF 형식, 최대 10MB
-                </p>
-              </div>
-            </button>
+              {/* 곡률 ! — 새 UI의 .button 곡률(12px)에 덮이지 않게. */}
+              <Button
+                variant="ghost"
+                onPress={() => inputRef.current?.click()}
+                className={`flex h-[162px] w-full transform-none flex-col items-center justify-center gap-[12px] rounded-[8px] border border-dashed px-0 whitespace-normal [&_svg]:m-0 ${
+                  dragging ? "border-primary bg-primary-50" : "border-stroke bg-transparent"
+                }`}
+              >
+                <BusinessUploadIcon className="size-[80px]" />
+                <div className="flex flex-col items-center gap-[6px]">
+                  <p className="text-sm font-medium leading-[20px] text-black">
+                    파일을 드래그하거나 클릭하여 업로드
+                  </p>
+                  <p className="text-xs font-medium leading-[16px] text-disabled">
+                    PDF 형식, 최대 10MB
+                  </p>
+                </div>
+              </Button>
+            </div>
           )}
 
           {error && (

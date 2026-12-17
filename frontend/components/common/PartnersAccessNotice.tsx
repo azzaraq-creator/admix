@@ -191,28 +191,28 @@ export function PartnersAccessNoticeHost() {
           <AlertDialog.Header>
             <AlertDialog.Heading>
               {guest
-                ? "로그인이 필요해요"
-                : "광고주 · 제휴사(콜라보) 전용 메뉴예요"}
+                ? "로그인 필요"
+                : "광고주 · 제휴사(콜라보) 전용 메뉴"}
             </AlertDialog.Heading>
           </AlertDialog.Header>
-          {/* 짧은 설명 한 줄 + "회원 유형 비교 보기" 글자 링크 — 버튼 모양(ghost)은 안쪽 여백 탓에 글자가
-              들여 써지고 위아래가 비어 보여, 설명 바로 아래 붙는 작은 글자 링크로 둔다. */}
+          {/* 짧은 설명 한 줄 + "회원 유형 비교 보기" 글자 링크 — 버튼 기본 모양(ghost)은 안쪽 여백 탓에 글자가
+              들여 써지고 위아래가 비어 보여, 높이 · 여백 · 줄 높이를 풀어 설명 바로 아래 붙는 작은 글자 링크로 둔다. */}
           <AlertDialog.Body className="flex flex-col items-start gap-[6px] text-[14px] leading-[22px] text-gray-600">
             <p>
               {guest
-                ? "로그인하면 콜라보 매장 정보를 볼 수 있어요."
-                : "어떤 서비스인지 대시보드에서 먼저 둘러보세요."}
+                ? "로그인하면 콜라보 매장 정보를 볼 수 있습니다."
+                : "어떤 서비스인지 대시보드에서 먼저 둘러보시기 바랍니다."}
             </p>
-            <button
-              type="button"
-              onClick={() => {
+            <Button
+              variant="ghost"
+              onPress={() => {
                 close();
                 openMemberPlanModal();
               }}
-              className="text-[13px] font-semibold text-gray-500 underline-offset-2 hover:text-gray-700 hover:underline"
+              className="h-auto transform-none bg-transparent px-0 text-[13px] leading-[inherit] font-semibold text-gray-500 underline-offset-2 hover:text-gray-700 hover:underline"
             >
               회원 유형 비교 보기
-            </button>
+            </Button>
           </AlertDialog.Body>
           <AlertDialog.Footer>
             <Button

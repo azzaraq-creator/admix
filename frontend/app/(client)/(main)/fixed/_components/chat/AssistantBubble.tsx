@@ -74,7 +74,7 @@ export function AssistantBubble({
               {showAvatar && <AiIcon className="size-[24px] shrink-0" />}
               <MixieMarkdown>
                 {message.message ||
-                  `분석 완료! 가장 적합한 매체 ${message.items.length}개를 정리했어요! 원하는 매체를 선택하거나, AI에게 기획안 작성 요청해보세요.`}
+                  `분석 완료! 가장 적합한 매체 ${message.items.length}개를 정리했습니다. 원하는 매체를 선택하거나, AI에게 기획안 작성을 요청하시기 바랍니다.`}
               </MixieMarkdown>
             </div>
             <ConditionChips message={message} />
@@ -108,9 +108,9 @@ export function AssistantBubble({
               <p className="text-[16px] leading-[22px] text-black sm:text-base sm:leading-[24px]">
                 {pickedName
                   ? message.proposalChoices.action === "rename"
-                    ? `'${pickedName}' 기획안 이름을 바꿨어요 ✓`
-                    : `'${pickedName}' 기획안에 담았어요 ✓`
-                  : message.message || "어느 기획안을 선택할까요?"}
+                    ? `'${pickedName}' 기획안 이름 변경 완료 ✓`
+                    : `'${pickedName}' 기획안에 담기 완료 ✓`
+                  : message.message || "어느 기획안을 선택하시겠습니까?"}
               </p>
             </div>
             {!pickedName && (

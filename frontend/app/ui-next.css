@@ -1,0 +1,404 @@
+/*
+ * 새 UI(lib/uiMode) 공통 모양 — <html data-ui="next">일 때만 걸린다. 지금 UI에선 이 파일이 아무것도 바꾸지 않는다.
+ * 틀(사이드 메뉴 · 둥근 본문 판)과 홈은 컴포넌트가 따로 그리고(next/), 여기선 모든 화면에 같이 걸리는 결을 맞춘다.
+ *   - 바탕: 밝은 미색 + 가장자리에만 아주 옅은 색 번짐. 본문 판은 불투명한 흰색, 카드 · 창은 거의 불투명한 흰 유리.
+ *     바탕 · 판을 회색 쪽으로 내리면 화면 전체가 어둡고 칙칙해 보인다 — 판과 바탕은 밝기 차이를 아주 조금만 둔다.
+ *     반대로 결(노이즈) · 판 안 번짐 · 비치는 판 · 옅은 글자는 화면을 흐릿하게 만든다 — 밝게 하되 또렷함은 글자 · 가장자리로 지킨다.
+ *   - 테두리: 진한 선 대신 옅은 머리카락 선 + 위쪽 흰 빛 + 짧고 또렷한 그림자. 퍼지는 그림자는 흐릿해 보여서 쓰지 않는다.
+ *   - 색: 메인 색은 admix 보라 그대로(primary 토큰을 건드리지 않는다). 회색만 살짝 따뜻한 회색으로 —
+ *     밝은 쪽 50~200은 지금 UI보다 밝게, 글자에 쓰는 400~700은 지금 UI보다 한 단계 진하게.
+ *   - 모양: 적당히 둥글게 — 버튼 · 칩 · 탭 · 입력칸 17px, 카드 20px, 창 20px, 떠 있는 메뉴 14px.
+ *     알약 · 큰 곡률은 가볍고 귀여워 보인다 — 한 단계 덜 둥글게 두고, 무게는 글자 굵기로도 더한다(밝기는 그대로).
+ * 이 파일은 층(@layer) 밖이라 Tailwind · HeroUI(층 안) 스타일을 선택자 우선순위와 상관없이 이긴다. 인라인 style은 그대로 이긴다.
+ * 토큰 묶음은 :root[…]로 써서 globals.css의 html.dark 묶음보다 앞선다.
+ * [data-ui-ignore] 안(기획안 슬라이드 같은 인쇄물 · 콜라보 소개 본문)은 지금 모양 그대로 — 맨 아래 되돌림.
+ */
+
+/* ───────────── 색 ───────────── */
+
+:root[data-ui="next"]:not(.dark),
+:root[data-ui="next"] .light:not([data-ui-ignore]) {
+  --ui-canvas: #f1f1ee;
+
+  /* gray-50 = 화면들의 옅은 바탕(bg-gray-50) — 흰 판 위에서 겨우 구분될 만큼. */
+  --color-gray-50: #f9f9f7;
+  --color-gray-100: #f2f2ef;
+  --color-gray-200: #e8e7e3;
+  --color-gray-300: #cbc9c3;
+  --color-gray-400: #8e8b85;
+  --color-gray-500: #6b6964;
+  --color-gray-600: #4d4b47;
+  --color-gray-700: #363532;
+  --color-gray-800: #232220;
+  --color-gray-900: #141413;
+
+  --color-black: #141413;
+  --color-stroke: #e7e6e2;
+  --color-tone-ececef: #e7e6e2;
+  --color-tone-eeeeee: #edece8;
+  --app-foreground: #141413;
+  --app-border: #e7e6e2;
+  --input: #e7e6e2;
+  --app-muted: #f5f5f2;
+}
+
+:root.dark[data-ui="next"] {
+  --ui-canvas: #0d0d0c;
+
+  --color-gray-50: #161614;
+  --color-gray-100: #1e1e1c;
+  --color-gray-200: #292826;
+  --color-gray-300: #3a3936;
+  --color-gray-400: #5a5853;
+  --color-gray-500: #86837c;
+  --color-gray-600: #a7a49d;
+  --color-gray-700: #c5c2bb;
+  --color-gray-800: #dedbd4;
+  --color-gray-900: #f0eee9;
+
+  --color-black: #f0eee9;
+  --color-surface: #1d1d1b;
+  --color-stroke: #2a2927;
+  --color-tone-ececef: #2a2927;
+  --color-tone-eeeeee: #242422;
+  --app-background: #0d0d0c;
+  --app-foreground: #f0eee9;
+  --card: #1d1d1b;
+  --popover: #222220;
+  --app-muted: #1e1e1c;
+  --app-border: #2a2927;
+  --input: #2a2927;
+  --sidebar: #161614;
+  --sidebar-border: #2a2927;
+}
+
+/* ───────────── 바탕 ───────────── */
+
+/* 사이드 메뉴 · 본문 판 뒤 바탕 — 밝은 미색 위에 아주 옅은 색 번짐(살구 · 하늘 · 라벤더).
+   번짐이 진하면 화면이 뿌옇게 보인다 — 가장자리에서만 느껴질 만큼. 결(노이즈)은 글자 둘레가 지글거려 보여서 깔지 않는다. */
+[data-ui-shell="next"] {
+  background-color: var(--ui-canvas);
+  background-image:
+    radial-gradient(42% 55% at 88% 4%, var(--ui-orb-1), transparent 72%),
+    radial-gradient(38% 50% at 6% 96%, var(--ui-orb-2), transparent 72%),
+    radial-gradient(30% 42% at 58% 62%, var(--ui-orb-3), transparent 72%);
+}
+:root[data-ui="next"]:not(.dark) {
+  --ui-orb-1: rgb(255 176 140 / 0.09);
+  --ui-orb-2: rgb(140 176 255 / 0.08);
+  --ui-orb-3: rgb(206 160 255 / 0.04);
+}
+:root.dark[data-ui="next"] {
+  --ui-orb-1: rgb(255 140 90 / 0.08);
+  --ui-orb-2: rgb(110 140 255 / 0.07);
+  --ui-orb-3: rgb(180 120 255 / 0.05);
+}
+
+/* 유리 재질 — 거의 불투명한 바탕 + 살짝 뒤 흐림 + 가장자리(옅은 머리카락 선 · 위쪽 흰 빛) + 짧은 그림자. */
+:root[data-ui="next"]:not(.dark) {
+  --ui-glass-bg: rgb(255 255 255 / 0.96);
+  --ui-glass-strong: rgb(255 255 255 / 0.99);
+  --ui-glass-highlight: rgb(255 255 255 / 0.9);
+  --ui-glass-edge: inset 0 1px 0 var(--ui-glass-highlight), 0 0 0 1px rgb(20 18 14 / 0.085);
+  --ui-glass-shadow: 0 1px 2px rgb(20 18 14 / 0.05), 0 4px 10px -6px rgb(20 18 14 / 0.08);
+  --ui-glass-shadow-hover: 0 1px 2px rgb(20 18 14 / 0.06), 0 10px 20px -12px rgb(20 18 14 / 0.16);
+  --ui-float-shadow: 0 2px 6px rgb(20 18 14 / 0.05), 0 18px 40px -16px rgb(20 18 14 / 0.18);
+  /* 떠 있는 메뉴 — 선 없이 그림자로만 띄운다(가까운 옅은 그림자가 가장자리 구실). */
+  --ui-menu-shadow: 0 1px 3px rgb(20 18 14 / 0.07), 0 6px 18px -4px rgb(20 18 14 / 0.12), 0 22px 44px -18px rgb(20 18 14 / 0.22);
+}
+:root.dark[data-ui="next"] {
+  --ui-glass-bg: rgb(36 36 34 / 0.86);
+  --ui-glass-strong: rgb(40 40 37 / 0.97);
+  --ui-glass-highlight: rgb(255 255 255 / 0.06);
+  --ui-glass-edge: inset 0 1px 0 var(--ui-glass-highlight), 0 0 0 1px rgb(255 255 255 / 0.07);
+  --ui-glass-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 16px -10px rgb(0 0 0 / 0.5);
+  --ui-glass-shadow-hover: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 24px -14px rgb(0 0 0 / 0.6);
+  --ui-float-shadow: 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 40px -16px rgb(0 0 0 / 0.7);
+  /* 다크는 그림자가 바탕에 묻혀 옅은 가장자리를 남긴다. */
+  --ui-menu-shadow: var(--ui-glass-edge), var(--ui-float-shadow);
+}
+
+/* 본문 판 바탕 — 글이 가장 많이 올라가는 판이라 불투명하게(비치면 바탕 색이 스며 흐릿해 보인다). */
+:root[data-ui="next"]:not(.dark) {
+  --ui-sheet-bg: #ffffff;
+}
+:root.dark[data-ui="next"] {
+  --ui-sheet-bg: #161614;
+}
+
+/* 새 UI 컴포넌트(next/ · ClientShell)가 쓰는 재질 묶음. 층 밖이라 같은 요소의 bg · shadow 유틸리티보다 앞선다. */
+.ui-glass,
+.ui-glass-strong {
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--ui-glass-edge), var(--ui-glass-shadow);
+}
+.ui-glass {
+  background-color: var(--ui-glass-bg);
+}
+.ui-glass-strong {
+  background-color: var(--ui-glass-strong);
+}
+/* 누를 수 있는 유리 — 올리면 불투명해지고 그림자가 조금 깊어진다. */
+.ui-glass-hover {
+  transition:
+    background-color 200ms ease-out,
+    box-shadow 300ms ease-out,
+    translate 300ms ease-out;
+}
+.ui-glass-hover:hover,
+.ui-glass-hover[aria-expanded="true"] {
+  background-color: var(--ui-glass-strong);
+  box-shadow: var(--ui-glass-edge), var(--ui-glass-shadow-hover);
+}
+/* 선 없는 유리 — 사이드 메뉴처럼 바탕 위에 바로 놓인 알약 · 카드는 머리카락 선이 테두리처럼 보여 빼고 그림자로만 띄운다. */
+.ui-glass-noline {
+  --ui-glass-edge: inset 0 1px 0 var(--ui-glass-highlight);
+}
+/* 불투명한 판(AI 믹시 창)에 유리 가장자리만. */
+.ui-glass-edge {
+  box-shadow: var(--ui-glass-edge), var(--ui-float-shadow);
+}
+/* 본문 판 뒤에 까는 층 — 판 안 화면과 따로 둬서 판 모양(가장자리)이 화면 요소에 걸리지 않게 한다. */
+.ui-sheet-glass {
+  background-color: var(--ui-sheet-bg);
+  box-shadow: var(--ui-glass-edge);
+}
+
+/* 본문 판이 유리라, 판을 통째로 칠하는 화면 바탕(홈 · 내 정보의 bg-gray-50)은 비운다. */
+:root[data-ui="next"] [data-shell-content] main.bg-gray-50 {
+  background-color: transparent;
+}
+
+/* ───────────── 모양 — 버튼 · 칩 · 탭 17px ───────────── */
+
+/* 글자 버튼 · 칩 · 탭 · 입력칸(globals.css)은 높이와 상관없이 17px 하나. 화면 코드가 곡률을 정한 버튼도 맞춘다.
+   제 모양 그대로 두는 것: 아이콘 버튼(isIconOnly · 가로세로를 size-[…]로 정한 버튼), 모서리 없는 버튼(rounded-none),
+   목록 줄 · 카드처럼 생긴 버튼(justify-start · text-left), 사진 · 슬라이드를 품은 버튼. */
+:root[data-ui="next"] :is(.button, .toggle-button):not(.button--icon-only, .toggle-button--icon-only, [class*="size-["], [class*="rounded-none"], [class*="justify-start"], [class*="text-left"], :has(img, video, [data-ui-ignore])):not([data-ui-ignore] *),
+:root[data-ui="next"] :is(.tabs__list-container, .pagination__link, .chip, .tag):not([data-ui-ignore] *) {
+  border-radius: 17px;
+}
+/* 창 닫기(X)는 동그라미보다 살짝 둥근 네모가 낫다. */
+:root[data-ui="next"] .close-button:not([data-ui-ignore] *) {
+  border-radius: 8px;
+}
+/* 탭 묶음 안쪽(고른 탭 · 표시) — 바깥 17px에서 안쪽 여백만큼 덜 둥글게. */
+:root[data-ui="next"] :is(.tabs__tab, .tabs__indicator):not([data-ui-ignore] *) {
+  border-radius: 14px;
+}
+
+/* ───────────── 화면 안 카드 — 회색 테두리 대신 유리 가장자리 ───────────── */
+
+/* 흰 카드(bg-surface + 기본 회색 테두리)만 — 고른 카드처럼 테두리 색이 바뀐 상태는 그 클래스가 빠져 그대로 보인다.
+   카드 안 구분선(border-t 등 흰 바탕이 아닌 요소)은 건드리지 않는다. */
+:root[data-ui="next"] :is([data-shell-content], [data-partners-content]) .bg-surface:is(.border-gray-200, .border-gray-100, .border-stroke, .border-tone-ececef):not([data-ui-ignore] *, [data-profile-card], [data-schedule-presets] *) {
+  border-color: transparent;
+  box-shadow: var(--ui-glass-edge), var(--ui-glass-shadow);
+}
+
+/* 내 정보(ProfileView) — 판은 흰 바탕 그대로 두고, 카드를 아주 옅은 회색(#f8f8f9)으로 칠한다(테두리 · 그림자 없이).
+   카드 안 옅은 회색 칸(파일 올리기)은 회색 카드 위에서 흰색으로, 입력칸도 흰색(globals.css 회색 판 규칙). */
+:root[data-ui="next"] [data-profile-page] {
+  background-color: transparent;
+}
+:root[data-ui="next"] [data-profile-card] {
+  border-color: transparent;
+  background-color: #f8f8f9;
+  box-shadow: none;
+}
+:root.dark[data-ui="next"] [data-profile-card] {
+  background-color: #1a1b21;
+}
+:root[data-ui="next"] [data-profile-card] .bg-gray-50 {
+  background-color: var(--color-surface);
+}
+/* 줄 사이 구분선(gray-100)은 회색 카드에 묻혀서 한 단계 진하게. */
+:root[data-ui="next"] [data-profile-card] .border-gray-100 {
+  border-color: var(--color-gray-200);
+}
+/* 위 · 아래 여백 — 콜라보는 틀(PartnersShell 본문 상자)의 여백만 남기고 화면 자체 여백은 뺀다.
+   admix는 틀에 여백이 없어 콜라보와 같은 값(32px)을 화면이 둔다(휴대폰은 화면 값 그대로). */
+:root[data-ui="next"] [data-partners-content] [data-profile-page] > div {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+@media (width >= 40rem) {
+  :root[data-ui="next"] [data-shell-content] [data-profile-page] > div {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+}
+
+/* 내 브랜드(AdvBrands) — "제휴사에게 보이는 화면" 미리보기(PC 옆 칸 · 휴대폰 버튼)를 빼고 목록만 한 칸으로. */
+:root[data-ui="next"] [data-brand-preview] {
+  display: none;
+}
+:root[data-ui="next"] [data-brand-layout] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ───────────── 유리 — 창 · 떠 있는 메뉴 ───────────── */
+
+/* 창은 흐림(backdrop-filter)을 걸지 않는다 — 바탕이 거의 불투명이라 보이지도 않고,
+   걸면 Chrome이 안쪽 칸에 마우스를 올릴 때마다 창 바깥 흐림 반경에 그림자 · 선 자국을 남긴다. */
+:root[data-ui="next"] :is(.modal__dialog, .alert-dialog__dialog) {
+  border-radius: 20px;
+  border-color: transparent;
+  background-color: var(--ui-glass-strong);
+  box-shadow: var(--ui-glass-edge), 0 4px 12px rgb(20 18 14 / 0.08), 0 32px 64px -24px rgb(20 18 14 / 0.32);
+}
+/* 어두운 말풍선(안내 · 도움말 — 화면 코드가 bg-scrim · bg-[#…]로 칠한 것)은 흰 글자라 제 바탕 그대로 둔다. */
+:root[data-ui="next"] :is(.popover, .dropdown__popover):not([class*="bg-scrim"], [class*="bg-[#"], [class*="bg-[rgba"]) {
+  border-radius: 14px;
+  border-color: transparent;
+  background-color: var(--ui-glass-strong);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: var(--ui-menu-shadow);
+}
+/* 하위 메뉴(화면 모드 · 계정 전환)는 위 메뉴에 거의 붙어 뜨는 기본 자리에서 옆으로 조금(약 6px) 띄운다.
+   margin 은 자리 계산에도 더해져 두 번 밀리므로 translate 로. */
+:root[data-ui="next"] .dropdown__popover[data-trigger="SubmenuTrigger"][data-placement="right"] {
+  translate: 5px 0;
+}
+:root[data-ui="next"] .dropdown__popover[data-trigger="SubmenuTrigger"][data-placement="left"] {
+  translate: -5px 0;
+}
+
+/* 제목 — 자간을 좁혀 차분하게. */
+:root[data-ui="next"] main :is(h1, h2):not([data-ui-ignore] *) {
+  letter-spacing: -0.025em;
+}
+
+/* ───────────── 홈 AI 입력창 ───────────── */
+
+/* 무지개 띠 · 회색 테두리 대신 유리 상자 — 안쪽 흰 판도 비워 바깥 상자 하나로 보이게 한다. */
+:root[data-ui="next"] .admix-ai-border {
+  border-radius: 20px;
+  background-color: var(--ui-glass-strong);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--ui-glass-edge), 0 1px 2px rgb(20 18 14 / 0.05), 0 12px 28px -16px rgb(20 18 14 / 0.2);
+}
+:root[data-ui="next"] .admix-ai-border > * {
+  border-radius: 18px;
+  background-color: transparent;
+  box-shadow: none;
+}
+:root[data-ui="next"] .admix-ai-border::before {
+  opacity: 0;
+}
+
+/* ───────────── 되돌림 — 인쇄물(기획안 슬라이드 등) · 콜라보 소개 본문은 지금 모양 그대로 ───────────── */
+
+/* 라이트 — 그리고 다크 모드에서도 라이트로 그리는 인쇄물(.light). */
+:root[data-ui="next"]:not(.dark) [data-ui-ignore],
+:root[data-ui="next"] [data-ui-ignore].light {
+  --color-primary-50: #f6f4fe;
+  --color-primary-100: #ece8fb;
+  --color-primary-200: #d8cdf9;
+  --color-primary-300: #b7a3f2;
+  --color-primary-400: #9670ea;
+  --color-primary-500: #7a3fe0;
+  --color-primary-600: #6630c9;
+  --color-primary-700: #5426a6;
+  --color-primary-800: #3f1d82;
+  --color-primary-900: #2a1459;
+
+  --color-gray-50: #f5f6fb;
+  --color-gray-100: #eceef5;
+  --color-gray-200: #dde0ea;
+  --color-gray-300: #c3c7d6;
+  --color-gray-400: #9aa0b4;
+  --color-gray-500: #727892;
+  --color-gray-600: #555b73;
+  --color-gray-700: #3d4258;
+  --color-gray-800: #262a3d;
+  --color-gray-900: #161a2e;
+
+  --color-black: #2f3442;
+  --color-stroke: #e4e5ee;
+  --color-surface: #ffffff;
+  --color-tone-f7f3fe: #f7f3fe;
+  --color-tone-ececef: #ececef;
+  --color-tone-eeeeee: #eeeeee;
+  --app-background: #ffffff;
+  --app-foreground: #2f3442;
+  --app-border: #e4e5ee;
+  --input: #e4e5ee;
+  --app-muted: #f4f5f7;
+  --primary: var(--color-primary-500);
+  --accent: var(--color-primary-500);
+  --ring: var(--color-primary-500);
+}
+
+/* 다크 — 지금 UI 다크 값(globals.css html.dark). 새 UI가 다크에서 바꾸는 토큰만 되돌린다. */
+:root.dark[data-ui="next"] [data-ui-ignore]:not(.light) {
+  --color-gray-50: #1a1b21;
+  --color-gray-100: #1e2028;
+  --color-gray-200: #262a36;
+  --color-gray-300: #3a3c44;
+  --color-gray-400: #575b68;
+  --color-gray-500: #727892;
+  --color-gray-600: #959aac;
+  --color-gray-700: #b2b5c0;
+  --color-gray-800: #ced0dc;
+  --color-gray-900: #e1e4f1;
+
+  --color-black: #e4e6ee;
+  --color-surface: #141519;
+  --color-stroke: #252630;
+  --color-tone-ececef: #222225;
+  --color-tone-eeeeee: #212121;
+  --app-background: #141519;
+  --app-foreground: #e4e6ee;
+  --card: #1a1b21;
+  --popover: #1e2028;
+  --app-muted: #1e2028;
+  --app-border: #2a2c36;
+  --input: #2a2c36;
+  --sidebar: #141519;
+  --sidebar-border: #2a2c36;
+}
+/* 콜라보는 다크에서 흐린 회색 글자를 한 단계 밝힌다(globals.css html.dark .partners-ui) — 되돌릴 때도 그 값. */
+:root.dark[data-ui="next"] .partners-ui [data-ui-ignore]:not(.light) {
+  --color-gray-400: #6f7486;
+  --color-gray-500: #8a8fa2;
+}
+
+/* ───────────── 의뢰서 — 준비 상태 아이콘 · 다음 단계 화살표 · 모집 일정 입력칸 ───────────── */
+:root[data-ui="next"] [data-prep-icon="classic"] {
+  display: none;
+}
+:root[data-ui="next"] [data-prep-icon="next"] {
+  display: block;
+}
+:root[data-ui="next"] [data-step-next-arrow] {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--color-default);
+  transition: background-color 150ms;
+}
+:root[data-ui="next"] .button:hover [data-step-next-arrow] {
+  background: var(--color-default-hover);
+}
+:root[data-ui="next"] [data-recruit-fields] :is(.input, .number-field__group, [data-install-days]) {
+  height: 36px;
+}
+
+/* ───────────── 광고주 콜라보 목록 — 빈 안내 ───────────── */
+/* 화면 가운데 혼자 놓이는 빈 안내는 회색 판 없이 아이콘 · 글자만. */
+:root[data-ui="next"] [data-page-empty] > .card {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* ───────────── 의뢰서 — 단계 본문 카드 ───────────── */
+/* 새 UI는 본문 카드가 흰 판과 같은 색이라 보이지 않는다 — 안쪽 여백을 없애 위 단계 줄 · 아래 이전/다음과 끝선을 맞춘다. */
+:root[data-ui="next"] [data-request-pane] > .card {
+  padding: 0;
+  border-color: transparent;
+}

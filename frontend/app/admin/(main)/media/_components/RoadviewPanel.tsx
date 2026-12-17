@@ -47,7 +47,7 @@ export function RoadviewPanel({
             {open && (
               <span className="text-[12px] text-gray-400">
                 화면을 끌어 둘러보며 가시거리·가림·보는 방향·설치 높이·주변 다른
-                광고를 답해 주세요. 촬영 시점이 지금과 다를 수 있어요.
+                광고를 답해 주시기 바랍니다. 촬영 시점이 지금과 다를 수 있습니다.
               </span>
             )}
           </span>

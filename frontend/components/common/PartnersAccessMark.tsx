@@ -24,8 +24,8 @@ export const isCardLocked = (access: PartnersCardAccess | undefined) =>
   access === "locked" || access === "unverified";
 
 const LOCKED_HINT: Record<"locked" | "unverified", string> = {
-  locked: "로그인하면 볼 수 있어요.",
-  unverified: "사업자등록증 승인을 받으면 볼 수 있어요.",
+  locked: "로그인하면 볼 수 있습니다.",
+  unverified: "사업자등록증 승인을 받으면 볼 수 있습니다.",
 };
 
 /**
@@ -55,7 +55,7 @@ export function Concealed({
       >
         {children}
       </span>
-      <span className="sr-only">사업자등록증 승인을 받으면 볼 수 있어요.</span>
+      <span className="sr-only">사업자등록증 승인을 받으면 볼 수 있습니다.</span>
     </span>
   );
 }

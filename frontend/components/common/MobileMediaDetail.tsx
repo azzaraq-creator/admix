@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { type ReactNode, useState } from "react";
 
 import { AgeBarChart, type AgeRatio } from "@/components/common/AgeBarChart";
@@ -113,14 +114,15 @@ export function MobileMediaDetail({
           />
         )}
         {onBack && (
-          <button
-            type="button"
+          <Button
+            isIconOnly
+            variant="ghost"
             aria-label="목록으로"
-            onClick={onBack}
-            className="absolute left-[16px] top-[16px] flex size-[36px] items-center justify-center rounded-[15px] bg-surface/90 text-black drop-shadow-[0px_0px_4px_rgba(0,0,0,0.2)]"
+            onPress={onBack}
+            className="absolute left-[16px] top-[16px] flex size-[36px] items-center justify-center rounded-[15px] bg-surface/90 text-black drop-shadow-[0px_0px_4px_rgba(0,0,0,0.2)] transform-none [&_svg]:m-0"
           >
             <ChevronLeftIcon className="size-[20px]" />
-          </button>
+          </Button>
         )}
       </div>
 
@@ -138,14 +140,15 @@ export function MobileMediaDetail({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
+            <Button
+              isIconOnly
+              variant="ghost"
               aria-label="매체 담기"
-              onClick={onAddProposal}
-              className="flex size-[40px] shrink-0 items-center justify-center rounded-[17px] bg-primary text-white"
+              onPress={onAddProposal}
+              className="flex size-[40px] shrink-0 items-center justify-center rounded-[17px] bg-primary text-white transform-none [&_svg]:m-0"
             >
               <FolderIcon className="size-[24px]" />
-            </button>
+            </Button>
           </div>
 
           {!hidePopulation && population && (

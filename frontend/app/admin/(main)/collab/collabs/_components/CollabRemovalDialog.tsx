@@ -83,9 +83,9 @@ function RemovalForm({
   const [when, setWhen] = useState(opened);
   const whenIso = when.date && when.time ? `${when.date}T${when.time}:00+09:00` : "";
   const whenProblem = !whenIso
-    ? "철수한 때를 골라 주세요."
+    ? "철수한 때를 골라 주시기 바랍니다."
     : `${when.date}T${when.time}` > `${opened.date}T${opened.time}`
-      ? "철수한 때는 지금보다 뒤일 수 없어요."
+      ? "철수한 때는 지금보다 뒤일 수 없습니다."
       : null;
   // 철수 날이 된 매장은 처음부터 골라 둔다.
   const [picked, setPicked] = useState<Set<string>>(
@@ -111,12 +111,12 @@ function RemovalForm({
         at: whenIso,
       });
       success(
-        `${chosen.length}곳을 철수 완료로 기록했어요.`,
-        chosen.length === left.length ? "확정 매장이 모두 철수해 콜라보가 완료됐어요." : undefined,
+        `${chosen.length}곳 철수 완료 기록`,
+        chosen.length === left.length ? "확정 매장이 모두 철수해 콜라보가 완료되었습니다." : undefined,
       );
       onDone();
     } catch (err) {
-      error("기록하지 못했어요.", extractApiError(err));
+      error("기록 실패", extractApiError(err));
     }
   };
 
@@ -129,16 +129,16 @@ function RemovalForm({
     if (!v) return;
     try {
       await record.mutateAsync({ collabId: c.id, participantIds: [p.id], done: true, at: v.at });
-      success(`${nameOf(p)} 철수한 때를 고쳤어요.`);
+      success(`${nameOf(p)} 철수한 때 수정 완료`);
     } catch (err) {
-      error("고치지 못했어요.", extractApiError(err));
+      error("수정 실패", extractApiError(err));
     }
   };
 
   const undo = async (p: AdminCollabParticipant) => {
     const ok = await confirm({
-      title: "철수 기록을 되돌릴까요?",
-      description: "되돌리면 제휴사 화면에서 다시 진행 중으로 보여요.",
+      title: "철수 기록을 되돌리시겠습니까?",
+      description: "되돌리면 제휴사 화면에서 다시 진행 중으로 보입니다.",
       cancelText: "닫기",
       confirmText: "되돌리기",
     });
@@ -146,9 +146,9 @@ function RemovalForm({
     try {
       await record.mutateAsync({ collabId: c.id, participantIds: [p.id], done: false });
       toggle(p.id, false);
-      success(`${nameOf(p)} 철수 기록을 되돌렸어요.`);
+      success(`${nameOf(p)} 철수 기록 되돌리기 완료`);
     } catch (err) {
-      error("되돌리지 못했어요.", extractApiError(err));
+      error("되돌리기 실패", extractApiError(err));
     }
   };
 
@@ -157,7 +157,7 @@ function RemovalForm({
       <Modal.Header className="flex flex-col gap-[4px] p-0 pr-[36px]">
         <Modal.Heading className="text-lg leading-[26px] font-bold text-black">철수 기록</Modal.Heading>
         <p className="text-sm text-tone-4a5565">
-          철수를 마친 매장을 골라 기록해요. 기록한 매장은 제휴사 화면에서 완료로 보여요.
+          철수를 마친 매장을 골라 기록합니다. 기록한 매장은 제휴사 화면에서 완료로 보입니다.
         </p>
       </Modal.Header>
 
@@ -255,10 +255,10 @@ function RemovalForm({
           className="font-semibold"
         >
           {left.length === 0
-            ? "모두 철수했어요"
+            ? "모두 철수 완료"
             : chosen.length
               ? `${chosen.length}곳 철수 완료`
-              : "매장을 골라 주세요"}
+              : "매장 선택 필요"}
         </Button>
       </Modal.Footer>
       {confirmDialog}

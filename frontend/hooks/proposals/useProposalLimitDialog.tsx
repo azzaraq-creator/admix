@@ -16,7 +16,7 @@ export function useProposalLimitDialog() {
       const ok = await confirm({
         title: "기획안 생성 한도 도달",
         description:
-          "무료 체험용 기획안 생성 한도 1건을 모두 사용했어요.\n회원가입 후 더 많은 기획안을 생성하고 관리해 보세요.",
+          "무료 체험용 기획안 생성 한도 1건을 모두 사용했습니다.\n회원가입 후 더 많은 기획안을 생성하고 관리하시기 바랍니다.",
         confirmText: "회원가입하기",
       });
       if (ok) router.push("/signup");
@@ -24,7 +24,7 @@ export function useProposalLimitDialog() {
       const ok = await confirm({
         title: "기획안 생성 한도 도달",
         description:
-          "기획안 생성 한도 5건을 모두 사용했어요.\n사업자 인증을 완료하면 무제한으로 이용할 수 있어요.",
+          "기획안 생성 한도 5건을 모두 사용했습니다.\n사업자 인증을 완료하면 무제한으로 이용할 수 있습니다.",
         confirmText: "프로필 이동",
       });
       if (ok) router.push("/profile");

@@ -45,7 +45,7 @@ export function PasswordChangeModal({
     const nextErrors: Partial<Record<FieldKey, string>> = {};
     if (!isPasswordValid(next)) {
       nextErrors.next =
-        "영문, 숫자, 특수문자를 모두 포함해 8자 이상 입력해 주세요.";
+        "영문, 숫자, 특수문자를 모두 포함해 8자 이상 입력해 주시기 바랍니다.";
     }
     if (next !== confirm) {
       nextErrors.confirm = "새 비밀번호가 일치하지 않습니다.";
@@ -62,8 +62,8 @@ export function PasswordChangeModal({
         newPassword: next,
       });
       success(
-        "비밀번호를 바꿨어요",
-        "다음 로그인부터 새 비밀번호를 써 주세요.",
+        "비밀번호 변경 완료",
+        "다음 로그인부터 새 비밀번호를 써 주시기 바랍니다.",
       );
       reset();
       onOpenChange(false);
@@ -79,7 +79,7 @@ export function PasswordChangeModal({
       setErrors({
         current: wrongCurrent
           ? "현재 비밀번호가 올바르지 않습니다."
-          : "비밀번호 변경에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+          : "비밀번호 변경에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       });
     }
   };

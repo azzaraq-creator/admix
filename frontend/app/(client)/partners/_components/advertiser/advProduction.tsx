@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import { Images } from "lucide-react";
 import { useState } from "react";
@@ -84,13 +85,13 @@ const shotsOf = (x: AdvProductionItem, step: ProductionPhotoStep) =>
 /** 탭 머리 설명 — 입금 전 · 진행 · 모두 끝남. */
 export function productionHint(p: AdvProduction | undefined): string | undefined {
   if (!p) return undefined;
-  if (!p.paidAt) return "입금이 확인되면 제작을 시작해요.";
-  if (p.doneAt) return `${kstStamp(p.doneAt)}에 모두 마쳤어요.`;
+  if (!p.paidAt) return "입금 확인 후 제작 시작";
+  if (p.doneAt) return `${kstStamp(p.doneAt)} 모두 완료`;
   const done = p.items.filter((x) => x.doneAt).length;
   const making = p.items.filter((x) => x.startedAt && !x.doneAt).length;
-  if (done) return `${p.items.length}개 중 ${done}개를 마쳤어요.`;
-  if (making) return `${p.items.length}개 중 ${making}개를 만들고 있어요.`;
-  return "곧 제작을 시작해요.";
+  if (done) return `${p.items.length}개 중 ${done}개 완료`;
+  if (making) return `${p.items.length}개 중 ${making}개 제작 중`;
+  return "곧 제작 시작";
 }
 
 export function ProductionItems({ items }: { items: AdvProductionItem[] }) {
@@ -130,11 +131,11 @@ export function ProductionItems({ items }: { items: AdvProductionItem[] }) {
                     return (
                       <div key={step} className="flex min-w-0 flex-col gap-[6px] sm:w-[96px]">
                         {cover ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
                             aria-label={`${name} 사진 ${shots.length}장 크게 보기`}
-                            onClick={() => setZoom({ photos: ordered, index: ordered.indexOf(cover) })}
-                            className="relative aspect-square w-full overflow-hidden rounded-[12px] bg-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            onPress={() => setZoom({ photos: ordered, index: ordered.indexOf(cover) })}
+                            className="relative aspect-square h-auto w-full transform-none overflow-hidden rounded-[12px] bg-gray-100 px-0 leading-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [&_svg]:m-0"
                           >
                             <MediaImage
                               src={mediaSrc(cover.url)}
@@ -149,10 +150,10 @@ export function ProductionItems({ items }: { items: AdvProductionItem[] }) {
                                 {shots.length}장
                               </span>
                             )}
-                          </button>
+                          </Button>
                         ) : (
                           <span className="flex aspect-square w-full items-center justify-center rounded-[12px] border border-dashed border-gray-200 text-[12px] text-gray-400">
-                            {x.doneAt ? "없어요" : "아직 없어요"}
+                            {x.doneAt ? "없음" : "아직 없음"}
                           </span>
                         )}
                         <b className={cn("px-[2px] text-[12px] font-semibold", cover ? "text-gray-700" : "text-gray-400")}>

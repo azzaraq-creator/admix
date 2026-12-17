@@ -50,7 +50,7 @@ export function ResetPasswordView() {
   const passwordOk = isPasswordValid(password);
   const matched = !!confirm && password === confirm;
   const confirmError = !confirm
-    ? "비밀번호를 한번 더 입력해 주세요."
+    ? "비밀번호를 한번 더 입력해 주시기 바랍니다."
     : !matched
       ? "비밀번호가 일치하지 않습니다."
       : "";
@@ -66,7 +66,7 @@ export function ResetPasswordView() {
       if (errorStatus(error) === 400) setExpired(true);
       else
         setServerError(
-          "비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.",
+          "비밀번호를 바꾸지 못했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
         );
     }
   };
@@ -75,8 +75,8 @@ export function ResetPasswordView() {
     return (
       <Notice
         icon={<CircleCheckIcon className="size-[24px]" />}
-        title="비밀번호를 바꿨어요"
-        description="새 비밀번호로 다시 로그인해 주세요."
+        title="비밀번호 변경 완료"
+        description="새 비밀번호로 다시 로그인해 주시기 바랍니다."
         action="로그인하기"
         onAction={() => router.replace(LOGIN_HREF)}
       />
@@ -88,15 +88,17 @@ export function ResetPasswordView() {
       <Notice
         tone="error"
         icon={<CircleAlertIcon className="size-[24px]" />}
-        title={token ? "링크가 만료되었어요" : "링크를 다시 확인해 주세요"}
+        title={
+          token ? "링크 만료" : "링크를 다시 확인해 주시기 바랍니다"
+        }
         // 두 문장이 한 줄에 안 들어가 끝말만 떨어지지 않게 문장 사이에서 줄을 나눈다.
         description={
           <>
             {token
-              ? "재설정 링크는 정해진 시간 안에 한 번만 쓸 수 있어요."
-              : "재설정 메일의 링크로 들어와야 비밀번호를 바꿀 수 있어요."}
+              ? "재설정 링크는 정해진 시간 안에 한 번만 쓸 수 있습니다."
+              : "재설정 메일의 링크로 들어와야 비밀번호를 바꿀 수 있습니다."}
             <br />
-            메일을 다시 받아 주세요.
+            메일을 다시 받아 주시기 바랍니다.
           </>
         }
         action="재설정 메일 다시 받기"
@@ -106,11 +108,11 @@ export function ResetPasswordView() {
   }
 
   return (
-    <SignupShell loginPrompt="비밀번호가 기억나셨나요?">
+    <SignupShell loginPrompt="비밀번호가 기억나셨습니까?">
       <SignupCard>
         <CardHeading
-          title="새 비밀번호를 입력해 주세요"
-          description="비밀번호를 바꾸면 로그인되어 있던 다른 기기에서는 로그아웃돼요."
+          title="새 비밀번호 입력"
+          description="비밀번호를 바꾸면 로그인되어 있던 다른 기기에서는 로그아웃됩니다."
         />
         <form
           noValidate
@@ -161,7 +163,7 @@ export function ResetPasswordView() {
           >
             <FieldLabel required>새 비밀번호 확인</FieldLabel>
             <InputGroup fullWidth className="h-[44px] rounded-[19px]">
-              <InputGroup.Input placeholder="새 비밀번호를 한번 더 입력해 주세요." />
+              <InputGroup.Input placeholder="새 비밀번호 한번 더 입력" />
               <InputGroup.Suffix>
                 <PasswordToggle
                   shown={showConfirm}
@@ -214,7 +216,7 @@ function Notice({
   onAction: () => void;
 }) {
   return (
-    <SignupShell loginPrompt="비밀번호가 기억나셨나요?">
+    <SignupShell loginPrompt="비밀번호가 기억나셨습니까?">
       <SignupCard className="items-center">
         {/* 모바일은 카드가 화면 아래까지 늘어나므로 안내는 가운데, 버튼은 아래에 붙인다. */}
         <div className="flex w-full flex-col items-center gap-[16px] max-sm:flex-1 max-sm:justify-center max-sm:gap-[12px]">

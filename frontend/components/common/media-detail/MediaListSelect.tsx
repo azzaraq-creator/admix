@@ -1,3 +1,5 @@
+import { Button } from "@heroui/react";
+
 import { cn } from "@/lib/utils";
 
 const SIZE = {
@@ -45,12 +47,13 @@ export function MediaListSelect({
       {items.map((item, index) => {
         const selected = value === index;
         return (
-          <button
+          // 목록 · 격자 칸을 꽉 채우게 w-auto, 긴 이름은 줄바꿈되게 whitespace-normal(HeroUI 기본은 w-fit · 줄바꿈 막기).
+          <Button
             key={index}
-            type="button"
-            onClick={() => onChange(index)}
+            variant="ghost"
+            onPress={() => onChange(index)}
             className={cn(
-              "flex items-center rounded-[8px] text-left",
+              "flex h-auto w-auto items-center rounded-[8px] bg-transparent text-left whitespace-normal [font:inherit] transform-none",
               s.pad,
               s.gap,
               selected
@@ -76,7 +79,7 @@ export function MediaListSelect({
                 <span className="size-[12px] rounded-full bg-primary" />
               )}
             </span>
-          </button>
+          </Button>
         );
       })}
     </div>

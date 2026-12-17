@@ -61,11 +61,11 @@ export function RealtimePopulationStatus({
   let body: string;
 
   if (!hasCoords) {
-    title = "좌표를 먼저 입력해 주세요";
+    title = "좌표 먼저 입력 필요";
     body =
       "위치 탭에서 위도·경도를 입력하면 실시간 인구를 가져올 수 있는지 바로 확인합니다.";
   } else if (isLoading || !data) {
-    title = "실시간 인구를 확인하는 중…";
+    title = "실시간 인구 확인 중…";
     body = "";
   } else if (data.status === "available" && data.population) {
     const p = data.population;
@@ -75,13 +75,13 @@ export function RealtimePopulationStatus({
         : `${p.populationMin.toLocaleString()}~${p.populationMax.toLocaleString()}`;
     const time = p.measuredAt?.slice(11, 16);
     tone = "ok";
-    title = "실시간 인구를 가져올 수 있어요";
+    title = "실시간 인구 가져오기 가능";
     body = `${p.placeName}${p.congestLevel ? ` · ${p.congestLevel}` : ""} · ${range}명${
       time ? ` (${time} 기준)` : ""
     }. 팝업에는 이 값이 보이므로 아래 월평균 유동인구는 비워 두어도 됩니다.`;
   } else if (data.status === "out_of_range") {
     tone = "warn";
-    title = "실시간 인구를 가져올 수 없어요";
+    title = "실시간 인구 가져오기 불가";
     body = data.nearest
       ? `서울시 주요 121장소 중 가장 가까운 '${data.nearest.name}'까지 ${formatDistance(
           data.nearest.distanceM,
@@ -89,7 +89,7 @@ export function RealtimePopulationStatus({
       : `서울시 주요 121장소 근처가 아닙니다. ${fallback}`;
   } else {
     tone = "warn";
-    title = "지금은 실시간 인구를 불러오지 못했어요";
+    title = "실시간 인구 불러오기 실패";
     body = `서울시 데이터를 잠시 가져오지 못했습니다. 그동안은 ${fallback.replace(
       "월평균 유동인구를 직접 입력하지 않으면 ",
       "직접 입력한 월평균 유동인구가, 없으면 ",

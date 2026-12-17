@@ -154,7 +154,7 @@ function Body({
             <Spinner />
           </div>
         ) : isError || !data ? (
-          <Empty>기록을 불러오지 못했어요.</Empty>
+          <Empty>기록을 불러오지 못했습니다.</Empty>
         ) : tab === "inquiries" ? (
           <Inquiries items={data.inquiries} />
         ) : (
@@ -193,11 +193,11 @@ function Inquiries({ items }: { items: WithdrawalRecords["inquiries"] }) {
   return (
     <>
       <Note>
-        문의 기록은 3년 동안 남아요. 그 뒤엔 이름 · 연락처를 가리고 회사명만
-        남겨요.
+        문의 기록은 3년 동안 남습니다. 그 뒤엔 이름 · 연락처를 가리고 회사명만
+        남깁니다.
       </Note>
       {items.length === 0 ? (
-        <Empty>남은 문의 기록이 없어요.</Empty>
+        <Empty>남은 문의 기록 없음</Empty>
       ) : (
         <ul className="flex flex-col divide-y divide-gray-100 rounded-[14px] bg-gray-50 px-[16px]">
           {items.map((q) => (
@@ -239,9 +239,9 @@ function Inquiries({ items }: { items: WithdrawalRecords["inquiries"] }) {
 function Logins({ items }: { items: WithdrawalRecords["logins"] }) {
   return (
     <>
-      <Note>접속 로그는 3개월 동안만 남고 그 뒤엔 지워져요.</Note>
+      <Note>접속 로그는 3개월 동안만 남고 그 뒤엔 지워집니다.</Note>
       {items.length === 0 ? (
-        <Empty>남은 접속 로그가 없어요.</Empty>
+        <Empty>남은 접속 로그 없음</Empty>
       ) : (
         <div className="flex flex-col rounded-[14px] bg-gray-50 px-[16px] py-[4px]">
           <div

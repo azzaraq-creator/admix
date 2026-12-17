@@ -64,7 +64,7 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryDetail }) {
     if (!answer.trim()) {
       await alert({
         title: "입력 확인",
-        description: "답변 내용을 입력해주세요.",
+        description: "답변 내용을 입력해 주시기 바랍니다.",
         confirmText: "확인",
       });
       return;
@@ -135,7 +135,7 @@ function InquiryDetail({ inquiry }: { inquiry: InquiryDetail }) {
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
           readOnly={answered}
-          placeholder="답변 내용을 입력해 주세요."
+          placeholder="답변 내용 입력"
           className={`h-[160px] resize-none p-[20px] text-base leading-[24px] ${
             answered ? "cursor-default" : ""
           }`}

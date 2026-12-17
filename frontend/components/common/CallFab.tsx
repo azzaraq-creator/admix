@@ -112,7 +112,7 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
               <AlertDialog.Icon status="accent">
                 <MaskIcon src="/icons/call.svg" className="size-[18px]" />
               </AlertDialog.Icon>
-              <AlertDialog.Heading>전화를 걸까요?</AlertDialog.Heading>
+              <AlertDialog.Heading>전화를 거시겠습니까?</AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <HoursChip />
@@ -125,7 +125,7 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
                 variant="secondary"
                 onPressStart={(e) => setPointerCopy(e.pointerType !== "keyboard")}
                 onPress={copy}
-                aria-label={copied ? "전화번호를 복사했어요" : "전화번호 복사"}
+                aria-label={copied ? "전화번호 복사 완료" : "전화번호 복사"}
                 className={cn(
                   "relative rounded-[15px] font-semibold transition-colors duration-200 motion-reduce:transition-none",
                   copied &&

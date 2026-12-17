@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from "next";
 
+import { UI_MODE_BOOT_SCRIPT } from "@/lib/uiMode";
+
 import { Providers } from "./providers";
 import "react-day-picker/style.css";
 import "./globals.css";
+// 새 UI(<html data-ui="next">)의 공통 모양 — globals.css 뒤에 와야 같은 우선순위에서 이긴다.
+import "./ui-next.css";
 
 // 로컬 개발 서버(next dev)는 빨간 점이 붙은 파비콘을 써서 운영 탭과 구분한다.
 const isDev = process.env.NODE_ENV === "development";
@@ -41,6 +45,10 @@ export default function RootLayout({
   return (
     // next-themes가 첫 그림 전에 <html>에 테마 클래스를 붙이므로 서버 HTML과 달라지는 경고를 끈다.
     <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        {/* 새 UI를 골랐으면 첫 그림 전에 <html data-ui="next">를 건다 — 지금 UI 모양이 잠깐 보였다 바뀌지 않게. */}
+        <script dangerouslySetInnerHTML={{ __html: UI_MODE_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>
       </body>

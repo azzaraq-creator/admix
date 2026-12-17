@@ -85,7 +85,7 @@ export function SignedDocumentsView() {
     try {
       const docs = await adminCollabApi.exportDocuments(params);
       if (docs.length === 0) {
-        error("받을 문서가 없어요");
+        error("받을 문서 없음");
         return;
       }
       setSaving({ mode, done: 0, total: docs.length });
@@ -93,9 +93,9 @@ export function SignedDocumentsView() {
         setSaving({ mode, done, total: n }),
       );
       if (failed > 0)
-        error(`${failed}장은 PDF를 만들지 못했어요`, "나머지는 내려받았어요.");
+        error(`${failed}장은 PDF를 만들지 못했습니다`, "나머지는 내려받았습니다.");
     } catch (err) {
-      error("다운로드하지 못했어요", extractApiError(err) || undefined);
+      error("다운로드 실패", extractApiError(err) || undefined);
     } finally {
       setSaving(null);
     }
@@ -287,7 +287,7 @@ export function SignedDocumentsView() {
     <div className="flex flex-col gap-[20px] md:gap-[24px]">
       <CollabPageHead
         title="협약서 · 계약서"
-        desc="서명한 협약서 · 계약서는 탈퇴하거나 매장 · 콜라보를 지워도 남겨요. 담당자 정보(서명자 · 대표자 · 연락처 · 서명 · IP)는 협약 · 계약이 끝난 날부터 10년 뒤 지우고, 문서는 계속 보관해요."
+        desc="서명한 협약서 · 계약서는 탈퇴하거나 매장 · 콜라보를 지워도 남깁니다. 담당자 정보(서명자 · 대표자 · 연락처 · 서명 · IP)는 협약 · 계약이 끝난 날부터 10년 뒤 지우고, 문서는 계속 보관합니다."
       />
       <Tabs
         selectedKey={kind}

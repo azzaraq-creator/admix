@@ -34,7 +34,7 @@ export function StoreSearchModal({
   memberId,
   onSelect,
   title = "매장 검색",
-  description = "이 회원에게 연결할 매장을 골라 주세요.",
+  description = "이 회원에게 연결할 매장을 골라 주시기 바랍니다.",
   initialKeyword = "",
   footer,
 }: {
@@ -160,15 +160,15 @@ function StoreSearchBody({
       <div className="-mx-[6px] min-h-[120px] flex-1 overflow-y-auto px-[6px] py-[4px]">
         {isError ? (
           <p className={cn(HERO_ERROR_CLASS, "py-[16px]")}>
-            {extractApiError(error, "매장을 불러오지 못했어요.")}
+            {extractApiError(error, "매장을 불러오지 못했습니다.")}
           </p>
         ) : items.length === 0 ? (
           <p className="py-[16px] text-sm text-disabled">
             {isFetching
               ? "찾는 중…"
               : debounced
-                ? "찾는 매장이 없어요."
-                : "등록된 매장이 없어요."}
+                ? "찾는 매장 없음"
+                : "등록된 매장 없음"}
           </p>
         ) : (
           <ul className="flex flex-col gap-[10px]">

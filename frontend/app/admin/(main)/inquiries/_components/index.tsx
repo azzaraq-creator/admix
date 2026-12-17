@@ -65,7 +65,7 @@ export const inquirySearchOptionList: SearchOption[] = [
     type: "text",
     name: "keyword",
     label: "",
-    placeholder: "검색조건을 입력해주세요",
+    placeholder: "검색조건 입력",
     row: 2,
   },
 ];

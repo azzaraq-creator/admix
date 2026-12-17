@@ -95,7 +95,7 @@ function Body({
     );
   }
   if (isError || !doc) {
-    return <Empty>문서를 불러오지 못했어요.</Empty>;
+    return <Empty>문서를 불러오지 못했습니다.</Empty>;
   }
   if (pdfOpen && doc.kind === "agreement") {
     return <AgreementPdf doc={doc} onBack={() => onPdfOpen(false)} />;
@@ -113,7 +113,7 @@ function Info({ doc, onPdf }: { doc: SignedDocumentDetail; onPdf: () => void }) 
     try {
       await downloadDocuments([doc], doc.kind);
     } catch {
-      error("PDF를 내려받지 못했어요");
+      error("PDF 다운로드 실패");
     } finally {
       setSaving(false);
     }
@@ -199,8 +199,8 @@ function Info({ doc, onPdf }: { doc: SignedDocumentDetail; onPdf: () => void }) 
             doc.state === "purged"
               ? null
               : doc.keepUntil
-                ? `${dotDate(doc.keepUntil)}에 지워요`
-                : "끝난 날부터 10년 보관해요"
+                ? `${dotDate(doc.keepUntil)}에 지울 예정`
+                : "끝난 날부터 10년 보관"
           }
         >
           {doc.signer ? (
@@ -208,7 +208,7 @@ function Info({ doc, onPdf }: { doc: SignedDocumentDetail; onPdf: () => void }) 
           ) : (
             <Empty>
               끝난 지 10년이 지나 {kstDot(doc.personPurgedAt)}에 담당자
-              정보를 지웠어요.
+              정보를 지웠습니다.
             </Empty>
           )}
         </Section>
@@ -315,8 +315,8 @@ function AgreementPdf({
       {(versionDiffers || !signature) && (
         <p className="text-xs text-warning">
           {versionDiffers &&
-            `v${doc.version}에 서명했어요. PDF는 지금 판(v${AGREEMENT.version}) 문구라 서명한 내용과 달라요. `}
-          {!signature && "담당자 정보를 지워 서명란 · 대표자 · 연락처는 비어 있어요."}
+            `v${doc.version}에 서명했습니다. PDF는 지금 판(v${AGREEMENT.version}) 문구라 서명한 내용과 다릅니다. `}
+          {!signature && "담당자 정보를 지워 서명란 · 대표자 · 연락처는 비어 있습니다."}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-[12px] border border-stroke">

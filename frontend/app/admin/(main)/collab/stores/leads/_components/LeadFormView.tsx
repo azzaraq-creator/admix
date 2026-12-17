@@ -241,8 +241,8 @@ export function LeadFormView({ id }: { id?: string }) {
   if (id && (isError || !lead))
     return (
       <ErrorState
-        title="영업 기록을 찾을 수 없어요"
-        message="지워졌거나 주소가 바뀌었을 수 있어요."
+        title="영업 기록을 찾을 수 없습니다"
+        message="지워졌거나 주소가 바뀌었을 수 있습니다."
         homeHref={LEADS_HREF}
       />
     );
@@ -316,14 +316,17 @@ function LeadForm({
   const save = async () => {
     if (!form.name.trim()) {
       onTabChange("info");
-      await alert({ title: "업체명을 적어 주세요", confirmText: "확인" });
+      await alert({
+        title: "업체명을 적어 주시기 바랍니다",
+        confirmText: "확인",
+      });
       return;
     }
     if (form.storeInfo.hours.slots.some((s) => !s.open !== !s.close)) {
       onTabChange("info");
       await alert({
-        title: "운영 시간을 확인해 주세요",
-        description: "여는 시간과 닫는 시간을 둘 다 넣어 주세요.",
+        title: "운영 시간을 확인해 주시기 바랍니다",
+        description: "여는 시간과 닫는 시간을 둘 다 넣어 주시기 바랍니다.",
         confirmText: "확인",
       });
       return;
@@ -343,14 +346,14 @@ function LeadForm({
     /** 이 저장으로 협업 확정됐으면(회원이 처음 연결됨) 알림 둘째 줄 — 매장 번호와 회원에게도 보인다는 것. */
     const confirmedNote = (saved: CollabLead) =>
       saved.storeCode && saved.storeLinked && !lead?.storeLinked
-        ? `협업 확정 ${saved.storeCode}(${saved.storeStatus === "hidden" ? "비공개" : "공개"}) — 연결한 회원에게도 연결 매장으로 보여요.`
+        ? `협업 확정 ${saved.storeCode}(${saved.storeStatus === "hidden" ? "비공개" : "공개"}) — 연결한 회원에게도 연결 매장으로 보입니다.`
         : undefined;
     try {
       if (lead) {
         const saved = await update.mutateAsync({ id: lead.id, payload });
         const note = confirmedNote(saved);
         success(
-          note ? "저장하고 협업 확정했어요." : "영업 기록을 저장했어요.",
+          note ? "저장하고 협업 확정했습니다." : "영업 기록 저장 완료",
           note,
         );
       } else {
@@ -358,8 +361,8 @@ function LeadForm({
         const note = confirmedNote(created);
         success(
           note
-            ? "영업 기록을 추가하고 협업 확정했어요."
-            : "영업 기록을 추가했어요.",
+            ? "영업 기록을 추가하고 협업 확정했습니다."
+            : "영업 기록 추가 완료",
           note,
         );
         router.replace(`${LEADS_HREF}/${created.id}`);
@@ -377,11 +380,11 @@ function LeadForm({
   const del = async () => {
     if (!lead) return;
     const ok = await confirm({
-      title: `'${lead.name}' 영업 기록을 지울까요?`,
+      title: `'${lead.name}' 영업 기록을 지우시겠습니까?`,
       description:
         lead.fromStore && lead.storeId
-          ? `매장 등록으로 생긴 기록이라 매장(${lead.storeCode})도 같이 지워져요. 지우면 되돌릴 수 없어요.`
-          : "지우면 되돌릴 수 없어요.",
+          ? `매장 등록으로 생긴 기록이라 매장(${lead.storeCode})도 같이 지워집니다. 지우면 되돌릴 수 없습니다.`
+          : "지우면 되돌릴 수 없습니다.",
       confirmText: "삭제",
     });
     if (!ok) return;
@@ -392,7 +395,7 @@ function LeadForm({
     if (!lead) return;
     try {
       await remove.mutateAsync(lead.id);
-      success("영업 기록을 지웠어요.");
+      success("영업 기록 삭제 완료");
       router.push(LEADS_HREF);
     } catch (err) {
       await alert({
@@ -408,8 +411,8 @@ function LeadForm({
     if (!lead) return;
     if (dirty) {
       await alert({
-        title: "저장한 뒤에 폐업 처리해 주세요",
-        description: "저장하지 않은 고친 내용이 사라질 수 있어요.",
+        title: "저장한 뒤에 폐업 처리해 주시기 바랍니다",
+        description: "저장하지 않은 고친 내용이 사라질 수 있습니다.",
         confirmText: "확인",
       });
       return;
@@ -417,8 +420,8 @@ function LeadForm({
     try {
       const { storeHidden } = await closeLead.mutateAsync(lead.id);
       success(
-        "폐업 처리했어요.",
-        storeHidden ? `${lead.storeCode} 매장을 비공개로 바꿨어요.` : undefined,
+        "폐업 처리 완료",
+        storeHidden ? `${lead.storeCode} 매장을 비공개로 바꿨습니다.` : undefined,
       );
     } catch (err) {
       await alert({
@@ -440,8 +443,8 @@ function LeadForm({
     if (!lead) return;
     if (dirty) {
       await alert({
-        title: "저장한 뒤에 확정해 주세요",
-        description: "협업 확정 매장은 저장된 영업 기록 값으로 만들어요.",
+        title: "저장한 뒤에 확정해 주시기 바랍니다",
+        description: "협업 확정 매장은 저장된 영업 기록 값으로 만듭니다.",
         confirmText: "확인",
       });
       return;
@@ -454,8 +457,8 @@ function LeadForm({
     if (!lead) return;
     if (dirty) {
       await alert({
-        title: "저장한 뒤에 취소해 주세요",
-        description: "저장하지 않은 고친 내용이 사라질 수 있어요.",
+        title: "저장한 뒤에 취소해 주시기 바랍니다",
+        description: "저장하지 않은 고친 내용이 사라질 수 있습니다.",
         confirmText: "확인",
       });
       return;
@@ -537,7 +540,7 @@ function LeadForm({
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : "가입 전 매장 영업 기록을 새로 적어요."
+            : "가입 전 매장 영업 기록을 새로 적습니다."
         }
       >
         {/* 삭제 · 폐업 — 눌러서 고른다. 이미 폐업한 기록은 삭제만. */}
@@ -609,8 +612,8 @@ function LeadForm({
           lead?.storeMembers
             ? undefined
             : lead?.storeLinked
-              ? "가입하면 회원을 골라 연결해요. 그동안의 콜라보 기록도 회원에게 그대로 보여요."
-              : "이 매장이 제휴사로 가입했으면 회원을 골라 연결해요. 연결하고 저장하면 협업 확정돼요."
+              ? "가입하면 회원을 골라 연결합니다. 그동안의 콜라보 기록도 회원에게 그대로 보입니다."
+              : "이 매장이 제휴사로 가입했으면 회원을 골라 연결합니다. 연결하고 저장하면 협업 확정됩니다."
         }
       >
         <Grid>
@@ -619,7 +622,7 @@ function LeadForm({
             value={form.partnerCode}
             onChange={(v) => set("partnerCode", v)}
             savedCode={lead?.partnerCode || null}
-            emptyHelp="아직 가입 전이면 비워 두세요."
+            emptyHelp="아직 가입 전이면 비워 두시기 바랍니다."
           />
         </Grid>
       </CollabSection>
@@ -684,7 +687,7 @@ function LeadForm({
                 help={
                   lead?.storeId
                     ? undefined
-                    : "협업 확정하면 이 상태로 매장이 만들어져요."
+                    : "협업 확정하면 이 상태로 매장이 만들어집니다."
                 }
               >
                 <HeroSelect
@@ -770,7 +773,7 @@ function LeadForm({
                     aria-label="소개"
                     rows={3}
                     maxLength={300}
-                    placeholder="2~3줄로 적어 주세요."
+                    placeholder="2~3줄로 입력"
                     value={form.storeInfo.intro}
                     onChange={(e) => setInfo("intro", e.target.value)}
                   />
@@ -817,8 +820,8 @@ function LeadForm({
                 lead?.storeId ? (
                   <>
                     매장이 생긴 뒤로는 매장 사진을 매장(
-                    {lead.storeCode})에서 고쳐요. 여기서 고쳐도 매장 사진은
-                    바뀌지 않아요.{" "}
+                    {lead.storeCode})에서 고칩니다. 여기서 고쳐도 매장 사진은
+                    바뀌지 않습니다.{" "}
                     <Link
                       href={`${STORES_HREF}/${lead.storeId}/edit?tab=photos`}
                       className="font-semibold text-black underline"
@@ -827,7 +830,7 @@ function LeadForm({
                     </Link>
                   </>
                 ) : (
-                  "분류마다 올려 두면 협업 확정할 때 협업 확정 매장 사진으로 함께 옮겨요."
+                  "분류마다 올려 두면 협업 확정할 때 협업 확정 매장 사진으로 함께 옮깁니다."
                 )
               }
             />
@@ -868,7 +871,7 @@ function LeadForm({
               <Wide>
                 <HeroField
                   label={label("purposes")}
-                  help="쉼표(,)를 누르면 칩이 돼요."
+                  help="쉼표(,)를 누르면 칩이 됩니다."
                 >
                   {chips("purposes")}
                 </HeroField>
@@ -930,7 +933,7 @@ function LeadForm({
         <Tabs.Panel id="extra" shouldForceMount className={PANEL_CLASS}>
           <CollabSection
             title="추가 항목"
-            desc="원본 영업 앱에서 직접 만든 칸이에요. 값은 원본 그대로예요(숫자 칸에 글이 있어도 바꾸지 않았어요)."
+            desc="원본 영업 앱에서 직접 만든 칸입니다. 값은 원본 그대로입니다(숫자 칸에 글이 있어도 바꾸지 않았습니다)."
           >
             <Grid>
               {customFields.map((f) => (
@@ -947,7 +950,7 @@ function LeadForm({
                   field={{ key: k, type: "text", label: k, visible: true }}
                   value={form.custom[k] ?? ""}
                   onChange={(v) => setCustom(k, v)}
-                  help="칸 설정에 없는 원본 칸이에요."
+                  help="칸 설정에 없는 원본 칸입니다."
                 />
               ))}
             </Grid>
@@ -963,7 +966,7 @@ function LeadForm({
                 <dt className="text-disabled">{LEAD_EXTRA_LABEL.photoIds}</dt>
                 <dd>
                   {lead.photoIds.length
-                    ? `원본 앱 사진 ${lead.photoIds.length}장 — 사진 파일은 함께 오지 않아 id만 남겨 뒀어요.`
+                    ? `원본 앱 사진 ${lead.photoIds.length}장 — 사진 파일은 함께 오지 않아 id만 남겨 두었습니다.`
                     : "없음"}
                 </dd>
               </dl>
@@ -1105,8 +1108,8 @@ function LotAddressField({
     const jibun = data.jibunAddress || data.autoJibunAddress;
     if (!jibun) {
       error(
-        "지번주소를 찾지 못했어요",
-        "검색 결과에서 지번 주소를 눌러 골라 주세요.",
+        "지번주소를 찾지 못했습니다",
+        "검색 결과에서 지번 주소를 눌러 골라 주시기 바랍니다.",
       );
       return;
     }
@@ -1123,7 +1126,7 @@ function LotAddressField({
               readOnly
               disabled={disabled}
               aria-label={label}
-              placeholder="주소를 검색해 주세요"
+              placeholder="주소 검색"
               value={base}
               onClick={() => setOpen(true)}
               onKeyDown={(e) => {

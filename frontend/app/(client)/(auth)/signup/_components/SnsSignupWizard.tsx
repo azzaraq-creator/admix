@@ -148,7 +148,7 @@ function SnsSignupFlow({ me, collab }: { me: MeResponse; collab: boolean }) {
         return;
       }
       setSubmitError(
-        detail ?? "가입을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        detail ?? "가입을 완료하지 못했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       );
     }
   };

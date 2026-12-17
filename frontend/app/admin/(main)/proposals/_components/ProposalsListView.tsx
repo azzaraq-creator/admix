@@ -49,7 +49,7 @@ export function ProposalsListView() {
     try {
       triggerDownload(await proposalsApi.exportExcel(), "제안_목록.xlsx");
     } catch {
-      error("다운로드에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      error("다운로드에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.");
     }
   };
 

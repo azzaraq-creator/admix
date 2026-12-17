@@ -25,10 +25,10 @@ const NAVER_TALK_URL = "https://talk.naver.com/W05YZLA";
 
 /** 문의 처리 과정 단계 — 문의 접수 탭 아래 ProcessCard가 보여 준다. */
 const STEPS = [
-  { title: "문의 접수", description: "문의 작성하기로 내용을 남겨요" },
-  { title: "담당자 확인", description: "담당 매니저가 내용을 검토해요" },
-  { title: "답변 등록", description: "영업일 기준 1~2일 안에 답변해요" },
-  { title: "답변 확인", description: "문의 내역 탭에서 확인할 수 있어요" },
+  { title: "문의 접수", description: "문의 작성하기로 내용을 남깁니다" },
+  { title: "담당자 확인", description: "담당 매니저가 내용을 검토합니다" },
+  { title: "답변 등록", description: "영업일 기준 1~2일 안에 답변합니다" },
+  { title: "답변 확인", description: "문의 내역 탭에서 확인할 수 있습니다" },
 ];
 
 /** 지금이 운영시간(한국 시간 평일 09:00 ~ 18:00)인지. 공휴일은 따로 알 수 없어 평일로 본다. */
@@ -207,7 +207,7 @@ export function ContactChannels({
         <ChannelCard
           icon={<ChatIcon className="size-[24px]" />}
           title="실시간 상담"
-          description="메신저로 상담원과 바로 연결돼요."
+          description="메신저로 상담원과 바로 연결됩니다."
           badge="가장 빠른 상담"
           footnote="평균 응답 시간 10분 이내"
         >
@@ -231,8 +231,8 @@ export function ContactChannels({
         <ChannelCard
           icon={<CallIcon className="size-[20px]" />}
           title="전화 문의"
-          description="운영시간 내 상담원과 통화할 수 있어요."
-          footnote="운영시간 외에는 연결되지 않아요"
+          description="운영시간 내 상담원과 통화할 수 있습니다."
+          footnote="운영시간 외 연결 불가"
         >
           {/* 모바일에서는 번호를 누르면 바로 전화가 걸린다. */}
           <a
@@ -254,7 +254,7 @@ export function ContactChannels({
         <ChannelCard
           icon={<SquarePenIcon className="size-[20px]" />}
           title="문의 접수"
-          description="내용을 남겨 주시면 순서대로 답변드려요."
+          description="내용을 남겨 주시면 순서대로 답변드립니다."
           footnote="영업일 기준 1~2일 내 답변"
         >
           <Button

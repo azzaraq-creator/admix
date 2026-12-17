@@ -109,18 +109,18 @@ function SignForm({ token }: { token: string }) {
       await sign.mutateAsync({ signer_name: name.trim(), signature });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      toast.danger(extractApiError(err) || "서명을 보내지 못했어요. 잠시 뒤 다시 해 주세요.", { timeout: TOAST_TIMEOUT });
+      toast.danger(extractApiError(err) || "서명을 보내지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.", { timeout: TOAST_TIMEOUT });
     }
   };
   return (
     <section aria-label="서명" className="flex flex-col gap-[14px] rounded-[20px] bg-surface p-[16px] ring-1 ring-gray-200 sm:p-[24px]">
       <div className="flex flex-col gap-[2px]">
         <h2 className="text-[17px] font-bold text-gray-900">서명</h2>
-        <p className="text-[13px] break-keep text-gray-500">계약서를 확인했다면 이름을 적고 서명해 주세요. 서명한 뒤엔 바꿀 수 없어요.</p>
+        <p className="text-[13px] break-keep text-gray-500">계약서를 확인했다면 이름을 적고 서명해 주시기 바랍니다. 서명한 뒤엔 바꿀 수 없습니다.</p>
       </div>
       <TextField value={name} onChange={setName} maxLength={50} autoComplete="name" fullWidth className="gap-[6px]">
         <Label className="text-[13px] font-semibold text-gray-700">서명자 이름</Label>
-        <Input placeholder="이름을 적어 주세요" className="h-[44px] rounded-[19px]" />
+        <Input placeholder="이름 입력"className="h-[44px] rounded-[19px]" />
       </TextField>
       <SignaturePad onChange={setSignature} completeDisabled={!name.trim()} />
       <Button
@@ -143,8 +143,8 @@ export function StoreContractSign({ token }: { token: string }) {
   if (!me)
     return (
       <Message
-        title="로그인이 필요해요"
-        sub="매장 계약서는 그 매장에 연결된 제휴사 회원만 볼 수 있어요."
+        title="로그인 필요"
+        sub="매장 계약서는 그 매장에 연결된 제휴사 회원만 볼 수 있습니다."
         action={
           <Button onPress={openLoginModal} className="h-[40px] rounded-[17px] px-[16px] text-[14px] font-semibold">
             로그인
@@ -156,9 +156,9 @@ export function StoreContractSign({ token }: { token: string }) {
   if (q.isError || !q.data) {
     const status = (q.error as { response?: { status?: number } } | null)?.response?.status;
     return status === 403 ? (
-      <Message title="이 매장에 연결된 회원만 볼 수 있어요" sub="매장에 연결된 계정으로 로그인했는지 확인해 주세요." />
+      <Message title="이 매장에 연결된 회원만 확인 가능" sub="매장에 연결된 계정으로 로그인했는지 확인해 주시기 바랍니다." />
     ) : (
-      <Message title="계약서를 찾을 수 없어요" sub="링크를 다시 확인하거나 admix 담당자에게 문의해 주세요." />
+      <Message title="계약서를 찾을 수 없음" sub="링크를 다시 확인하거나 admix 담당자에게 문의해 주시기 바랍니다." />
     );
   }
   const k = q.data;
@@ -182,22 +182,22 @@ export function StoreContractSign({ token }: { token: string }) {
         <div className="flex flex-col gap-[2px] rounded-[20px] bg-surface p-[16px] ring-1 ring-gray-200 sm:p-[20px]">
           <h1 className="flex items-center gap-[6px] text-[17px] font-bold text-gray-900">
             <MaskIcon src="/icons/square-check.svg" className="size-[20px] shrink-0 text-emerald-500" />
-            서명을 마쳤어요
+            서명 완료
           </h1>
           {/* 아이콘(20) + 사이(6)만큼 들여 제목 글자와 맞춘다. */}
-          <p className="pl-[26px] text-[13px] text-gray-500">admix가 계약서를 받았어요.</p>
+          <p className="pl-[26px] text-[13px] text-gray-500">admix가 계약서를 받았습니다.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-[2px]">
           <p className="text-[14px] font-semibold text-gray-700">{k.storeName}</p>
-          <h1 className="text-[20px] leading-[1.35] font-bold break-keep text-gray-900 sm:text-[24px]">매장 계약서에 서명해 주세요</h1>
+          <h1 className="text-[20px] leading-[1.35] font-bold break-keep text-gray-900 sm:text-[24px]">매장 계약서 서명 요청</h1>
         </div>
       )}
       <StoreContractPaper k={k} />
       {!signed &&
         (k.closed ? (
           <p className="rounded-[20px] bg-gray-100 px-[18px] py-[16px] text-[14px] break-keep text-gray-700">
-            콜라보가 취소됐거나 참여가 끝나 서명할 수 없어요. admix 담당자에게 문의해 주세요.
+            콜라보가 취소되었거나 참여가 끝나 서명할 수 없습니다. admix 담당자에게 문의해 주시기 바랍니다.
           </p>
         ) : (
           <SignForm token={token} />

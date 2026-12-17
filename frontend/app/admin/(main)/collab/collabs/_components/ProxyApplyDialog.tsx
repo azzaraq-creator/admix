@@ -115,7 +115,7 @@ function ApplyForm({
     if (
       overlapped.length &&
       !(await confirm({
-        title: "기간이 겹치는 매장이 있어요",
+        title: "기간이 겹치는 매장이 있습니다",
         description: (
           <span className="flex flex-col gap-[4px]">
             {overlapped.map((s) => (
@@ -124,7 +124,7 @@ function ApplyForm({
                 {s.overlap && ` · ${s.overlap.brandName} ${s.overlap.title}`}
               </span>
             ))}
-            <span>그래도 신청할까요?</span>
+            <span>그래도 신청하시겠습니까?</span>
           </span>
         ),
         confirmText: "신청",
@@ -137,10 +137,10 @@ function ApplyForm({
         storeIds: chosen.map((s) => s.id),
         force: overlapped.length > 0,
       });
-      success(`${chosen.length}곳을 대신 신청했어요.`);
+      success(`${chosen.length}곳 대신 신청 완료`);
       onDone();
     } catch (err) {
-      error("신청하지 못했어요.", extractApiError(err));
+      error("신청 실패", extractApiError(err));
     }
   };
 
@@ -195,7 +195,7 @@ function ApplyForm({
               <Table.Body
                 renderEmptyState={() => (
                   <p className="py-[40px] text-center text-sm font-medium text-disabled">
-                    {list.isLoading ? "불러오는 중…" : "찾는 매장이 없어요."}
+                    {list.isLoading ? "불러오는 중…" : "찾는 매장 없음"}
                   </p>
                 )}
               >
@@ -208,7 +208,7 @@ function ApplyForm({
         </Table>
         {total > items.length && (
           <p className="text-xs text-disabled">
-            {total}곳 중 {items.length}곳만 보여요. 검색으로 좁혀 주세요.
+            {total}곳 중 {items.length}곳만 보입니다. 검색으로 좁혀 주시기 바랍니다.
           </p>
         )}
       </Modal.Body>
@@ -232,7 +232,7 @@ function ApplyForm({
           onPress={() => void submit()}
           className="font-semibold"
         >
-          {chosen.length ? `${chosen.length}곳 신청` : "매장을 골라 주세요"}
+          {chosen.length ? `${chosen.length}곳 신청` : "매장 선택"}
         </Button>
       </Modal.Footer>
       {confirmDialog}

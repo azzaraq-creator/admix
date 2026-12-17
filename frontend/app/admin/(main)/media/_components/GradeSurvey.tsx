@@ -54,7 +54,7 @@ export function GradeSurvey({
         {tierBox}
         <div className="rounded-[12px] bg-gray-50 px-[16px] py-[14px] text-[13px] text-gray-500">
           기본 정보에서 설치 장소(공간형·외부형)를 고르면 그 매체에 맞는 질문이
-          나와요.
+          나옵니다.
         </div>
       </div>
     );
@@ -237,14 +237,14 @@ function PopulationTierBox({ data }: { data?: PopulationTier }) {
   let value: string;
   let detail: string | null = null;
   if (!data) {
-    value = "저장하면 계산돼요";
+    value = "저장 후 계산";
   } else if (data.excluded) {
     value = "해당 없음";
     detail = data.excluded;
   } else if (data.tier == null) {
     value = "데이터 없음";
     detail =
-      "이 매체 주변 서울시 상권 유동인구가 없어요. 그동안은 아래 '주변 유동인구' 질문으로 대신 매기고, 위치·인구 탭에서 월평균 유동인구를 직접 입력하면 단계가 매겨져요.";
+      "이 매체 주변 서울시 상권 유동인구가 없습니다. 그동안은 아래 '주변 유동인구' 질문으로 대신 매기고, 위치·인구 탭에서 월평균 유동인구를 직접 입력하면 단계가 매겨집니다.";
   } else {
     value = `${data.tier}단계`;
     detail = `월평균 ${formatPeople(data.monthly ?? 0)} 명${data.place ? ` · ${data.place}` : ""}`;
@@ -257,10 +257,10 @@ function PopulationTierBox({ data }: { data?: PopulationTier }) {
       filled={data?.tier != null}
     >
       <p className={TIER_HELP_CLASS}>
-        매체 정보 팝업의 월평균 유동인구로 자동으로 매겨요. 직접 입력한 값이
+        매체 정보 팝업의 월평균 유동인구로 자동으로 매깁니다. 직접 입력한 값이
         있으면 그 값, 없으면 매체 반경 500m 안에서 가장 붐비는 서울시 상권
-        값이에요. 서울 고정 매체만 매기고, 단계가 없는 매체(서울 밖·데이터
-        없음)는 ‘주변 유동인구’ 질문으로 대신 매겨요.
+        값입니다. 서울 고정 매체만 매기고, 단계가 없는 매체(서울 밖·데이터
+        없음)는 ‘주변 유동인구’ 질문으로 대신 매깁니다.
       </p>
       {/* 팝오버 속 작은 기준표 — HeroUI 표(secondary)를 12px·좁은 여백으로 줄이고, 지금 단계 줄은 굵은 보라. */}
       {!!data?.tiers?.length && (
@@ -318,14 +318,14 @@ function TrafficTierBox() {
     <TierBox
       label="교통량 단계"
       value="데이터 없음"
-      detail="차량 교통량 데이터를 아직 가져오지 않았어요. 그동안은 아래 '차량 통행량' 질문으로 대신 매겨요."
+      detail="차량 교통량 데이터를 아직 가져오지 않았습니다. 그동안은 아래 '차량 통행량' 질문으로 대신 매깁니다."
       filled={false}
     >
       <p className={TIER_HELP_CLASS}>
         야립 광고는 지나가는 운전자가 보는 매체라 보행 유동인구 대신 매체 앞
-        도로의 차량 교통량으로 단계를 매겨요. 교통량 데이터(고속도로·서울 시내
+        도로의 차량 교통량으로 단계를 매깁니다. 교통량 데이터(고속도로·서울 시내
         도로)를 가져오면 자동으로 매기고, 그 전에는 담당자가 ‘차량 통행량’
-        질문에 답해요.
+        질문에 답합니다.
       </p>
     </TierBox>
   );

@@ -118,25 +118,25 @@ export function useCollabCommands() {
       actions.restock.isPending,
     photoPending: actions.photo.isPending,
     apply: (id: string) =>
-      run(actions.apply.mutateAsync(id), "참여하지 못했어요."),
+      run(actions.apply.mutateAsync(id), "참여하지 못했습니다."),
     withdraw: (id: string) =>
-      run(actions.withdraw.mutateAsync(id), "참여를 취소하지 못했어요."),
+      run(actions.withdraw.mutateAsync(id), "참여를 취소하지 못했습니다."),
     pass: (id: string) =>
-      run(actions.pass.mutateAsync(id), "미참여로 답하지 못했어요."),
+      run(actions.pass.mutateAsync(id), "미참여로 답하지 못했습니다."),
     /** 미참여 취소(11-30) — 아직 답하지 않은 상태로. */
     unpass: (id: string) =>
-      run(actions.unpass.mutateAsync(id), "미참여를 취소하지 못했어요."),
+      run(actions.unpass.mutateAsync(id), "미참여를 취소하지 못했습니다."),
     /** 최종 확정 요청 거절(105) — 사유는 선택. */
     decline: (id: string, reason: string) =>
       run(
         actions.decline.mutateAsync({ id, reason }),
-        "거절하지 못했어요.",
+        "거절하지 못했습니다.",
       ),
     confirm: async (id: string, confirmer: string, checked: number) =>
       (
         await run(
           actions.confirm.mutateAsync({ id, confirmer, checked }),
-          "확정하지 못했어요.",
+          "확정하지 못했습니다.",
         )
       )?.confirmNo,
     /** 점검 사진 여러 장 — 그 단계에 더한다. */
@@ -147,15 +147,15 @@ export function useCollabCommands() {
         ).then((small) =>
           actions.photo.mutateAsync({ id, step, files: small }),
         ),
-        "사진을 올리지 못했어요.",
+        "사진을 올리지 못했습니다.",
       ),
     deletePhoto: (id: string, photoId: string) =>
       run(
         actions.deletePhoto.mutateAsync({ id, photoId }),
-        "사진을 지우지 못했어요.",
+        "사진을 지우지 못했습니다.",
       ),
     restock: (id: string) =>
-      run(actions.restock.mutateAsync(id), "재입고를 요청하지 못했어요."),
+      run(actions.restock.mutateAsync(id), "재입고를 요청하지 못했습니다."),
     readNotice: (id: string, noticeId: string) =>
       actions.readNotice.mutate({ id, noticeId }),
   };

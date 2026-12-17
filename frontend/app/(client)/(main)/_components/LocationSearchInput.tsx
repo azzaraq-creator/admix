@@ -1,5 +1,7 @@
 "use client";
 
+import { Button, Input } from "@heroui/react";
+
 import { SearchIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +18,7 @@ export function LocationSearchInput({
   value,
   onChange,
   onSubmit,
-  placeholder = "“강남역”을 검색해보세요",
+  placeholder = "“강남역” 검색",
   className,
   autoFocus = false,
 }: LocationSearchInputProps) {
@@ -31,21 +33,24 @@ export function LocationSearchInput({
         className,
       )}
     >
-      <input
+      {/* 테두리 · 여백 · 바탕 · 포커스 테두리는 바깥 알약(form)이 맡아, HeroUI 입력칸 기본 모양은 끈다. */}
+      <Input
         type="text"
         autoFocus={autoFocus}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className=" min-w-0 flex-1 bg-transparent text-base font-medium text-black outline-none placeholder:text-gray-500"
+        className=" min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-base font-medium text-black shadow-none ring-0 outline-none placeholder:text-gray-500"
       />
-      <button
+      {/* 곡률 ! — 새 UI의 .button 곡률(12px)에 덮이지 않게. */}
+      <Button
         type="submit"
+        isIconOnly
         aria-label="검색"
-        className="flex shrink-0 items-center justify-center rounded-[14px] bg-primary p-[8px] text-white"
+        className="flex h-auto w-auto shrink-0 transform-none items-center justify-center rounded-[14px] bg-primary p-[8px] text-white [&_svg]:m-0"
       >
         <SearchIcon className="size-[18px]" />
-      </button>
+      </Button>
     </form>
   );
 }

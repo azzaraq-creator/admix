@@ -7,8 +7,9 @@ import { ContactView } from "./_components/ContactView";
 
 // 검색 결과에 보이는 제목 · 설명 — 페이지마다 달라야 검색에서 구분된다.
 export const metadata: Metadata = {
-  title: "문의하기 | admix",
-  description: "admix에 궁금한 점을 가장 편한 방법으로 문의해 주세요.",
+  title: "문의하기 – 애드믹스(ADMIX)",
+  description: "옥외광고가 궁금하다면 애드믹스에 편하게 문의하세요.",
+  alternates: { canonical: "https://www.admix.co.kr/contact" },
 };
 
 export default async function ContactPage() {

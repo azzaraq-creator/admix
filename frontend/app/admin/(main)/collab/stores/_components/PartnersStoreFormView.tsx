@@ -545,8 +545,8 @@ function PartnersStoreForm({
 
   const confirmDiscard = () =>
     confirm({
-      title: "입력한 내용을 모두 버리고 이동할까요?",
-      description: "저장하지 않은 내용은 사라져요.",
+      title: "입력한 내용을 모두 버리고 이동하시겠습니까?",
+      description: "저장하지 않은 내용은 사라집니다.",
       confirmText: "버리고 이동",
       cancelText: "계속 입력",
     });
@@ -599,7 +599,7 @@ function PartnersStoreForm({
       return;
     }
     setLocateError(
-      "이 주소의 위치를 찾지 못했어요. 이대로 저장하면 매체 찾기 지도에 보이지 않을 수 있어요.",
+      "이 주소의 위치를 찾지 못했습니다. 이대로 저장하면 매체 찾기 지도에 보이지 않을 수 있습니다.",
     );
   };
 
@@ -623,18 +623,18 @@ function PartnersStoreForm({
   const validate = () => {
     const next: Partial<Record<FieldKey, string>> = {};
     // 매장 사진은 선택(2026-11-19 사용자) — 사진 없이도 등록 · 저장한다.
-    if (!form.name.trim()) next.name = "매장명을 입력해 주세요.";
-    if (typeId == null) next.storeType = "매장 유형을 골라 주세요.";
-    if (!form.address.trim()) next.address = "매장 주소를 검색해 주세요.";
+    if (!form.name.trim()) next.name = "매장명을 입력해 주시기 바랍니다.";
+    if (typeId == null) next.storeType = "매장 유형을 골라 주시기 바랍니다.";
+    if (!form.address.trim()) next.address = "매장 주소를 검색해 주시기 바랍니다.";
     const fee = feeOf(form.collabFeeMan);
     if (fee !== null && !(fee > 0 && fee <= 100_000_000))
-      next.fee = "금액을 만 원 단위 숫자로 입력해 주세요(예: 150).";
+      next.fee = "금액을 만 원 단위 숫자로 입력해 주시기 바랍니다(예: 150).";
     if (form.hours.slots.some((s) => !s.open !== !s.close))
-      next.hours = "여는 시간과 닫는 시간을 둘 다 넣어 주세요.";
+      next.hours = "여는 시간과 닫는 시간을 둘 다 넣어 주시기 바랍니다.";
     for (const c of GRADE_CRITERIA) {
       const score = scoreOf(form.gradeScores[c.key].score);
       if (score !== null && !(score >= 0 && score <= c.max))
-        next[`score:${c.key}`] = `0 ~ ${c.max} 사이 숫자로 적어 주세요.`;
+        next[`score:${c.key}`] = `0 ~ ${c.max} 사이 숫자로 적어 주시기 바랍니다.`;
     }
     setErrors(next);
     // 숨은 탭의 오류도 보이게 — 첫 오류가 있는 탭으로 옮긴다.
@@ -692,16 +692,16 @@ function PartnersStoreForm({
       // 회원 없이 등록한 매장은 영업 기록에 남는다(협업 확정 매장 탭은 연결 회원이 있는 매장만).
       const toLead = !isEdit && saved.leadId;
       success(
-        isEdit ? "매장을 저장했어요." : toLead ? "매장을 등록하고 영업 기록에 남겼어요." : "매장을 등록했어요.",
+        isEdit ? "매장 저장 완료" : toLead ? "매장 등록 완료 · 영업 기록에 남김" : "매장 등록 완료",
         [
-          toLead && "영업 기록에서 협업 확정하면 협업 확정 매장으로 옮겨져요.",
+          toLead && "영업 기록에서 협업 확정하면 협업 확정 매장으로 옮겨집니다.",
           saved.mediaId
-            ? `매체 찾기 ${saved.mediaId}로 보여요.`
-            : "비공개이거나 위치를 찾지 못해 매체 찾기에는 보이지 않아요.",
+            ? `매체 찾기 ${saved.mediaId}로 보입니다.`
+            : "비공개이거나 위치를 찾지 못해 매체 찾기에는 보이지 않습니다.",
           prefill?.requestId &&
             (requestDone
-              ? "매장 추가 요청도 처리 완료로 바꿨어요."
-              : "매장 추가 요청은 수정 요청에서 처리 완료로 바꿔 주세요."),
+              ? "매장 추가 요청도 처리 완료로 바꿨습니다."
+              : "매장 추가 요청은 수정 요청에서 처리 완료로 바꿔 주시기 바랍니다."),
         ]
           .filter(Boolean)
           .join(" "),
@@ -779,7 +779,7 @@ function PartnersStoreForm({
           className="flex items-center justify-between gap-[12px] rounded-[12px] bg-tone-fdf6e3 px-[16px] py-[12px] text-sm font-semibold text-[#9a6b00]"
         >
           <span>
-            제휴사가 보낸 처리 전 수정 요청이 {detail.requestsPending}건 있어요.
+            제휴사가 보낸 처리 전 수정 요청 {detail.requestsPending}건
           </span>
           <span className="shrink-0 underline">요청 보기</span>
         </Link>
@@ -889,7 +889,7 @@ function PartnersStoreForm({
                   aria-label="소개"
                   rows={3}
                   maxLength={300}
-                  placeholder="2~3줄로 적어 주세요."
+                  placeholder="2~3줄로 작성"
                   value={form.intro}
                   onChange={(e) => set("intro", e.target.value)}
                 />
@@ -902,7 +902,7 @@ function PartnersStoreForm({
                   form.legacyHours && (
                     <>
                       예전에 적은 운영 시간: &quot;{form.legacyHours}&quot; —
-                      위에 새로 넣으면 바뀌어요.{" "}
+                      위에 새로 넣으면 바뀝니다.{" "}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -963,7 +963,7 @@ function PartnersStoreForm({
                     fullWidth
                     readOnly
                     aria-label="매장 주소"
-                    placeholder="주소를 검색해 주세요"
+                    placeholder="주소 검색"
                     value={form.address}
                     onClick={() => setAddressOpen(true)}
                     onKeyDown={(e) => {
@@ -1056,7 +1056,7 @@ function PartnersStoreForm({
                       fullWidth
                       inputMode="decimal"
                       aria-label="매장 금액(만 원)"
-                      placeholder='비우면 광고주에게 "금액 협의"로 보여요.'
+                      placeholder='비우면 광고주에게 "금액 협의"로 보임'
                       value={form.collabFeeMan}
                       onChange={(e) => {
                         set("collabFeeMan", e.target.value);
@@ -1161,8 +1161,8 @@ function GradeScoresField({
         <div className="flex flex-col gap-[2px]">
           <span className="text-sm font-semibold text-black">등급 점수</span>
           <span className="text-xs text-disabled">
-            항목마다 만점이 비중이에요(합쳐 100점). 이유나 값을 함께 적어
-            두세요.
+            항목마다 만점이 비중입니다(합쳐 100점). 이유나 값을 함께 적어
+            두시기 바랍니다.
           </span>
         </div>
         <span className="text-sm font-medium text-tone-4a5565">
@@ -1298,7 +1298,7 @@ export function PartnersPhotoSection({
     }
     setProgress(undefined);
     if (failed > 0)
-      error(`${failed}장을 올리지 못했습니다. 다시 시도해 주세요.`);
+      error(`${failed}장을 올리지 못했습니다. 다시 시도해 주시기 바랍니다.`);
   };
 
   const pick = (kind: PhotoKind) => {
@@ -1396,7 +1396,7 @@ export function PartnersPhotoSection({
         </div>
         {photos.length > 1 && (
           <p className="break-keep text-sm text-disabled">
-            사진을 끌어서 순서를 바꿀 수 있어요. 맨 앞 사진이 대표예요.
+            사진을 끌어서 순서를 바꿀 수 있습니다. 맨 앞 사진이 대표입니다.
           </p>
         )}
         {note && <p className="break-keep text-sm text-tone-4a5565">{note}</p>}
@@ -1454,7 +1454,7 @@ export function PartnersPhotoSection({
                 </div>
                 {ADMIN_ONLY_PHOTO_KINDS.includes(kind) && (
                   <span className="text-[11px] leading-[16px] text-disabled">
-                    어드민에서만 보여요
+                    어드민에서만 보임
                   </span>
                 )}
               </div>
@@ -1863,7 +1863,7 @@ export function ClosedDaysPicker({
       aria-label="휴무일"
       selectionMode="multiple"
       variant="secondary"
-      placeholder="선택해 주세요"
+      placeholder="선택"
       className="max-w-[440px]"
       fullWidth
       value={value}
@@ -1943,12 +1943,12 @@ function LocationPreview({
       {locating ? (
         <span className="inline-flex items-center gap-[8px]">
           <Spinner size="sm" />
-          위치를 찾는 중이에요.
+          위치 찾는 중
         </span>
       ) : hasAddress ? (
-        "이 주소의 위치를 찾지 못했어요. 저장하면 주소로 한 번 더 찾아요."
+        "이 주소의 위치를 찾지 못했습니다. 저장하면 주소로 한 번 더 찾습니다."
       ) : (
-        "주소를 검색하면 여기에 지도가 보여요."
+        "주소를 검색하면 여기에 지도가 보입니다."
       )}
     </div>
   );

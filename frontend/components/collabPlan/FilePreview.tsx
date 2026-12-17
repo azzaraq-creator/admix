@@ -200,9 +200,9 @@ function PreviewBody({
           className="size-[28px] text-gray-400"
         />
         <p className="text-sm leading-[1.6] break-keep text-gray-600">
-          이 파일은 여기서 미리 볼 수 없어요.
+          이 파일은 여기서 미리 볼 수 없습니다.
           <br />
-          내려받아서 확인해 주세요.
+          내려받아서 확인해 주시기 바랍니다.
         </p>
       </div>
     );
@@ -210,7 +210,7 @@ function PreviewBody({
     return (
       <div className={box}>
         <p className="text-sm break-keep text-gray-600">
-          파일을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.
+          파일을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.
         </p>
       </div>
     );

@@ -114,7 +114,7 @@ export function ContactEmailChangeModal({
       setCode("");
     } catch {
       setEmailError(
-        "인증번호 전송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+        "인증번호 전송에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       );
     } finally {
       setSendPending(false);
@@ -123,7 +123,7 @@ export function ContactEmailChangeModal({
 
   const handleConfirm = async () => {
     if (code.length < CODE_LENGTH) {
-      setCodeError("인증번호 6자리를 입력해 주세요.");
+      setCodeError("인증번호 6자리를 입력해 주시기 바랍니다.");
       return;
     }
     setConfirmPending(true);
@@ -146,13 +146,13 @@ export function ContactEmailChangeModal({
     try {
       await authApi.changeContactEmail(email, code);
       await queryClient.invalidateQueries({ queryKey: authKeys.me });
-      success("연락받을 이메일을 바꿨어요", email);
+      success("연락받을 이메일 변경 완료", email);
       reset();
       onOpenChange(false);
     } catch (caught) {
       setCodeError(
         errorDetail(caught) ??
-          "이메일 변경에 실패했습니다. 다시 시도해 주세요.",
+          "이메일 변경에 실패했습니다. 다시 시도해 주시기 바랍니다.",
       );
       setSubmitPending(false);
     }
@@ -278,14 +278,16 @@ export function ContactEmailChangeModal({
             <p className={MODAL_ERROR_CLASS}>{codeError}</p>
           ) : expired ? (
             <p className={MODAL_ERROR_CLASS}>
-              인증번호가 만료되었어요. 재전송을 눌러 새 인증번호를 받아 주세요.
+              인증번호가 만료되었습니다. 재전송을 눌러 새 인증번호를 받아 주시기
+              바랍니다.
             </p>
           ) : (
             sent &&
             !verified && (
               <div className="flex items-center justify-between gap-[8px] text-[12px] max-sm:text-[11px]">
                 <p className="text-gray-500">
-                  인증번호를 보냈어요. 메일이 안 보이면 스팸함을 확인해 주세요.
+                  인증번호를 보냈습니다. 메일이 안 보이면 스팸함을 확인해 주시기
+                  바랍니다.
                 </p>
                 <span className="shrink-0 font-semibold text-gray-700">
                   {formatRemaining(remaining)}

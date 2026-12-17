@@ -263,13 +263,13 @@ export function CollabMarketingNote({
       {advertiser ? (
         <>
           동의하면 <span className={em}>매체 광고 맞춤 기획안</span>과{" "}
-          <span className={em}>콜라보 일정</span>을 이메일로 알려 드려요.
+          <span className={em}>콜라보 일정</span>을 이메일로 알려 드립니다.
         </>
       ) : (
         <>
           {/* 카카오톡은 브랜드메시지라 admix 채널 친구에게만 간다. */}
           동의하면 <span className={em}>새 콜라보 소식</span> 등을 카카오톡이나
-          이메일로 받을 수 있어요. 카카오톡은{" "}
+          이메일로 받을 수 있습니다. 카카오톡은{" "}
           <a
             href={KAKAO_CHANNEL_ADD_URL}
             target="_blank"
@@ -278,7 +278,7 @@ export function CollabMarketingNote({
           >
             admix 채널을 추가
           </a>
-          해야 받을 수 있어요.
+          해야 받을 수 있습니다.
         </>
       )}
     </p>

@@ -97,14 +97,16 @@ export function FilterChip({
   return (
     <Chip className="flex shrink-0 items-center gap-[7px] rounded-[12.5px] border border-tone-ececef bg-surface px-[11px] py-[6px] text-[12px] max-sm:text-[11px] leading-[17px] font-normal text-zinc-500">
       {label}
-      <button
-        type="button"
-        onClick={onRemove}
+      {/* 칩 글자 줄 안의 작은 X — HeroUI 버튼 기본 크기 · 글자 · 바탕을 칩 글자에 맞춰 되돌린다. */}
+      <Button
+        variant="ghost"
+        isIconOnly
+        onPress={onRemove}
         aria-label="필터 제거"
-        className="cursor-pointer transition-colors hover:text-gray-900"
+        className="inline-block size-auto min-w-0 transform-none cursor-pointer rounded-none bg-transparent p-0 text-[length:inherit] leading-[inherit] text-inherit transition-colors hover:text-gray-900"
       >
-        <CloseSmallIcon className="size-[12px]" />
-      </button>
+        <CloseSmallIcon className="m-0 size-[12px]" />
+      </Button>
     </Chip>
   );
 }
@@ -173,7 +175,7 @@ function RegionFilter({
   if (regions.length === 0) {
     return (
       <p className="text-[13px] text-gray-500 max-sm:text-[11px]">
-        지역 정보를 불러오지 못했어요.
+        지역 정보 불러오기 실패
       </p>
     );
   }
@@ -269,8 +271,8 @@ function RegionFilter({
             </TagGroup.List>
           </TagGroup>
           <p className="text-[12px] text-gray-500 max-sm:text-[11px]">
-            이동 매체는 운행 지역으로 찾아요. 시·도 전체를 다니는 매체와 전국
-            매체는 구·군을 골라도 함께 나와요.
+            이동 매체는 운행 지역으로 찾습니다. 시·도 전체를 다니는 매체와 전국
+            매체는 구·군을 골라도 함께 나옵니다.
           </p>
         </div>
       )}
@@ -485,7 +487,7 @@ export function MediaFilterPanel({
           />
         ) : (
           <p className="text-[13px] text-gray-500 max-sm:text-[11px]">
-            가격 정보를 불러오지 못했어요.
+            가격 정보 불러오기 실패
           </p>
         )
       ) : key === "region" ? (

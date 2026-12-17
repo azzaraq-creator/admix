@@ -57,8 +57,8 @@ export function UnsubscribeView() {
       <Notice
         tone="error"
         icon={<CircleAlertIcon className="size-[24px]" />}
-        title="링크를 다시 확인해 주세요"
-        description="광고 메일 아래의 수신거부 링크로 들어와 주세요."
+        title="링크를 다시 확인해 주시기 바랍니다"
+        description="광고 메일 아래의 수신거부 링크로 들어와 주시기 바랍니다."
         action="콜라보 화면으로"
         onAction={goHome}
       />
@@ -69,12 +69,12 @@ export function UnsubscribeView() {
     return (
       <Notice
         icon={<CircleCheckIcon className="size-[24px]" />}
-        title="광고 메일 수신을 거부했어요"
+        title="광고 메일 수신거부 완료"
         description={
           <>
-            {state.email} 주소로 광고 메일을 보내지 않아요.
+            {state.email} 주소로 광고 메일을 보내지 않습니다.
             <br />
-            다시 받으시려면 [내 정보]에서 켤 수 있어요.
+            다시 받으시려면 [내 정보]에서 켤 수 있습니다.
           </>
         }
         action="콜라보 화면으로"
@@ -86,17 +86,17 @@ export function UnsubscribeView() {
   return (
     <Notice
       icon={<MailIcon className="size-[24px]" />}
-      title="광고 메일을 그만 받을까요?"
+      title="광고 메일을 그만 받으시겠습니까?"
       description={
         <>
-          {state.email} 주소로 오는 광고 메일을 멈춰요.
+          {state.email} 주소로 오는 광고 메일을 멈춥니다.
           <br />
-          인증 결과 · 확정 요청 같은 안내 메일은 계속 받아요.
+          인증 결과 · 확정 요청 같은 안내 메일은 계속 받습니다.
         </>
       }
       action="수신거부하기"
       pending={turnOff.isPending}
-      error={turnOff.isError ? "잠시 뒤 다시 눌러 주세요." : undefined}
+      error={turnOff.isError ? "잠시 뒤 다시 눌러 주시기 바랍니다." : undefined}
       onAction={() => turnOff.mutate()}
     />
   );

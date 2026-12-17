@@ -40,12 +40,12 @@ export function AdvertiserOnlyNotice() {
               <MaskIcon src="/icons/file-text.svg" className="size-[20px]" />
             </span>
             <Modal.Heading className="text-[17px] font-bold break-keep text-gray-900">
-              광고주 회원만 의뢰서를 작성할 수 있어요
+              광고주 회원만 의뢰서 작성 가능
             </Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <p className="text-[14px] leading-[1.6] break-keep text-gray-600">
-              지금 계정은 광고주 회원이 아니에요. 광고주 계정으로 로그인해 주세요.
+              지금 계정은 광고주 회원이 아닙니다. 광고주 계정으로 로그인해 주시기 바랍니다.
             </p>
           </Modal.Body>
           <Modal.Footer>

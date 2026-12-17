@@ -71,8 +71,8 @@ const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 function imageError(file: File): string | null {
   const name = file.name.toLowerCase();
   if (!IMAGE_EXTS.some((ext) => name.endsWith(ext)))
-    return "JPG · PNG · WEBP · GIF 이미지만 올릴 수 있어요.";
-  if (file.size > IMAGE_MAX_BYTES) return "사진은 10MB 이하만 올릴 수 있어요.";
+    return "JPG · PNG · WEBP · GIF 이미지만 올릴 수 있습니다.";
+  if (file.size > IMAGE_MAX_BYTES) return "사진은 10MB 이하만 올릴 수 있습니다.";
   return null;
 }
 
@@ -131,9 +131,9 @@ const contactOf = (brand: AdvertiserBrand | null): Contact => ({
 function contactErrors(c: Contact): Partial<Record<ContactKey, string>> {
   const out: Partial<Record<ContactKey, string>> = {};
   if (c.phone && !isValidPhone(c.phone))
-    out.phone = "전화번호를 9~11자리 숫자로 적어 주세요.";
+    out.phone = "전화번호를 9~11자리 숫자로 적어 주시기 바랍니다.";
   if (c.email.trim() && !EMAIL_RE.test(c.email.trim()))
-    out.email = "이메일 주소를 다시 확인해 주세요.";
+    out.email = "이메일 주소를 다시 확인해 주시기 바랍니다.";
   return out;
 }
 
@@ -203,7 +203,7 @@ function BrandForm({
   const submit = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("브랜드 이름을 적어 주세요.");
+      setError("브랜드 이름을 적어 주시기 바랍니다.");
       return;
     }
     const invalid = contactErrors(contact);
@@ -225,10 +225,10 @@ function BrandForm({
       if (file) payload.image_url = await partnersApi.uploadBrandImage(file);
       else if (removed) payload.image_url = null;
       await save.mutateAsync({ id: brand?.id, payload });
-      success(brand ? "브랜드를 고쳤어요" : "브랜드를 등록했어요", trimmed);
+      success(brand ? "브랜드 수정 완료" : "브랜드 등록 완료", trimmed);
       onDone();
     } catch (caught) {
-      setError(extractApiError(caught, "잠시 후 다시 시도해 주세요."));
+      setError(extractApiError(caught, "잠시 후 다시 시도해 주시기 바랍니다."));
     } finally {
       setBusy(false);
     }
@@ -295,8 +295,9 @@ function BrandForm({
                 </Button>
               )}
             </div>
-            <p className="text-[12px] break-keep text-gray-400">
-              JPG · PNG · WEBP · GIF, 10MB 이하
+            <p className="flex flex-col gap-[2px] text-[12px] break-keep text-gray-400">
+              <span className="text-gray-500">제휴사에게 이 사진이 보입니다.</span>
+              <span>JPG · PNG · WEBP · GIF, 10MB 이하</span>
             </p>
           </div>
         </div>
@@ -308,7 +309,7 @@ function BrandForm({
               브랜드 이름<span className="ml-[2px] text-primary-500">*</span>
             </span>
             <span className="text-[12px] break-keep text-gray-400">
-              사업자명이 아닌 브랜드명을 적어 주세요.
+              사업자명이 아닌 브랜드명 입력
             </span>
           </span>
           <Input
@@ -402,10 +403,7 @@ function BrandForm({
                           : event.target.value,
                       )
                     }
-                    className={cn(
-                      "h-[44px] rounded-[19px]",
-                      fieldError && "ring-1 ring-error",
-                    )}
+                    className="h-[44px] rounded-[19px]"
                   />
                   {fieldError && (
                     <span className="text-[12px] font-semibold text-error">
@@ -445,37 +443,22 @@ function BrandForm({
   );
 }
 
-/** 브랜드 카드의 담당자 정보 한 줄 — 이름표 · 값(없으면 흐린 "—"). 아이콘은 두지 않는다(11-11 사용자). */
-function ContactRow({
-  label,
-  value,
-}: {
-  label: string;
-  value?: string | null;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-[6px]">
-      {/* 이름표 폭은 가장 긴 "전화번호"(13px 네 글자)에 맞춘다 — 이름표와 값 사이를 좁게(11-11 사용자). */}
-      <dt className="w-[56px] shrink-0 text-[13px] whitespace-nowrap text-gray-500">{label}</dt>
-      <dd
-        title={value || undefined}
-        className={cn(
-          "min-w-0 flex-1 truncate text-[14px]",
-          value ? "font-medium text-gray-900" : "text-gray-300",
-        )}
-      >
-        {value || "—"}
-      </dd>
-    </div>
-  );
-}
+/** 브랜드 줄의 담당자 정보 칸 폭 — 줄마다 같은 폭이라 위아래 줄의 값이 나란히 선다. 이메일은 남는 폭. */
+const CONTACT_COL: Record<ContactKey, string> = {
+  name: "@[900px]:w-[88px]",
+  title: "@[900px]:w-[72px]",
+  dept: "@[900px]:w-[112px]",
+  phone: "@[900px]:w-[118px]",
+  email: "col-span-2 @[560px]:min-w-[160px] @[560px]:flex-1",
+};
 
 /**
- * 브랜드 한 장(11-11 사용자: "정보가 더 잘 보이도록") — 위: 사진 · 이름 · 등록일(사진이 없으면 "사진 없음"),
- * 오른쪽 고치기(edit.svg) · 삭제(trash.svg). 아래 옅은 칸: 담당자(이름 · 직함 · 부서) · 전화번호 · 이메일.
- * 담당자 정보를 하나도 안 적었으면 그 자리에 "담당자 정보" + "추가" 버튼(11-11 사용자).
+ * 브랜드 한 줄 — 사진 · 이름(아래 등록일) | 담당자 정보(담당자명 · 직함 · 직책 또는 소속팀 · 전화번호 · 이메일) · 고치기 · 삭제.
+ * 표는 쓰지 않는다. 담당자 정보는 칸마다 작은 이름표 아래 값(없으면 흐린 "—"), 이름표는 등록 창의 칸 이름과 같다.
+ * 줄이 좁으면(@container 900px 미만) 담당자 정보를 둘째 줄로 내리고, 아주 좁으면 두 칸씩 쌓는다.
+ * 담당자 정보를 하나도 안 적었으면 그 자리에 "담당자 정보 없음" + "추가".
  */
-function BrandCard({
+function BrandRow({
   brand,
   onEdit,
   onDelete,
@@ -484,83 +467,99 @@ function BrandCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const person = [brand.contactName, brand.contactTitle, brand.contactDept]
-    .filter(Boolean)
-    .join(" · ");
-  const phone = formatPhone(brand.contactPhone);
-  const hasContact = Boolean(person || phone || brand.contactEmail);
+  const values: Record<ContactKey, string | null | undefined> = {
+    name: brand.contactName,
+    title: brand.contactTitle,
+    dept: brand.contactDept,
+    phone: formatPhone(brand.contactPhone),
+    email: brand.contactEmail,
+  };
+  const hasContact = CONTACT_KEYS.some((k) => values[k]);
   return (
-    <PanelCard className={cn("gap-[16px] p-[18px]", SHADOW_FLOAT)}>
-      <div className="flex items-center gap-[14px]">
-        <BrandAvatar
-          src={brand.imageUrl}
-          name={brand.name}
-          className="size-[64px] rounded-[20px] border border-gray-200 bg-surface text-[28px]"
-        />
-        <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
-          <b
-            title={brand.name}
-            className="truncate text-[18px] leading-[1.3] font-bold text-gray-900"
-          >
-            {brand.name}
-          </b>
-          <span className="flex flex-wrap items-center gap-[6px] text-[12px] text-gray-400">
-            {brand.createdAt && (
-              <span>
-                {formatDate(brand.createdAt)} 등록
-              </span>
-            )}
-            {!brand.imageUrl && (
-              <span className="rounded-[8px] bg-gray-100 px-[6px] py-[1px] text-[11px] font-semibold text-gray-500">
-                사진 없음
-              </span>
-            )}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-[2px] self-start">
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={`${brand.name} 고치기`}
-            onPress={onEdit}
-            className="size-[36px] rounded-[15px] text-gray-600"
-          >
-            <MaskIcon src="/icons/edit.svg" className="size-[16px]" />
-          </Button>
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={`${brand.name} 삭제`}
-            onPress={onDelete}
-            className="size-[36px] rounded-[15px] text-error"
-          >
-            <MaskIcon src="/icons/trash.svg" className="size-[19px]" />
-          </Button>
-        </div>
+    <PanelCard
+      className={cn(
+        "flex-row flex-wrap items-center gap-x-[16px] gap-y-[12px] rounded-[20px] px-[16px] py-[14px] @[900px]:flex-nowrap",
+        SHADOW_FLOAT,
+      )}
+    >
+      <BrandAvatar
+        src={brand.imageUrl}
+        name={brand.name}
+        className="size-[48px] shrink-0 rounded-[16px] border border-gray-200 bg-surface text-[22px]"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-[3px] @[900px]:w-[180px] @[900px]:flex-none">
+        <b
+          title={brand.name}
+          className="truncate text-[16px] leading-[1.35] font-bold text-gray-900"
+        >
+          {brand.name}
+        </b>
+        <span className="flex items-center gap-[6px] text-[12px] whitespace-nowrap text-gray-400">
+          {brand.createdAt && <span>{formatDate(brand.createdAt)} 등록</span>}
+          {!brand.imageUrl && (
+            <span className="rounded-[8px] bg-gray-100 px-[6px] py-[1px] text-[11px] font-semibold text-gray-500">
+              사진 없음
+            </span>
+          )}
+        </span>
       </div>
       {hasContact ? (
-        <dl className="flex flex-col gap-[8px] rounded-[16px] bg-gray-50 px-[14px] py-[12px]">
-          <ContactRow label="담당자" value={person} />
-          <ContactRow label="전화번호" value={phone} />
-          <ContactRow label="이메일" value={brand.contactEmail} />
+        <dl className="order-last grid min-w-0 basis-full grid-cols-2 gap-x-[20px] gap-y-[10px] @[560px]:flex @[560px]:flex-wrap @[560px]:pl-[64px] @[900px]:order-none @[900px]:basis-auto @[900px]:flex-1 @[900px]:flex-nowrap @[900px]:border-l @[900px]:border-gray-100 @[900px]:pl-[20px]">
+          {CONTACT_FIELDS.map((f) => (
+            <div
+              key={f.key}
+              className={cn("flex min-w-0 flex-col gap-[2px]", CONTACT_COL[f.key])}
+            >
+              <dt className="text-[12px] whitespace-nowrap text-gray-400">
+                {f.label}
+              </dt>
+              <dd
+                title={values[f.key] || undefined}
+                className={cn(
+                  "truncate text-[14px]",
+                  values[f.key] ? "font-medium text-gray-900" : "text-gray-300",
+                )}
+              >
+                {values[f.key] || "—"}
+              </dd>
+            </div>
+          ))}
         </dl>
       ) : (
-        <div className="flex items-center justify-between gap-[12px] rounded-[16px] border border-dashed border-gray-200 py-[8px] pr-[8px] pl-[14px]">
-          <span className="text-[13px] break-keep text-gray-500">
-            담당자 정보
-          </span>
+        <div className="order-last flex min-w-0 basis-full items-center gap-[8px] @[560px]:pl-[64px] @[900px]:order-none @[900px]:basis-auto @[900px]:flex-1 @[900px]:border-l @[900px]:border-gray-100 @[900px]:pl-[20px]">
+          <span className="text-[13px] text-gray-400">담당자 정보 없음</span>
           <Button
             size="sm"
             variant="ghost"
             onPress={onEdit}
-            className="h-[32px] shrink-0 rounded-[12px] px-[10px] text-[13px] font-semibold text-primary-500"
+            className="h-[28px] shrink-0 rounded-[11px] px-[8px] text-[13px] font-semibold text-primary-500"
           >
             추가
           </Button>
         </div>
       )}
+      <div className="flex shrink-0 items-center gap-[2px]">
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label={`${brand.name} 고치기`}
+          onPress={onEdit}
+          className="size-[34px] rounded-[13px] text-gray-600"
+        >
+          <MaskIcon src="/icons/edit.svg" className="size-[16px]" />
+        </Button>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label={`${brand.name} 삭제`}
+          onPress={onDelete}
+          className="size-[34px] rounded-[13px] text-error"
+        >
+          <MaskIcon src="/icons/trash.svg" className="size-[19px]" />
+        </Button>
+      </div>
     </PanelCard>
   );
 }
@@ -601,7 +600,7 @@ function sampleCollab(brand: AdvertiserBrand, today: string): PreviewCollab {
 
 const PREVIEW_TITLE = "제휴사에게 보이는 화면";
 const PREVIEW_DESC =
-  "콜라보를 의뢰하면 제휴사 '콜라보 참여' 목록에 이 카드로 보여요.";
+  "콜라보를 의뢰하면 제휴사 '콜라보 참여' 목록에 이 카드로 보입니다.";
 
 /** 브랜드가 여럿이면 어느 브랜드로 볼지 고른다(카드 머리 오른쪽). */
 function PreviewBrandSelect({
@@ -687,6 +686,7 @@ function BrandPreviewCard({
   return (
     <section
       aria-label={PREVIEW_TITLE}
+      data-brand-preview
       className={cn(
         "flex flex-col gap-[16px] rounded-[28px] bg-gray-100 p-[20px] ring-1 ring-gray-200/70 ring-inset",
         className,
@@ -808,12 +808,12 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
     if (!deleting) return;
     try {
       await remove.mutateAsync(deleting.id);
-      deleted("브랜드를 지웠어요", deleting.name);
+      deleted("브랜드 삭제 완료", deleting.name);
       setDeleting(null);
     } catch (caught) {
       error(
-        "브랜드를 지우지 못했어요",
-        extractApiError(caught, "잠시 후 다시 시도해 주세요."),
+        "브랜드 삭제 실패",
+        extractApiError(caught, "잠시 후 다시 시도해 주시기 바랍니다."),
       );
     }
   };
@@ -824,7 +824,7 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
     <div className="flex flex-1 flex-col gap-[16px] sm:gap-[24px] lg:h-[calc(100dvh-64px)] lg:flex-none">
       <PageHead
         title="내 브랜드"
-        description="콜라보를 의뢰할 브랜드를 등록해 두세요."
+        description="콜라보를 의뢰할 브랜드를 등록해 두시기 바랍니다."
         right={
           list.length > 0 && (
             <div className="flex items-center gap-[8px]">
@@ -832,6 +832,7 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
               <Button
                 variant="ghost"
                 size="sm"
+                data-brand-preview
                 onPress={() => setPreviewOpen(true)}
                 className="h-[32px] shrink-0 gap-[5px] rounded-[13px] bg-field px-[10px] text-[13px] font-semibold text-gray-800 shadow-field data-[hovered=true]:bg-field-hover data-[pressed=true]:bg-field-hover sm:hidden"
               >
@@ -856,11 +857,12 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
       {list.length && previewBrand ? (
         // PC(lg)는 왼쪽 브랜드 목록 · 오른쪽 제휴사 화면 미리보기. sm~lg 는 목록 아래 미리보기, 모바일은 버튼 → 창.
         // lg — 남은 높이를 한 줄로 채우고 목록 칸만 스크롤. 목록은 카드 그림자가 잘리지 않게 바깥으로 12px 넓히고 그만큼 안쪽 여백.
-        <div className="grid items-start gap-[16px] sm:gap-[20px] lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:grid-rows-[minmax(0,1fr)]">
-          <ul className="grid content-start gap-[12px] md:grid-cols-2 lg:-m-[12px] lg:max-h-[calc(100%+24px)] lg:grid-cols-1 lg:overflow-y-auto lg:p-[12px] 2xl:grid-cols-2">
+        // data-brand-layout · data-brand-preview — 새 UI는 미리보기(옆 칸 · 휴대폰 버튼)를 빼고 목록을 한 칸으로(ui-next.css).
+        <div data-brand-layout className="grid items-start gap-[16px] sm:gap-[20px] lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:grid-rows-[minmax(0,1fr)]">
+          <ul className="grid content-start gap-[10px] lg:-m-[12px] lg:max-h-[calc(100%+24px)] lg:overflow-y-auto lg:p-[12px]">
             {list.map((b) => (
-              <li key={b.id} className="min-w-0">
-                <BrandCard
+              <li key={b.id} className="@container min-w-0">
+                <BrandRow
                   brand={b}
                   onEdit={() => openForm(b)}
                   onDelete={() => setDeleting(b)}
@@ -888,8 +890,8 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
           // 메뉴 "내 브랜드"와 같은 물결 테두리 배지(11-11 사용자).
           icon={<MaskIcon src="/icons/octogram.svg" className="size-[26px]" />}
         >
-          <b className="text-gray-700">아직 등록한 브랜드가 없어요.</b>
-          브랜드를 등록하면 콜라보를 의뢰할 때 골라 쓸 수 있어요.
+          <b className="text-gray-700">아직 등록한 브랜드 없음</b>
+          브랜드를 등록하면 콜라보를 의뢰할 때 골라 쓸 수 있습니다.
           <Button
             onPress={() => openForm(null)}
             className="mt-[8px] h-[42px] rounded-[18px] px-[18px] font-bold"
@@ -917,7 +919,7 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
               </Modal.Heading>
               {thenRequest && !form.brand && (
                 <p className="mt-[4px] text-[13px] break-keep text-gray-500">
-                  의뢰서는 등록한 브랜드로 작성해요. 등록하면 바로 의뢰서로 넘어가요.
+                  의뢰서는 등록한 브랜드로 작성합니다. 등록하면 바로 의뢰서로 넘어갑니다.
                 </p>
               )}
             </Modal.Header>
@@ -947,13 +949,13 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
           <Modal.Dialog aria-label="브랜드 삭제">
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
-                {deleting?.name} 브랜드를 지울까요?
+                {deleting?.name} 브랜드를 지우시겠습니까?
               </Modal.Heading>
             </Modal.Header>
             <Modal.Body className="text-[14px] leading-[1.6] break-keep text-gray-600">
               {/* 쉼표에서 줄 바꿈(11-11 사용자). */}
               이미 보낸 의뢰에는 그대로 남고,
-              <br />새 의뢰에서만 고를 수 없게 돼요.
+              <br />새 의뢰에서만 고를 수 없게 됩니다.
             </Modal.Body>
             <Modal.Footer className="flex gap-[8px]">
               <Button

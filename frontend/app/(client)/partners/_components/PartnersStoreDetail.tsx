@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -44,7 +45,7 @@ export function PartnersStoreDetail({
     return (
       <Center>
         <p className="text-[15px] font-semibold text-gray-700">
-          매장을 찾을 수 없어요.
+          매장을 찾을 수 없습니다.
         </p>
         <Link
           href="/partners"
@@ -124,29 +125,31 @@ export function PartnersStoreInfo({
         {images.length > 1 && (
           <div className="flex gap-[6px] overflow-x-auto pb-[2px]">
             {images.map((url, i) => (
-              <button
+              <Button
                 key={url}
-                type="button"
+                variant="ghost"
+                isIconOnly
                 aria-label={`${i + 1}번째 사진`}
-                title={
-                  store.images?.find((p) => p.url === url)?.memo || undefined
-                }
-                onClick={() => setPhoto(i)}
+                onPress={() => setPhoto(i)}
                 className={cn(
-                  "relative size-[64px] shrink-0 overflow-hidden rounded-[12px] border-2",
+                  "relative size-[64px] shrink-0 transform-none overflow-hidden rounded-[12px] border-2 bg-transparent",
                   i === photo
                     ? "border-primary"
                     : "border-transparent opacity-70 hover:opacity-100",
                 )}
               >
+                {/* HeroUI Button 은 title 을 넘기지 않아 사진에 단다(사진이 버튼을 꽉 채움). */}
                 <MediaImage
                   src={mediaSrc(url)}
                   alt=""
+                  title={
+                    store.images?.find((p) => p.url === url)?.memo || undefined
+                  }
                   fill
                   sizes="64px"
                   className="object-cover"
                 />
-              </button>
+              </Button>
             ))}
           </div>
         )}

@@ -161,7 +161,7 @@ export function RecruitBoardView() {
               </>
             ) : (
               <p className="py-[24px] text-center text-sm text-disabled">
-                모집 중인 콜라보가 없어요.
+                모집 중인 콜라보 없음
               </p>
             )}
           </AdminPanel>

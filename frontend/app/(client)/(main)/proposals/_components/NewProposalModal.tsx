@@ -15,13 +15,14 @@ const ACTION_CLASS =
 const COPY = {
   create: {
     heading: "새 기획안 만들기",
-    description: "기획안 이름을 정해 주세요. 이름은 나중에도 바꿀 수 있어요.",
+    description:
+      "기획안 이름을 정해 주시기 바랍니다. 이름은 나중에도 바꿀 수 있습니다.",
     submit: "만들기",
     pending: "만드는 중...",
   },
   rename: {
     heading: "기획안명 수정",
-    description: "바꿀 기획안 이름을 입력해 주세요.",
+    description: "바꿀 기획안 이름을 입력해 주시기 바랍니다.",
     submit: "저장",
     pending: "저장 중...",
   },

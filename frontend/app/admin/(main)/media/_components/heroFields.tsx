@@ -76,7 +76,7 @@ export function HeroSelect({
   onChange,
   onBlur,
   options,
-  placeholder = "선택해 주세요",
+  placeholder = "선택",
   emptyLabel = "미설정",
   allowEmpty = true,
   isDisabled,
@@ -185,7 +185,7 @@ export function HeroCombo({
         <ListBox
           renderEmptyState={() => (
             <p className="px-[12px] py-[8px] text-sm text-disabled">
-              목록에 없으면 그대로 입력하세요.
+              목록에 없으면 그대로 입력하시기 바랍니다.
             </p>
           )}
         >

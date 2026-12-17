@@ -58,17 +58,17 @@ export function StartGate({ agreed }: { agreed: boolean }) {
           <div className="min-w-0">
             <h2 className="text-[16px] font-bold break-keep text-gray-900 sm:text-[18px]">
               {pending
-                ? "매장 연결을 요청했어요"
+                ? "매장 연결 요청 완료"
                 : agreed
-                  ? "매장을 연결하면 콜라보에 참여할 수 있어요"
-                  : "협약서를 작성하면 콜라보에 참여할 수 있어요"}
+                  ? "매장 연결 후 콜라보 참여 가능"
+                  : "협약서 작성 후 콜라보 참여 가능"}
             </h2>
             <p className="mt-[4px] text-[13px] leading-[1.6] break-keep text-gray-500 sm:text-[14px]">
               {pending
-                ? `${pending.storeName ?? "요청한 매장"}에 연결을 요청했어요. 담당자가 확인하면 연결돼요.`
+                ? `${pending.storeName ?? "요청한 매장"}에 연결을 요청했습니다. 담당자가 확인하면 연결됩니다.`
                 : agreed
-                  ? "매장 ID가 있으면 연결을 요청해 주세요. 처음 등록하는 매장이면 아래 회원 고유번호를 담당자에게 알려 주세요."
-                  : "협약서를 작성하면 매장을 연결할 수 있어요."}
+                  ? "매장 ID가 있으면 연결을 요청해 주시기 바랍니다. 처음 등록하는 매장이면 아래 회원 고유번호를 담당자에게 알려 주시기 바랍니다."
+                  : "협약서를 작성하면 매장을 연결할 수 있습니다."}
             </p>
             {code && !pending && (
               <p className="mt-[10px] inline-flex items-center gap-[8px] rounded-[12px] bg-gray-50 px-[12px] py-[6px] text-[13px] text-gray-600">
@@ -117,8 +117,8 @@ export function StartGate({ agreed }: { agreed: boolean }) {
               <MaskIcon src="/icons/face-sleep.svg" className="size-[26px]" />
             }
           >
-            <b className="text-gray-700">지금 모집 중인 콜라보가 없어요.</b>새
-            모집이 열리면 알려 드려요.
+            <b className="text-gray-700">지금 모집 중인 콜라보 없음</b>새
+            모집이 열리면 알려 드립니다.
             <KakaoChannelAdd className="mt-[2px]" />
           </EmptyBox>
         )}
@@ -164,20 +164,20 @@ function GateModal({
             </span>
             <Modal.Heading className="text-[17px] font-bold break-keep text-gray-900">
               {agreed
-                ? "매장이 연결되면 볼 수 있어요"
-                : "협약서를 작성해야 볼 수 있어요"}
+                ? "매장 연결 후 확인 가능"
+                : "협약서 작성 후 확인 가능"}
             </Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <p className="text-[14px] leading-[1.6] break-keep text-gray-600">
               {agreed
-                ? "매장을 연결하면 콜라보 내용을 보고 신청할 수 있어요. 매장 ID가 있으면 연결을 요청해 주세요."
-                : "콜라보 내용을 보고 신청하려면 협약서를 작성해 주세요. 사업자등록증도 올려 주세요."}
+                ? "매장을 연결하면 콜라보 내용을 보고 신청할 수 있습니다. 매장 ID가 있으면 연결을 요청해 주시기 바랍니다."
+                : "콜라보 내용을 보고 신청하려면 협약서를 작성해 주시기 바랍니다. 사업자등록증도 올려 주시기 바랍니다."}
             </p>
             {agreed && code && (
               <p className="mt-[12px] rounded-[14px] bg-gray-50 px-[14px] py-[10px] text-[13px] text-gray-600">
                 처음 등록하는 매장이면 담당자에게 회원 고유번호{" "}
-                <b className="font-bold text-gray-900">{code}</b>를 알려 주세요.
+                <b className="font-bold text-gray-900">{code}</b>를 알려 주시기 바랍니다.
               </p>
             )}
           </Modal.Body>

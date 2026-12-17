@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal } from "@heroui/react";
+import { Button, Modal } from "@heroui/react";
 import { MapIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -49,14 +49,14 @@ export function PackageMembers({
               {p.name}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setOpened(p)}
-            className="flex h-[30px] shrink-0 items-center justify-center gap-[5px] rounded-[12px] border border-primary-200 bg-surface px-[12px] text-[12px] font-semibold text-primary hover:bg-primary-100"
+          <Button
+            variant="ghost"
+            onPress={() => setOpened(p)}
+            className="flex h-[30px] shrink-0 items-center justify-center gap-[5px] rounded-[12px] border border-primary-200 bg-surface px-[12px] text-[12px] font-semibold text-primary transform-none hover:bg-primary-100 [&_svg]:m-0"
           >
             <MapIcon className="size-[14px]" aria-hidden />
             지도로 같이 보기
-          </button>
+          </Button>
         </div>
       ))}
       {opened && (
@@ -231,7 +231,7 @@ function PackageMap({
         <p className="absolute inset-0 flex items-center justify-center text-[13px] text-tone-6c757d">
           {status === "loading"
             ? "지도를 불러오는 중…"
-            : "지도를 불러오지 못했어요."}
+            : "지도를 불러오지 못했습니다."}
         </p>
       )}
     </div>

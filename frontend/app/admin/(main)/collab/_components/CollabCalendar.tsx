@@ -378,7 +378,7 @@ export function CollabCalendar({ today }: { today: string }) {
       </div>
 
       {data && inMonth.length === 0 && (
-        <p className="text-sm text-disabled">이 달에는 콜라보 일정이 없어요.</p>
+        <p className="text-sm text-disabled">이 달 콜라보 일정 없음</p>
       )}
     </AdminPanel>
   );

@@ -23,12 +23,14 @@ import {
 } from "@/components/common/PageTour";
 import { SpinningSymbol } from "@/components/common/SpinningSymbol";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { AiSearchBox } from "./AiSearchBox";
 import { HomeChat } from "./HomeChat";
 import { MIXIE_TAB_STEP_ID } from "./MobileTabBar";
 import { ModeToggle, type Mode } from "./ModeToggle";
+import { HomeHero } from "./next/HomeHero";
 import { NewChatButton } from "./NewChatButton";
 import { useMixieChat } from "./useMixieChat";
 
@@ -96,13 +98,13 @@ const MODE_LABEL: Record<Mode, string> = {
 };
 
 const TITLE: Record<Mode, string> = {
-  ai: "무엇을 도와드릴까요?",
-  search: "어디에 광고하고 싶으세요?",
+  ai: "어떤 도움이 필요하십니까?",
+  search: "어디에 광고하고 싶으십니까?",
 };
 
 const SUBTITLE: Record<Mode, string> = {
-  ai: "옥외광고, AI 믹시에게 물어보세요",
-  search: "원하는 옥외광고 매체를 검색해 보세요",
+  ai: "옥외광고, AI 믹시에게 질문",
+  search: "원하는 옥외광고 매체 검색",
 };
 
 // 대시보드 온보딩 — AI로 묻기 → 패널에서 이어 묻기 → 검색으로 매체 찾기.
@@ -112,7 +114,7 @@ const TOUR_STEPS: TourStep[] = [
     id: "input",
     target: "home-input",
     title: "AI 믹시에게 물어보기",
-    body: "지역·예산·타겟을 입력하면 믹시가 매체를 추천해 줘요.",
+    body: "지역·예산·타겟을 입력하면 믹시가 매체를 추천해 줍니다.",
     radius: 33,
   },
   {
@@ -122,7 +124,7 @@ const TOUR_STEPS: TourStep[] = [
     target: ["mixie-panel", "mixie-panel-demo"],
     targetAll: true,
     title: "어디서든 이어서 대화",
-    body: "AI 믹시 패널에서 다른 화면을 보면서도 대화를 이어가요.",
+    body: "AI 믹시 패널에서 다른 화면을 보면서도 대화를 이어갑니다.",
     radius: 22,
   },
   {
@@ -130,7 +132,7 @@ const TOUR_STEPS: TourStep[] = [
     id: "search",
     target: "mode-toggle",
     title: "검색으로 바로 찾기",
-    body: "검색으로 바꿔 입력하면 매체 찾기에서 결과를 보여 줘요.",
+    body: "검색으로 바꿔 입력하면 매체 찾기에서 결과를 보여 줍니다.",
     radius: 23,
   },
 ];
@@ -143,7 +145,7 @@ const MOBILE_TOUR_STEPS: TourStep[] = [
     id: MIXIE_TAB_STEP_ID,
     target: MIXIE_TAB_STEP_ID,
     title: "AI 믹시 버튼",
-    body: "아래 가운데 AI 믹시를 누르면 어느 화면에서든 채팅이 열려요.",
+    body: "아래 가운데 AI 믹시를 누르면 어느 화면에서든 채팅이 열립니다.",
     // 곡률은 칸(20px) + 여백(6px).
     radius: 26,
   },
@@ -153,7 +155,7 @@ const MOBILE_TOUR_STEPS: TourStep[] = [
     // 72px) 바로 아래에 겹쳐 띄운다.
     target: "mixie-panel-demo",
     targetAll: false,
-    mobileBody: "어느 화면에서든 아래에서 올라오는 창으로 대화를 이어가요.",
+    mobileBody: "어느 화면에서든 아래에서 올라오는 창으로 대화를 이어갑니다.",
     radius: 20,
     overlayCardTop: 84,
   },
@@ -248,6 +250,21 @@ export function HomeContent({ chatActive = false }: { chatActive?: boolean }) {
     chatActive &&
     chat.messages.length === 0 &&
     (!hydrated || !chat.restored);
+
+  // 새 UI — 대화 전 첫 화면만 새로 그린다(대화 · 불러오는 중 화면은 지금 UI와 같다).
+  const ui = useUiMode();
+  if (ui === "next" && !hasConversation && !restoringChat)
+    return (
+      <HomeHero
+        mode={mode}
+        onModeChange={setMode}
+        query={query}
+        onQueryChange={setQuery}
+        onAiSubmit={(text) => chat.submit(text, { allowShort: true })}
+        suggestions={SUGGESTIONS}
+        searchSuggestions={SEARCH_SUGGESTIONS.flatMap((g) => g.items)}
+      />
+    );
 
   return (
     // 첫 화면은 화면 높이를 꽉 채우고, 그 아래로 대시보드 콘텐츠가 이어진다(스크롤해서 본다).

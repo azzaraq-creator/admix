@@ -80,6 +80,9 @@ export function CollabRequestCreateView() {
     preferred: [],
     startDate: "",
     endDate: "",
+    // 매장 수는 비워 두고 시작한다 — 미리 채우면 적지 않았는데 모집 일정 칸이 적은 것으로 보인다.
+    targetStores: 0,
+    minStores: 0,
   }));
 
   const [mode, setMode] = useState<Mode>("member");
@@ -103,15 +106,15 @@ export function CollabRequestCreateView() {
   const errorsNow = (): Partial<Record<"advertiser" | "brand", string>> => {
     if (isGuest)
       return {
-        ...(company ? {} : { advertiser: "광고주를 적어 주세요." }),
-        ...(brandName ? {} : { brand: "브랜드를 적어 주세요." }),
+        ...(company ? {} : { advertiser: "광고주를 적어 주시기 바랍니다." }),
+        ...(brandName ? {} : { brand: "브랜드를 적어 주시기 바랍니다." }),
       };
-    if (!member) return { advertiser: "광고주 회원을 골라 주세요." };
+    if (!member) return { advertiser: "광고주 회원을 골라 주시기 바랍니다." };
     if (brandName) return {};
     return {
       brand: member.brands.length
-        ? "브랜드를 골라 주세요."
-        : "이 회원은 등록한 브랜드가 없어요.",
+        ? "브랜드를 골라 주시기 바랍니다."
+        : "이 회원은 등록한 브랜드가 없습니다.",
     };
   };
   const errors = checked ? errorsNow() : {};
@@ -138,10 +141,10 @@ export function CollabRequestCreateView() {
       try {
         await upload.mutateAsync({ id: out.id, file: planFile });
       } catch (err) {
-        error("첨부 파일을 올리지 못했어요", extractApiError(err));
+        error("첨부 파일 올리기 실패", extractApiError(err));
       }
     }
-    success("의뢰서를 올렸어요.", `${out.code} · 이어서 기획안을 만들 수 있어요.`);
+    success("의뢰서 올리기 완료", `${out.code} · 이어서 기획안을 만들 수 있습니다.`);
     return out.id;
   };
 
@@ -249,17 +252,21 @@ export function CollabRequestCreateView() {
         contactSource: isGuest ? null : contactOf(member?.brands.find((b) => b.id === brandId)),
         // 가입 안 한 광고주는 등록한 브랜드가 없다 — "브랜드 담당자와 같아요"를 숨긴다.
         sameContact: !isGuest,
+        summaryRows: [
+          ["광고주", company],
+          ["브랜드", brandName],
+        ],
         // 누구 의뢰인지 한눈에 — 안내 한 줄 + 이름표와 값을 줄 맞춘 회색 상자(11-27 사용자 "좀 더 보기 쉽게, 간결하게").
         // 매장 모집 시작 확인 창과 같은 어드민 확인 창 · 같은 모양(같은 날 "UI가 좀 틀어진 거 같은데").
         confirm: (title) =>
           confirm({
-            title: "의뢰서를 올릴까요?",
+            title: "의뢰서를 올리시겠습니까?",
             description: (
               <span className="flex flex-col gap-[12px]">
                 <span>
                   {isGuest
-                    ? "가입 안 한 광고주라 확정은 admix가 대신 해요."
-                    : "광고주 화면에도 보여요."}
+                    ? "가입 안 한 광고주라 확정은 admix가 대신 합니다."
+                    : "광고주 화면에도 보입니다."}
                 </span>
                 <span className="grid grid-cols-[auto_1fr] items-baseline gap-x-[16px] gap-y-[8px] rounded-[10px] bg-gray-50 px-[14px] py-[12px] whitespace-normal">
                   {[
@@ -307,7 +314,7 @@ function MemberBrandSelect({
   return (
     <Select
       aria-label="브랜드"
-      placeholder="브랜드를 골라 주세요"
+      placeholder="브랜드 선택"
       isDisabled={!member || !brands.length}
       isInvalid={invalid}
       selectedKey={picked ? picked.id : null}
@@ -320,9 +327,9 @@ function MemberBrandSelect({
               <span className="text-gray-400">
                 {member
                   ? brands.length
-                    ? "브랜드를 골라 주세요"
-                    : "등록한 브랜드가 없어요"
-                  : "광고주 회원을 먼저 골라 주세요"}
+                    ? "브랜드 선택"
+                    : "등록한 브랜드 없음"
+                  : "광고주 회원 먼저 선택"}
               </span>
             ) : (
               <span className="flex min-w-0 items-center gap-[8px]">
@@ -430,7 +437,7 @@ function AdvertiserPicker({
         <ListBox
           renderEmptyState={() => (
             <p className="px-[12px] py-[8px] text-[13px] text-gray-500">
-              {list.isFetching ? "찾는 중이에요." : "찾는 광고주가 없어요."}
+              {list.isFetching ? "찾는 중" : "찾는 광고주 없음"}
             </p>
           )}
         >

@@ -19,9 +19,9 @@ type Item = AdminStoreCollabs["items"][number];
 type View = "joined" | "passed" | "silent";
 
 const VIEWS: { key: View; label: string; empty: string }[] = [
-  { key: "joined", label: "참여", empty: "확정까지 된 콜라보가 없어요." },
-  { key: "passed", label: "미참여", empty: "미참여로 답한 콜라보가 없어요." },
-  { key: "silent", label: "무응답", empty: "무응답으로 끝난 콜라보가 없어요." },
+  { key: "joined", label: "참여", empty: "확정까지 된 콜라보 없음" },
+  { key: "passed", label: "미참여", empty: "미참여로 답한 콜라보 없음" },
+  { key: "silent", label: "무응답", empty: "무응답으로 끝난 콜라보 없음" },
 ];
 
 function inView(it: Item, view: View): boolean {

@@ -3,6 +3,7 @@
 import { Dropdown, Separator } from "@heroui/react";
 import { Check, ChevronsUpDown } from "lucide-react";
 
+import { NEXT_SOFT_PILL } from "@/app/(client)/(main)/_components/next/navStyles";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import type { AdvertiserBrand } from "@/lib/partners";
@@ -93,22 +94,41 @@ function useOptions() {
  * PC 콜라보 사이드바 — 화면 모드 줄 위에 지금 브랜드(사진 · 이름 · ⇅), 아래에 구분선.
  * 누르면 위로 브랜드 목록이 열린다(접혔을 땐 오른쪽으로). 접히면 사진만 아이콘 열(x=39px)에 남는다.
  */
-export function BrandSwitchButton({ collapsed }: { collapsed: boolean }) {
+export function BrandSwitchButton({
+  collapsed,
+  next = false,
+  className,
+}: {
+  collapsed: boolean;
+  /** 감싼 칸 클래스 — 새 UI는 로고 아래 여백. */
+  className?: string;
+  /** 새 UI 사이드 메뉴(PartnersSideNav) — 프로필 줄과 같은 반투명 흰 알약. 사진 가운데는 아이콘 열(x=34px)에 그대로. */
+  next?: boolean;
+}) {
   const { canSwitch, selected, options, pick } = useOptions();
   if (!canSwitch) return null;
   const label = selected?.name ?? LABEL_ALL;
   return (
-    <div>
+    <div className={className}>
       <Dropdown>
         <Dropdown.Trigger
           aria-label={`브랜드 전환: ${label}`}
           className={cn(
-            "flex h-[40px] w-full items-center gap-[9px] overflow-hidden rounded-[13px] pr-[11px] text-left outline-none transition-[padding,background-color] duration-300 ease-in-out hover:bg-gray-50 data-[focus-visible=true]:ring-2 data-[focus-visible=true]:ring-primary-200",
-            // 사진(22px) 가운데를 화면 모드 아이콘 가운데에 맞춘다 — 펼침 x=32px, 접힘 x=39px.
-            collapsed ? "pl-[11px] sm:pr-0 sm:pl-[18px]" : "pl-[11px]",
+            "flex h-[40px] w-full items-center gap-[9px] overflow-hidden text-left outline-none data-[focus-visible=true]:ring-2 data-[focus-visible=true]:ring-primary-200",
+            next
+              ? cn(NEXT_SOFT_PILL, "h-[36px] gap-[10px] rounded-[10px] pr-[12px] pl-[11px]")
+              : cn(
+                  "rounded-[13px] pr-[11px] transition-[padding,background-color] duration-300 ease-in-out hover:bg-gray-50",
+                  // 사진(22px) 가운데를 화면 모드 아이콘 가운데에 맞춘다 — 펼침 x=32px, 접힘 x=39px.
+                  collapsed ? "pl-[11px] sm:pr-0 sm:pl-[18px]" : "pl-[11px]",
+                ),
           )}
         >
-          <Mark brand={selected} className="size-[22px] rounded-[7px]" />
+          {/* 새 UI 판은 옅은 흰 유리라 "모든 브랜드" 표시 바탕을 한 단계 진하게. */}
+          <Mark
+            brand={selected}
+            className={cn("size-[22px] rounded-[7px]", next && !selected && "bg-gray-200 text-gray-600 dark:bg-white/[0.12]")}
+          />
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-900",
@@ -123,7 +143,7 @@ export function BrandSwitchButton({ collapsed }: { collapsed: boolean }) {
           />
         </Dropdown.Trigger>
         <Dropdown.Popover
-          placement={collapsed ? "right bottom" : "top start"}
+          placement={next ? (collapsed ? "right top" : "bottom start") : collapsed ? "right bottom" : "top start"}
           className="max-w-[260px] min-w-[200px]"
         >
           <Dropdown.Menu aria-label="브랜드 전환" onAction={(key) => pick(String(key))}>
@@ -139,8 +159,8 @@ export function BrandSwitchButton({ collapsed }: { collapsed: boolean }) {
           </Dropdown.Menu>
         </Dropdown.Popover>
       </Dropdown>
-      {/* 브랜드 전환과 화면 모드 사이 구분선(알림 아래 구분선과 같은 모양). */}
-      <hr className="mx-[6px] my-[14px] border-t border-gray-200" />
+      {/* 브랜드 전환과 화면 모드 사이 구분선(알림 아래 구분선과 같은 모양). 새 UI는 로고 아래라 선 없음. */}
+      {!next && <hr className="mx-[6px] my-[14px] border-t border-gray-200" />}
     </div>
   );
 }

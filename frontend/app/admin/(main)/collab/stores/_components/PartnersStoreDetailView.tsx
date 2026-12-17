@@ -184,7 +184,7 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
             )}
           </MetaItem>
           <MetaItem label="매체 찾기">
-            {store.mediaId ?? <span className="text-disabled">안 보여요</span>}
+            {store.mediaId ?? <span className="text-disabled">안 보임</span>}
           </MetaItem>
           <MetaItem label="등록일시">{dotDateTime(store.createdAt)}</MetaItem>
           <MetaItem label="마지막 수정">
@@ -198,7 +198,7 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>
-              제휴사가 보낸 처리 전 수정 요청이 {store.requestsPending}건 있어요
+              제휴사가 보낸 처리 전 수정 요청 {store.requestsPending}건
             </Alert.Title>
           </Alert.Content>
           <Link
@@ -281,7 +281,7 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
               </p>
             </div>
           ) : (
-            <p className="text-sm text-disabled">아직 주소를 넣지 않았어요.</p>
+            <p className="text-sm text-disabled">주소 없음</p>
           )}
           {/* 매체 찾기와 같은 콜라보 핀 + 매장명. 보기만 한다. */}
           {located ? (
@@ -296,9 +296,9 @@ function StoreDetail({ id, store }: { id: string; store: AdminPartnersStore }) {
             <Alert status="danger">
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>위치를 못 찾았어요</Alert.Title>
+                <Alert.Title>위치 찾기 실패</Alert.Title>
                 <Alert.Description>
-                  매체 찾기 지도에 안 보여요. 수정에서 주소를 다시 골라 주세요.
+                  매체 찾기 지도에 안 보입니다. 수정에서 주소를 다시 골라 주시기 바랍니다.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
@@ -378,9 +378,9 @@ function MemoNote({ store }: { store: AdminPartnersStore }) {
         payload: { admin_memo: draft.trim() || null },
       });
       setDraft(null);
-      success("관리자 메모를 저장했어요.");
+      success("관리자 메모 저장 완료");
     } catch (e) {
-      error(extractApiError(e, "메모를 저장하지 못했어요."));
+      error(extractApiError(e, "메모 저장 실패"));
     }
   };
 
@@ -443,7 +443,7 @@ function MemoNote({ store }: { store: AdminPartnersStore }) {
         <p className="text-sm leading-[22px] text-[#8a7420]">-</p>
       )}
       <p className="mt-auto pt-[4px] text-xs text-[#8a7420]">
-        관리자에게만 보여요
+        관리자에게만 보임
       </p>
     </aside>
   );
@@ -552,7 +552,7 @@ function ScopeField({ scope }: { scope: AdminPartnersStore["scope"] }) {
           })}
         </div>
       ) : (
-        <span className="text-sm text-disabled">고른 범위가 없어요</span>
+        <span className="text-sm text-disabled">고른 범위 없음</span>
       )}
     </div>
   );
@@ -668,7 +668,7 @@ function PhotosSection({
           ))}
         </Tabs>
       ) : (
-        <p className="text-sm text-disabled">올린 사진이 없어요.</p>
+        <p className="text-sm text-disabled">올린 사진 없음</p>
       )}
       <StoreGalleryModal
         images={shown.map((p) => p.url)}
@@ -780,7 +780,7 @@ function GradeSection({
           </span>
           {store.collabFee == null && (
             <span className="text-xs text-disabled">
-              금액을 비워 둬서 광고주에게 이렇게 보여요
+              금액을 비워 둬서 광고주에게 이렇게 보임
             </span>
           )}
         </div>

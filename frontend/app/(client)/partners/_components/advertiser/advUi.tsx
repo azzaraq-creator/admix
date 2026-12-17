@@ -248,7 +248,7 @@ export function ConfirmModal({
             {children}
             {example && (
               <small className="text-[12px] text-gray-400">
-                예시 화면 — 이 탭에만 기록되고 실제 발행 · 결제 · 전송은 없어요.
+                예시 화면 — 이 탭에만 기록되고 실제 발행 · 결제 · 전송은 없습니다.
               </small>
             )}
           </Modal.Body>
@@ -298,7 +298,7 @@ export function useNewRequestStart() {
     <ConfirmModal
       isOpen={needBrand}
       onOpenChange={setNeedBrand}
-      title="브랜드를 먼저 등록해 주세요"
+      title="브랜드를 먼저 등록해 주시기 바랍니다"
       confirmLabel="브랜드 등록하기"
       example={false}
       onConfirm={() => {
@@ -306,7 +306,7 @@ export function useNewRequestStart() {
         router.push(ADV_BRANDS_NEW_HREF);
       }}
     >
-      <p>콜라보는 등록한 브랜드로 의뢰해요. 내 브랜드에서 브랜드를 등록하면 바로 의뢰할 수 있어요.</p>
+      <p>콜라보는 등록한 브랜드로 의뢰합니다. 내 브랜드에서 브랜드를 등록하면 바로 의뢰할 수 있습니다.</p>
     </ConfirmModal>
   );
   return { start, dialog };

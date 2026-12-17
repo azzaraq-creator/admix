@@ -377,7 +377,7 @@ function PreviewModal({
               광고주에게 보이는 화면
             </Modal.Heading>
             <p className="text-[12px] break-keep text-gray-500">
-              admix 홈 매체 찾기 목록에 이 카드로 보여요.
+              admix 홈 매체 찾기 목록에 이 카드로 보입니다.
             </p>
           </Modal.Header>
           <Modal.Body>
@@ -429,7 +429,7 @@ function LocationCard({
         />
       ) : (
         <p className="flex min-h-[140px] flex-1 items-center justify-center rounded-[18px] bg-gray-50 px-[16px] text-center text-[13px] break-keep text-gray-400 max-sm:min-h-[120px] max-sm:text-[12px]">
-          주소로 위치를 찾으면 여기에 보여요.
+          주소로 위치를 찾으면 여기에 보입니다.
         </p>
       )}
     </PanelCard>
@@ -540,7 +540,7 @@ function ProfileCard({
   const hiddenReason =
     store.mediaId || store.status === "hidden"
       ? null
-      : "주소로 위치를 찾지 못했어요. 주소 줄을 눌러 바른 주소를 알려 주세요.";
+      : "주소로 위치를 찾지 못했습니다. 주소 줄을 눌러 바른 주소를 알려 주시기 바랍니다.";
 
   return (
     <PanelCard
@@ -552,7 +552,7 @@ function ProfileCard({
         description={
           bizStatus === "provisional" ? (
             <span className="text-amber-700 dark:text-warning">
-              지금은 임시 승인이에요. 사업자등록증을 꼭 올려 주세요.{" "}
+              지금은 임시 승인입니다. 사업자등록증을 꼭 올려 주시기 바랍니다.{" "}
               <Link
                 href="/partners/profile"
                 className="font-semibold whitespace-nowrap underline underline-offset-2"
@@ -574,7 +574,7 @@ function ProfileCard({
             src="/icons/info.svg"
             className="mt-[2px] size-[13px] shrink-0"
           />
-          매체 찾기에 안 보여요. {hiddenReason}
+          매체 찾기에 안 보입니다. {hiddenReason}
         </p>
       )}
       <ul className="-mx-[8px] flex flex-col">
@@ -585,11 +585,12 @@ function ProfileCard({
           return (
             <li key={r.field}>
               {/* 줄 전체가 버튼 — 누르면 그 항목 수정 요청. 모바일은 이름 위(12px) · 값 아래(13px)(11-08 사용자). */}
-              <button
-                type="button"
-                onClick={() => onRequest(r.field)}
+              {/* HeroUI 아이콘 여백 · 가운데 맞춤은 :where 로 되돌린다 — 아이콘에 단 mt-[1px] 이 이기게. */}
+              <Button
+                variant="ghost"
+                onPress={() => onRequest(r.field)}
                 aria-label={`${label} 수정 요청${pending ? " (확인 중)" : ""}`}
-                className="group flex w-full items-start gap-[10px] rounded-[12px] px-[8px] py-[9px] text-left text-[14px] leading-[20px] outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-primary max-sm:gap-[8px]"
+                className="group flex h-auto w-full transform-none items-start justify-start gap-[10px] rounded-[12px] bg-transparent px-[8px] py-[9px] text-left text-[14px] leading-[20px] [font-weight:inherit] whitespace-normal text-inherit outline-none transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-primary max-sm:gap-[8px] [:where(&)_svg]:m-0 [:where(&)_svg]:self-auto"
               >
                 <SquareCheck
                   on={filled}
@@ -604,7 +605,7 @@ function ProfileCard({
                     {filled ? (
                       <span className="text-gray-900">{r.value}</span>
                     ) : (
-                      <span className="text-gray-400">비어 있어요</span>
+                      <span className="text-gray-400">비어 있음</span>
                     )}
                   </span>
                 </span>
@@ -618,7 +619,7 @@ function ProfileCard({
                     <ChevronRight className="size-[14px]" />
                   </span>
                 )}
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -627,7 +628,7 @@ function ProfileCard({
       {/* 추가 요청 · 문의 — 옆 카드가 더 길면 카드 맨 아래에 붙는다(mt-auto). */}
       <div className="mt-auto flex items-center justify-between gap-[12px] rounded-[14px] bg-gray-50 py-[10px] pr-[10px] pl-[14px]">
         <p className="min-w-0 text-[13px] leading-[19px] break-keep text-gray-500 max-sm:text-[12px] max-sm:leading-[18px]">
-          위에 없는 것도 요청하거나 물어볼 수 있어요.
+          위에 없는 것도 요청하거나 물어볼 수 있습니다.
         </p>
         <Button
           size="sm"
@@ -655,9 +656,9 @@ function StoreIdBlock({ store }: { store: PartnersStore }) {
   const copy = async () => {
     try {
       await copyText(code);
-      success("매장 ID를 복사했어요.", code);
+      success("매장 ID 복사 완료", code);
     } catch {
-      error("복사하지 못했어요.", code);
+      error("복사하지 못했습니다.", code);
     }
   };
   return (
@@ -799,13 +800,13 @@ function PhotoAlbum({
               <ul className="grid grid-cols-3 gap-[6px]">
                 {shown.map((p) => (
                   <li key={p.url}>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
                       aria-label={`${PHOTO_KIND_LABEL[p.kind]} 사진${p.cover ? "(대표)" : ""} 크게 보기`}
-                      onClick={() =>
+                      onPress={() =>
                         onOpen(Math.max(0, store.imageUrls.indexOf(p.url)))
                       }
-                      className="group relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-[10px] bg-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 max-sm:rounded-[8px]"
+                      className="group relative block aspect-[4/3] h-auto w-full cursor-zoom-in transform-none overflow-hidden rounded-[10px] bg-gray-100 px-0 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 max-sm:rounded-[8px] [&_svg]:m-0"
                     >
                       <MediaImage
                         src={mediaSrc(p.url)}
@@ -823,7 +824,7 @@ function PhotoAlbum({
                           {kind === "all" ? PHOTO_KIND_LABEL[p.kind] : "대표"}
                         </span>
                       )}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -833,7 +834,7 @@ function PhotoAlbum({
       ) : (
         <p className="flex min-h-[140px] items-center justify-center rounded-[18px] bg-gray-50 px-[16px] text-center text-[13px] break-keep text-gray-400">
           {/* 11-25 사용자 "아직 사진이 없어요. 문구 없애줘" — 빈 칸이라 없다는 말은 빼고 안내만. */}
-          담당자가 매장을 방문하면 올려 드려요.
+          담당자가 매장을 방문하면 올려 드립니다.
         </p>
       )}
     </PanelCard>
@@ -880,8 +881,8 @@ function HistoryCard({
         </ul>
       ) : (
         <p className="rounded-[14px] bg-gray-50 px-[14px] py-[12px] text-[13px] break-keep text-gray-400">
-          아직 수정 기록이 없어요. 우리 매장 정보에서 바꿀 줄을 눌러 요청해
-          보세요.
+          아직 수정 기록이 없습니다. 우리 매장 정보에서 바꿀 줄을 눌러
+          요청하시기 바랍니다.
         </p>
       )}
     </PanelCard>
@@ -1097,14 +1098,14 @@ function RequestModal({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (field === "hours" && hoursIncomplete(hours)) {
-      setError("여는 시간과 닫는 시간을 모두 넣어 주세요.");
+      setError("여는 시간과 닫는 시간을 모두 넣어 주시기 바랍니다.");
       return;
     }
     if (empty) {
       setError(
         field === "address"
-          ? "주소를 검색해 주세요."
-          : `${label}을 적어 주세요.`,
+          ? "주소를 검색해 주시기 바랍니다."
+          : `${label}을 적어 주시기 바랍니다.`,
       );
       return;
     }
@@ -1114,13 +1115,13 @@ function RequestModal({
       {
         onSuccess: () => {
           success(
-            "수정 요청을 보냈어요.",
-            "담당자가 확인하고 반영해 드려요. 결과는 수정 기록에서 볼 수 있어요.",
+            "수정 요청 완료",
+            "담당자가 확인하고 반영해 드립니다. 결과는 수정 기록에서 볼 수 있습니다.",
           );
           onOpenChange(false);
         },
         onError: (err) =>
-          toastError(extractApiError(err, "요청을 보내지 못했어요.")),
+          toastError(extractApiError(err, "요청을 보내지 못했습니다.")),
       },
     );
   };
@@ -1144,14 +1145,14 @@ function RequestModal({
               <Modal.Body className="flex flex-col gap-[16px]">
                 {pending && (
                   <p className="rounded-[12px] bg-amber-50 px-[12px] py-[9px] text-[12px] leading-[18px] break-keep text-amber-800 dark:bg-warning-bg dark:text-warning">
-                    확인 중인 요청이 있어요. 다시 보내면 그 요청이 이 값으로
-                    바뀌어요.
+                    확인 중인 요청이 있습니다. 다시 보내면 그 요청이 이 값으로
+                    바뀝니다.
                   </p>
                 )}
                 <div className="flex flex-col gap-[6px]">
                   <span className={FIELD_LABEL}>현재 내용</span>
                   <p className="rounded-[12px] bg-gray-50 px-[12px] py-[10px] text-[13px] leading-[1.6] break-keep text-gray-600">
-                    {now ?? <span className="text-gray-400">비어 있어요</span>}
+                    {now ?? <span className="text-gray-400">비어 있음</span>}
                   </p>
                 </div>
 
@@ -1165,7 +1166,7 @@ function RequestModal({
                           fullWidth
                           readOnly
                           aria-label="주소"
-                          placeholder="주소를 검색해 주세요"
+                          placeholder="주소 검색"
                           value={address.address}
                           onClick={() => setSearchOpen(true)}
                           onKeyDown={(e) => {
@@ -1224,8 +1225,8 @@ function RequestModal({
                       </div>
                       {legacyHours && !pending && (
                         <p className="text-[12px] break-keep text-gray-400">
-                          지금 적힌 운영 시간을 입력칸으로 옮기지 못했어요. 새로
-                          넣어 주세요.
+                          지금 적힌 운영 시간을 입력칸으로 옮기지 못했습니다. 새로
+                          넣어 주시기 바랍니다.
                         </p>
                       )}
                     </div>
@@ -1265,7 +1266,7 @@ function RequestModal({
                   )}
                   {!required && (
                     <p className="text-[12px] break-keep text-gray-400">
-                      비워서 보내면 이 항목을 지워 달라는 요청이 돼요.
+                      비워서 보내면 이 항목을 지워 달라는 요청이 됩니다.
                     </p>
                   )}
                   {error && (
@@ -1351,13 +1352,13 @@ function InquiryModal({
       {
         onSuccess: () => {
           success(
-            "요청을 보냈어요.",
-            "담당자가 확인하고 답해 드려요. 답변은 수정 기록에서 볼 수 있어요.",
+            "요청 완료",
+            "담당자가 확인하고 답해 드립니다. 답변은 수정 기록에서 볼 수 있습니다.",
           );
           onOpenChange(false);
         },
         onError: (err) =>
-          toastError(extractApiError(err, "요청을 보내지 못했어요.")),
+          toastError(extractApiError(err, "요청을 보내지 못했습니다.")),
       },
     );
   };
@@ -1385,7 +1386,7 @@ function InquiryModal({
                   variant="secondary"
                   rows={5}
                   autoFocus
-                  placeholder="예) 사진을 새로 찍어 주세요."
+                  placeholder="예) 사진 새로 촬영 요청"
                   className="resize-none"
                 />
               </TextField>
@@ -1443,13 +1444,13 @@ function AddStoreModal({
       {
         onSuccess: () => {
           success(
-            "매장 추가를 요청했어요.",
-            "담당자가 매장을 등록해 연결해 드려요. 진행 상황은 수정 기록에서 볼 수 있어요.",
+            "매장 추가 요청 완료",
+            "담당자가 매장을 등록해 연결해 드립니다. 진행 상황은 수정 기록에서 볼 수 있습니다.",
           );
           onOpenChange(false);
         },
         onError: (err) =>
-          toastError(extractApiError(err, "요청을 보내지 못했어요.")),
+          toastError(extractApiError(err, "요청을 보내지 못했습니다.")),
       },
     );
   };
@@ -1465,7 +1466,7 @@ function AddStoreModal({
                 {STORE_ADD_LABEL} 요청
               </Modal.Heading>
               <p className="text-[13px] leading-[1.6] break-keep text-gray-500">
-                담당자가 매장을 등록해 이 계정에 연결해 드려요.
+                담당자가 매장을 등록해 이 계정에 연결해 드립니다.
               </p>
             </Modal.Header>
             <Modal.Body>

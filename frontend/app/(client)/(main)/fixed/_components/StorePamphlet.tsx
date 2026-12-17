@@ -160,8 +160,8 @@ export function StorePamphletModal({
               />
             ) : isError ? (
               <p className="px-[24px] py-[72px] text-center text-[14px] font-semibold break-keep text-gray-600">
-                지금은 매장 정보를 볼 수 없어요. 비공개로 바뀌었거나 콜라보를
-                쉬는 매장일 수 있어요.
+                지금은 매장 정보를 볼 수 없습니다. 비공개로 바뀌었거나 콜라보를
+                쉬는 매장일 수 있습니다.
               </p>
             ) : (
               <PamphletSkeleton />
@@ -428,16 +428,16 @@ function CoverPanel({
       <div className="mt-auto pt-[28px]">
         <div className="flex flex-col gap-[8px]">
           {location ? (
-            <button
-              type="button"
-              onClick={() => setMapOpen(true)}
-              className="group flex items-start gap-[4px] text-left"
+            <Button
+              variant="ghost"
+              onPress={() => setMapOpen(true)}
+              className="group flex h-auto w-auto transform-none items-start justify-start gap-[4px] rounded-none bg-transparent px-0 text-left [font-weight:inherit] whitespace-normal"
             >
-              <LocationFilledIcon className="mt-[2px] size-[14px] shrink-0 text-gray-500 group-hover:text-gray-900" />
+              <LocationFilledIcon className="m-0 mt-[2px] size-[14px] shrink-0 self-auto text-gray-500 group-hover:text-gray-900" />
               <span className="text-[13px] leading-[18px] break-keep text-gray-700 underline decoration-gray-300 underline-offset-[3px] group-hover:text-gray-900">
                 {address || "지도에서 위치 보기"}
               </span>
-            </button>
+            </Button>
           ) : (
             <div className="flex items-start gap-[4px]">
               <LocationFilledIcon className="mt-[2px] size-[14px] shrink-0 text-gray-500" />
@@ -523,11 +523,11 @@ function PhotoBrowser({ slots }: { slots: PhotoSlot[] }) {
 
       <div className="mt-[12px]">
         {current ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-label={`${current.label ?? "사진"} 크게 보기`}
-            onClick={() => setZoom(Math.min(index, shown.length - 1))}
-            className="group relative block w-full cursor-zoom-in overflow-hidden rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            onPress={() => setZoom(Math.min(index, shown.length - 1))}
+            className="group relative block h-auto w-full transform-none cursor-zoom-in overflow-hidden rounded-[8px] bg-transparent p-0 whitespace-normal outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           >
             <MediaThumbnail
               src={current.url}
@@ -541,7 +541,7 @@ function PhotoBrowser({ slots }: { slots: PhotoSlot[] }) {
                 {current.label}
               </span>
             )}
-          </button>
+          </Button>
         ) : (
           // 사진이 없으면 빈 칸 가운데 안내(12-01 사용자 "매장의 사진이 없을 경우엔 '준비 중입니다.' 텍스트를 남겨줘").
           <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[8px] bg-gray-50 text-[13px] text-gray-400">
@@ -558,13 +558,13 @@ function PhotoBrowser({ slots }: { slots: PhotoSlot[] }) {
             const on = i === Math.min(index, shown.length - 1);
             return (
               <li key={p.url}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   aria-label={`${i + 1}번째 사진`}
                   aria-pressed={on}
-                  onClick={() => setIndex(i)}
+                  onPress={() => setIndex(i)}
                   className={cn(
-                    "block w-full overflow-hidden rounded-[6px] transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                    "block h-auto w-full transform-none overflow-hidden rounded-[6px] bg-transparent p-0 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                     !on && "opacity-50 hover:opacity-100",
                   )}
                 >
@@ -573,7 +573,7 @@ function PhotoBrowser({ slots }: { slots: PhotoSlot[] }) {
                     sizes="(max-width: 1023px) 33vw, 120px"
                     className="aspect-[4/3] w-full"
                   />
-                </button>
+                </Button>
               </li>
             );
           })}

@@ -49,8 +49,8 @@ export function StoreOptionsView() {
       ) : !current ? (
         <AdminPanel>
           <p className="py-[40px] text-center text-sm text-disabled">
-            아직 매장 유형이 없어요. &quot;유형 추가&quot;로 카페 · 식당 같은
-            유형을 만들어 주세요.
+            아직 매장 유형이 없습니다. &quot;유형 추가&quot;로 카페 · 식당 같은
+            유형을 만들어 주시기 바랍니다.
           </p>
         </AdminPanel>
       ) : (
@@ -115,7 +115,7 @@ function TypeEditor({
   const save = async () => {
     if (!name.trim()) {
       await alert({
-        title: "유형 이름을 적어 주세요",
+        title: "유형 이름 입력 필요",
         confirmText: "확인",
       });
       return;
@@ -125,7 +125,7 @@ function TypeEditor({
         id: type.id,
         payload: { name: name.trim() },
       });
-      success("매장 유형을 저장했어요.");
+      success("매장 유형 저장 완료");
     } catch (err) {
       await alert({
         title: "저장 실패",
@@ -137,9 +137,9 @@ function TypeEditor({
 
   const del = async () => {
     const ok = await confirm({
-      title: `'${type.name}' 유형을 지울까요?`,
+      title: `'${type.name}' 유형을 지우시겠습니까?`,
       description: type.storeCount
-        ? `이 유형인 매장 ${type.storeCount}곳은 "미지정"이 돼요.`
+        ? `이 유형인 매장 ${type.storeCount}곳은 "미지정"이 됩니다.`
         : undefined,
       confirmText: "삭제",
     });
@@ -300,7 +300,7 @@ function AddTypeBody({
 
   const submit = async () => {
     if (!name.trim()) {
-      setError("유형 이름을 적어 주세요.");
+      setError("유형 이름을 적어 주시기 바랍니다.");
       return;
     }
     try {

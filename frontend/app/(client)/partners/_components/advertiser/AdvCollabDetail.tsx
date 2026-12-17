@@ -17,7 +17,6 @@ import {
   CalendarClock,
   ChevronDown,
   CircleAlert,
-  CircleX,
   FileText,
   Images,
   Pencil,
@@ -109,11 +108,14 @@ import {
   type Tone,
 } from "@/lib/partnersPreview";
 import { formatPhone } from "@/lib/phone";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import {
   LifeSteps,
   openedHere,
+  StatusTrack,
+  TimelineItem,
 } from "../workspace/CollabDetail";
 import { PanelCard, SectionHead, StatusChip } from "../workspace/workspaceUi";
 import {
@@ -175,26 +177,6 @@ const GROUP_OF: Record<Tab, TabGroup> = {
   documents: "result",
 };
 
-function StatusIcon({ c }: { c: AdvCollab }) {
-  const cls = "size-[22px]";
-  if (c.status === "cancelled") return <CircleX className={cls} />;
-  if (c.status === "requested") return <MaskIcon src="/icons/review.svg" className={cls} />;
-  // admix 기획안이 왔으면(085) 종이비행기(11-18 사용자 "send.svg로"), 옛 보완 요청(예시)은 되돌림 아이콘.
-  if (c.status === "returned")
-    return c.plan ? <MaskIcon src="/icons/proposal-detail/send.svg" className={cls} /> : <RotateCcw className={cls} />;
-  const phase = phaseOf(scheduleOf(c));
-  // 모집을 다시 열었으면(111) 계약 · 입금 아이콘 대신 모집 단계 아이콘(stageOf 와 같다).
-  const pay = stagePaymentOf(c);
-  if (canConfirmProceed(c)) return <MaskIcon src="/icons/ringing.svg" className={cls} />;
-  if (pay === "contract") return <MaskIcon src="/icons/write.svg" className={cls} />;
-  if (pay === "awaiting" || pay === "overdue") return <MaskIcon src="/icons/receipt.svg" className={cls} />;
-  if (phase === "upcoming" || phase === "recruiting") return <MaskIcon src="/icons/megaphone.svg" className={cls} />;
-  if (phase === "review" || phase === "confirming") return <MaskIcon src="/icons/store.svg" className={cls} />;
-  if (phase === "preparing" || phase === "installing") return <MaskIcon src="/icons/box.svg" className={cls} />;
-  if (phase === "running") return <MaskIcon src="/icons/pulse.svg" className={cls} />;
-  return <MaskIcon src="/icons/confetti.svg" className={cls} />;
-}
-
 /**
  * 다시 불러오기 — 의뢰 · 신청 매장(목록), 거래(진행 확정 · 입금), 이 의뢰 계약서를 서버에서 다시 받는다.
  * 받은 값은 useAdvServerSync 가 이 탭 콜라보에 합친다. 예시 콜라보(서버 의뢰 없음)도 누를 수 있다 — 바뀌는 게 없을 뿐.
@@ -215,12 +197,12 @@ function RefreshButton({ requestId }: { requestId?: string }) {
             ]
           : []),
       ]);
-      toast("새로 불러왔어요.", {
+      toast("새로 불러오기 완료", {
         timeout: TOAST_TIMEOUT,
         indicator: <RefreshCw data-slot="toast-default-icon" />,
       });
     } catch {
-      toast("불러오지 못했어요. 잠시 뒤 다시 해 주세요.", {
+      toast("불러오지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.", {
         timeout: TOAST_TIMEOUT,
         indicator: <RefreshCw data-slot="toast-default-icon" className="text-red-400" />,
       });
@@ -295,22 +277,23 @@ function lifeOf(c: AdvCollab) {
   };
 }
 
-/**
- * 지금 상황 카드 아이콘 칸 색(광고주만) — 카드는 흰 바탕(11-12 사용자: 노란 바탕 "이 색깔도 맘에 안 들어", 목록 상황 칸도 흰 칸).
- * 검토 · 입금 대기 같은 노랑(amber) 단계도 노랑 대신 보라로. 보완 요청 · 입금 지연(빨강), 완료(초록), 취소(회색)만 다른 색.
- * 제휴사 상세도 11-30부터 흰 카드(STATUS_TONE 은 아이콘 · 제목 색만).
- */
-const ADV_PANEL_TONE: Record<ReturnType<typeof stageOf>["tone"], { icon: string; title: string }> = {
-  purple: { icon: "bg-primary-50 text-primary-600", title: "text-gray-900" },
-  amber: { icon: "bg-primary-50 text-primary-600", title: "text-gray-900" },
-  blue: { icon: "bg-sky-50 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300", title: "text-gray-900" },
-  green: { icon: "bg-emerald-50 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300", title: "text-gray-900" },
-  gray: { icon: "bg-gray-100 text-gray-500", title: "text-gray-700" },
-  red: { icon: "bg-red-50 text-red-600 dark:bg-red-400/15 dark:text-red-300", title: "text-error" },
+/** 지금 상황 제목 색(광고주만) — 카드는 흰 바탕. 보완 요청 · 입금 지연은 빨강, 취소는 회색. */
+const ADV_PANEL_TONE: Record<ReturnType<typeof stageOf>["tone"], { title: string }> = {
+  purple: { title: "text-gray-900" },
+  amber: { title: "text-gray-900" },
+  blue: { title: "text-gray-900" },
+  green: { title: "text-gray-900" },
+  gray: { title: "text-gray-700" },
+  red: { title: "text-error" },
 };
 
 // 의뢰 검토 중 색은 11-17 사용자가 노랑 → 청록 → 노랑으로 바꿔 보다가 "처음 색깔이 가장 나은 것 같기도" — 원래 보라 그대로.
+/**
+ * 지금 상황 — 새 UI는 제휴사 상세와 같은 모양(카드 틀 없이 화면 폭 그대로 + StatusTrack, 설명은 지금 단계 아래 말풍선),
+ * 지금 UI는 흰 카드 + LifeSteps.
+ */
 function StatusPanel({ c, showSub }: { c: AdvCollab; showSub: boolean }) {
+  const nextUi = useUiMode() === "next";
   const stage = stageOf(c);
   const tone = ADV_PANEL_TONE[stage.tone];
   const todo = todoOf(c);
@@ -326,25 +309,33 @@ function StatusPanel({ c, showSub }: { c: AdvCollab; showSub: boolean }) {
         ? // 마감 날엔 "D-0" 대신 "오늘"(12-01 사용자) — 대시보드 모집 칩(dDay)과 같은 말.
           `마감 ${diffDays(s.recruitEnd, PREVIEW_TODAY) === 0 ? "오늘" : `D-${diffDays(s.recruitEnd, PREVIEW_TODAY)}`}`
         : null;
+  // 기획안이 온 때(returned + 기획안)는 설명 줄을 뺀다 — 아래 띠 · 기획안 탭이 같은 말을 한다.
+  const sub =
+    (showSub || (c.status === "returned" && !c.plan) || c.status === "cancelled") && todo ? todo.text : null;
+  // 새 UI에서 진행 흐름이 있으면 설명은 흐름의 지금 단계 아래 말풍선으로.
+  const subInTrack = nextUi && !!life;
   return (
     <section
       aria-label="지금 상황"
-      className="flex flex-col gap-[14px] rounded-[24px] bg-surface p-[16px] ring-1 ring-gray-200 ring-inset sm:gap-[16px] sm:p-[22px]"
+      className={
+        nextUi
+          ? "flex flex-col gap-[20px] pt-[4px] pb-[12px] sm:pb-[20px]"
+          : "flex flex-col gap-[14px] rounded-[24px] bg-surface p-[16px] ring-1 ring-gray-200 ring-inset sm:gap-[16px] sm:p-[22px]"
+      }
     >
       <div className="flex items-center gap-[12px] sm:gap-[14px]">
-        <span
-          aria-hidden
-          className={cn("flex size-[40px] shrink-0 items-center justify-center rounded-full sm:size-[44px]", tone.icon)}
-        >
-          <StatusIcon c={c} />
-        </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className={cn("text-[20px] leading-[1.35] font-bold break-keep sm:text-[22px]", tone.title)}>
+          <h2
+            className={cn(
+              "leading-[1.35] font-bold break-keep",
+              nextUi ? "text-[22px] sm:text-[24px]" : "text-[20px] sm:text-[22px]",
+              tone.title,
+            )}
+          >
             {stage.label}
           </h2>
-          {/* 기획안이 온 때(returned + 기획안)는 설명 줄을 뺀다 — 아래 띠 · 기획안 탭이 같은 말을 한다(11-18 사용자 "없애줘"). */}
-          {(showSub || (c.status === "returned" && !c.plan) || c.status === "cancelled") && todo && (
-            <p className="mt-[2px] text-[14px] leading-[1.5] break-keep text-gray-700">{todo.text}</p>
+          {sub && !subInTrack && (
+            <p className="mt-[2px] text-[14px] leading-[1.5] break-keep text-gray-700">{sub}</p>
           )}
         </div>
         {meta && (
@@ -353,7 +344,12 @@ function StatusPanel({ c, showSub }: { c: AdvCollab; showSub: boolean }) {
           </span>
         )}
       </div>
-      {life && <LifeSteps steps={life.steps} at={life.at} className="bg-gray-50" />}
+      {life &&
+        (nextUi ? (
+          <StatusTrack steps={life.steps} at={life.at} note={sub ?? undefined} />
+        ) : (
+          <LifeSteps steps={life.steps} at={life.at} className="bg-gray-50" />
+        ))}
       {c.delay && c.delay.status !== "applied" && isLive(c) && (
         <p className="flex items-start gap-[8px] border-t border-gray-100 pt-[12px] text-[12px] leading-[1.55] break-keep text-gray-600">
           <CalendarClock className="mt-[2px] size-[14px] shrink-0 text-gray-500" />
@@ -413,6 +409,16 @@ function SheetRow({ label, hint, children }: { label: string; hint?: string; chi
   );
 }
 
+/** 표 칸 값 — 굵은 값 옆에 회색 풀이(좁으면 아래 줄로). */
+function SheetValue({ sub, children }: { sub?: ReactNode; children: ReactNode }) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-[10px] gap-y-[2px]">
+      <b className="font-semibold">{children}</b>
+      {sub && <span className="text-[13px] text-gray-500">{sub}</span>}
+    </p>
+  );
+}
+
 /** 의뢰 내용 맨 위 숫자 칸 — 매장 수 · 모집 · 비용. */
 function Fact({ label, value, sub, className }: { label: string; value: ReactNode; sub?: ReactNode; className?: string }) {
   return (
@@ -430,6 +436,7 @@ function Fact({ label, value, sub, className }: { label: string; value: ReactNod
  * 일정은 따로 "일정" 탭(11-12 사용자 "의뢰 내용 따로, 일정 따로").
  */
 function Overview({ c, title }: { c: AdvCollab; title: string }) {
+  const nextUi = useUiMode() === "next";
   const live = isLive(c);
   const cost = costOf(c);
   const est = estimateOf(c.preferred, c.targetStores, c.estimateAvg);
@@ -478,24 +485,43 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
           <p className="text-[14px] leading-[1.6] font-semibold break-keep whitespace-pre-wrap text-gray-900">{c.reviewNote}</p>
         </div>
       )}
-      <div className="flex flex-col gap-[8px]">
-        <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
-          <Fact label="매장 수" value={`목표 ${c.targetStores}곳`} sub={`최소 ${c.minStores}곳부터 진행`} />
-          {/* "확정 1"처럼 숫자만 다음 줄로 떨어지지 않게 숫자 앞은 줄바꿈 없는 칸으로. */}
-          <Fact label="매장 모집" value={COURSE[c.course].label} sub={COURSE[c.course].detail.replace(/ (\d)/g, " $1")} />
-          <Fact
-            className="col-span-2 sm:col-span-1"
-            label={confirmedCost ? "비용" : "예상 비용"}
-            value={confirmedCost ? wonText(cost.confirmed) : estimateText(est.total, est.negotiable)}
-            sub={confirmedCost ? `확정 매장 ${cost.confirmedCount}곳 금액 합계` : "확정 매장 금액 합계로 정해져요"}
-          />
+      {/* 새 UI는 숫자 칸 대신 아래 표 맨 위 줄로(매장 수 · 매장 모집 · 예상 비용). */}
+      {!nextUi && (
+        <div className="flex flex-col gap-[8px]">
+          <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
+            <Fact label="매장 수" value={`목표 ${c.targetStores}곳`} sub={`최소 ${c.minStores}곳부터 진행`} />
+            {/* "확정 1"처럼 숫자만 다음 줄로 떨어지지 않게 숫자 앞은 줄바꿈 없는 칸으로. */}
+            <Fact label="매장 모집" value={COURSE[c.course].label} sub={COURSE[c.course].detail.replace(/ (\d)/g, " $1")} />
+            <Fact
+              className="col-span-2 sm:col-span-1"
+              label={confirmedCost ? "비용" : "예상 비용"}
+              value={confirmedCost ? wonText(cost.confirmed) : estimateText(est.total, est.negotiable)}
+              sub={confirmedCost ? `확정 매장 ${cost.confirmedCount}곳 금액 합계` : "확정 매장 금액 합계로 결정"}
+            />
+          </div>
+          {/* 카드 아래 "예상 비용 = 지정 매장 … + 나머지 n곳 × 평균 …" 풀이 줄은 뺐다(11-26 사용자 "없애줘"). */}
         </div>
-        {/* 카드 아래 "예상 비용 = 지정 매장 … + 나머지 n곳 × 평균 …" 풀이 줄은 뺐다(11-26 사용자 "없애줘"). */}
-      </div>
+      )}
       <SheetTable>
+        {nextUi && (
+          <>
+            <SheetRow label="매장 수">
+              <SheetValue sub={`최소 ${c.minStores}곳부터 진행`}>목표 {c.targetStores}곳</SheetValue>
+            </SheetRow>
+            <SheetRow label="매장 모집">
+              <SheetValue sub={COURSE[c.course].detail.replace(/ (\d)/g, "\u00a0$1")}>{COURSE[c.course].label}</SheetValue>
+            </SheetRow>
+            {/* 매장이 확정되면 비용은 비용 탭(확정 매장 금액 합계)에서 본다. */}
+            {!confirmedCost && (
+              <SheetRow label="예상 비용">
+                <SheetValue sub="확정 매장 금액 합계로 결정">{estimateText(est.total, est.negotiable)}</SheetValue>
+              </SheetRow>
+            )}
+          </>
+        )}
         <SheetRow label="콜라보 기본안" hint={c.items.length ? `${c.items.length}가지` : undefined}>
           {c.items.length === 0 ? (
-            <p className="text-gray-500">고른 기본안이 없어요.</p>
+            <p className="text-gray-500">고른 기본안 없음</p>
           ) : (
             // 준비 상태 칩은 이름 바로 옆(오른쪽 끝으로 보내면 눈이 오가서).
             <ul className="flex flex-col divide-y divide-dashed divide-gray-200">
@@ -521,12 +547,12 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
           )}
           {admixMakeItems(c).length > 0 && (
             <p className="text-[12px] leading-[1.5] text-gray-500">
-              admix 제작은 콜라보 비용과 따로예요 — 품목 · 수량 · 사양을 확인한 뒤 견적을 드려요.
+              admix 제작은 콜라보 비용과 별도입니다 — 품목 · 수량 · 사양을 확인한 뒤 견적을 드립니다.
             </p>
           )}
         </SheetRow>
         {(c.extraPlan || planFiles.length > 0) && (
-          <SheetRow label="추가 기획" hint="협의 후 결정해요">
+          <SheetRow label="추가 기획" hint="협의 후 결정">
             {c.extraPlan && <p className="whitespace-pre-wrap">{c.extraPlan}</p>}
             {/* 첨부는 눌러서 미리보기 — 사진 썸네일 · 창에서 크게 · PDF는 바로, 그 밖은 내려받기. */}
             {planFiles.map((f) => (
@@ -585,10 +611,12 @@ type PlanRow = [string, string, string?];
 
 /**
  * 일정 탭 오른쪽 "상세 일정" — 날짜별 할 일을 묶음(의뢰 | 매장 모집 | 매장 확정 · 입금 | 설치 · 진행)으로, 묶음 사이는 점선.
+ * 새 UI는 제휴사 진행 순서와 같은 타임라인(TimelineItem — 점 · 점선, 지금 묶음은 보라 테두리 판).
  * 처음엔 영수증 모양(톱니 가장자리 · 가운데 머리 · 합계 줄)이었는데 11-12 사용자 "진짜 영수증 말고, 점선으로 분리한 건 좋아"
  * → 달력과 같은 보통 카드로 두고 점선 묶음만 남겼다. 지난 날은 흐리게, 오늘은 보라 "오늘".
  */
 function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: boolean }) {
+  const nextUi = useUiMode() === "next";
   const req = c.requestedAt ? kstDate(c.requestedAt) : undefined;
   const reviewTo = addDays(s.noticeDate, -1);
   const groups: { title: string; rows: PlanRow[] }[] = [];
@@ -623,7 +651,7 @@ function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: bool
         // 입금 기한은 admix가 계약서와 함께 정해 보낸다 — 보내기 전엔 날짜 대신 글.
         c.billing && !c.billing.pendingNotice
           ? [kstDate(c.billing.dueAt), "입금 기한"]
-          : [s.confirmDue, "입금 기한", "계약서와 함께 알려 드려요"],
+          : [s.confirmDue, "입금 기한", "계약서와 함께 안내"],
       ],
     },
     {
@@ -640,12 +668,84 @@ function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: bool
       ],
     },
   );
+  const row = ([d, t, text]: PlanRow) => {
+    const today = d === PREVIEW_TODAY && !text;
+    const past = d < PREVIEW_TODAY;
+    return (
+      <li
+        key={t}
+        className={cn(
+          "flex items-baseline justify-between gap-[12px] py-[4px] text-[13px] leading-[1.45]",
+          past ? "text-gray-400" : "text-gray-700",
+          today && "font-bold text-primary-600",
+        )}
+      >
+        <span className="min-w-0 break-keep">{t}</span>
+        <span className={cn("shrink-0 whitespace-nowrap", !past && !today && "font-semibold text-gray-900")}>
+          {today ? "오늘" : (text ?? mdw(d))}
+        </span>
+      </li>
+    );
+  };
+  const head = (
+    <PanelHead
+      title="상세 일정"
+      hint={`콜라보 ${periodDays(c.startDate, c.endDate)}일 · ${mdw(c.startDate)} ~ ${mdw(c.endDate)}`}
+    />
+  );
+  if (nextUi) {
+    // 새 UI — 제휴사 진행 순서와 같은 타임라인(점 · 점선). 지금 묶음은 마지막 날이 오늘 이후인 첫 묶음, 그 묶음 줄은 보라 테두리 판.
+    const cur = groups.findIndex((g) => g.rows.some(([d]) => d >= PREVIEW_TODAY));
+    return (
+      <PanelCard className="gap-[16px] p-[18px] sm:p-[24px]">
+        {head}
+        <ol aria-label="상세 일정" className="flex flex-col">
+          {groups.map((g, gi) => {
+            const now = gi === cur;
+            const begun = g.rows.some(([d]) => d <= PREVIEW_TODAY);
+            return (
+              <TimelineItem
+                key={g.title}
+                now={now}
+                past={cur === -1 || gi < cur}
+                last={gi === groups.length - 1}
+                nextNow={gi + 1 === cur}
+              >
+                <span className="flex items-center gap-[6px]">
+                  <span
+                    className={cn(
+                      "text-[15px] leading-[24px] font-bold",
+                      cur === -1 || gi < cur ? "text-gray-400" : "text-gray-900",
+                    )}
+                  >
+                    {g.title}
+                  </span>
+                  {now && (
+                    // 높이 18 → 곡률 6.
+                    <span className="flex h-[18px] items-center rounded-[6px] bg-primary-500 px-[5px] text-[10px] font-bold text-white">
+                      {begun ? "지금" : "다음"}
+                    </span>
+                  )}
+                </span>
+                <ol
+                  className={cn(
+                    "-mt-[4px] flex flex-col",
+                    now &&
+                      "mt-0 rounded-[14px] bg-primary-50 px-[12px] py-[6px] ring-1 ring-primary-300 ring-inset dark:bg-primary-500/10 dark:ring-primary-500/50",
+                  )}
+                >
+                  {g.rows.map(row)}
+                </ol>
+              </TimelineItem>
+            );
+          })}
+        </ol>
+      </PanelCard>
+    );
+  }
   return (
     <PanelCard className="gap-[6px] p-[18px] sm:p-[24px]">
-      <PanelHead
-        title="상세 일정"
-        hint={`콜라보 ${periodDays(c.startDate, c.endDate)}일 · ${mdw(c.startDate)} ~ ${mdw(c.endDate)}`}
-      />
+      {head}
       {/* wide — 달력 아래 전체 폭(석 달 이상)일 땐 넓은 화면에서 묶음 넷을 가로로, 묶음 사이 점선도 세로로. */}
       <div className={cn("flex flex-col", wide && "lg:grid lg:grid-cols-4")}>
         {groups.map((g, gi) => (
@@ -659,27 +759,7 @@ function ScheduleDetail({ c, s, wide }: { c: AdvCollab; s: Schedule; wide?: bool
             )}
           >
             <p className="mb-[4px] text-[12px] font-semibold text-gray-500">{g.title}</p>
-            <ol className="flex flex-col">
-              {g.rows.map(([d, t, text]) => {
-                const today = d === PREVIEW_TODAY && !text;
-                const past = d < PREVIEW_TODAY;
-                return (
-                  <li
-                    key={t}
-                    className={cn(
-                      "flex items-baseline justify-between gap-[12px] py-[4px] text-[13px] leading-[1.45]",
-                      past ? "text-gray-400" : "text-gray-700",
-                      today && "font-bold text-primary-600",
-                    )}
-                  >
-                    <span className="min-w-0 break-keep">{t}</span>
-                    <span className={cn("shrink-0 whitespace-nowrap", !past && !today && "font-semibold text-gray-900")}>
-                      {today ? "오늘" : (text ?? mdw(d))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
+            <ol className="flex flex-col">{g.rows.map(row)}</ol>
           </div>
         ))}
       </div>
@@ -731,7 +811,7 @@ function ScheduleTab({ c }: { c: AdvCollab }) {
  * HeroUI 비활성(isDisabled · aria-disabled)은 누름 · 올림까지 막아 안내를 못 띄워서 흐린 모양만 입힌다.
  */
 // 진행 여부는 아래 고정 줄에서 묻는다(12-01 — 위 카드에서 옮김).
-const LOCKED_HINT = "아래에서 진행할지 먼저 답해 주세요.";
+const LOCKED_HINT = "아래에서 진행할지 먼저 답해 주시기 바랍니다.";
 function LockedButton({
   size,
   variant,
@@ -777,7 +857,7 @@ function RateText({ c, storeId }: { c: AdvCollab; storeId: string }) {
   const r = expectedRate(c, storeOf(c, storeId));
   if (r === null) return <span className="text-gray-400">-</span>;
   return r >= 100 ? (
-    <span title="기간 중 다 소진될 것으로 보여 재입고를 준비해요">
+    <span title="기간 중 다 소진될 것으로 보여 재입고를 준비합니다">
       <b className="text-gray-900">100%</b>
       <small className="block text-[11px] whitespace-nowrap text-amber-700 dark:text-warning">재입고 예상</small>
     </span>
@@ -805,9 +885,9 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
     setBusy(storeId);
     try {
       await applicantAction(c, storeId, on ? "pick" : "unpick");
-      say(on ? `${name}에 확정 요청을 보냈어요.` : `${eulReul(name)} 뺐어요. 후보로 남아요.`);
+      say(on ? `${name}에 확정 요청을 보냈습니다.` : `${eulReul(name)} 뺐습니다. 후보로 남습니다.`);
     } catch (err) {
-      say(extractApiError(err) || "바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "바꾸지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setBusy(null);
     }
@@ -934,7 +1014,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
           right={
             p !== "upcoming" && (
               <span className="text-[12px] text-gray-500">
-                {mdw(s.confirmDue)}에 확정 마감{!s.closedOn && PREVIEW_TODAY <= s.confirmDue ? "해요" : "했어요"}
+                {mdw(s.confirmDue)}에 확정 마감{!s.closedOn && PREVIEW_TODAY <= s.confirmDue ? "" : " 완료"}
               </span>
             )
           }
@@ -948,7 +1028,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
             <b className="font-semibold text-gray-900">{mdw(s.noticeDate)}</b>에 매장 모집 시작
             {/* 11-26 사용자: "지금 바로 시작하고 싶으면 관리자에게 문의해 주세요. 라는 텍스트 추가해 줘" — 어드민이 매장 모집에서 그날 바로 연다. */}
             <span className="mt-[6px] block text-[13px] text-gray-500">
-              지금 바로 시작하고 싶으면 관리자에게 문의해 주세요.
+              지금 바로 시작하고 싶으면 관리자에게 문의해 주시기 바랍니다.
             </span>
           </EmptyBox>
         )}
@@ -958,7 +1038,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
           {declined.map((e, i) => {
             const store = storeOf(c, e.storeId);
             const chip = <StatusChip tone="red">매장 거절</StatusChip>;
-            const reason = e.closedReason ? `거절 사유 · ${e.closedReason}` : "거절 사유를 적지 않았어요.";
+            const reason = e.closedReason ? `거절 사유 · ${e.closedReason}` : "거절 사유 없음";
             return (
               <li
                 key={e.storeId}
@@ -1007,7 +1087,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
         {!pending.length && !declined.length && p !== "upcoming" && (
           // 매장을 모두 확정했을 때는 아래 확정 매장이 본문이라 낮게.
           <EmptyBox compact={!cancelled && confirmedRows.length > 0}>
-            {cancelled ? "취소한 콜라보예요." : confirmedRows.length ? "확정을 기다리는 매장이 없어요." : "아직 신청한 매장이 없어요."}
+            {cancelled ? "취소한 콜라보입니다." : confirmedRows.length ? "확정을 기다리는 매장 없음" : "아직 신청한 매장 없음"}
           </EmptyBox>
         )}
         {/* 고른 매장 영수증은 비용 탭으로 옮겼다(12-01 사용자 "비용을 따로 분리해 줘"). */}
@@ -1023,7 +1103,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
             </>
           ) : (
             // 11-26 사용자: "아직 확정한 매장이 없어요.만 남겨주고, UI는 신청 매장과 동일하게".
-            <EmptyBox>아직 확정한 매장이 없어요.</EmptyBox>
+            <EmptyBox>아직 확정한 매장 없음</EmptyBox>
           )}
         </PanelCard>
       )}
@@ -1031,7 +1111,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
       <ConfirmModal
         isOpen={pickOpen}
         onOpenChange={setPickOpen}
-        title={`${pickTarget?.name ?? "이 매장"}에 확정 요청을 보낼까요?`}
+        title={`${pickTarget?.name ?? "이 매장"}에 확정 요청을 보내시겠습니까?`}
         confirmLabel="확정 요청 보내기"
         isDisabled={!!busy}
         example={!c.requestId}
@@ -1040,8 +1120,8 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
           if (pickTarget) void pick(pickTarget.id, pickTarget.name, true);
         }}
       >
-        <p>매장이 {mdw(s.confirmDue)}까지 확정하면 함께해요.</p>
-        <p>확정 전에는 취소할 수 있어요.</p>
+        <p>매장이 {mdw(s.confirmDue)}까지 확정하면 함께합니다.</p>
+        <p>확정 전에는 취소할 수 있습니다.</p>
       </ConfirmModal>
     </div>
   );
@@ -1218,6 +1298,9 @@ function ProceedCard({
   const cost = costOf(c);
   const b = c.billing;
   const canProceed = canConfirmProceed(c);
+  const nextUi = useUiMode() === "next";
+  // 안내 목록의 중요한 말 — 새 UI만 굵게.
+  const em = (t: string) => (nextUi ? <b className="font-semibold text-gray-900">{t}</b> : t);
   const confirmedCount = c.entries.filter((e) => e.status === "confirmed").length;
   // 계산서를 냈으면 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
   const issued = !!b && !b.pendingNotice;
@@ -1232,7 +1315,7 @@ function ProceedCard({
     [
       "admix 제작",
       costs.length ? wonText(costs.reduce((a, x) => a + x.amount, 0)) : makeOpen ? "금액 미정" : "없음",
-      costs.length ? `${costs.length}건` : makeOpen ? "발행 때 정해요" : undefined,
+      costs.length ? `${costs.length}건` : makeOpen ? "발행 때 결정" : undefined,
     ],
     // 합계는 입금할 금액 — 부가세 포함(금액 협의뿐이면 글 그대로).
     [
@@ -1247,14 +1330,28 @@ function ProceedCard({
       {canProceed && (
         <div className="flex flex-col gap-[10px]">
           <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
-            매장 확정이 끝났어요. 진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요.{" "}
-            <b>입금 기한은 계약서를 보낸 날부터 일주일 안이에요.</b>
+            매장 확정이 끝났습니다. 진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드립니다.{" "}
+            <b>입금 기한은 계약서를 보낸 날부터 일주일 안입니다.</b>
           </p>
-          <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[12px] leading-[1.7] break-keep text-gray-500">
-            <li>정한 입금 기한을 넘기면 위약금이 생겨요.</li>
-            <li>진행 확정은 매장들과의 약속이에요. 확정 뒤 진행하지 않으면 브랜드 신뢰도에 남아요.</li>
-            <li>확정 뒤 취소: {CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불 · 그 뒤는 admix와 협의해요.</li>
-            <li>일정은 설치 전까지 조정을 요청할 수 있어요 — 확정 매장 모두 확인해야 하고, 바뀐 기간에 다른 콜라보가 있는 매장이 있으면 조정하지 않아요.</li>
+          {/* 새 UI — 제휴사 상세 참여 안내와 같은 회색 판 · 한 단계 크고 진한 글자 · 중요한 말 굵게. */}
+          <ul
+            className={cn(
+              "flex list-disc flex-col pl-[18px] break-keep",
+              nextUi
+                ? "gap-[6px] rounded-[16px] bg-gray-100 py-[14px] pr-[16px] pl-[34px] text-[14px] leading-[1.6] text-gray-700"
+                : "gap-[3px] text-[12px] leading-[1.7] text-gray-500",
+            )}
+          >
+            <li>정한 입금 기한을 넘기면 {em("위약금")}이 생깁니다.</li>
+            <li>
+              진행 확정은 {em("매장들과의 약속")}입니다. 확정 뒤 진행하지 않으면 {em("브랜드 신뢰도에 남습니다.")}
+            </li>
+            <li>
+              확정 뒤 취소: {em(`${CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불`)} · 그 뒤는 admix와 협의합니다.
+            </li>
+            <li>
+              일정은 {em("설치 전까지")} 조정을 요청할 수 있습니다 — {em("확정 매장 모두 확인")}해야 하고, 바뀐 기간에 다른 콜라보가 있는 매장이 있으면 조정하지 않습니다.
+            </li>
           </ul>
         </div>
       )}
@@ -1309,7 +1406,7 @@ function ProceedCard({
                         ? `${kstStamp(b.production.doneAt)} 완료`
                         : b.production.startedAt
                           ? `${kstStamp(b.production.startedAt)} 시작 · 제작 중`
-                          : "곧 시작해요"}
+                          : "곧 시작"}
                       {onOpenMake && (
                         <Link onPress={onOpenMake} className="text-[13px] font-semibold text-primary-600">
                           항목별로 보기
@@ -1359,7 +1456,7 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
               b.pendingNotice ? (
                 <span className="flex items-center gap-[4px] text-[12px] text-gray-500">
                   <MaskIcon src="/icons/info.svg" className="size-[14px] shrink-0" />
-                  계약서와 함께 발행돼요
+                  계약서와 함께 발행
                 </span>
               ) : (
                 <span className="flex items-center gap-[10px]">
@@ -1377,7 +1474,7 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
           />
         )}
         {cancelled && !confirmed.length ? (
-          <EmptyBox>취소한 콜라보예요.</EmptyBox>
+          <EmptyBox>취소한 콜라보입니다.</EmptyBox>
         ) : (
           <SelectedReceipt
             title={showConfirmed ? "확정 매장" : "고른 매장"}
@@ -1419,10 +1516,10 @@ function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof payment
   // 계약서를 받은 뒤(서명 · 확인 중)도 기한은 이미 정해져 있어 같이 강조한다.
   const owing = pay === "awaiting" || pay === "contract";
   const due = b.pendingNotice
-    ? { value: `계약서를 보낸 날부터 ${PAYMENT_NOTICE_DAYS}일 이내`, sub: "admix가 계약서와 함께 날짜를 알려 드려요" }
+    ? { value: `계약서를 보낸 날부터 ${PAYMENT_NOTICE_DAYS}일 이내`, sub: "admix가 계약서와 함께 날짜를 알려 드립니다" }
     : {
         value: `${b.issuedAt ? mdw(kstDate(b.dueAt)) : kstStamp(b.dueAt)}까지`,
-        sub: pay === "overdue" ? "기한이 지나 진행이 멈췄어요 · admix에 연락해 주세요" : undefined,
+        sub: pay === "overdue" ? "기한이 지나 진행이 멈췄습니다 · admix에 연락해 주시기 바랍니다" : undefined,
       };
   const rows: { label: string; value: string; sub?: string; tone?: "error" | "warning" }[] = [
     { label: "입금 기한", ...due, tone: pay === "overdue" ? "error" : owing && !b.pendingNotice ? "warning" : undefined },
@@ -1434,7 +1531,7 @@ function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof payment
           {
             label: "입금",
             value: b.paidAt ? `${kstStamp(b.paidAt)} 확인` : pay === "overdue" ? "입금 지연" : pay === "contract" ? "계약서 확인 뒤" : "확인 대기",
-            sub: b.paidAt ? "준비를 시작했어요" : undefined,
+            sub: b.paidAt ? "준비 시작" : undefined,
             tone: pay === "overdue" ? ("error" as const) : undefined,
           },
         ]
@@ -1466,6 +1563,14 @@ function InvoicePayment({ b, pay }: { b: Billing; pay: ReturnType<typeof payment
 /** 일정 조정 요청 — 예전 확정 매장 · 비용 탭 아래 카드, 12-01 탭을 나누며 일정 탭 아래로 옮겼다. 진행 확정 뒤 · 진행 중에만. */
 function DelayRequest({ c }: { c: AdvCollab }) {
   const [newStart, setNewStart] = useState("");
+  // 새 UI — 요청 거두기는 확인 창 뒤에(제휴사 참여 취소와 같이).
+  const nextUi = useUiMode() === "next";
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const withdrawDelay = () => {
+    advActions.withdrawDelay(c.id);
+    setWithdrawOpen(false);
+    say("일정 조정 요청을 거뒀습니다.");
+  };
   const s = scheduleOf(c);
   const confirmed = c.entries.filter((e) => e.status === "confirmed");
   const delayOk = canDelay(c);
@@ -1476,8 +1581,8 @@ function DelayRequest({ c }: { c: AdvCollab }) {
     advActions.requestDelay(c.id, newStart);
     say(
       blockers.length
-        ? "바뀐 기간에 다른 콜라보가 있는 매장이 있어 조정할 수 없어요."
-        : `일정 조정을 요청했어요. 확정 매장 ${confirmed.length}곳이 모두 확인하면 새 일정으로 바뀌어요.`,
+        ? "바뀐 기간에 다른 콜라보가 있는 매장이 있어 조정할 수 없습니다."
+        : `일정 조정을 요청했습니다. 확정 매장 ${confirmed.length}곳이 모두 확인하면 새 일정으로 바뀝니다.`,
     );
     setNewStart("");
   };
@@ -1486,7 +1591,7 @@ function DelayRequest({ c }: { c: AdvCollab }) {
         <PanelCard className="gap-[12px] p-[18px] sm:p-[22px]">
           <PanelHead
             title="일정 조정 요청"
-            hint={delayOk ? `설치 시작(${mdw(s.installStart)}) 전까지 요청할 수 있어요` : c.delay?.status === "pending" ? "매장 확인 중" : "설치가 시작돼 조정할 수 없어요"}
+            hint={delayOk ? `설치 시작(${mdw(s.installStart)}) 전까지 요청 가능` : c.delay?.status === "pending" ? "매장 확인 중" : "설치가 시작돼 조정 불가"}
           />
           {c.delay && (
             <div className="flex flex-col gap-[8px] rounded-[14px] bg-gray-50 px-[12px] py-[10px] text-[13px] text-gray-800">
@@ -1499,7 +1604,7 @@ function DelayRequest({ c }: { c: AdvCollab }) {
               {c.delay.status === "blocked" && (
                 <ul className="list-disc pl-[18px] text-[12px] text-gray-500">
                   {c.delay.blockers.map((id) => (
-                    <li key={id}>{storeOf(c, id)?.name} — 바뀐 기간에 다른 콜라보가 있어요</li>
+                    <li key={id}>{storeOf(c, id)?.name} — 바뀐 기간에 다른 콜라보 있음</li>
                   ))}
                 </ul>
               )}
@@ -1507,16 +1612,26 @@ function DelayRequest({ c }: { c: AdvCollab }) {
                 <Button
                   size="sm"
                   variant="tertiary"
-                  onPress={() => {
-                    advActions.withdrawDelay(c.id);
-                    say("일정 조정 요청을 거뒀어요.");
-                  }}
+                  onPress={() => (nextUi ? setWithdrawOpen(true) : withdrawDelay())}
                   className="self-start font-semibold"
                 >
                   요청 거두기
                 </Button>
               )}
             </div>
+          )}
+          {c.delay && (
+            <ConfirmModal
+              isOpen={withdrawOpen}
+              onOpenChange={setWithdrawOpen}
+              title="일정 조정 요청을 거두시겠습니까?"
+              confirmLabel="요청 거두기"
+              danger
+              example={!c.requestId}
+              onConfirm={withdrawDelay}
+            >
+              <p>거두면 원래 일정대로 {mdw(c.delay.fromStart)}에 시작합니다.</p>
+            </ConfirmModal>
           )}
           {delayOk && (
             <div className="flex flex-wrap items-end gap-[10px]">
@@ -1537,15 +1652,15 @@ function DelayRequest({ c }: { c: AdvCollab }) {
               {changing && (
                 <span className={cn("basis-full text-[12px] break-keep", blockers.length ? "font-semibold text-error" : "text-gray-500")}>
                   {blockers.length
-                    ? `${blockers.map((id) => storeOf(c, id)?.name).join(", ")} — 바뀐 기간에 다른 콜라보가 있어 조정할 수 없어요`
-                    : `확정 매장 ${confirmed.length}곳이 모두 확인하면 적용돼요 · 기간 ${periodDays(c.startDate, c.endDate)}일은 그대로`}
+                    ? `${blockers.map((id) => storeOf(c, id)?.name).join(", ")} — 바뀐 기간에 다른 콜라보가 있어 조정할 수 없습니다`
+                    : `확정 매장 ${confirmed.length}곳이 모두 확인하면 적용됩니다 · 기간 ${periodDays(c.startDate, c.endDate)}일은 그대로`}
                 </span>
               )}
             </div>
           )}
           <p className="text-[12px] leading-[1.6] break-keep text-gray-400">
-            일정이 밀리면 매장은 그 기간을 비워 둬야 해서 확정 매장 모두의 확인이 필요해요. 뒤에 다른 콜라보가 잡힌 매장이 하나라도
-            있으면 조정하지 않아요.
+            일정이 밀리면 매장은 그 기간을 비워 둬야 해서 확정 매장 모두의 확인이 필요합니다. 뒤에 다른 콜라보가 잡힌 매장이 하나라도
+            있으면 조정하지 않습니다.
           </p>
         </PanelCard>
   );
@@ -1653,8 +1768,8 @@ function Documents({
             b && !b.pendingNotice
               ? `${b.invoiceNo} · ${wonText(withVat(b.amount))} · ${kstStamp(b.issuedAt ?? b.confirmedAt)} 발행`
               : b
-                ? "계약서와 함께 발행돼요"
-                : "진행을 확정하면 발행돼요"
+                ? "계약서와 함께 발행"
+                : "진행 확정 후 발행"
           }
           ready={Boolean(b && !b.pendingNotice)}
           pending="예정"
@@ -1721,9 +1836,9 @@ function Make({ requestId }: { requestId?: string }) {
       {q.isPending ? (
         <LoadingState />
       ) : q.isError ? (
-        <EmptyBox>불러오지 못했어요. 새로고침을 눌러 다시 해 주세요.</EmptyBox>
+        <EmptyBox>불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주시기 바랍니다.</EmptyBox>
       ) : !q.data.items.length ? (
-        <EmptyBox>admix가 만드는 항목이 없어요.</EmptyBox>
+        <EmptyBox>admix 제작 항목 없음</EmptyBox>
       ) : (
         <ProductionItems items={q.data.items} />
       )}
@@ -1774,7 +1889,7 @@ function Progress({ c }: { c: AdvCollab }) {
         }
       />
       {!confirmed.length ? (
-        <EmptyBox>확정한 매장이 없어요.</EmptyBox>
+        <EmptyBox>확정한 매장 없음</EmptyBox>
       ) : (
         <ul className="flex flex-col">
           {confirmed.map(({ e, order }, i) => {
@@ -1790,12 +1905,12 @@ function Progress({ c }: { c: AdvCollab }) {
             const bodyId = `progress-store-${e.storeId}`;
             return (
               <li key={e.storeId} className={cn("flex flex-col", i > 0 && "border-t border-gray-100")}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   aria-expanded={open}
                   aria-controls={open ? bodyId : undefined}
-                  onClick={() => setToggled((t) => ({ ...t, [e.storeId]: !open }))}
-                  className="flex w-full min-w-0 items-center gap-[12px] rounded-[12px] px-[4px] py-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  onPress={() => setToggled((t) => ({ ...t, [e.storeId]: !open }))}
+                  className="flex h-auto w-full min-w-0 transform-none items-center justify-start gap-[12px] rounded-[12px] bg-transparent px-[4px] py-[16px] text-left text-[length:inherit] leading-[inherit] [font-weight:inherit] whitespace-normal text-inherit outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [&_svg]:m-0"
                 >
                   <StoreThumb store={store} />
                   <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
@@ -1808,14 +1923,14 @@ function Progress({ c }: { c: AdvCollab }) {
                   <span className="flex shrink-0 items-center gap-[6px]">
                     {!open && fresh > 0 && <FreshChip count={fresh} label={`${name} 새 사진`} unit="장" />}
                     <span className="text-[12px] text-gray-500">
-                      {photos.length ? `사진 ${photos.length}장` : "아직 사진 없어요"}
+                      {photos.length ? `사진 ${photos.length}장` : "아직 사진 없음"}
                     </span>
                     <ChevronDown
                       aria-hidden
                       className={cn("size-[16px] text-gray-400 transition-transform", open && "rotate-180")}
                     />
                   </span>
-                </button>
+                </Button>
                 {open && (
                   <div id={bodyId} className="grid grid-cols-3 gap-[8px] px-[4px] pb-[16px] sm:flex sm:pl-[56px]">
                     {steps.map((step) => {
@@ -1826,11 +1941,11 @@ function Progress({ c }: { c: AdvCollab }) {
                       return (
                         <div key={step} className="flex min-w-0 flex-col gap-[6px] sm:w-[96px]">
                           {cover ? (
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
                               aria-label={`${name} ${label} 사진 ${shots.length}장 크게 보기`}
-                              onClick={() => setZoom({ store: name, photos: ordered, index: ordered.indexOf(cover) })}
-                              className="relative aspect-square w-full overflow-hidden rounded-[12px] bg-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                              onPress={() => setZoom({ store: name, photos: ordered, index: ordered.indexOf(cover) })}
+                              className="relative aspect-square h-auto w-full transform-none overflow-hidden rounded-[12px] bg-gray-100 px-0 leading-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [&_svg]:m-0"
                             >
                               <MediaImage
                                 src={mediaSrc(cover.url)}
@@ -1854,10 +1969,10 @@ function Progress({ c }: { c: AdvCollab }) {
                                   {shots.length}장
                                 </span>
                               )}
-                            </button>
+                            </Button>
                           ) : (
                             <span className="flex aspect-square w-full items-center justify-center rounded-[12px] border border-dashed border-gray-200 px-[6px] text-center text-[12px] break-keep text-gray-400">
-                              {date && date > PREVIEW_TODAY ? `${md(date)} 예정` : "아직 없어요"}
+                              {date && date > PREVIEW_TODAY ? `${md(date)} 예정` : "아직 없음"}
                             </span>
                           )}
                           <b className={cn("px-[2px] text-[12px] font-semibold", cover ? "text-gray-700" : "text-gray-400")}>
@@ -1901,7 +2016,7 @@ function changeView(x: StoreChange): { state: NonNullable<StoreChange["state"]>;
   const state = x.state ?? (x.replacement ? "replaced" : "none");
   switch (state) {
     case "proposed":
-      return { state, tone: "amber", label: "답해 주세요", side: "admix 제안" };
+      return { state, tone: "amber", label: "답변 필요", side: "admix 제안" };
     case "rejected":
       return { state, tone: "gray", label: "거절함", side: "거절한 제안" };
     case "requested":
@@ -1931,12 +2046,12 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
       await answer(c.requestId, asking.change.id, asking.accept ? "accept" : "reject");
       say(
         asking.accept
-          ? `${asking.store.name}에 확정 요청을 보냈어요.`
-          : "제안을 거절했어요. admix가 다른 매장을 찾아요.",
+          ? `${asking.store.name}에 확정 요청을 보냈습니다.`
+          : "제안을 거절했습니다. admix가 다른 매장을 찾습니다.",
       );
       setAsking(null);
     } catch (err) {
-      say(extractApiError(err) || "답하지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "답하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setBusy(false);
     }
@@ -1948,9 +2063,9 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
     setUndoing(x.id);
     try {
       await answer(c.requestId, x.id, "undo");
-      say(x.state === "requested" ? "확정 요청을 거뒀어요. 다시 답할 수 있어요." : "거절을 되돌렸어요. 다시 답할 수 있어요.");
+      say(x.state === "requested" ? "확정 요청을 거뒀습니다. 다시 답할 수 있습니다." : "거절을 되돌렸습니다. 다시 답할 수 있습니다.");
     } catch (err) {
-      say(extractApiError(err) || "되돌리지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "되돌리지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setUndoing(null);
     }
@@ -1958,7 +2073,7 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
   return (
     <PanelCard className="gap-[12px] p-[14px] sm:p-[22px]">
       <PanelHead title="매장 변동" />
-      {!c.changes.length && <EmptyBox>매장 변동이 없어요.</EmptyBox>}
+      {!c.changes.length && <EmptyBox>매장 변동 없음</EmptyBox>}
       {/* 한 건 = 상태 칩 · 때 한 줄 + [진행 불가 매장 · 사유] → [대체 매장 · 할 일] 두 칸(휴대폰은 위아래). */}
       <ul className="flex flex-col empty:hidden">
         {c.changes.map((x, i) => {
@@ -2066,11 +2181,11 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
                     </div>
                   ) : (
                     <p className="text-[13px] leading-[1.5] break-keep text-gray-500">
-                      {v.state === "failed" && rep ? `${rep.name} 확정 안 됨 · ` : ""}admix가 대체 매장을 찾고 있어요.
+                      {v.state === "failed" && rep ? `${rep.name} 확정 안 됨 · ` : ""}admix가 대체 매장을 찾고 있습니다.
                     </p>
                   )}
                   {v.state === "rejected" && (
-                    <p className="text-[12px] text-gray-400">admix가 다른 매장을 찾고 있어요.</p>
+                    <p className="text-[12px] text-gray-400">admix가 다른 매장을 찾고 있습니다.</p>
                   )}
                 </div>
               </div>
@@ -2084,8 +2199,8 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
         onOpenChange={(o) => !o && setAsking(null)}
         title={
           asking?.accept
-            ? `${asking.store.name}에 확정 요청을 보낼까요?`
-            : `${asking?.store.name ?? "이 매장"} 제안을 거절할까요?`
+            ? `${asking.store.name}에 확정 요청을 보내시겠습니까?`
+            : `${asking?.store.name ?? "이 매장"} 제안을 거절하시겠습니까?`
         }
         confirmLabel={asking?.accept ? "확정 요청 보내기" : "거절"}
         danger={!asking?.accept}
@@ -2096,19 +2211,19 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
         {asking?.accept ? (
           <p>
             매장이 3일 안에 확정하면{" "}
-            {(asking.change.store ?? storeOf(c, asking.change.storeId))?.name ?? "진행 불가 매장"} 대신 함께해요.
+            {(asking.change.store ?? storeOf(c, asking.change.storeId))?.name ?? "진행 불가 매장"} 대신 함께합니다.
           </p>
         ) : (
           <>
-            <p>admix가 다른 매장을 찾아 다시 제안해요.</p>
-            <p>다른 매장이 오기 전까지는 거절을 되돌릴 수 있어요.</p>
+            <p>admix가 다른 매장을 찾아 다시 제안합니다.</p>
+            <p>다른 매장이 오기 전까지는 거절을 되돌릴 수 있습니다.</p>
           </>
         )}
       </ConfirmModal>
       <ConfirmModal
         isOpen={!!undoAsk}
         onOpenChange={(o) => !o && setUndoAsk(null)}
-        title={`${undoAsk?.store.name ?? "이 매장"}에 보낸 확정 요청을 거둘까요?`}
+        title={`${undoAsk?.store.name ?? "이 매장"}에 보낸 확정 요청을 거두시겠습니까?`}
         confirmLabel="되돌리기"
         isDisabled={!!undoing}
         example={false}
@@ -2118,8 +2233,8 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
           if (x) void undo(x);
         }}
       >
-        <p>제안은 다시 답 기다림으로 돌아가요.</p>
-        <p>매장이 이미 확정했으면 되돌릴 수 없어요.</p>
+        <p>제안은 다시 답 기다림으로 돌아갑니다.</p>
+        <p>매장이 이미 확정했으면 되돌릴 수 없습니다.</p>
       </ConfirmModal>
     </PanelCard>
   );
@@ -2239,9 +2354,9 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     try {
       await applicantAction(c, excluding, "exclude");
       setExcluding(null);
-      say(`${name}에 보낸 확정 요청을 취소했어요.`);
+      say(`${name}에 보낸 확정 요청을 취소했습니다.`);
     } catch (err) {
-      say(extractApiError(err) || "취소하지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "취소하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setExcludeBusy(false);
     }
@@ -2258,7 +2373,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       try {
         rememberSent(await partnersApi.cancelCollabRequest(c.requestId));
       } catch (err) {
-        say(extractApiError(err) || "의뢰를 취소하지 못했어요. 잠시 뒤 다시 해 주세요.");
+        say(extractApiError(err) || "의뢰를 취소하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
         return;
       } finally {
         setWithdrawing(false);
@@ -2266,7 +2381,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     }
     advActions.withdrawRequest(c.id);
     setDialog(null);
-    say("의뢰를 취소했어요. 내 콜라보에 취소 내역으로 남아요.");
+    say("의뢰를 취소했습니다. 내 콜라보에 취소 내역으로 남습니다.");
   };
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [report, setReport] = useState<ReportKind | null>(null);
@@ -2283,11 +2398,11 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       try {
         advActions.syncDeals([await contractActions.proceed.mutateAsync()]);
       } catch (err) {
-        say(extractApiError(err) || "진행을 확정하지 못했어요. 잠시 뒤 다시 해 주세요.");
+        say(extractApiError(err) || "진행을 확정하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
         return;
       }
       setDialog(null);
-      say("진행을 확정했어요. 이제 계약서를 보내 주세요.");
+      say("진행을 확정했습니다. 이제 계약서를 보내 주시기 바랍니다.");
       router.push(contractHref);
       return;
     }
@@ -2295,7 +2410,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     advActions.proceed(c.id);
     setDialog(null);
     setTab("cost");
-    say("진행을 확정했어요. 집행비용이 발행됐고, 정한 기한까지 입금하면 준비가 시작돼요.");
+    say("진행을 확정했습니다. 집행비용이 발행됐고, 정한 기한까지 입금하면 준비가 시작됩니다.");
   };
   // 목표 미달 "이대로 진행" · 캠페인 취소 · 콜라보 취소 — 서버 의뢰면 서버에 남겨 어드민 · 매장 화면도 따라온다(12-01).
   const decide = async () => {
@@ -2303,18 +2418,18 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       try {
         advActions.syncDeals([await contractActions.decide.mutateAsync()]);
       } catch (err) {
-        say(extractApiError(err) || "답을 남기지 못했어요. 잠시 뒤 다시 해 주세요.");
+        say(extractApiError(err) || "답을 남기지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
         return;
       }
     } else advActions.decide(c.id, "proceed");
-    say("이대로 진행해요. 이제 매장을 확정할 수 있어요.");
+    say("이대로 진행합니다. 이제 매장을 확정할 수 있습니다.");
   };
   const cancelCampaign = async (done: string) => {
     if (c.requestId) {
       try {
         await contractActions.cancel.mutateAsync();
       } catch (err) {
-        say(extractApiError(err) || "취소하지 못했어요. 잠시 뒤 다시 해 주세요.");
+        say(extractApiError(err) || "취소하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
         return;
       }
     }
@@ -2370,10 +2485,10 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   const lockTextId = useId();
   const [lockHint, setLockHint] = useState<"tooltip" | "popover" | null>(null);
   const lockText = cancelled
-    ? "진행 확정 전에 취소해서 비어 있어요."
+    ? "진행 확정 전 취소로 내용 없음"
     : c.billing
-      ? "모집이 다시 마감되면 열려요."
-      : "진행을 확정하면 열려요.";
+      ? "모집이 다시 마감되면 열림"
+      : "진행 확정 후 열림";
   // admix가 제안한 대체 매장(117) 중 답하지 않은 것 — 매장 변동 탭 · 진행 중 묶음에 표시하고 먼저 연다.
   const pendingProposals = c.changes.filter((x) => x.state === "proposed").length;
   // 처음 여는 탭 — 진행 확정 전은 시작 전, 진행 확정 뒤는 진행 중, 콜라보가 끝나면 문서/결과 묶음.
@@ -2491,7 +2606,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     bar = planEditing ? null : (
       // 설명 줄은 뺐다(11-18 사용자). 의뢰 취소 대신 다시 고치기 · 이대로 확정(11-26 사용자) — 누르면 기획안 탭으로 가서 마지막 차수에 한다.
       // 제목은 차수 번호로(11-26 사용자 "2차 기획안이 도착했어요" — 예전 "admix 기획안이 왔어요").
-      <ActionBar title={`${roundNo(latestRound(planBlock))}차 기획안이 도착했어요`}>
+      <ActionBar title={`${roundNo(latestRound(planBlock))}차 기획안 도착`}>
         <Button
           onPress={() => {
             setTab("plan");
@@ -2518,7 +2633,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     // 기획안이 오간 뒤엔 의뢰서를 통째로 고치지 않는다 — admix 기획안이 오면 기획안 탭에서 항목별로 고친다.
     bar = (
       // 설명 줄 "검토 중에는 의뢰를 취소할 수 있어요"는 뺐다(11-27 사용자) — 의뢰 취소는 오른쪽 아래 작은 링크.
-      <ActionBar title="admix가 고친 기획안을 검토하고 있어요">
+      <ActionBar title="고친 기획안 admix 검토 중">
         {current !== "plan" && (
           <Button onPress={() => setTab("plan")} className={BAR_BUTTON}>
             기획안 보기
@@ -2529,7 +2644,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     );
   else if (c.status === "returned")
     bar = (
-      <ActionBar title="admix 보완 요청이 있어요" sub={c.reviewNote}>
+      <ActionBar title="admix 보완 요청 있음" sub={c.reviewNote}>
         <Button onPress={() => router.push(`${ADV_NEW_HREF}?edit=${c.id}`)} className={BAR_BUTTON}>
           <Pencil className="size-[16px]" />
           보완해서 다시 보내기
@@ -2538,7 +2653,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     );
   else if (c.status === "requested")
     bar = (
-      <ActionBar title="admix가 의뢰를 검토하고 있어요" sub="검토 중에는 의뢰를 고치거나 취소할 수 있어요">
+      <ActionBar title="admix 의뢰 검토 중" sub="검토 중에는 의뢰를 고치거나 취소할 수 있습니다">
         <Button onPress={() => router.push(`${ADV_NEW_HREF}?edit=${c.id}`)} className={BAR_BUTTON}>
           <MaskIcon src="/icons/square-pen.svg" className="size-[16px]" />
           의뢰 고치기
@@ -2559,8 +2674,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         title={
           <>
             {/* 휴대폰에선 "그래도 / 진행할까요?"로 끊기지 않게 문장마다 줄을 나눈다. */}
-            목표 매장을 채우지 못했어요. <br className="sm:hidden" />
-            그래도 진행할까요?
+            목표 매장을 채우지 못했습니다. <br className="sm:hidden" />
+            그래도 진행하시겠습니까?
           </>
         }
       >
@@ -2576,7 +2691,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     bar = (
       <ActionBar
         title={`확정 매장 ${confirmedCount}곳 · ${wonText(cost.confirmed)}`}
-        sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드려요." : "진행을 확정하면 집행비용이 발행돼요"}
+        sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드립니다." : "진행을 확정하면 집행비용이 발행됩니다"}
       >
         <Button onPress={() => setDialog("proceed")} className={BAR_BUTTON}>
           <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
@@ -2589,11 +2704,11 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     const step = contractStepOf(c.billing);
     bar =
       step === "preparing" ? (
-        <ActionBar title="admix가 계약서를 준비하고 있어요" sub="금액과 입금 기한을 적어 보내 드려요" />
+        <ActionBar title="admix 계약서 준비 중" sub="금액과 입금 기한을 적어 보내 드립니다" />
       ) : step === "sign" ? (
         <ActionBar
-          title="계약서를 보내 주세요"
-          sub={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금 · 서명 · 날인해 스캔본으로 올리거나 원본으로 전해 주세요`}
+          title="계약서를 보내 주시기 바랍니다"
+          sub={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금 · 서명 · 날인해 스캔본으로 올리거나 원본으로 전해 주시기 바랍니다`}
         >
           <Button onPress={() => router.push(contractHref)} className={BAR_BUTTON}>
             <FileText className="size-[16px]" />
@@ -2602,8 +2717,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         </ActionBar>
       ) : (
         <ActionBar
-          title="admix가 계약서를 확인하고 있어요"
-          sub={`확인되면 ${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금해 주세요`}
+          title="admix 계약서 확인 중"
+          sub={`확인되면 ${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금해 주시기 바랍니다`}
         >
           <Button onPress={() => router.push(contractHref)} className={BAR_GHOST}>
             <FileText className="size-[16px]" />
@@ -2616,7 +2731,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     bar = (
       <ActionBar
         title={`${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금`}
-        sub={c.billing.account ? accountText(c.billing.account) : "입금이 확인되면 준비를 시작해요"}
+        sub={c.billing.account ? accountText(c.billing.account) : "입금 확인 후 준비 시작"}
       >
         <Button onPress={() => setInvoiceOpen(true)} className={BAR_BUTTON}>
           <FileText className="size-[16px]" />
@@ -2626,7 +2741,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     );
   else if (pay === "overdue")
     bar = (
-      <ActionBar title="입금 기한이 지났어요" sub="위약금이 생기고 진행이 멈췄어요 — admix에 연락해 주세요">
+      <ActionBar title="입금 기한 지남" sub="위약금이 생기고 진행이 멈췄습니다 — admix에 연락해 주시기 바랍니다">
         {/* 대화는 없앴다(11-09 사용자) — admix 고객센터 1:1 문의로. */}
         <Button onPress={() => router.push("/contact")} className={BAR_BUTTON}>
           문의하기
@@ -2636,7 +2751,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   // 진행 여부(decide)는 캠페인명 밑에서 바로 묻는다 — 신청 매장으로 보내는 줄은 검토(review) 때만.
   else if (todo?.kind === "review" && current !== "stores")
     bar = (
-      <ActionBar title={todo.text} sub={`검토는 ${mdw(s.reviewEnd)}까지예요`}>
+      <ActionBar title={todo.text} sub={`${mdw(s.reviewEnd)}까지 검토`}>
         <Button onPress={() => setTab("stores")} className={BAR_BUTTON}>
           신청 매장 보기
           <ArrowRight className="size-[16px]" />
@@ -2645,7 +2760,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     );
   else if (todo?.kind === "change" && current !== "changes")
     bar = (
-      <ActionBar title={todo.text} sub="수락하면 그 매장에 확정 요청이 가요">
+      <ActionBar title={todo.text} sub="수락하면 그 매장에 확정 요청이 갑니다">
         <Button onPress={() => setTab("changes")} className={BAR_BUTTON}>
           매장 변동 보기
           <ArrowRight className="size-[16px]" />
@@ -2700,7 +2815,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       {/* 목표 미달 진행 여부는 위 카드로 물었다가 아래 고정 줄로 옮겼다(12-01 사용자 "아래 플로팅을 저걸로 할까? 그게 나을 거 같은데?").
           답한 뒤엔 여기 한 줄로 남긴다. */}
       {isReviewing(c) && c.decision && (
-        <p className="-mt-[4px] text-[13px] text-gray-500">목표 매장을 채우지 못했지만 이대로 진행하기로 했어요 · {kstStamp(c.decision.at)}</p>
+        <p className="-mt-[4px] text-[13px] text-gray-500">목표 매장을 채우지 못했지만 이대로 진행하기로 했습니다 · {kstStamp(c.decision.at)}</p>
       )}
 
       {/* 머리 · 지금 상황 · 콜라보 정보 사이 구분선은 뺐다(11-12 사용자 "구분선 없애줘") — 여백으로만 띄운다. */}
@@ -2908,13 +3023,13 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       {canWithdraw && (
         // 회원 탈퇴(ProfileView)와 같은 모양 — 눈에 띄지 않게 작은 밑줄 글자. 자세한 안내는 확인창에서.
         <div className="flex justify-end px-[4px]">
-          <button
-            type="button"
-            onClick={() => setDialog("withdraw")}
-            className="text-[12px] text-gray-400 underline underline-offset-[3px] transition-colors hover:text-gray-600 sm:text-[13px]"
+          <Button
+            variant="ghost"
+            onPress={() => setDialog("withdraw")}
+            className="h-auto transform-none rounded-none bg-transparent px-0 text-[12px] leading-[inherit] [font-weight:inherit] text-gray-400 underline underline-offset-[3px] transition-colors hover:text-gray-600 sm:text-[13px]"
           >
             의뢰 취소
-          </button>
+          </Button>
         </div>
       )}
 
@@ -2924,7 +3039,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         isOpen={dialog === "proceed"}
         onOpenChange={(o) => !o && setDialog(null)}
         // 목표 매장 수를 못 채웠으면 그래도 진행할지 묻는다(12-01 사용자 "목표 매장만큼 안 채워졌는데도 진행할 거냐고 물어봐 줘").
-        title={short ? "목표를 다 채우지 못했는데 진행할까요?" : "진행을 확정할까요?"}
+        title={short ? "목표를 다 채우지 못했는데 진행하시겠습니까?" : "진행을 확정하시겠습니까?"}
         confirmLabel="진행 확정"
         isDisabled={contractActions.proceed.isPending}
         onConfirm={() => void proceed()}
@@ -2932,7 +3047,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       >
         {short && (
           <p className="text-[15px] text-gray-900">
-            목표 {c.targetStores}곳 중 <b>{confirmedCount}곳</b>이 확정했어요.
+            목표 {c.targetStores}곳 중 <b>{confirmedCount}곳</b>이 확정했습니다.
           </p>
         )}
         <p className="text-[15px] text-gray-900">
@@ -2946,18 +3061,18 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
           {[
             ...(c.requestId
               ? [
-                  ["계약서", "admix가 금액 · 입금 기한을 적어 보내요."],
-                  ["입금", `계약서를 받은 날부터 ${PAYMENT_NOTICE_DAYS}일 안이에요. 넘기면 위약금이 생겨요.`],
-                  ["준비", "서명한 계약서를 보내고 입금하면 시작해요."],
+                  ["계약서", "admix가 금액 · 입금 기한을 적어 보냅니다."],
+                  ["입금", `계약서를 받은 날부터 ${PAYMENT_NOTICE_DAYS}일 안입니다. 넘기면 위약금이 생깁니다.`],
+                  ["준비", "서명한 계약서를 보내고 입금하면 시작합니다."],
                 ]
               : [
-                  ["집행비용", "확정과 함께 발행돼요."],
-                  ["입금", "admix와 정한 기한까지예요. 넘기면 위약금이 생겨요."],
-                  ["준비", "입금하면 시작해요."],
+                  ["집행비용", "확정과 함께 발행됩니다."],
+                  ["입금", "admix와 정한 기한까지입니다. 넘기면 위약금이 생깁니다."],
+                  ["준비", "입금하면 시작합니다."],
                 ]),
             [
               "취소",
-              `매장들과의 약속이라 ${CANCEL_HALF_REFUND_DAYS}일 안엔 50%를 빼고 환불해요. 그 뒤엔 admix와 협의해요.`,
+              `매장들과의 약속이라 ${CANCEL_HALF_REFUND_DAYS}일 안엔 50%를 빼고 환불합니다. 그 뒤엔 admix와 협의합니다.`,
             ],
           ].map(([k, v]) => (
             <div key={k} className="contents">
@@ -2972,60 +3087,60 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
       <ConfirmModal
         isOpen={dialog === "cancel"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="콜라보를 취소할까요?"
+        title="콜라보를 취소하시겠습니까?"
         confirmLabel="취소 확정"
         danger
         isDisabled={contractActions.cancel.isPending}
-        onConfirm={() => void cancelCampaign("콜라보를 취소했어요. 확정 매장에는 admix가 안내하고, 환불은 기준에 따라 처리해요.")}
+        onConfirm={() => void cancelCampaign("콜라보를 취소했습니다. 확정 매장에는 admix가 안내하고, 환불은 기준에 따라 처리합니다.")}
       >
         <p>
-          확정 매장 {confirmedCount}곳에는 admix가 취소를 안내해요(매장 책임 없음).{" "}
+          확정 매장 {confirmedCount}곳에는 admix가 취소를 안내합니다(매장 책임 없음).{" "}
           {refund !== null
-            ? `입금액의 50%를 공제한 ${wonText(refund)}을 환불해요.`
-            : `진행 확정 ${CANCEL_HALF_REFUND_DAYS}일이 지나 환불은 admix와 협의해요.`}
+            ? `입금액의 50%를 공제한 ${wonText(refund)}을 환불합니다.`
+            : `진행 확정 ${CANCEL_HALF_REFUND_DAYS}일이 지나 환불은 admix와 협의합니다.`}
         </p>
-        <p>확정 뒤 취소는 브랜드 신뢰도에 남아요.</p>
+        <p>확정 뒤 취소는 브랜드 신뢰도에 남습니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={dialog === "decline"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="캠페인을 취소할까요?"
+        title="캠페인을 취소하시겠습니까?"
         confirmLabel="캠페인 취소"
         danger
         isDisabled={contractActions.cancel.isPending}
-        onConfirm={() => void cancelCampaign("캠페인을 취소했어요. 내 콜라보에 취소 내역으로 남아요.")}
+        onConfirm={() => void cancelCampaign("캠페인을 취소했습니다. 내 콜라보에 취소 내역으로 남습니다.")}
       >
-        <p>진행을 확정하기 전이라 비용은 들지 않아요.</p>
-        {st.confirmed + st.requested > 0 && <p>확정 요청을 보낸 매장에는 admix가 취소를 안내해요.</p>}
-        <p>취소한 캠페인은 내 콜라보에 취소 내역으로 남아요.</p>
+        <p>진행을 확정하기 전이라 비용은 들지 않습니다.</p>
+        {st.confirmed + st.requested > 0 && <p>확정 요청을 보낸 매장에는 admix가 취소를 안내합니다.</p>}
+        <p>취소한 캠페인은 내 콜라보에 취소 내역으로 남습니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={dialog === "withdraw"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="의뢰를 취소할까요?"
+        title="의뢰를 취소하시겠습니까?"
         confirmLabel="의뢰 취소"
         danger
         isDisabled={withdrawing}
         example={!c.requestId}
         onConfirm={() => void withdraw()}
       >
-        <p>admix 검토 전이라 비용은 들지 않아요.</p>
-        <p>취소한 의뢰는 내 콜라보에 취소 내역으로 남고, 다시 의뢰하려면 새로 작성해야 해요.</p>
+        <p>admix 검토 전이라 비용은 들지 않습니다.</p>
+        <p>취소한 의뢰는 내 콜라보에 취소 내역으로 남고, 다시 의뢰하려면 새로 작성해야 합니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={!!excluding}
         onOpenChange={(o) => !o && setExcluding(null)}
-        title={`${exStore?.name ?? "이 매장"}에 보낸 확정 요청을 취소할까요?`}
+        title={`${exStore?.name ?? "이 매장"}에 보낸 확정 요청을 취소하시겠습니까?`}
         confirmLabel="취소"
         danger
         isDisabled={excludeBusy}
         example={!c.requestId}
         onConfirm={() => void exclude()}
       >
-        <p>취소하면 보낸 확정 요청을 거둬요. 매장은 신청한 상태로 돌아가요.</p>
+        <p>취소하면 보낸 확정 요청을 거둡니다. 매장은 신청한 상태로 돌아갑니다.</p>
       </ConfirmModal>
 
       <InvoiceModal c={c} isOpen={invoiceOpen} onOpenChange={setInvoiceOpen} />
@@ -3044,7 +3159,7 @@ export function AdvCollabDetail({ id, from }: { id: string; from?: string }) {
   if (!c) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
-        <p className="text-[15px] font-semibold text-gray-900">찾는 콜라보가 없어요.</p>
+        <p className="text-[15px] font-semibold text-gray-900">찾는 콜라보 없음</p>
         <Link href="/partners/collabs" className="text-[14px] font-semibold">
           내 콜라보로
         </Link>

@@ -54,7 +54,7 @@ function ConfirmMemoField({ onChange }: { onChange: (value: string) => void }) {
         }}
         className="resize-none text-sm leading-[20px]"
       />
-      <Description className="text-xs">관리자 메모에서 확인할 수 있어요.</Description>
+      <Description className="text-xs">관리자 메모에서 확인할 수 있습니다.</Description>
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function useLeadConfirm() {
       const memoKey = openCount.current;
       const ok = await confirm({
         // 제목은 묻는 말, 본문은 매장명 한 줄 + 메모 칸(설명 줄은 두지 않는다).
-        title: "협업 확정하실 건가요?",
+        title: "협업 확정하시겠습니까?",
         description: (
           <>
             <p>
@@ -110,10 +110,10 @@ export function useLeadConfirm() {
           memo: memoRef.current,
         });
         success(
-          "협업 확정했어요.",
+          "협업 확정 완료",
           store.status === "hidden"
-            ? `${store.storeCode ?? ""} 비공개 — 사진 · 금액을 채우고 공개로 바꿔 주세요.`
-            : `${store.storeCode ?? ""} 공개 — 광고주 매장 찾기에도 보여요.`,
+            ? `${store.storeCode ?? ""} 비공개 — 사진 · 금액을 채우고 공개로 바꿔 주시기 바랍니다.`
+            : `${store.storeCode ?? ""} 공개 — 광고주 매장 찾기에도 보입니다.`,
         );
         return store;
       } catch (err) {
@@ -136,7 +136,7 @@ export function useLeadConfirm() {
       >,
     ) => {
       const ok = await confirm({
-        title: "협업 취소하실 건가요?",
+        title: "협업 취소하시겠습니까?",
         description: (
           <>
             <p>
@@ -146,15 +146,15 @@ export function useLeadConfirm() {
             {lead.fromStore ? (
               <p className="mt-[6px] break-keep">
                 매장({lead.storeCode})은 그대로 두고 협업 확정 전으로
-                돌아가요. 협업 확정 매장 목록에서 빠져요.
+                돌아갑니다. 협업 확정 매장 목록에서 빠집니다.
               </p>
             ) : (
               <p className="mt-[6px] break-keep">
                 협업 확정 매장{lead.storeCode ? `(${lead.storeCode})` : ""}이
-                지워지고 확정 전으로 돌아가요. 매장에 넣은 사진 · 금액 ·
-                등급도 함께 사라져요.
+                지워지고 확정 전으로 돌아갑니다. 매장에 넣은 사진 · 금액 ·
+                등급도 함께 사라집니다.
                 {lead.partnerCode &&
-                  ` 연결한 회원(${lead.partnerCode})도 끊겨요.`}
+                  ` 연결한 회원(${lead.partnerCode})도 끊깁니다.`}
               </p>
             )}
           </>
@@ -166,11 +166,11 @@ export function useLeadConfirm() {
       try {
         const { storeCode, storeKept } = await cancelAsync(lead.id);
         success(
-          "협업을 취소했어요.",
+          "협업 취소 완료",
           storeKept
-            ? `${storeCode} 매장은 영업 기록에 남아요.`
+            ? `${storeCode} 매장은 영업 기록에 남습니다.`
             : storeCode
-              ? `${storeCode} 매장을 지웠어요.`
+              ? `${storeCode} 매장을 지웠습니다.`
               : undefined,
         );
         return true;

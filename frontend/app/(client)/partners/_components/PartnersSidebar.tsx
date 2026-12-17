@@ -15,6 +15,7 @@ import {
   ProfileMenu,
 } from "@/app/(client)/(main)/_components/ProfileMenu";
 import { ThemeMenu } from "@/app/(client)/(main)/_components/ThemeMenu";
+import { UiModeSidebarRow } from "@/app/(client)/(main)/_components/UiModeSwitch";
 import { openLoginModal } from "@/app/(client)/(main)/_components/useLoginModal";
 import {
   setLnbCollapsed,
@@ -40,11 +41,16 @@ import { BrandSwitchButton } from "./advertiser/BrandSwitch";
 const NAV_ROW =
   "flex h-[38px] w-full items-center gap-[9px] overflow-hidden rounded-[16px] pr-[12px] pl-[20px] transition-colors";
 
+/** 아래 보조 줄(화면 모드 · 새 UI 보기) — 32px → 곡률 13px. */
+const SUB_ROW =
+  "flex h-[32px] w-full items-center gap-[9px] overflow-hidden rounded-[13px] text-[13px] font-medium text-gray-500 outline-none transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-gray-50 hover:text-gray-900";
+
 /**
  * /partners 왼쪽 사이드바 — admix 사이드바와 같은 틀(로고 · 메뉴 · 아래 화면 모드 · 프로필/로그인).
  * PC는 admix와 같은 180px ↔ 78px 접기(접힘 상태도 admix와 같이 쓴다).
  * 모바일은 사이드바 대신 위 띠(로고 · 프로필) + 아래 탭 바(PartnersMobileNav, 11-08 — 예전 드로어를 바꿨다).
  * member — 로그인 쿠키 유무(서버가 넘긴다). 있으면 회원 정보를 받는 동안 로그인 버튼 대신 스피너.
+ * 화면 모드 아래 "새 UI 보기" 줄.
  */
 export function PartnersSidebar({ member = false }: { member?: boolean }) {
   const collapsed = useLnbCollapsed();
@@ -191,11 +197,13 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
             {/* 화면 모드 — admix 사이드바와 같은 보조 줄(32px → 곡률 13px). */}
             <ThemeMenu
               placement={collapsed ? "right bottom" : "top start"}
-              className={cn(
-                "mb-[12px] flex h-[32px] w-full items-center gap-[9px] overflow-hidden rounded-[13px] text-[13px] font-medium text-gray-500 outline-none transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-gray-50 hover:text-gray-900",
-                collapsed ? "px-[13px] sm:pr-0 sm:pl-[20px]" : "px-[13px]",
-              )}
+              className={cn(SUB_ROW, collapsed ? "px-[13px] sm:pr-0 sm:pl-[20px]" : "px-[13px]")}
               labelClassName={cn("whitespace-nowrap", fadeLabel(collapsed))}
+            />
+            <UiModeSidebarRow
+              title={collapsed ? "새 UI 보기" : undefined}
+              className={cn(SUB_ROW, "mb-[12px]", collapsed ? "px-[13px] sm:pr-0 sm:pl-[20px]" : "px-[13px]")}
+              labelClassName={fadeLabel(collapsed)}
             />
             {meLoading ? (
               <div
@@ -247,13 +255,16 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
               </div>
             ) : (
               // 비회원 — admix와 같은 "로그인 / 회원가입" 줄. 누르면 로그인 창(회원가입은 창 안에서).
-              <div className="pr-[10px] pl-[17px]">
-                <button
-                  type="button"
+              // HeroUI Button 은 title 을 넘기지 않아 감싼 칸에 단다.
+              <div
+                title={collapsed ? "로그인 / 회원가입" : undefined}
+                className="pr-[10px] pl-[17px]"
+              >
+                <Button
+                  variant="ghost"
                   aria-label="로그인 / 회원가입"
-                  title={collapsed ? "로그인 / 회원가입" : undefined}
-                  onClick={openLoginModal}
-                  className="flex w-full items-center gap-[10px] overflow-hidden rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-primary-200"
+                  onPress={openLoginModal}
+                  className="flex h-auto w-full transform-none items-center justify-start gap-[10px] overflow-hidden rounded-[10px] bg-transparent px-0 outline-none focus-visible:ring-2 focus-visible:ring-primary-200 [&_svg]:m-0"
                 >
                   <ProfileAvatarIcon
                     className={cn("size-[24px] shrink-0", GUEST_AVATAR_CLASS)}
@@ -266,7 +277,7 @@ export function PartnersSidebar({ member = false }: { member?: boolean }) {
                   >
                     로그인 / 회원가입
                   </span>
-                </button>
+                </Button>
               </div>
             )}
           </div>

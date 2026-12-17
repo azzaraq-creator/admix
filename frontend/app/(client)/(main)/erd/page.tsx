@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useState } from "react";
 
 const MIN_ZOOM = 0.25;
@@ -15,32 +16,35 @@ export default function ErdPage() {
   return (
     <div className="relative h-dvh w-full bg-surface">
       <div className="absolute right-[24px] top-[24px] z-10 flex items-center gap-[4px] rounded-[8px] border border-stroke bg-surface/90 p-[4px] shadow-md backdrop-blur">
-        <button
-          type="button"
+        <Button
+          isIconOnly
+          variant="ghost"
           aria-label="축소"
-          onClick={() => setZoom((z) => clamp(z - STEP))}
-          className="flex size-[32px] items-center justify-center rounded-[13px] text-[20px] text-black hover:bg-gray-100"
+          onPress={() => setZoom((z) => clamp(z - STEP))}
+          className="flex size-[32px] transform-none items-center justify-center rounded-[13px] bg-transparent text-[20px] leading-[inherit] font-[weight:inherit] text-black hover:bg-gray-100"
         >
           −
-        </button>
+        </Button>
         <span className="min-w-[52px] text-center text-sm font-medium text-black">
           {Math.round(zoom * 100)}%
         </span>
-        <button
-          type="button"
+        <Button
+          isIconOnly
+          variant="ghost"
           aria-label="확대"
-          onClick={() => setZoom((z) => clamp(z + STEP))}
-          className="flex size-[32px] items-center justify-center rounded-[13px] text-[20px] text-black hover:bg-gray-100"
+          onPress={() => setZoom((z) => clamp(z + STEP))}
+          className="flex size-[32px] transform-none items-center justify-center rounded-[13px] bg-transparent text-[20px] leading-[inherit] font-[weight:inherit] text-black hover:bg-gray-100"
         >
           +
-        </button>
-        <button
-          type="button"
-          onClick={() => setZoom(1)}
-          className="ml-[4px] rounded-[6px] px-[10px] py-[6px] text-sm font-medium text-black hover:bg-gray-100"
+        </Button>
+        {/* 곡률 ! — 새 UI의 .button 곡률(12px)에 덮이지 않게. */}
+        <Button
+          variant="ghost"
+          onPress={() => setZoom(1)}
+          className="ml-[4px] h-auto transform-none rounded-[6px] bg-transparent px-[10px] py-[6px] text-sm font-medium text-black hover:bg-gray-100"
         >
           원본
-        </button>
+        </Button>
       </div>
 
       <div className="h-full w-full overflow-auto p-[24px]">

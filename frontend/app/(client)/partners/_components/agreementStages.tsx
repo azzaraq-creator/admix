@@ -51,7 +51,7 @@ const BIZ_TEXT: Record<string, string> = {
   reviewing: "등록 완료",
   verified: "인증 완료",
   // provisional(예전 임시 승인)은 이름표 없이 — 11-18에 없앤 상태라 남은 회원에게도 안 보인다(11-25 사용자 "이거 빼줘").
-  rejected: "반려 · 다시 올려 주세요",
+  rejected: "반려 · 다시 올리기 필요",
 };
 
 /**
@@ -77,13 +77,13 @@ export function BizLicenseBlock({ className }: { className?: string }) {
     setPicked(file.name);
     upload.mutate(file, {
       onSuccess: () =>
-        toast("사업자등록증을 올렸어요", {
-          description: "관리자가 확인하면 콜라보 기능을 쓸 수 있어요.",
+        toast("사업자등록증 업로드 완료", {
+          description: "관리자가 확인하면 콜라보 기능을 쓸 수 있습니다.",
           timeout: TOAST_TIMEOUT,
         }),
       onError: (err) => {
         setPicked(null);
-        setFileError(extractApiError(err, "사업자등록증을 올리지 못했어요."));
+        setFileError(extractApiError(err, "사업자등록증을 올리지 못했습니다."));
       },
     });
   };
@@ -118,7 +118,7 @@ export function BizLicenseBlock({ className }: { className?: string }) {
       </div>
       <p className="mt-[6px] text-[13px] leading-[1.6] break-keep text-gray-600">
         {done
-          ? "사업자등록증을 올렸어요. 관리자가 승인해야 콜라보 기능을 쓸 수 있어요."
+          ? "사업자등록증을 올렸습니다. 관리자가 승인해야 콜라보 기능을 쓸 수 있습니다."
           : // 짧게, 요체 없이(11-25 사용자 "앞 문장은 빼고 … 요체가 아니라 간단하게만").
             "관리자 승인 후 콜라보 기능 사용 가능"}
       </p>
@@ -142,7 +142,7 @@ export function BizLicenseBlock({ className }: { className?: string }) {
         )
       ) : (
         <p className="mt-[8px] text-[12px] break-keep text-gray-400">
-          로그인하면 여기서 올릴 수 있어요.
+          로그인하면 여기서 올릴 수 있습니다.
         </p>
       )}
     </div>
@@ -294,7 +294,7 @@ export function AnnexStage({
             {role === "delegate" ? "담당자 이름" : "서명자 이름"}
           </Label>
           <Input
-            placeholder="이름을 적어 주세요"
+            placeholder="이름 입력"
             className="h-[44px] rounded-[19px]"
           />
         </TextField>
@@ -339,7 +339,7 @@ export function AnnexStage({
             </div>
           ) : (
             <p className="mt-[6px] text-[13px] leading-[1.6] break-keep text-gray-500">
-              전자 서명을 받기 전에 동의해서 남은 서명이 없어요.
+              전자 서명을 받기 전에 동의해서 남은 서명이 없습니다.
             </p>
           )
         ) : (

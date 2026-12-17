@@ -35,13 +35,32 @@ export const metadata: Metadata = {
   },
 };
 
+const ORGANIZATION_ID = `${HOME_URL}#organization`;
+
+// 검색엔진에 "이 사이트 = 주식회사 애드믹스 공식 사이트"를 알린다.
+// 블로그 · 인스타그램 같은 공식 채널이 생기면 sameAs 에 주소를 더한다(네이버 서치어드바이저 "연관 채널"이 읽는다).
+const organization = {
+  "@type": "Organization",
+  "@id": ORGANIZATION_ID,
+  name: SITE_NAME,
+  legalName: "주식회사 애드믹스",
+  alternateName: ["ADMIX", "admix"],
+  url: HOME_URL,
+  logo: new URL("/favicon/icon.svg", HOME_URL).href,
+};
+
 const website = {
-  "@context": "https://schema.org",
   "@type": "WebSite",
   name: SITE_NAME,
   alternateName: "ADMIX",
   url: HOME_URL,
   inLanguage: "ko-KR",
+  publisher: { "@id": ORGANIZATION_ID },
+};
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [organization, website],
 };
 
 export default async function HomePage() {
@@ -51,7 +70,7 @@ export default async function HomePage() {
     <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-gray-50">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(website).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
       />
       <HomeContent chatActive={chatActive} />
     </main>

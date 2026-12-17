@@ -26,7 +26,7 @@ export function monthDay(ymd: string) {
 
 /** 이 칸 아래 글 — 복구하지 않고 닫았을 때. */
 export function withdrawingFieldError(kind: "email" | "phone", hint: WithdrawingAccount) {
-  return `탈퇴를 신청한 계정의 ${kind === "email" ? "이메일" : "전화번호"}이에요. ${monthDay(hint.dueDate)} 이후에 다시 가입할 수 있어요.`;
+  return `탈퇴를 신청한 계정의 ${kind === "email" ? "이메일" : "전화번호"}입니다. ${monthDay(hint.dueDate)} 이후에 다시 가입할 수 있습니다.`;
 }
 
 /**
@@ -48,16 +48,16 @@ export function useWithdrawingPrompt() {
     ): Promise<"restore" | "continue" | "close"> => {
       const method = METHOD_LABEL[hint.method] ?? hint.method;
       const ok = await confirm({
-        title: "탈퇴를 신청한 계정이 있어요",
+        title: "탈퇴를 신청한 계정이 있습니다",
         description: (
           <span className="break-keep">
             {kind === "phone" ? "이 전화번호로 가입한 " : ""}
             <span className="text-gray-800">
               {hint.loginId ?? "계정"}({method} 가입)
             </span>{" "}
-            계정은 {monthDay(hint.dueDate)}에 삭제될 예정이에요.
+            계정은 {monthDay(hint.dueDate)}에 삭제될 예정입니다.
             <br />
-            그 전에 로그인하면 계정이 그대로 복구돼요. 복구할까요?
+            그 전에 로그인하면 계정이 그대로 복구됩니다. 복구하시겠습니까?
           </span>
         ),
         confirmText: "로그인해서 복구하기",

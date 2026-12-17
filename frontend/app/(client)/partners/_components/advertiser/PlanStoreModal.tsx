@@ -59,7 +59,7 @@ function StoreBody({ id }: { id: string }) {
   if (isError || !data)
     return (
       <p className="py-[48px] text-center text-[14px] font-semibold break-keep text-gray-600">
-        지금은 매장 정보를 볼 수 없어요. 비공개로 바뀌었거나 콜라보를 쉬는 매장일 수 있어요.
+        지금은 매장 정보를 볼 수 없습니다. 비공개로 바뀌었거나 콜라보를 쉬는 매장일 수 있습니다.
       </p>
     );
   return <PartnersStoreInfo store={data} stacked />;

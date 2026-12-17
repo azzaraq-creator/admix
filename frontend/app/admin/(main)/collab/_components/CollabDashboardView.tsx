@@ -155,7 +155,7 @@ const groupsOf = (
       {
         label: "협약 매장",
         unit: "곳",
-        hint: "협약한 제휴사 회원과 연결된 매장(회원 하나에 여러 곳일 수 있어요)",
+        hint: "협약한 제휴사 회원과 연결된 매장(회원 하나에 여러 곳일 수 있음)",
         value: s.members.agreedStores ?? 0,
         href: "/admin/collab/stores",
       },
@@ -182,7 +182,7 @@ export function CollabDashboardView() {
     <div className="flex flex-col gap-[24px] md:gap-[32px]">
       <CollabPageHead
         title="콜라보 대시보드"
-        desc="숫자를 누르면 해당 목록으로, 일정을 누르면 콜라보 상세로 가요."
+        desc="숫자를 누르면 해당 목록으로, 일정을 누르면 콜라보 상세로 갑니다."
       >
         <span className="text-sm font-medium text-disabled">
           최근 업데이트 {dotDateTime(new Date(dataUpdatedAt).toISOString())}

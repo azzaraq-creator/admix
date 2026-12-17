@@ -261,8 +261,8 @@ export function LoginModal({
               {/* 콜라보 문구는 짧게(11-08 사용자: "문구를 줄여줘", PC · 모바일 모두). */}
               <p className="text-[13px] leading-[20px] text-gray-500">
                 {partners
-                  ? "로그인하고 콜라보를 시작하세요"
-                  : "로그인하고 AI 믹시 추천과 기획안을 이어서 관리하세요"}
+                  ? "로그인 후 콜라보 시작"
+                  : "로그인 후 AI 믹시 추천과 기획안 이어서 관리"}
               </p>
             </Modal.Header>
 
@@ -320,7 +320,7 @@ export function LoginModal({
                     </InputGroup.Suffix>
                   </InputGroup>
                   <FieldError>
-                    이메일 또는 비밀번호를 확인해 주세요
+                    이메일 또는 비밀번호를 확인해 주시기 바랍니다
                   </FieldError>
                 </TextField>
 
@@ -397,7 +397,7 @@ export function LoginModal({
 
             {/* 회원가입 유도 — 색은 로그인 버튼(보라)과 간편 로그인에만 쓰고, 여기는 무채색 한 줄로 조용히 둔다. */}
             <Modal.Footer className="mt-[24px] flex items-center justify-center gap-[6px] border-t border-stroke p-0 pt-[20px] text-[13px]">
-              <span className="text-gray-500">아직 회원이 아니신가요?</span>
+              <span className="text-gray-500">아직 회원이 아니십니까?</span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -428,7 +428,7 @@ export function LoginModal({
                 운영 정책 위반으로 인해 회원님의 계정 이용이 일시적으로
                 제한되었습니다.
               </p>
-              <p>문의가 필요한 경우 [문의하기]로 문의해 주세요.</p>
+              <p>문의가 필요한 경우 [문의하기]로 문의해 주시기 바랍니다.</p>
             </Modal.Body>
             <Modal.Footer className="p-0">
               <Button

@@ -130,15 +130,17 @@ export function StoreGalleryModal({
               className="flex justify-center-safe gap-[8px] overflow-x-auto px-[16px] py-[16px]"
             >
               {images.map((url, k) => (
-                <button
+                <Button
                   key={url}
-                  type="button"
+                  variant="ghost"
+                  isIconOnly
                   data-thumb={k}
                   aria-label={`${k + 1}번째 사진`}
                   aria-current={k === i}
-                  onClick={() => onIndexChange(k)}
+                  onPress={() => onIndexChange(k)}
                   className={cn(
-                    "relative size-[56px] shrink-0 overflow-hidden rounded-[12px] ring-2 transition sm:size-[64px]",
+                    // 테두리(ring) 색이 HeroUI 초점 링을 덮어 써서, 키보드 초점은 브라우저 기본 외곽선으로 되돌린다.
+                    "relative size-[56px] shrink-0 transform-none overflow-hidden rounded-[12px] bg-transparent ring-2 transition focus-visible:[outline-style:auto] sm:size-[64px]",
                     k === i
                       ? "opacity-100 ring-white"
                       : "opacity-50 ring-transparent hover:opacity-90",
@@ -151,7 +153,7 @@ export function StoreGalleryModal({
                     sizes="64px"
                     className="object-cover"
                   />
-                </button>
+                </Button>
               ))}
             </div>
           )}

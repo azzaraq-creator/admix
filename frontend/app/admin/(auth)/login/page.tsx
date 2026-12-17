@@ -72,7 +72,7 @@ export default function AdminLoginPage() {
       router.replace(nextAdminPath() ?? adminHomeOf(res.admin));
       router.refresh();
     } catch (err) {
-      setError(extractApiError(err, "로그인에 실패했습니다. 다시 시도해주세요."));
+      setError(extractApiError(err, "로그인에 실패했습니다. 다시 시도해 주시기 바랍니다."));
     }
   };
 
@@ -89,7 +89,7 @@ export default function AdminLoginPage() {
                 로그인
               </p>
               <p className="text-sm font-normal leading-[20px] text-tone-6e6e6e">
-                계정에 로그인하여 서비스를 이용하세요
+                계정에 로그인하여 서비스를 이용하시기 바랍니다
               </p>
             </div>
 
@@ -116,7 +116,7 @@ export default function AdminLoginPage() {
               >
                 <Label>비밀번호</Label>
                 <Input
-                  placeholder="비밀번호를 입력해 주세요"
+                  placeholder="비밀번호 입력"
                   className="h-[44px]"
                 />
               </TextField>

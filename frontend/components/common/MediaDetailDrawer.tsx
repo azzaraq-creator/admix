@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { useState } from "react";
 
 import { MapPinIcon, XIcon } from "@/components/icons";
@@ -55,14 +56,15 @@ export function MediaDetailDrawer({
     <div className="relative flex h-dvh w-[385px] shrink-0 flex-col overflow-y-auto bg-tone-eeeeee">
       <div className="relative shrink-0">
         <MediaDetailImages images={images} onOpen={setLightboxIndex} />
-        <button
-          type="button"
-          onClick={onClose}
+        <Button
+          isIconOnly
+          variant="ghost"
+          onPress={onClose}
           aria-label="닫기"
-          className="absolute right-[16px] top-[16px] flex items-center justify-center rounded-full bg-surface p-[6px] text-black drop-shadow-[0px_0px_2px_rgba(0,0,0,0.25)]"
+          className="absolute right-[16px] top-[16px] flex size-auto items-center justify-center rounded-full bg-surface p-[6px] text-black drop-shadow-[0px_0px_2px_rgba(0,0,0,0.25)] transform-none [&_svg]:m-0"
         >
           <XIcon className="size-[16px]" />
-        </button>
+        </Button>
       </div>
 
       <div className="flex flex-col gap-[12px]">
@@ -90,20 +92,20 @@ export function MediaDetailDrawer({
           )}
 
           <div className="flex items-center gap-[8px]">
-            <button
-              type="button"
-              onClick={onAddProposal}
-              className="flex flex-1 items-center justify-center rounded-[8px] bg-gray-100 px-[16px] py-[12px] text-base font-medium text-black"
+            <Button
+              variant="ghost"
+              onPress={onAddProposal}
+              className="flex h-auto flex-1 items-center justify-center rounded-[8px] bg-gray-100 px-[16px] py-[12px] text-base font-medium text-black transform-none"
             >
               매체 담기
-            </button>
-            <button
-              type="button"
-              onClick={onViewDetail}
-              className="flex flex-1 items-center justify-center rounded-[8px] bg-primary px-[16px] py-[12px] text-base font-medium text-white"
+            </Button>
+            <Button
+              variant="ghost"
+              onPress={onViewDetail}
+              className="flex h-auto flex-1 items-center justify-center rounded-[8px] bg-primary px-[16px] py-[12px] text-base font-medium text-white transform-none"
             >
               자세히
-            </button>
+            </Button>
           </div>
         </section>
 

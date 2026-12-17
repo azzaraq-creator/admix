@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { MediaImage } from "@/components/common/MediaImage";
@@ -28,13 +29,14 @@ function ImageCell({
   const clickable = src != null && index != null && onOpen != null;
   const resolved = src ? mediaSrc(src) : null;
   return (
-    <button
-      type="button"
-      disabled={!clickable}
-      onClick={clickable ? () => onOpen(index) : undefined}
+    // 사진 칸이라 모서리 · 여백 없이, 사진이 없어 못 누르는 칸도 흐리지 않게 둔다(HeroUI 기본 곡률 · 흐림을 되돌림).
+    <Button
+      variant="ghost"
+      isDisabled={!clickable}
+      onPress={clickable ? () => onOpen(index) : undefined}
       aria-label="이미지 크게보기"
       className={cn(
-        "relative min-w-0 overflow-hidden bg-tone-d9d9d9",
+        "relative min-w-0 overflow-hidden rounded-none bg-tone-d9d9d9 px-0 transform-none disabled:pointer-events-auto disabled:opacity-100 [&_svg]:m-0",
         clickable && "cursor-pointer",
         className,
       )}
@@ -49,7 +51,7 @@ function ImageCell({
         />
       )}
       {children}
-    </button>
+    </Button>
   );
 }
 

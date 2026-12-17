@@ -44,7 +44,7 @@ export function ProductionDetailView({ id }: { id: string }) {
   if (!c || !v)
     return (
       <div className="flex flex-col items-center gap-[12px] py-[80px]">
-        <p className="text-sm text-disabled">제작 기록을 찾을 수 없어요.</p>
+        <p className="text-sm text-disabled">제작 기록을 찾을 수 없습니다.</p>
         <Button variant="tertiary" onPress={() => router.push(PRODUCTION_HREF)}>
           목록
         </Button>
@@ -127,7 +127,7 @@ export function ProductionDetailView({ id }: { id: string }) {
                     <DayText d={dueDate} />까지
                   </>
                 ) : (
-                  "계약서를 보내면 기한이 생겨요"
+                  "계약서를 보내면 기한이 생깁니다"
                 )
               ) : (
                 "진행 확정 뒤 계약서 · 입금"

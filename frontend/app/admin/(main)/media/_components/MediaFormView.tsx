@@ -459,7 +459,7 @@ function MediaForm({
           setValue(ADDRESS_KEYS.longitude, String(coords.lng), markDirty);
         } else {
           setLocateError(
-            "이 주소의 좌표를 찾지 못했습니다. 위도·경도를 직접 입력해 주세요.",
+            "이 주소의 좌표를 찾지 못했습니다. 위도·경도를 직접 입력해 주시기 바랍니다.",
           );
         }
       });
@@ -479,7 +479,7 @@ function MediaForm({
     setLocating(false);
     if (!coords) {
       setLocateError(
-        "이 주소의 좌표를 찾지 못했습니다. 위도·경도를 직접 입력해 주세요.",
+        "이 주소의 좌표를 찾지 못했습니다. 위도·경도를 직접 입력해 주시기 바랍니다.",
       );
       return;
     }
@@ -492,7 +492,7 @@ function MediaForm({
     const errs = validatePlans(plans);
     setPlanErrors(errs);
     setPlanListError(
-      plans.length === 0 ? "상품을 하나 이상 등록해 주세요." : null,
+      plans.length === 0 ? "상품을 하나 이상 등록해 주시기 바랍니다." : null,
     );
     return plans.length > 0 && Object.keys(errs).length === 0;
   };
@@ -603,7 +603,7 @@ function MediaForm({
         await alert({
           title: "이미지 업로드 실패",
           description:
-            "매체는 저장됐지만 일부 이미지 업로드에 실패했습니다. 수정 화면에서 다시 시도해 주세요.",
+            "매체는 저장되었지만 일부 이미지 업로드에 실패했습니다. 수정 화면에서 다시 시도해 주시기 바랍니다.",
           confirmText: "확인",
         });
       }
@@ -672,7 +672,7 @@ function MediaForm({
       if (empty) return empty;
       if (v === "") return true;
       const n = Number(v);
-      if (!Number.isFinite(n)) return "숫자를 입력해 주세요.";
+      if (!Number.isFinite(n)) return "숫자를 입력해 주시기 바랍니다.";
       if (f.min != null && n < f.min) return `${f.min} 이상이어야 합니다.`;
       if (f.max != null && n > f.max) return `${f.max} 이하여야 합니다.`;
       return true;
@@ -725,7 +725,7 @@ function MediaForm({
       const field = register(f.key, {
         validate: (raw) =>
           normalizeTime(raw ?? "") === null
-            ? "00:00 ~ 24:00 사이로 적어 주세요(예: 06:00)."
+            ? "00:00 ~ 24:00 사이로 적어 주시기 바랍니다(예: 06:00)."
             : true,
         onBlur: (e) => {
           const fixed = normalizeTime(e.target.value);
@@ -769,7 +769,7 @@ function MediaForm({
               placeholder={
                 isLarge || categoryLarge
                   ? "고르거나 입력"
-                  : "카테고리(대)를 먼저 고르세요"
+                  : "카테고리(대)를 먼저 선택"
               }
               onChange={(next) => {
                 field.onChange(next);
@@ -1152,7 +1152,7 @@ function MediaForm({
               // 이동 매체일 때만 필수 — 비우면 지도 어디서나 목록에 나온다.
               validate: (raw) =>
                 getValues("media_source") === "MOVING" && !(raw ?? "").trim()
-                  ? "운행 시·도를 골라 주세요. 지역 제한이 없으면 '전국'을 고릅니다."
+                  ? "운행 시·도를 골라 주시기 바랍니다. 지역 제한이 없으면 '전국'을 고릅니다."
                   : true,
             }}
             render={({ field }) => (
@@ -1234,7 +1234,7 @@ function MediaForm({
           cityValue !== NATIONWIDE &&
           !SIDOS.includes(cityValue) && (
             <p className={`col-span-2 ${HERO_ERROR_CLASS}`}>
-              목록에 없는 시·도 이름입니다. 맞는 시·도를 다시 골라 주세요.
+              목록에 없는 시·도 이름입니다. 맞는 시·도를 다시 골라 주시기 바랍니다.
             </p>
           )}
       </div>
@@ -1472,13 +1472,13 @@ function NewBadgeStatus({
   let text: string;
   let on: boolean;
   if (value === "true") {
-    text = "기간과 상관없이 '신규' 뱃지를 붙여요.";
+    text = "기간과 상관없이 '신규' 뱃지 붙임";
     on = true;
   } else if (value === "false") {
-    text = "'신규' 뱃지를 붙이지 않아요.";
+    text = "'신규' 뱃지 안 붙임";
     on = false;
   } else if (!status) {
-    text = "저장하면 등록일부터 14일 동안 '신규' 뱃지가 붙어요.";
+    text = "저장하면 등록일부터 14일 동안 '신규' 뱃지 붙음";
     on = true;
   } else if (
     status.until &&
@@ -1488,8 +1488,8 @@ function NewBadgeStatus({
     on = true;
   } else {
     text = status.until
-      ? `자동 · 신규 기간이 끝났어요 (${fmt(status.until)}까지였어요)`
-      : "자동 · 등록일이 없어 신규로 보지 않아요.";
+      ? `자동 · 신규 기간 끝남 (${fmt(status.until)}까지)`
+      : "자동 · 등록일이 없어 신규로 보지 않음";
     on = false;
   }
   return (
@@ -1517,11 +1517,11 @@ function QualityScoreStatus({
   const value = score ? `${score.score}점` : (savedText ?? "-");
   const note = score
     ? score.provisional
-      ? `임시 · ${score.total}문항 중 ${score.answered}개 답함 — 답한 것만으로 계산했어요.`
-      : "설문 답으로 계산했어요."
+      ? `임시 · ${score.total}문항 중 ${score.answered}개 답함 — 답한 것만으로 계산`
+      : "설문 답으로 계산"
     : savedText
-      ? "원천 데이터 값이에요. 설문의 절반 이상 답하면 자동으로 바뀌어요."
-      : "설문의 절반 이상 답하면 매겨져요.";
+      ? "원천 데이터 값입니다. 설문의 절반 이상 답하면 자동으로 바뀝니다."
+      : "설문의 절반 이상 답하면 매겨집니다.";
   return (
     <div className="flex flex-col gap-[6px]">
       <Input

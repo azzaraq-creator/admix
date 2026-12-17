@@ -104,7 +104,7 @@ export function CollabPlanView({
   // 추가 기획 첨부(11-12) — 광고주 의뢰서 첨부("request") · admix가 기획안에 붙인 파일. 고칠 때 파일 첨부 · 빼기.
   const fileActions: PlanFileActions = {
     load: (f) => adminCollabApi.advRequestPlanFile(doc.id, f.id),
-    onError: (err) => error("첨부 파일을 열지 못했어요", extractApiError(err)),
+    onError: (err) => error("첨부 파일 열기 실패", extractApiError(err)),
   };
   const uploadFile = (file: File) =>
     adminCollabApi.uploadAdvRequestPlanFile(doc.id, file);
@@ -159,8 +159,9 @@ export function CollabPlanView({
     dirty,
     () =>
       confirmLeave({
-        title: "고치던 기획안이 있어요",
-        description: "지금 나가면 고친 내용이 사라져요. 그래도 나갈까요?",
+        title: "고치던 기획안이 있습니다",
+        description:
+          "지금 나가면 고친 내용이 사라집니다. 그래도 나가시겠습니까?",
         cancelText: "계속 고치기",
         confirmText: "나가기",
       }),
@@ -175,8 +176,8 @@ export function CollabPlanView({
   const stop = async () => {
     if (dirty) {
       const ok = await confirm({
-        title: "고친 내용을 버릴까요?",
-        description: "고친 항목과 적은 수정 이유가 사라져요.",
+        title: "고친 내용을 버리시겠습니까?",
+        description: "고친 항목과 적은 수정 이유가 사라집니다.",
         confirmText: "버리기",
         cancelText: "계속 고치기",
       });
@@ -199,7 +200,7 @@ export function CollabPlanView({
     const first = Object.keys(e)[0];
     if (first) {
       error(
-        "고칠 항목을 확인해 주세요",
+        "고칠 항목을 확인해 주시기 바랍니다",
         `${fieldLabel(first)} — ${e[first as PlanFieldKey]}`,
       );
       return;
@@ -208,17 +209,17 @@ export function CollabPlanView({
     const ok = await confirm({
       title: guest
         ? n
-          ? `${n}개 항목을 고쳐 기획안으로 저장할까요?`
-          : "바꾼 항목 없이 저장할까요?"
+          ? `${n}개 항목을 고쳐 기획안으로 저장하시겠습니까?`
+          : "바꾼 항목 없이 저장하시겠습니까?"
         : n
-          ? `${n}개 항목을 고쳐 광고주에게 보낼까요?`
-          : "바꾼 항목 없이 보낼까요?",
+          ? `${n}개 항목을 고쳐 광고주에게 보내시겠습니까?`
+          : "바꾼 항목 없이 보내시겠습니까?",
       description: n ? (
         <ChangeSummary keys={changed} before={latest.content} after={draft} />
       ) : guest ? (
-        "의뢰 내용 그대로 진행하는 기획안이에요."
+        "의뢰 내용 그대로 진행하는 기획안입니다."
       ) : (
-        "의뢰 내용 그대로 진행해도 된다는 기획안이에요. 광고주가 바로 확정할 수 있어요."
+        "의뢰 내용 그대로 진행해도 된다는 기획안입니다. 광고주가 바로 확정할 수 있습니다."
       ),
       confirmText: guest ? "저장하기" : "보내기",
       wide: n > 0,
@@ -232,12 +233,14 @@ export function CollabPlanView({
       });
       setDraft(null);
       success(
-        guest ? "기획안을 저장했어요." : "기획안을 광고주에게 보냈어요.",
-        guest ? "광고주가 확정하면 ‘기획안 확정’을 눌러 주세요." : undefined,
+        guest ? "기획안을 저장했습니다." : "기획안을 광고주에게 보냈습니다.",
+        guest
+          ? "광고주가 확정하면 ‘기획안 확정’을 눌러 주시기 바랍니다."
+          : undefined,
       );
     } catch (err) {
       error(
-        guest ? "기획안을 저장하지 못했어요" : "기획안을 보내지 못했어요",
+        guest ? "기획안 저장 실패" : "기획안 보내기 실패",
         extractApiError(err),
       );
     }
@@ -250,19 +253,19 @@ export function CollabPlanView({
     (doc.status === "proposed" || doc.status === "revised") && cmp.versions.length > 1;
   const confirmByAdmix = async () => {
     const ok = await confirm({
-      title: `${docNameOf(latest)}으로 확정할까요?`,
+      title: `${docNameOf(latest)}으로 확정하시겠습니까?`,
       // 필요한 말만(11-27 사용자: "말이 너무 길어. 간략하고 필요한 말만").
       description: guest
-        ? "확정하면 더 고칠 수 없어요."
-        : "확정하면 더 고칠 수 없어요.\n광고주 화면에도 확정으로 보여요.",
+        ? "확정하면 더 고칠 수 없습니다."
+        : "확정하면 더 고칠 수 없습니다.\n광고주 화면에도 확정으로 보입니다.",
       confirmText: "확정하기",
     });
     if (!ok) return;
     try {
       await confirmPlan.mutateAsync({ id: doc.id, round: latestRound(doc) });
-      success("기획안을 확정했어요.", "이제 매장 모집을 시작할 수 있어요.");
+      success("기획안을 확정했습니다.", "이제 매장 모집을 시작할 수 있습니다.");
     } catch (err) {
-      error("확정하지 못했어요", extractApiError(err));
+      error("확정 실패", extractApiError(err));
     }
   };
 

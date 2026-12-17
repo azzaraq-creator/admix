@@ -69,19 +69,19 @@ const METRICS: {
   {
     key: "live",
     label: "생활인구",
-    desc: "그 시각에 그 칸에 있던 사람 수(고른 기간·시간대의 한 시각 평균) — 사는 사람·일하는 사람·지나는 사람을 모두 세요",
+    desc: "그 시각에 그 칸에 있던 사람 수(고른 기간·시간대의 한 시각 평균) — 사는 사람·일하는 사람·지나는 사람을 모두 셉니다",
     short: "그 칸에 있던 사람 모두",
   },
   {
     key: "household",
     label: "거주인구",
-    desc: "행정안전부 주민등록 세대수(행정동) — 동마다 값 하나라 그 동의 칸을 모두 같은 색으로 칠해요",
+    desc: "행정안전부 주민등록 세대수(행정동) — 동마다 값 하나라 그 동의 칸을 모두 같은 색으로 칠합니다",
     short: "주민등록 세대수",
   },
   {
     key: "subway",
     label: "지하철",
-    desc: "지하철역 승하차 인원(시간당) — 역 반경 300m 칸에 나눠 담았어요",
+    desc: "지하철역 승하차 인원(시간당) — 역 반경 300m 칸에 나눠 담았습니다",
     short: "지하철역 승하차 인원",
   },
 ];
@@ -108,9 +108,9 @@ const AGES: { key: PopAge; label: string }[] = [
 // 성·연령을 고를 수 없는 자료와 그 이유 — 막기만 하지 않고 조건 창에 설명한다.
 const NO_SEG_REASON: Partial<Record<PopMetric, string>> = {
   subway:
-    "지하철은 교통카드 승하차 자료라 성별·연령 정보가 없어요. 전체 승하차 인원으로 보여요.",
+    "지하철은 교통카드 승하차 자료라 성별·연령 정보가 없습니다. 전체 승하차 인원으로 보입니다.",
   household:
-    "거주인구는 행정안전부 주민등록 세대수라 성별·연령 구분이 없어요. 동 전체 세대수로 보여요.",
+    "거주인구는 행정안전부 주민등록 세대수라 성별·연령 구분이 없습니다. 동 전체 세대수로 보입니다.",
 };
 // 성·연령 구분이 있는 자료
 const SEG_METRICS = new Set<PopMetric>(["flow", "people", "live"]);
@@ -125,7 +125,7 @@ const SOURCES: Record<PopMetric, string> = {
 };
 // 시간대를 고르지 않는 자료 — 시간대 카드에 값과 이유를 보여 준다.
 const FIXED_BAND: Partial<Record<PopMetric, [string, string]>> = {
-  household: ["구분 없음", "거주인구(주민등록 세대수)는 시간대 구분이 없어요."],
+  household: ["구분 없음", "거주인구(주민등록 세대수)는 시간대 구분이 없습니다."],
 };
 // 사람 수 자료 — 함께 고르면 격자 칸 숫자를 더해 적는다(보행은 상대값, 거주인구는 세대수라 빼고).
 const PEOPLE_METRICS = new Set<PopMetric>(["live", "subway"]);
@@ -142,7 +142,7 @@ const MONTH_NEED: Record<PopMetric, string> = {
 };
 const NO_MONTH_TEXT: Partial<Record<PopMetric, string>> = {
   household:
-    "거주인구 자료가 아직 없어요 — 어드민에서 행정안전부 세대수 CSV를 올린 달부터 보여요.",
+    "거주인구 자료가 아직 없습니다 — 어드민에서 행정안전부 세대수 CSV를 올린 달부터 보입니다.",
 };
 /** 출처 한 줄 — 유동인구 창 맨 아래와 모바일 시트 색 띠 아래. */
 /** 출처 한 줄(짧게) — 여러 자료를 함께 고르면 출처를 다 적는다. */
@@ -272,15 +272,17 @@ function ChipButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
+    <Button
+      variant="ghost"
+      isDisabled={disabled}
       aria-pressed={on}
       aria-disabled={locked || undefined}
-      onClick={onClick}
+      onPress={onClick}
       className={cn(
         // 흰 카드(OptionCard) 위 — 고르기 전엔 옅은 회색, 고르면 흰 바탕에 회색 테두리·진한 글자(무채색으로 무난하게).
-        "h-[32px] shrink-0 rounded-[13px] max-sm:rounded-[12px] border px-[12px] text-[13px] whitespace-nowrap transition-colors max-sm:h-[30px] max-sm:px-[11px] max-sm:text-[12px]",
+        "h-[32px] shrink-0 transform-none rounded-[13px] max-sm:rounded-[12px] border px-[12px] text-[13px] whitespace-nowrap transition-colors max-sm:h-[30px] max-sm:px-[11px] max-sm:text-[12px]",
+        // HeroUI 는 aria-disabled 도 누름을 막는다(pointer-events: none) — locked 칩은 눌러야 이유 안내가 뜬다.
+        "pointer-events-auto cursor-pointer",
         on
           ? "border-zinc-400 bg-surface font-semibold text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:border-white/40 dark:bg-white/[0.14] dark:text-white"
           : "border-transparent font-normal bg-zinc-900/[0.05] text-zinc-700 hover:bg-zinc-900/[0.09] dark:bg-white/[0.08] dark:text-[#c9cad3] dark:hover:bg-white/[0.12]",
@@ -290,7 +292,7 @@ function ChipButton({
       )}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -910,7 +912,7 @@ function PopGridControls({ state }: { state: PopGridState }) {
     <div className="flex flex-col gap-[10px]">
       {s.empty ? (
         <p className="text-[12px] text-zinc-600 dark:text-[#b4b5bf]">
-          아직 올린 인구 분포 자료가 없어요.
+          올린 인구 분포 자료 없음
         </p>
       ) : (
         <>
@@ -1031,14 +1033,15 @@ function PopGridControls({ state }: { state: PopGridState }) {
                   {picked && (
                     <span className="text-zinc-500 dark:text-[#a9aab4]">
                       고른 {targetLabel(s.sex, s.ages)}은 생활인구에서 그대로
-                      적용돼요.{" "}
-                      <button
-                        type="button"
-                        onClick={() => s.setMetric("live")}
-                        className="font-semibold text-zinc-900 underline underline-offset-2 dark:text-white"
+                      적용됩니다.{" "}
+                      {/* 문장 속 글자 링크 — HeroUI 버튼 기본 크기 · 글자 · 바탕을 문장에 맞춰 되돌린다. */}
+                      <Button
+                        variant="ghost"
+                        onPress={() => s.setMetric("live")}
+                        className="inline-block h-auto w-auto min-w-0 transform-none rounded-none bg-transparent p-0 text-[length:inherit] leading-[inherit] font-semibold whitespace-normal text-zinc-900 underline underline-offset-2 dark:text-white"
                       >
                         생활인구로 보기
-                      </button>
+                      </Button>
                     </span>
                   )}
                 </div>
@@ -1232,14 +1235,15 @@ export function PopGridTargetPanel({ state }: { state: PopGridState }) {
           <RotateLeftIcon className="m-0 size-[16px] shrink-0 max-sm:size-[14px]" />
           초기화
         </Button>
-        <button
-          type="button"
-          onClick={close}
+        <Button
+          variant="ghost"
+          isIconOnly
+          onPress={close}
           aria-label="인구 분포 닫기"
-          className="-mr-[6px] flex size-[32px] shrink-0 items-center justify-center rounded-[13px] text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
+          className="-mr-[6px] flex size-[32px] shrink-0 transform-none items-center justify-center rounded-[13px] bg-transparent text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
         >
-          <XIcon className="size-[20px]" />
-        </button>
+          <XIcon className="m-0 size-[20px]" />
+        </Button>
       </div>
       {/* 인구 분포 켜기·끄기 — 지도 왼쪽 위 카드의 스위치와 같다(조건을 고르면 저절로 켜진다). */}
       <div className="shrink-0 px-[20px] pb-[12px] max-sm:px-[16px]">
@@ -1331,11 +1335,11 @@ export function PopGridMapCard({
   cardRef?: React.Ref<HTMLButtonElement>;
 }) {
   return (
-    <button
+    <Button
       ref={cardRef}
-      type="button"
+      variant="ghost"
       // 창이 열려 있으면 한 번 더 눌러 닫는다.
-      onClick={() => state.setTargetOpen(!state.targetOpen)}
+      onPress={() => state.setTargetOpen(!state.targetOpen)}
       aria-label={
         state.targetOpen ? "인구 분포 조건 닫기" : "인구 분포 조건 열기"
       }
@@ -1344,7 +1348,7 @@ export function PopGridMapCard({
       data-filter-toggle
       // data-tour — 매체 찾기 가이드가 밝히는 자리(모바일 인구 분포).
       data-tour="pop-mobile"
-      className="absolute top-[12px] left-[12px] z-[2] flex min-h-[30px] max-w-[calc(100%-24px-var(--map-right-top-w,0px))] items-center gap-[4px] rounded-[15px] border-[0.5px] border-white/50 bg-surface/75 py-[6px] pr-[8px] pl-[12px] text-left shadow-[0px_4px_16px_rgba(0,0,0,0.14)] backdrop-blur-[10px] backdrop-saturate-[1.8] transition-colors hover:bg-surface/90"
+      className="absolute top-[12px] left-[12px] z-[2] flex h-auto min-h-[30px] w-auto max-w-[calc(100%-24px-var(--map-right-top-w,0px))] transform-none items-center justify-start gap-[4px] rounded-[15px] border-[0.5px] border-white/50 bg-surface/75 py-[6px] pr-[8px] pl-[12px] text-left [font-weight:inherit] whitespace-normal shadow-[0px_4px_16px_rgba(0,0,0,0.14)] backdrop-blur-[10px] backdrop-saturate-[1.8] transition-colors hover:bg-surface/90"
     >
       {/* 항목 이름은 옅게, 값은 진하게 — 예: 자료 생활인구 · 기간 2025년 전체 · 성별·연령 20대 */}
       {/* 모바일은 폭이 좁아 항목 단위로 줄을 바꾸므로 사이 점(·)을 빼고 간격만 둔다(줄 앞에 점이 오지 않게). */}
@@ -1367,8 +1371,8 @@ export function PopGridMapCard({
           </span>
         ))}
       </span>
-      <ChevronDownIcon className="size-[12px] shrink-0 -rotate-90 text-zinc-600 dark:text-[#b4b5bf]" />
-    </button>
+      <ChevronDownIcon className="m-0 size-[12px] shrink-0 -rotate-90 text-zinc-600 dark:text-[#b4b5bf]" />
+    </Button>
   );
 }
 
@@ -1403,14 +1407,15 @@ export function PopGridSheet({ state }: { state: PopGridState }) {
                 {isFetching ? "불러오는 중…" : state.summary}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => state.setSheetOpen(false)}
+            <Button
+              variant="ghost"
+              isIconOnly
+              onPress={() => state.setSheetOpen(false)}
               aria-label="닫기"
-              className="-mr-[6px] flex size-[32px] shrink-0 items-center justify-center rounded-[13px] text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
+              className="-mr-[6px] flex size-[32px] shrink-0 transform-none items-center justify-center rounded-[13px] bg-transparent text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
             >
-              <XIcon className="size-[20px]" />
-            </button>
+              <XIcon className="m-0 size-[20px]" />
+            </Button>
           </div>
           <PopLegend
             breaks={grid?.breaks ?? []}
@@ -1443,17 +1448,17 @@ export function PopGridSheet({ state }: { state: PopGridState }) {
                 </div>
               )}
               <div className="border-t border-zinc-900/5 px-[16px] pt-[14px] dark:border-white/10">
-                <button
-                  type="button"
-                  onClick={() => {
+                <Button
+                  variant="ghost"
+                  onPress={() => {
                     state.setSheetOpen(false);
                     state.setTargetOpen(true);
                   }}
-                  className="flex h-[40px] w-full items-center justify-center gap-[6px] rounded-[17px] bg-surface text-[13px] font-semibold text-zinc-900"
+                  className="flex h-[40px] w-full transform-none items-center justify-center gap-[6px] rounded-[17px] bg-surface px-0 text-[13px] leading-[inherit] font-semibold whitespace-normal text-zinc-900"
                 >
-                  <PopulationGridIcon className="size-[17px]" />
+                  <PopulationGridIcon className="m-0 size-[17px]" />
                   인구 분포 조건 바꾸기
-                </button>
+                </Button>
               </div>
             </ScrollShadow>
           </Drawer.Body>
@@ -1678,16 +1683,17 @@ export function PopGridLayer({
       >
         <div className="flex items-center justify-between px-[14px] pt-[8px] pb-[2px]">
           <span className="text-[12px] leading-[16px] text-zinc-500 dark:text-[#a4a5af]">
-            어떤 정보를 볼까요?
+            볼 정보 선택
           </span>
-          <button
-            type="button"
-            onClick={close}
+          <Button
+            variant="ghost"
+            isIconOnly
+            onPress={close}
             aria-label="닫기"
-            className="-mr-[4px] flex size-[24px] shrink-0 items-center justify-center rounded-[9px] text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
+            className="-mr-[4px] flex size-[24px] shrink-0 transform-none items-center justify-center rounded-[9px] bg-transparent text-zinc-600 hover:bg-zinc-900/5 dark:text-[#b4b5bf]"
           >
-            <XIcon className="size-[16px]" />
-          </button>
+            <XIcon className="m-0 size-[16px]" />
+          </Button>
         </div>
         <TapChoice
           color={crowdColor(place.level)}
@@ -1740,17 +1746,17 @@ export function PopGridLayer({
             {tapValueText(state.metric, v)}
           </span>
         )}
-        <button
-          type="button"
-          onClick={() => {
+        <Button
+          variant="ghost"
+          onPress={() => {
             setTap(null);
             state.setSheetOpen(true);
           }}
-          className="-mx-[4px] mt-[2px] flex h-[26px] items-center justify-center gap-[3px] rounded-[10px] bg-white/15 px-[8px] text-[11px] font-semibold text-white active:bg-white/25"
+          className="-mx-[4px] mt-[2px] flex h-[26px] w-auto transform-none items-center justify-center gap-[3px] rounded-[10px] bg-white/15 px-[8px] text-[11px] leading-[inherit] font-semibold whitespace-normal text-white active:bg-white/25"
         >
           자세히 보기
-          <ChevronDownIcon className="size-[10px] -rotate-90" />
-        </button>
+          <ChevronDownIcon className="m-0 size-[10px] -rotate-90" />
+        </Button>
       </div>
     );
   }
@@ -1800,10 +1806,10 @@ function TapChoice({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-[10px] border-t border-zinc-900/5 px-[14px] py-[10px] text-left first-of-type:border-t-0 active:bg-zinc-900/5 dark:border-white/10"
+    <Button
+      variant="ghost"
+      onPress={onClick}
+      className="flex h-auto w-auto transform-none items-center justify-start gap-[10px] rounded-none border-t border-zinc-900/5 bg-transparent px-[14px] py-[10px] text-left [font-weight:inherit] whitespace-normal first-of-type:border-t-0 active:bg-zinc-900/5 dark:border-white/10"
     >
       <span
         aria-hidden
@@ -1818,8 +1824,8 @@ function TapChoice({
           {detail ? `${kind} · ${detail}` : kind}
         </span>
       </span>
-      <ChevronDownIcon className="size-[12px] shrink-0 -rotate-90 text-zinc-500" />
-    </button>
+      <ChevronDownIcon className="m-0 size-[12px] shrink-0 -rotate-90 text-zinc-500" />
+    </Button>
   );
 }
 
@@ -1878,7 +1884,7 @@ function PopLegend({
       {missingMonths.length > 0 && (
         <span className="text-[10px] text-amber-700">
           {missingMonths.map(monthLabel).join("·")}은 자료가 없어 빼고
-          계산했어요
+          계산했습니다
         </span>
       )}
       <PopSource metric={metric} extras={extras} />
@@ -1964,14 +1970,15 @@ function PopCellSection({
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
+        <Button
+          variant="ghost"
+          isIconOnly
+          onPress={onClose}
           aria-label="닫기"
-          className="-mt-[2px] -mr-[4px] flex size-[24px] shrink-0 items-center justify-center rounded-[9px] text-zinc-600 dark:text-[#b4b5bf] hover:bg-zinc-900/5"
+          className="-mt-[2px] -mr-[4px] flex size-[24px] shrink-0 transform-none items-center justify-center rounded-[9px] bg-transparent text-zinc-600 dark:text-[#b4b5bf] hover:bg-zinc-900/5"
         >
-          <XIcon className="size-[16px]" />
-        </button>
+          <XIcon className="m-0 size-[16px]" />
+        </Button>
       </div>
       <MonthBarsCard
         {...BAR_STYLE[countMetric]}
@@ -2076,15 +2083,16 @@ function MonthBarsCard({
             const pct = m.value != null && hi > 0 ? (m.value / hi) * 100 : 0;
             const label = `${monthLabel(m.ym)} · ${valueText(metric, m.value)}`;
             return (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 key={m.ym}
                 aria-label={label}
                 onMouseEnter={() => setTip(m.ym)}
                 onFocus={() => setTip(m.ym)}
                 onBlur={() => setTip(null)}
-                onClick={() => setTip(tip === m.ym ? null : m.ym)}
-                className="relative flex flex-1 flex-col items-center gap-[3px] outline-none"
+                onPress={() => setTip(tip === m.ym ? null : m.ym)}
+                // isolation-auto — 툴팁(z-10)이 옆 막대 위로 올라오게 HeroUI 의 쌓임 맥락을 푼다. 초점은 링 대신 툴팁으로 보인다.
+                className="relative flex h-auto w-auto flex-1 transform-none isolation-auto flex-col items-center justify-start gap-[3px] rounded-none bg-transparent px-0 ring-0 outline-none"
               >
                 <span className="flex h-[52px] w-full items-end">
                   <span
@@ -2123,7 +2131,7 @@ function MonthBarsCard({
                     {label}
                   </span>
                 )}
-              </button>
+              </Button>
             );
           })}
         </div>

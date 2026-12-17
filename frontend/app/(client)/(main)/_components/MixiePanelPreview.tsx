@@ -9,9 +9,11 @@ import {
   XIcon,
 } from "@/components/icons";
 import type { V2Message } from "@/hooks/adRecommendReact";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { AssistantBubble } from "../fixed/_components/chat/AssistantBubble";
+import { nextPanelClass } from "./next/layout";
 import { useLnbCollapsed } from "./useLnb";
 
 const DEMO_IMAGE = "/guide/demo-billboard.svg";
@@ -90,6 +92,7 @@ function DemoUserBubble({ content }: { content: string }) {
  */
 export function MixiePanelPreview({ visible }: { visible: boolean }) {
   const lnbCollapsed = useLnbCollapsed();
+  const next = useUiMode() === "next";
   const [showPhotos, setShowPhotos] = useState(false);
 
   return (
@@ -98,7 +101,11 @@ export function MixiePanelPreview({ visible }: { visible: boolean }) {
       data-tour="mixie-panel-demo"
       className={cn(
         "fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface duration-300 ease-out motion-reduce:transition-none max-sm:rounded-t-[20px] max-sm:pt-[8px] max-sm:transition-[translate] sm:inset-y-0 sm:right-auto sm:z-[35] sm:w-[400px] sm:border-r sm:border-gray-200 sm:shadow-[4px_0_16px_0_rgba(0,0,0,0.08)] sm:transition-opacity",
-        lnbCollapsed ? "sm:left-[78px]" : "sm:left-[180px]",
+        next
+          ? nextPanelClass(lnbCollapsed)
+          : lnbCollapsed
+            ? "sm:left-[78px]"
+            : "sm:left-[180px]",
         !visible && "max-sm:translate-y-full sm:opacity-0",
       )}
     >
@@ -142,7 +149,7 @@ export function MixiePanelPreview({ visible }: { visible: boolean }) {
         </div>
         <div className="relative -mx-[16px] shrink-0 border-t border-gray-200 bg-surface px-[16px] pt-[12px] pb-[12px]">
           <div className="flex h-[44px] items-center rounded-[19px] border border-gray-200 bg-gray-100 pr-[48px] pl-[16px] text-[14px] text-zinc-400">
-            믹시에게 이어서 물어보세요
+            믹시에게 이어서 질문
           </div>
           <span className="absolute top-[16px] right-[20px] flex size-[36px] items-center justify-center rounded-[15px] bg-primary-300 text-white">
             <ArrowUpIcon className="size-[18px]" />

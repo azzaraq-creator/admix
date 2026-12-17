@@ -51,7 +51,7 @@ export function ChipInput({
       const v = cleanChip(raw);
       if (!v || next.includes(v)) continue;
       if (v.length > maxLength) {
-        message = `한 개에 ${maxLength}자까지 쓸 수 있어요.`;
+        message = `한 개에 최대 ${maxLength}자`;
         continue;
       }
       next = [...next, v];

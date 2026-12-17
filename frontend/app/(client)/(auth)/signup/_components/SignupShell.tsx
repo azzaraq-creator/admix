@@ -87,7 +87,7 @@ export function SignupShell({
   step,
   onBack,
   hideLoginLink,
-  loginPrompt = "이미 계정이 있으신가요?",
+  loginPrompt = "이미 계정이 있으십니까?",
   collab = false,
   children,
 }: {

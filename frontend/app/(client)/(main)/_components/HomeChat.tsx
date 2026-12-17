@@ -71,13 +71,13 @@ function PanelWelcome({ onPick }: { onPick: (text: string) => void }) {
       <div>
         <MixieMarkdown>
           {
-            "안녕하세요, **AI 믹시**예요.\n\n지역·예산·타겟을 알려주시면 딱 맞는 옥외광고 매체를 찾아드리고, 마음에 드는 매체는 기획안에 바로 담아드릴게요."
+            "안녕하세요, **AI 믹시**입니다.\n\n지역·예산·타겟을 알려주시면 딱 맞는 옥외광고 매체를 찾아 드리고, 마음에 드는 매체는 기획안에 바로 담아 드립니다."
           }
         </MixieMarkdown>
       </div>
       <div className="flex flex-col items-start gap-[6px]">
         <p className="text-[12px] font-medium text-gray-500">
-          이런 질문은 어떠세요?
+          이런 질문은 어떠십니까?
         </p>
         {PANEL_SUGGESTIONS.map((suggestion) => (
           // HeroUI Button 기본 모양 — 높이 32px(sm) → 모서리 13px. 질문이 길면 줄바꿈되게 높이는 내용만큼.
@@ -208,11 +208,11 @@ export function HomeChat({
           const title =
             (choices.newName ?? "").trim() ||
             (typeof window !== "undefined"
-              ? (window.prompt("새 기획안 이름을 입력하세요")?.trim() ?? "")
+              ? (window.prompt("새 기획안 이름 입력")?.trim() ?? "")
               : "");
           if (!title) return false;
           await renameProposal.mutateAsync({ id: proposalId, title });
-          success("기획안 이름을 바꿨어요.");
+          success("기획안 이름 변경 완료");
         } else {
           const detail = await addProposalItems.mutateAsync({
             id: proposalId,
@@ -229,7 +229,7 @@ export function HomeChat({
         }
         return true;
       } catch {
-        error("처리하지 못했어요. 다시 시도해 주세요.");
+        error("처리하지 못했습니다. 다시 시도해 주시기 바랍니다.");
         return false;
       }
     },
@@ -351,19 +351,20 @@ export function HomeChat({
         }
       >
         {/* 위로 올려 읽는 중일 때만, 입력바 바로 위 가운데에 뜬다. */}
-        <button
-          type="button"
+        <Button
+          isIconOnly
+          variant="ghost"
           aria-label="맨 아래로 스크롤"
-          tabIndex={showScrollDown ? 0 : -1}
-          onClick={scrollToEnd}
-          className={`absolute bottom-full left-1/2 z-10 mb-[10px] flex size-[30px] -translate-x-1/2 items-center justify-center rounded-[12px] bg-gray-800/90 text-surface shadow-[0_4px_12px_rgba(0,0,0,0.18)] backdrop-blur transition-all duration-200 hover:bg-gray-900 ${
+          excludeFromTabOrder={!showScrollDown}
+          onPress={scrollToEnd}
+          className={`absolute bottom-full left-1/2 z-10 mb-[10px] flex size-[30px] -translate-x-1/2 transform-none items-center justify-center rounded-[12px] bg-gray-800/90 text-surface shadow-[0_4px_12px_rgba(0,0,0,0.18)] backdrop-blur transition-all duration-200 hover:bg-gray-900 [&_svg]:m-0 ${
             showScrollDown
               ? "translate-y-0 opacity-100"
               : "pointer-events-none translate-y-[6px] opacity-0"
           }`}
         >
           <ArrowDownIcon strokeWidth={1.8} className="size-[15px]" />
-        </button>
+        </Button>
         {/* HeroUI InputGroup(TextArea + 전송 버튼) — 모양은 HeroUI 기본, 높이·곡률(높이/2 - 3px)만 원래대로.
             HeroUI Suffix 기본 위 여백(8px)을 풀어 버튼을 세로 가운데에 둔다.
             패널: 한 줄 44px(곡률 19px), 글자 왼쪽 16px, 전송 36px — 둘레 4px.
@@ -393,12 +394,12 @@ export function HomeChat({
               aria-label="믹시에게 이어서 묻기"
               placeholder={
                 chat.limitReached
-                  ? "대화 한도에 도달했어요"
+                  ? "대화 한도 도달"
                   : chat.restoring
                     ? "이전 대화 복원 중..."
                     : chat.messages.length > 0
-                      ? "믹시에게 이어서 물어보세요"
-                      : "믹시에게 물어보세요"
+                      ? "믹시에게 이어서 질문"
+                      : "믹시에게 질문"
               }
               className={
                 isPanel
@@ -444,7 +445,7 @@ export function HomeChat({
                     />
                   )}
                 </Button>
-                <Tooltip.Content>믹시가 답변을 준비 중이에요</Tooltip.Content>
+                <Tooltip.Content>믹시 답변 준비 중</Tooltip.Content>
               </Tooltip>
               {/* 모바일은 hover가 없어 툴팁이 뜨지 않는다. 작성 중엔 같은 모양의 버튼을 대신 두고,
                   누르면 팝오버로 알린다(작성 중 버튼은 누르기가 막혀 팝오버를 열 수 없다). */}
@@ -454,7 +455,7 @@ export function HomeChat({
                     isIconOnly
                     variant="primary"
                     size="sm"
-                    aria-label="믹시가 답변을 준비 중이에요"
+                    aria-label="믹시 답변 준비 중"
                     className={cn(sendButtonClass, "sm:hidden")}
                   >
                     <Spinner size="sm" color="current" />
@@ -464,7 +465,7 @@ export function HomeChat({
                     className="rounded-[12px]"
                   >
                     <Popover.Dialog className="px-[12px] py-[8px] text-[12px] font-medium text-gray-900">
-                      믹시가 답변을 준비 중이에요
+                      믹시 답변 준비 중
                     </Popover.Dialog>
                   </Popover.Content>
                 </Popover>

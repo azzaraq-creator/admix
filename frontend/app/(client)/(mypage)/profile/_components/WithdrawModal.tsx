@@ -33,13 +33,13 @@ export function WithdrawModal({
     <ProfileModalShell
       open={open}
       onOpenChange={close}
-      title="정말 탈퇴하시겠어요?"
+      title="정말 탈퇴하시겠습니까?"
       description={
         <span className="break-keep">
           탈퇴를 신청하면 <span className="text-gray-800">30일 뒤</span>에
           계정과 모든 데이터가{" "}
-          <span className="text-danger">완전히 지워져요.</span> 그 전에 다시
-          로그인하면 계정이 그대로 복구돼요.
+          <span className="text-danger">완전히 지워집니다.</span> 그 전에 다시
+          로그인하면 계정이 그대로 복구됩니다.
         </span>
       }
       submitLabel="탈퇴하기"
@@ -57,7 +57,7 @@ export function WithdrawModal({
         <Label>탈퇴 사유 (선택)</Label>
         <TextArea
           rows={3}
-          placeholder="탈퇴하시는 이유를 적어 주세요."
+          placeholder="탈퇴 사유 입력"
           className="resize-none rounded-[16px] text-[14px] leading-[1.6] max-sm:text-[13px]"
         />
       </TextField>

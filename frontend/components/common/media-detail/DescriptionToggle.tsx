@@ -1,3 +1,5 @@
+import { Button } from "@heroui/react";
+
 import { ChevronDownIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -27,10 +29,11 @@ export function DescriptionToggle({
 }) {
   const s = SIZE[size];
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="flex items-center justify-center gap-[8px]"
+    // 양옆 선이 남는 폭을 채우게 w-auto(HeroUI 기본 w-fit 이면 선이 사라진다).
+    <Button
+      variant="ghost"
+      onPress={onToggle}
+      className="flex h-auto w-auto items-center justify-center gap-[8px] bg-transparent px-0 [font:inherit] transform-none [&_svg]:m-0"
     >
       <span className="h-px flex-1 bg-gray-50" />
       <span
@@ -50,6 +53,6 @@ export function DescriptionToggle({
         />
       </span>
       <span className="h-px flex-1 bg-gray-50" />
-    </button>
+    </Button>
   );
 }

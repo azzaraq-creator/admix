@@ -85,7 +85,7 @@ function StoreMemo({
           setFlash(true);
         },
         onError: () =>
-          toastError("메모를 저장하지 못했어요", "잠시 후 다시 시도해 주세요."),
+          toastError("메모 저장 실패", "잠시 후 다시 시도해 주시기 바랍니다."),
       },
     );
   };
@@ -102,7 +102,7 @@ function StoreMemo({
         strokeWidth={3}
         className="size-[14px] text-emerald-600 dark:text-emerald-400"
       />
-      <span className="sr-only">저장했어요</span>
+      <span className="sr-only">저장 완료</span>
     </>
   ) : null;
 
@@ -113,7 +113,7 @@ function StoreMemo({
         rows={3}
         maxLength={FAVORITE_MEMO_MAX}
         value={value}
-        placeholder="이 매장에 대한 메모를 남겨 보세요."
+        placeholder="이 매장에 대한 메모 남기기"
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -182,15 +182,15 @@ export function AdvFavorites() {
     <div className="flex flex-1 flex-col gap-[16px] sm:gap-[24px]">
       <PageHead
         title="관심 매장"
-        description="매장 찾기에서 하트를 누른 매장이 모여요. 의뢰서에서 지정 희망 매장으로 고를 수 있어요."
+        description="매장 찾기에서 하트를 누른 매장이 모입니다. 의뢰서에서 지정 희망 매장으로 고를 수 있습니다."
       />
 
       {loading ? (
         <LoadingState />
       ) : rows.length === 0 ? (
         <EmptyBox icon={<LoveIcon className="size-[26px]" />}>
-          <b className="text-gray-700">아직 관심 매장이 없어요.</b>
-          매장 찾기에서 마음에 드는 매장의 하트를 누르면 여기에 모여요.
+          <b className="text-gray-700">아직 관심 매장 없음</b>
+          매장 찾기에서 마음에 드는 매장의 하트를 누르면 여기에 모입니다.
           <span className="mt-[8px]">{findButton}</span>
         </EmptyBox>
       ) : (

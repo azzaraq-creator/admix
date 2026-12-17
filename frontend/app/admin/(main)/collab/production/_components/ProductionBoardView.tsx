@@ -105,16 +105,16 @@ export function ProductionBoardView() {
           </Tabs.ListContainer>
 
           <Tabs.Panel id="todo" className="flex flex-col gap-[28px] px-0 pt-[16px] pb-0 md:pt-[20px]">
-            {!todo.length && <Empty>시작할 제작이 없어요.</Empty>}
+            {!todo.length && <Empty>시작할 제작 없음</Empty>}
             {startable.length > 0 && (
-              <Group title="지금 시작할 수 있어요" n={startable.length}>
+              <Group title="지금 시작 가능" n={startable.length}>
                 {startable.map((r) => (
                   <MakeCard key={r.id} r={r} today={today} />
                 ))}
               </Group>
             )}
             {waiting.length > 0 && (
-              <Group title="입금을 기다려요" n={waiting.length} desc="입금을 확인하면 위로 올라가요.">
+              <Group title="입금 대기" n={waiting.length} desc="입금을 확인하면 위로 올라갑니다.">
                 {waiting.map((r) => (
                   <WaitingCard key={r.id} r={r} today={today} />
                 ))}
@@ -123,14 +123,14 @@ export function ProductionBoardView() {
           </Tabs.Panel>
 
           <Tabs.Panel id="making" className="flex flex-col gap-[12px] px-0 pt-[16px] pb-0 md:pt-[20px]">
-            {!making.length && <Empty>만들고 있는 콜라보가 없어요.</Empty>}
+            {!making.length && <Empty>만들고 있는 콜라보 없음</Empty>}
             {making.map((r) => (
               <MakeCard key={r.id} r={r} today={today} />
             ))}
           </Tabs.Panel>
 
           <Tabs.Panel id="done" className="flex flex-col gap-[8px] px-0 pt-[16px] pb-0 md:pt-[20px]">
-            {!done.length && <Empty>완료한 제작이 없어요.</Empty>}
+            {!done.length && <Empty>완료한 제작 없음</Empty>}
             {done.map((r) => (
               <DoneCard key={r.id} r={r} />
             ))}

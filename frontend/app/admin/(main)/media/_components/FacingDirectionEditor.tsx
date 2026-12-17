@@ -160,7 +160,7 @@ export function FacingDirectionEditor({
         />
       ) : (
         <p className="flex h-[120px] items-center justify-center rounded-[8px] bg-gray-50 text-[13px] text-gray-500">
-          주소를 골라 위도·경도가 채워지면 지도에서 방향을 정할 수 있어요.
+          주소를 골라 위도·경도가 채워지면 지도에서 방향을 정할 수 있습니다.
         </p>
       )}
 
@@ -394,7 +394,7 @@ function FacingMap({
         <p className="absolute inset-0 flex items-center justify-center text-[13px] text-gray-500">
           {status === "loading"
             ? "지도를 불러오는 중…"
-            : "지도를 불러오지 못했어요."}
+            : "지도를 불러오지 못했습니다."}
         </p>
       ) : (
         <>
@@ -406,8 +406,8 @@ function FacingMap({
               )}
             >
               {moving
-                ? "지도를 누르면 그 자리로 매체 위치가 옮겨져요"
-                : "지도를 누르면 매체에서 그쪽으로 방향이 정해져요"}
+                ? "지도를 누르면 그 자리로 매체 위치가 옮겨집니다"
+                : "지도를 누르면 매체에서 그쪽으로 방향이 정해집니다"}
             </span>
           )}
           {onMove && onMovingChange && (

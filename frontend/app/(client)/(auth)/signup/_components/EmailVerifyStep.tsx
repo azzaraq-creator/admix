@@ -125,7 +125,7 @@ export function EmailVerifyStep({
       setCode("");
     } catch {
       setEmailError(
-        "인증번호 전송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+        "인증번호 전송에 실패했습니다. 잠시 후 다시 시도해 주시기 바랍니다.",
       );
     } finally {
       setSendPending(false);
@@ -134,7 +134,7 @@ export function EmailVerifyStep({
 
   const handleConfirm = async () => {
     if (code.length < CODE_LENGTH) {
-      setCodeError("인증번호 6자리를 입력해 주세요.");
+      setCodeError("인증번호 6자리를 입력해 주시기 바랍니다.");
       return;
     }
     setConfirmPending(true);
@@ -174,7 +174,7 @@ export function EmailVerifyStep({
   return (
     <SignupCard>
       <CardHeading
-        title="이메일을 인증해 주세요"
+        title="이메일 인증"
         description="입력하신 이메일로 인증번호를 보내드립니다."
       />
 
@@ -195,7 +195,7 @@ export function EmailVerifyStep({
         <FieldLabel>이메일</FieldLabel>
         <div className="flex w-full gap-[12px] max-sm:gap-[8px]">
           <Input
-            placeholder="이메일을 입력해 주세요."
+            placeholder="이메일 입력"
             className="h-[44px] rounded-[19px]"
           />
           <SideButton
@@ -210,7 +210,8 @@ export function EmailVerifyStep({
       </TextField>
       {sent && !verified && resendsLeft <= 0 && (
         <FieldMessage tone="error">
-          재전송 횟수(5회)를 모두 사용했습니다. 잠시 후 다시 시도해 주세요.
+          재전송 횟수(5회)를 모두 사용했습니다. 잠시 후 다시 시도해 주시기
+          바랍니다.
         </FieldMessage>
       )}
 
@@ -271,7 +272,8 @@ export function EmailVerifyStep({
           </FieldMessage>
         ) : expired ? (
           <FieldMessage tone="error">
-            인증번호가 만료되었습니다. 재전송을 눌러 새 인증번호를 받아 주세요.
+            인증번호가 만료되었습니다. 재전송을 눌러 새 인증번호를 받아 주시기
+            바랍니다.
           </FieldMessage>
         ) : (
           sent && (
@@ -279,7 +281,7 @@ export function EmailVerifyStep({
               <FieldMessage>
                 인증번호가 발송되었습니다.
                 <br />
-                메일이 오지 않으면 스팸함을 확인해주세요.
+                메일이 오지 않으면 스팸함을 확인해 주시기 바랍니다.
               </FieldMessage>
               <span className="shrink-0 font-semibold text-tone-333333">
                 {formatRemaining(remaining)}

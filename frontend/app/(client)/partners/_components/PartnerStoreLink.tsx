@@ -87,7 +87,7 @@ export function PartnerStoreLink() {
           )}
         >
           <p className="text-[15px] font-bold break-keep text-gray-900">
-            협약서를 작성하면 매장을 연결할 수 있어요.
+            협약서를 작성하면 매장을 연결할 수 있습니다.
           </p>
           <Button
             onPress={() => router.push(AGREEMENT_HREF)}
@@ -144,11 +144,11 @@ function StoreIdCard() {
     try {
       const r = await create.mutateAsync(code);
       setBody("");
-      toast("연결을 요청했어요", {
-        description: `${r.storeName ?? "매장"} — 담당자가 확인하면 연결돼요.`,
+      toast("연결 요청 완료", {
+        description: `${r.storeName ?? "매장"} — 담당자가 확인하면 연결됩니다.`,
       });
     } catch (err) {
-      toast.danger("요청하지 못했어요", {
+      toast.danger("요청 실패", {
         description: extractApiError(err),
       });
     }
@@ -164,9 +164,9 @@ function StoreIdCard() {
       <PathHead
         icon={<Link2 aria-hidden className="size-[20px]" strokeWidth={2} />}
         tone="bg-primary-50 text-primary-500 dark:bg-primary-500/15 dark:text-primary-300"
-        chip="매장 ID가 있어요"
+        chip="매장 ID 있음"
         title="매장 ID로 연결하기"
-        desc="이미 등록된 매장이면 매장 ID를 넣어 주세요. 먼저 연결된 분의 내 매장 화면에 있어요."
+        desc="이미 등록된 매장이면 매장 ID를 넣어 주시기 바랍니다. 먼저 연결된 분의 내 매장 화면에 있습니다."
       />
 
       <TextField
@@ -200,12 +200,12 @@ function StoreIdCard() {
 
       {code &&
         (lookup.isFetching && !found ? (
-          <p className="text-[13px] text-gray-500">매장을 찾는 중이에요…</p>
+          <p className="text-[13px] text-gray-500">매장 찾는 중…</p>
         ) : lookup.isError ? (
           <p className="text-[13px] font-medium text-danger">
             {extractApiError(
               lookup.error,
-              "매장을 찾지 못했어요. 매장 ID를 다시 확인해 주세요.",
+              "매장을 찾지 못했습니다. 매장 ID를 다시 확인해 주시기 바랍니다.",
             )}
           </p>
         ) : found ? (
@@ -220,11 +220,11 @@ function StoreIdCard() {
             </div>
             {found.linked ? (
               <span className="shrink-0 text-[13px] font-semibold text-gray-500">
-                이미 연결된 매장이에요
+                이미 연결된 매장
               </span>
             ) : found.pending ? (
               <span className="shrink-0 text-[13px] font-semibold text-gray-500">
-                연결을 요청했어요
+                연결 요청 완료
               </span>
             ) : (
               <Button
@@ -291,7 +291,7 @@ function LinkRequestList({ items }: { items: StoreLinkRequest[] }) {
                     onPress={() =>
                       cancel.mutate(r.id, {
                         onError: (err) =>
-                          toast.danger("취소하지 못했어요", {
+                          toast.danger("취소 실패", {
                             description: extractApiError(err),
                           }),
                       })
@@ -381,9 +381,9 @@ function NewStoreCard({ code }: { code: string | null }) {
           <MaskIcon src="/icons/stroke-store.svg" className="size-[20px]" />
         }
         tone="bg-amber-50 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300"
-        chip="매장 ID가 없어요"
-        title="처음 등록하는 매장이에요"
-        desc="admix 담당자가 매장을 등록하고 연결해 드려요. 담당자에게 회원 고유번호를 알려 주세요."
+        chip="매장 ID 없음"
+        title="처음 등록하는 매장"
+        desc="admix 담당자가 매장을 등록하고 연결해 드립니다. 담당자에게 회원 고유번호를 알려 주시기 바랍니다."
       />
       {code && (
         <p className="flex items-center justify-between gap-[8px] rounded-[16px] bg-surface px-[16px] py-[12px] text-[13px] text-gray-600 ring-1 ring-gray-200">

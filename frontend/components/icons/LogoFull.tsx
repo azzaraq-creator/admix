@@ -19,6 +19,8 @@ export function LogoFullDark({ className }: { className?: string }) {
     <span
       className={cn("inline-flex h-[30px] items-center text-black", className)}
     >
+      {/* 로고는 그림이라 검색엔진 · 화면 낭독기가 이름을 못 읽는다 — 보이지 않는 글자로 회사 이름을 둔다. */}
+      <span className="sr-only">애드믹스(ADMIX)</span>
       <svg
         viewBox="0 0 1333 381"
         fill="none"

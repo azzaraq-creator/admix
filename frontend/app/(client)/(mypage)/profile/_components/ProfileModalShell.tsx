@@ -7,19 +7,16 @@ import { XIcon } from "@/components/icons";
 
 /*
  * 프로필 화면의 작은 변경 창(비밀번호·연락받을 이메일) — HeroUI Modal.
- * 겉모양은 로그인 창(LoginModal)과 같은 admix 톤: 둥근 흰 카드, 회색 입력칸(선택·입력 중엔 흰색),
+ * 겉모양은 로그인 창(LoginModal)과 같은 admix 톤: 둥근 흰 카드, 회색 입력칸(globals.css 공통 모양),
  * 보라는 확인 버튼에만. 곡률 규칙: 높이/2 - 3px (입력칸·버튼 40px → 17px).
  */
 
 /**
- * 창 안 입력칸(HeroUI Input) — 로그인 창·매체 찾기 검색바와 같은 admix 입력칸.
- * 회색 필(gray-100 바탕·gray-200 테두리), 올리거나 입력 중이면 흰 바탕(테두리는 그대로라 흰 창 위에서도 보인다).
- * 포커스 링 대신 입력 중에는 1px 테두리가 보라색으로(잠긴 칸 제외), 잘못된 입력이면 테두리만 빨갛게.
+ * 창 안 입력칸(HeroUI Input) — 크기 · 글자만 정한다. 바탕 · 테두리 · 상태별 모양은 모든 입력칸 공통(globals.css),
+ * 잘못된 입력은 aria-invalid를 달면 테두리가 빨개진다.
  */
 export const MODAL_INPUT_CLASS =
-  "h-[40px] w-full rounded-[17px] border border-gray-200 bg-gray-100 px-[16px] text-[14px] text-gray-900 transition-colors [box-shadow:none]! max-sm:h-[36px] max-sm:rounded-[15px] max-sm:px-[14px] max-sm:text-[13px] " +
-  "placeholder:text-gray-400 data-[hovered=true]:bg-surface data-[focused=true]:bg-surface focus:not-read-only:border-focus data-[invalid=true]:border-danger data-[invalid=true]:outline-none " +
-  "data-[disabled=true]:bg-gray-50 data-[disabled=true]:opacity-100 data-[disabled=true]:text-gray-400";
+  "h-[40px] w-full rounded-[17px] px-[16px] text-[14px] text-gray-900 max-sm:h-[36px] max-sm:rounded-[15px] max-sm:px-[14px] max-sm:text-[13px] placeholder:text-gray-400";
 
 /** 창 안 오류 문구(HeroUI FieldError). */
 export const MODAL_ERROR_CLASS = "text-[12px] text-danger max-sm:text-[11px]";

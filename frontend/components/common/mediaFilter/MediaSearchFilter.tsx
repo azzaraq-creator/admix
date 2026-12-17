@@ -1,6 +1,6 @@
 "use client";
 
-import { ScrollShadow } from "@heroui/react";
+import { Button, ScrollShadow } from "@heroui/react";
 import {
   useRef,
   useState,
@@ -137,31 +137,32 @@ export function MediaSearchFilter({
           hideScrollBar
           size={24}
           ref={scrollRef}
-          onPointerDown={onPointerDown}
+          // 안의 HeroUI 버튼이 pointerdown 전파를 막아서 캡처 단계에서 받는다.
+          onPointerDownCapture={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onClickCapture={onClickCapture}
           className="flex flex-1 cursor-grab select-none items-center gap-[6px] px-[16px] active:cursor-grabbing"
         >
-          <button
-            type="button"
-            onClick={reset}
-            className="flex shrink-0 items-center gap-[4px] rounded-[15px] bg-gray-100 px-[12px] py-[8px] text-sm font-medium text-black"
+          <Button
+            variant="ghost"
+            onPress={reset}
+            className="flex h-auto shrink-0 transform-none items-center gap-[4px] rounded-[15px] bg-gray-100 px-[12px] py-[8px] text-sm font-medium text-black"
           >
-            <RotateCwIcon className="size-[20px] text-primary" />
+            <RotateCwIcon className="m-0 size-[20px] text-primary" />
             초기화
-          </button>
+          </Button>
           {FILTER_DIMS.map(({ key, label }) => {
             const isPrice = key === "price";
             const count = isPrice ? 0 : dimSelectionCount(key, value);
             const active = isPrice ? priceActive : count > 0;
             return (
-              <button
+              <Button
                 key={key}
-                type="button"
-                onClick={() => openWith(key)}
-                className={`flex shrink-0 items-center gap-[4px] whitespace-nowrap rounded-[15px] px-[12px] py-[8px] text-sm font-medium ${
+                variant="ghost"
+                onPress={() => openWith(key)}
+                className={`flex h-auto shrink-0 transform-none items-center gap-[4px] whitespace-nowrap rounded-[15px] px-[12px] py-[8px] text-sm font-medium ${
                   active
                     ? "bg-primary text-white"
                     : "bg-gray-100 text-black"
@@ -169,19 +170,20 @@ export function MediaSearchFilter({
               >
                 {label}
                 {count > 0 && <CountBadge count={count} />}
-              </button>
+              </Button>
             );
           })}
         </ScrollShadow>
         <div className="pr-[16px]">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            isIconOnly
             aria-label="필터 펼치기"
-            onClick={() => setOpen(true)}
-            className="flex items-center rounded-[11px] border border-stroke p-[6px] text-black"
+            onPress={() => setOpen(true)}
+            className="flex size-auto transform-none items-center rounded-[11px] border border-stroke bg-transparent p-[6px] text-black"
           >
-            <ChevronDownIcon className="size-[24px]" />
-          </button>
+            <ChevronDownIcon className="m-0 size-[24px]" />
+          </Button>
         </div>
       </div>
     );
@@ -199,11 +201,11 @@ export function MediaSearchFilter({
               const active =
                 activeKey === key || (isPrice ? priceActive : count > 0);
               return (
-                <button
+                <Button
                   key={key}
-                  type="button"
-                  onClick={() => setActiveKey(key)}
-                  className={`flex flex-1 items-center justify-center gap-[4px] rounded-[15px] px-[12px] py-[8px] text-sm font-medium ${
+                  variant="ghost"
+                  onPress={() => setActiveKey(key)}
+                  className={`flex h-auto w-auto flex-1 transform-none items-center justify-center gap-[4px] whitespace-normal rounded-[15px] px-[12px] py-[8px] text-sm font-medium ${
                     active
                       ? "bg-primary text-white"
                       : "bg-gray-100 text-black"
@@ -211,7 +213,7 @@ export function MediaSearchFilter({
                 >
                   {label}
                   {count > 0 && <CountBadge count={count} />}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -241,18 +243,18 @@ export function MediaSearchFilter({
           {chipOptions(activeKey).map((opt) => {
             const selected = value[activeKey].includes(opt.value);
             return (
-              <button
+              <Button
                 key={opt.value}
-                type="button"
-                onClick={() => toggleChip(activeKey, opt.value)}
-                className={`flex items-center justify-center gap-[4px] rounded-[15px] px-[12px] py-[6px] text-base font-medium ${
+                variant="ghost"
+                onPress={() => toggleChip(activeKey, opt.value)}
+                className={`flex h-auto transform-none items-center justify-center gap-[4px] whitespace-normal rounded-[15px] px-[12px] py-[6px] text-base font-medium ${
                   selected
                     ? "bg-primary text-white"
                     : "bg-gray-100 text-black"
                 }`}
               >
                 {opt.label}
-              </button>
+              </Button>
             );
           })}
           {chipOptions(activeKey).length === 0 && (
@@ -262,22 +264,23 @@ export function MediaSearchFilter({
       )}
 
       <div className="flex items-center justify-between bg-gray-50 px-[16px] py-[12px]">
-        <button
-          type="button"
-          onClick={reset}
-          className="flex items-center gap-[4px] rounded-[16px] border border-primary bg-surface px-[12px] py-[8px] text-sm font-medium text-primary"
+        <Button
+          variant="ghost"
+          onPress={reset}
+          className="flex h-auto transform-none items-center gap-[4px] rounded-[16px] border border-primary bg-surface px-[12px] py-[8px] text-sm font-medium text-primary"
         >
-          <RotateCwIcon className="size-[18px] text-primary" />
+          <RotateCwIcon className="m-0 size-[18px] text-primary" />
           초기화
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          isIconOnly
           aria-label="필터 접기"
-          onClick={() => setOpen(false)}
-          className="flex items-center rounded-[11px] border border-stroke p-[6px] text-black"
+          onPress={() => setOpen(false)}
+          className="flex size-auto transform-none items-center rounded-[11px] border border-stroke bg-transparent p-[6px] text-black"
         >
-          <ChevronDownIcon className="size-[24px] rotate-180" />
-        </button>
+          <ChevronDownIcon className="m-0 size-[24px] rotate-180" />
+        </Button>
       </div>
     </div>
   );

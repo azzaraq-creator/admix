@@ -62,7 +62,7 @@ export function MediaPhotoSection({
     const files = imagesOnly.slice(0, remaining);
     if (imagesOnly.length > files.length) {
       error(
-        `사진은 최대 ${MAX_IMAGES}장까지예요. ${files.length}장만 추가합니다.`,
+        `사진은 최대 ${MAX_IMAGES}장까지입니다. ${files.length}장만 추가합니다.`,
       );
     }
     if (files.length === 0) return;
@@ -83,7 +83,7 @@ export function MediaPhotoSection({
     }
     setProgress(undefined);
     if (failed > 0)
-      error(`${failed}장을 올리지 못했습니다. 다시 시도해 주세요.`);
+      error(`${failed}장을 올리지 못했습니다. 다시 시도해 주시기 바랍니다.`);
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {

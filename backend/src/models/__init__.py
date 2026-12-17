@@ -36,6 +36,7 @@ from src.models.collab_contract import (
     CollabProductionPhoto,
 )
 from src.models.collab_lead import CollabLead, CollabLeadSetting
+from src.models.collab_request_setting import CollabRequestSetting
 from src.models.signed_document import SignedDocument, SignedDocumentSigner
 from src.models.kakao_template import KakaoSetting, KakaoTemplate
 from src.models.mail_template import MailTemplate
@@ -62,6 +63,7 @@ __all__ = [
     "CollabProductionPhoto",
     "CollabLead",
     "CollabLeadSetting",
+    "CollabRequestSetting",
     "SignedDocument",
     "SignedDocumentSigner",
     "AdSession",

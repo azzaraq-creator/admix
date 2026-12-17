@@ -166,7 +166,7 @@ export function CrowdTransitSections({ data }: { data: CrowdTransit }) {
         <SectionHeader title="지하철" date={subway.date} />
         {subway.stations.length === 0 ? (
           <p className="text-[12px] text-zinc-600 dark:text-[#b4b5bf]">
-            이 범위엔 지하철역이 없어요.
+            이 범위 내 지하철역 없음
           </p>
         ) : (
           <ul className="flex flex-col gap-[12px]">
@@ -211,7 +211,7 @@ export function CrowdTransitSections({ data }: { data: CrowdTransit }) {
         <SectionHeader title="버스" date={bus.date} />
         {bus.stopCount === 0 ? (
           <p className="text-[12px] text-zinc-600 dark:text-[#b4b5bf]">
-            이 범위엔 버스정류장이 없어요.
+            이 범위 내 버스정류장 없음
           </p>
         ) : (
           <>

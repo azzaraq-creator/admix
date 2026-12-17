@@ -83,7 +83,7 @@ export function AdvPlanReview({
   // 추가 기획 첨부(11-12) — admix 가 기획안에 붙인 파일 · 내 의뢰서 첨부를 받아 본다(기획안에서 첨부를 바꾸지는 않는다).
   const fileActions: PlanFileActions = {
     load: (f) => partnersApi.collabRequestPlanFile(requestId, f.id),
-    onError: (err) => say(extractApiError(err) || "첨부 파일을 열지 못했어요."),
+    onError: (err) => say(extractApiError(err) || "첨부 파일 열기 실패"),
   };
   const rememberSent = useRememberSentRequest();
   const stores = usePartnersStores({});
@@ -160,7 +160,7 @@ export function AdvPlanReview({
     const first = Object.keys(e)[0] as PlanFieldKey | undefined;
     if (first) return say(`${fieldLabel(first)} — ${e[first]}`);
     if (!changed.length)
-      return say("바꾼 항목이 없어요. 그대로 괜찮으면 확정해 주세요.");
+      return say("바꾼 항목이 없습니다. 그대로 괜찮으면 확정해 주시기 바랍니다.");
     setDialog("send");
   };
 
@@ -177,11 +177,11 @@ export function AdvPlanReview({
       );
       setEditing(null);
       setDialog(null);
-      say("고친 기획안을 admix에 보냈어요. admix가 확인하고 다시 알려 드려요.");
+      say("고친 기획안을 admix에 보냈습니다. admix가 확인하고 다시 알려 드립니다.");
     } catch (err) {
       say(
         extractApiError(err) ||
-          "기획안을 보내지 못했어요. 잠시 뒤 다시 해 주세요.",
+          "기획안을 보내지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.",
       );
     } finally {
       setBusy(false);
@@ -194,9 +194,9 @@ export function AdvPlanReview({
         await partnersApi.confirmCollabRequest(requestId, latestRound(block)),
       );
       setDialog(null);
-      sayDone("기획안을 확정했어요. admix가 이 내용으로 콜라보를 준비해요.");
+      sayDone("기획안을 확정했습니다. admix가 이 내용으로 콜라보를 준비합니다.");
     } catch (err) {
-      say(extractApiError(err) || "확정하지 못했어요. 잠시 뒤 다시 해 주세요.");
+      say(extractApiError(err) || "확정하지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     } finally {
       setBusy(false);
     }
@@ -213,12 +213,12 @@ export function AdvPlanReview({
         }
       : confirmed
         ? {
-            title: `${roundNo(latest.round)}차 기획안으로 확정했어요`,
+            title: `${roundNo(latest.round)}차 기획안으로 확정 완료`,
             at: block.confirmedAt ? kstStamp(block.confirmedAt) : at,
           }
         : myTurn
           ? { title: `${roundNo(latest.round)}차 기획안`, at }
-          : { title: "고친 기획안을 admix가 검토하고 있어요", at };
+          : { title: "고친 기획안 admix 검토 중", at };
 
   // 진행 기간 고치기 — 의뢰서처럼 예상 일정 달력에서 시작일 → 끝날을 눌러 고른다(2026-11-18 사용자: "의뢰서의 캘린더와 동일하게").
   // 고르면 모집 · 준비 · 설치 · 철수 · 중간 보고까지 고친 내용으로 다시 칠한다. 최소 3일(기획안 검사와 같다).
@@ -235,7 +235,7 @@ export function AdvPlanReview({
         start: p.start,
         end: p.end,
         min: earliestRequestStart(PREVIEW_TODAY, draft?.targetStores || 1, requestDate),
-        minReason: "admix 검토 · 매장 모집 · 확정 · 준비 · 설치 기간이 필요해요.",
+        minReason: "admix 검토 · 매장 모집 · 확정 · 준비 · 설치 기간이 필요합니다.",
         minDays: 3,
         onChange: p.onChange,
       }}
@@ -322,33 +322,33 @@ export function AdvPlanReview({
       <ConfirmModal
         isOpen={dialog === "confirm"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title={`${roundNo(latest.round)}차 기획안으로 확정할까요?`}
+        title={`${roundNo(latest.round)}차 기획안으로 확정하시겠습니까?`}
         confirmLabel="이대로 확정"
         isDisabled={busy}
         example={false}
         onConfirm={() => void confirm()}
       >
-        <p>확정하면 admix가 이 기획안대로 매장 모집을 준비해요.</p>
-        <p>확정 뒤 바꿀 게 생기면 admix에 문의해 주세요.</p>
+        <p>확정하면 admix가 이 기획안대로 매장 모집을 준비합니다.</p>
+        <p>확정 뒤 바꿀 게 생기면 admix에 문의해 주시기 바랍니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={dialog === "send"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title={`${changed.length}개 항목을 고쳐 admix에 보낼까요?`}
+        title={`${changed.length}개 항목을 고쳐 admix에 보내시겠습니까?`}
         confirmLabel="보내기"
         isDisabled={busy}
         example={false}
         onConfirm={() => void send()}
       >
         {draft && <ChangeSummary keys={changed} before={latest.content} after={draft} />}
-        <p>admix가 확인하고 다시 보내요. 그 전엔 확정할 수 없어요.</p>
+        <p>admix가 확인하고 다시 보냅니다. 그 전엔 확정할 수 없습니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={dialog === "discard"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="고친 내용을 버릴까요?"
+        title="고친 내용을 버리시겠습니까?"
         confirmLabel="버리기"
         danger
         example={false}
@@ -357,19 +357,19 @@ export function AdvPlanReview({
           setDialog(null);
         }}
       >
-        <p>고친 항목과 적은 수정 이유가 사라져요.</p>
+        <p>고친 항목과 적은 수정 이유가 사라집니다.</p>
       </ConfirmModal>
 
       <ConfirmModal
         isOpen={!!leaving}
         onOpenChange={(o) => !o && answerLeave(false)}
-        title="고치던 기획안이 있어요"
+        title="고치던 기획안이 있습니다"
         confirmLabel="나가기"
         danger
         example={false}
         onConfirm={() => answerLeave(true)}
       >
-        <p>지금 나가면 고친 내용이 사라져요. 그래도 나갈까요?</p>
+        <p>지금 나가면 고친 내용이 사라집니다. 그래도 나가시겠습니까?</p>
       </ConfirmModal>
     </div>
     </PlanAuthorLabels.Provider>
@@ -481,14 +481,14 @@ function RoundTrail({
             <li key={v.round} className="flex shrink-0 items-center whitespace-nowrap">
               {i > 0 && <span aria-hidden className="mx-[12px] w-[28px] border-t border-dashed border-gray-300 sm:w-[40px]" />}
               {onSelect ? (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   aria-current={on ? "step" : undefined}
-                  onClick={() => onSelect(i)}
-                  className="group flex cursor-pointer items-center gap-[8px] rounded-[8px] py-[4px] outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                  onPress={() => onSelect(i)}
+                  className="group flex h-auto cursor-pointer transform-none items-center gap-[8px] rounded-[8px] bg-transparent px-0 py-[4px] outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
                 >
                   {body}
-                </button>
+                </Button>
               ) : (
                 <span className="flex items-center gap-[8px] py-[4px]">{body}</span>
               )}

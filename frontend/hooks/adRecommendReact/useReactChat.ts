@@ -150,9 +150,9 @@ const POLL_MAX_ATTEMPTS = 50;
 /** 가짜 스트리밍 로딩 문구(백엔드 async 처리 동안 순차 노출).
  * 작업 종류(추천/기획안/상세)를 특정하지 않는 중립 문구. */
 const LOADING_LABELS = [
-  "요청을 확인하고 있어요…",
-  "내용을 처리하고 있어요…",
-  "답변을 준비하고 있어요…",
+  "요청 확인 중…",
+  "내용 처리 중…",
+  "답변 준비 중…",
 ];
 /** 문구 한 단계 진행에 필요한 폴링 tick 수(느리게 전환). */
 const LABEL_TICKS_PER_STEP = 2;
@@ -329,7 +329,7 @@ export function useReactChat() {
     } catch (err) {
       // 생성 실패 시 다음 submit 의 ensureSession 이 다시 시도(지연 생성 폴백)
       const msg = err instanceof Error ? err.message : "새 세션 생성 실패";
-      error("믹시 새 대화를 시작하지 못했어요", msg);
+      error("믹시 새 대화를 시작하지 못했습니다", msg);
     }
   }, [running, error]);
 
@@ -451,7 +451,7 @@ export function useReactChat() {
         );
       } else if (eventName === "error") {
         const msg = (data.message as string) || "알 수 없는 오류";
-        error("믹시 답변 중 오류가 났어요", msg);
+        error("믹시 답변 중 오류 발생", msg);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
@@ -569,7 +569,7 @@ export function useReactChat() {
 
           if (job.status === "failed") {
             const msg = job.error || "처리 실패";
-            error("믹시가 답변을 만들지 못했어요", msg);
+            error("믹시가 답변을 만들지 못했습니다", msg);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -589,7 +589,7 @@ export function useReactChat() {
 
         if (!settled) {
           const msg = "응답 시간 초과";
-          error("믹시 답변이 너무 오래 걸려요", msg);
+          error("믹시 답변이 너무 오래 걸립니다", msg);
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId
@@ -605,7 +605,7 @@ export function useReactChat() {
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "요청 실패";
-        error("믹시에게 메시지를 보내지 못했어요", msg);
+        error("믹시에게 메시지를 보내지 못했습니다", msg);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
@@ -649,7 +649,7 @@ export function useReactChat() {
         await consumeStream(res, assistantId);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "요청 실패";
-        error("믹시 조건을 지우지 못했어요", msg);
+        error("믹시 조건을 지우지 못했습니다", msg);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId

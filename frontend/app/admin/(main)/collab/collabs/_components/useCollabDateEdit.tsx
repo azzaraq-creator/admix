@@ -40,17 +40,17 @@ export function useCollabDateEdit(c: AdminCollabDetail) {
       ],
       validate: (v) =>
         v.start > v.end
-          ? "모집 마감이 모집 시작보다 빨라요."
+          ? "모집 마감이 모집 시작보다 빠릅니다."
           : v.end >= c.installDate
-            ? `모집 마감은 설치일(${md(c.installDate)})보다 앞이어야 해요.`
+            ? `모집 마감은 설치일(${md(c.installDate)})보다 앞이어야 합니다.`
             : c.confirmDue && v.end > due
-              ? `확정 기한(${md(due)})보다 늦어요. 확정 기한을 먼저 늘려 주세요.`
+              ? `확정 기한(${md(due)})보다 늦습니다. 확정 기한을 먼저 늘려 주시기 바랍니다.`
               : null,
       toPayload: (v) => ({ recruit_start: v.start, recruit_end: v.end }),
     },
     confirmDue: {
       title: "최종 확정 기한 고치기",
-      description: "그날 밤 12시까지 매장이 확정할 수 있어요.",
+      description: "그날 밤 12시까지 매장이 확정할 수 있습니다.",
       fields: [{ key: "due", label: "최종 확정 기한", value: due, min: c.recruitEnd }],
       toPayload: (v) => ({ confirm_due: v.due }),
     },
@@ -58,7 +58,7 @@ export function useCollabDateEdit(c: AdminCollabDetail) {
       title: "설치일 고치기",
       fields: [{ key: "install", label: "설치일", value: c.installDate, max: c.startDate }],
       validate: (v) =>
-        v.install <= c.recruitEnd ? `설치일은 모집 마감(${md(c.recruitEnd)})보다 뒤여야 해요.` : null,
+        v.install <= c.recruitEnd ? `설치일은 모집 마감(${md(c.recruitEnd)})보다 뒤여야 합니다.` : null,
       toPayload: (v) => ({ install_date: v.install }),
     },
     period: {
@@ -69,11 +69,11 @@ export function useCollabDateEdit(c: AdminCollabDetail) {
       ],
       validate: (v) =>
         v.start > v.end
-          ? "콜라보 끝이 시작보다 빨라요."
+          ? "콜라보 끝이 시작보다 빠릅니다."
           : v.start < c.installDate
-            ? `설치일(${md(c.installDate)})보다 빨라요. 설치일을 먼저 고쳐 주세요.`
+            ? `설치일(${md(c.installDate)})보다 빠릅니다. 설치일을 먼저 고쳐 주시기 바랍니다.`
             : v.end > c.removalDate
-              ? `철수일(${md(c.removalDate)})보다 늦어요. 철수일을 먼저 고쳐 주세요.`
+              ? `철수일(${md(c.removalDate)})보다 늦습니다. 철수일을 먼저 고쳐 주시기 바랍니다.`
               : null,
       // 시작 · 끝만 보내면 서버가 설치 · 철수를 기본값(전날 · 다음 날)으로 되돌려서, 지금 값을 같이 보낸다.
       toPayload: (v) => ({
@@ -99,9 +99,9 @@ export function useCollabDateEdit(c: AdminCollabDetail) {
       // 설치일 · 기간은 계약 · 제작 목록에도 보인다.
       void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
       void qc.invalidateQueries({ queryKey: contractKeys.adminProductionList() });
-      success("날짜를 바꿨어요.");
+      success("날짜 변경 완료");
     } catch (err) {
-      error("바꾸지 못했어요", extractApiError(err));
+      error("변경 실패", extractApiError(err));
     }
   };
 

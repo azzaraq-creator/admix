@@ -30,7 +30,7 @@ export function PopularityScore({ data }: { data?: PopularitySummary }) {
   if (!data) {
     return (
       <div className="rounded-[12px] bg-gray-50 px-[16px] py-[14px] text-[13px] text-gray-500">
-        저장하면 계산돼요.
+        저장 후 계산
       </div>
     );
   }

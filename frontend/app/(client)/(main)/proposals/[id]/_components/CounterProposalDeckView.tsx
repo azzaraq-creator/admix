@@ -1,9 +1,8 @@
 "use client";
 
-import { ScrollShadow } from "@heroui/react";
+import { Button, ScrollShadow } from "@heroui/react";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/common/buttons";
 import { ImageLightbox } from "@/components/common/ImageLightbox";
 import {
   DownloadIcon,
@@ -84,11 +83,11 @@ export function CounterProposalDeckView({ id }: { id: string }) {
             </div>
           </div>
           <Button
-            variant="tertiary"
-            size="md"
-            leftIcon={<DownloadIcon />}
-            onClick={handleExport}
+            variant="ghost"
+            onPress={handleExport}
+            className="h-auto shrink-0 gap-[8px] rounded-[21px] border border-primary bg-surface px-[16px] py-[12px] text-base leading-normal font-medium text-primary transition-colors transform-none hover:bg-gray-50 active:translate-y-px active:bg-gray-50 [&_svg]:m-0 [&_svg]:size-[24px]"
           >
+            <DownloadIcon />
             내보내기
           </Button>
         </header>
@@ -109,11 +108,11 @@ export function CounterProposalDeckView({ id }: { id: string }) {
                   <p className="w-[20px] shrink-0 pt-[8px] text-sm font-medium leading-[20px] text-gray-500">
                     {index + 1}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setCurrent(index)}
+                  <Button
+                    variant="ghost"
+                    onPress={() => setCurrent(index)}
                     className={cn(
-                      "ml-[6px] flex min-w-0 flex-1 overflow-hidden rounded-[8px]",
+                      "ml-[6px] flex h-auto min-w-0 flex-1 overflow-hidden rounded-[8px] bg-transparent px-0 transform-none",
                       current === index
                         ? "ring-2 ring-inset ring-primary"
                         : "ring-1 ring-inset ring-stroke",
@@ -126,7 +125,7 @@ export function CounterProposalDeckView({ id }: { id: string }) {
                       className="w-full bg-surface object-contain"
                       loading="lazy"
                     />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </ScrollShadow>
@@ -146,38 +145,41 @@ export function CounterProposalDeckView({ id }: { id: string }) {
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-[40px] flex justify-center">
               <div className="pointer-events-auto flex items-center rounded-[12px] border border-gray-50 bg-surface shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setLightbox(true)}
+                <Button
+                  isIconOnly
+                  variant="ghost"
+                  onPress={() => setLightbox(true)}
                   aria-label="전체보기"
-                  className="border-r border-gray-50 px-[14px] py-[10px] text-black"
+                  className="h-auto w-auto rounded-none border-r border-gray-50 bg-transparent px-[14px] py-[10px] text-black transform-none [&_svg]:m-0"
                 >
                   <MaximizeIcon className="size-[18px]" />
-                </button>
+                </Button>
                 <div className="flex items-center gap-[20px] px-[14px] py-[10px]">
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <Button
+                    isIconOnly
+                    variant="ghost"
+                    onPress={() =>
                       setZoom((v) => Math.max(ZOOM_MIN, v - ZOOM_STEP))
                     }
                     aria-label="축소"
-                    className="text-black"
+                    className="h-auto w-auto bg-transparent text-black transform-none [&_svg]:m-0"
                   >
                     <MinusIcon className="size-[18px]" />
-                  </button>
+                  </Button>
                   <span className="w-[36px] text-center text-sm font-medium leading-[20px] text-black">
                     {zoom}%
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <Button
+                    isIconOnly
+                    variant="ghost"
+                    onPress={() =>
                       setZoom((v) => Math.min(ZOOM_MAX, v + ZOOM_STEP))
                     }
                     aria-label="확대"
-                    className="text-black"
+                    className="h-auto w-auto bg-transparent text-black transform-none [&_svg]:m-0"
                   >
                     <PlusIcon className="size-[18px]" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

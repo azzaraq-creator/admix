@@ -121,10 +121,10 @@ function AdvertiserDetail({ member }: { member: AdminAdvertiserMember }) {
             >
               admix 회원 관리
             </Link>
-            에서 해요.
+            에서 합니다.
           </>
         ) : (
-          "계정 정보 수정은 admix 회원 관리 권한이 있는 관리자에게 요청해 주세요."
+          "계정 정보 수정은 admix 회원 관리 권한이 있는 관리자에게 요청해 주시기 바랍니다."
         )}
       </p>
     </div>
@@ -191,7 +191,7 @@ function OpenFileButton({
       await openFileInNewTab(load, name);
     } catch (err) {
       await alert({
-        title: "파일을 열지 못했어요",
+        title: "파일 열기 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -254,7 +254,7 @@ function BrandsSection({ member }: { member: AdminAdvertiserMember }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-disabled">아직 등록한 브랜드가 없어요.</p>
+        <p className="text-sm text-disabled">등록한 브랜드 없음</p>
       )}
     </CollabSection>
   );
@@ -280,7 +280,7 @@ function BizSection({ member }: { member: AdminAdvertiserMember }) {
           }
         />
       ) : (
-        <p className="text-xs text-disabled">올린 사업자등록증이 없어요.</p>
+        <p className="text-xs text-disabled">올린 사업자등록증 없음</p>
       )}
       {status === "verified" && member.bizVerifiedAt && (
         <p className="text-xs text-disabled">
@@ -297,7 +297,7 @@ function BizSection({ member }: { member: AdminAdvertiserMember }) {
           <span className="break-keep">
             {member.bizRejectReason
               ? `반려 사유: ${member.bizRejectReason}`
-              : "반려했어요."}
+              : "반려함"}
           </span>
           {member.bizRejectedAt && (
             <span className="text-disabled">
@@ -346,7 +346,7 @@ function PastRejectionRow({
     <li className="flex flex-wrap items-center justify-between gap-[8px] rounded-[12px] bg-gray-50 px-[14px] py-[10px]">
       <span className="flex min-w-0 flex-col gap-[2px]">
         <span className="text-sm leading-[20px] break-keep text-black">
-          {r.reason ?? "사유 없이 반려했어요."}
+          {r.reason ?? "사유 없이 반려"}
         </span>
         <span className="text-xs break-all text-disabled">
           {[r.rejectedAt && dotDateTime(r.rejectedAt), r.rejectedBy, r.fileName]
@@ -398,7 +398,7 @@ function BizActions({ member }: { member: AdminAdvertiserMember }) {
       setReason("");
     } catch (err) {
       await alert({
-        title: "처리하지 못했어요",
+        title: "처리 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -406,20 +406,20 @@ function BizActions({ member }: { member: AdminAdvertiserMember }) {
   };
   const verify = async () => {
     const ok = await confirm({
-      title: "사업자 인증을 마칠까요?",
+      title: "사업자 인증을 마치시겠습니까?",
       description:
-        "올린 사업자등록증을 확인했다면 인증 완료로 바꿔요. 광고주가 콜라보를 바로 쓸 수 있어요.",
+        "올린 사업자등록증을 확인했다면 인증 완료로 바꿉니다. 광고주가 콜라보를 바로 쓸 수 있습니다.",
       confirmText: "인증 완료",
     });
-    if (ok) await run("verify", "사업자 인증을 마쳤어요.");
+    if (ok) await run("verify", "사업자 인증 완료");
   };
   const reset = async () => {
     const ok = await confirm({
-      title: "인증 상태를 되돌릴까요?",
-      description: hasFile ? "검토 대기로 돌아가요." : "미등록으로 돌아가요.",
+      title: "인증 상태를 되돌리시겠습니까?",
+      description: hasFile ? "검토 대기로 돌아갑니다." : "미등록으로 돌아갑니다.",
       confirmText: "되돌리기",
     });
-    if (ok) await run("reset", "인증 상태를 되돌렸어요.");
+    if (ok) await run("reset", "인증 상태 되돌리기 완료");
   };
 
   const canVerify = status !== "verified" && hasFile;
@@ -472,7 +472,7 @@ function BizActions({ member }: { member: AdminAdvertiserMember }) {
             rows={2}
             autoFocus
             aria-label="반려 사유"
-            placeholder="반려 사유(광고주 내 정보에 보여요) 예: 사진이 흐려 사업자번호가 보이지 않아요."
+            placeholder="반려 사유(광고주 내 정보에 보임) 예: 사진이 흐려 사업자번호가 보이지 않습니다."
             maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -493,7 +493,7 @@ function BizActions({ member }: { member: AdminAdvertiserMember }) {
               className={ACTION_BUTTON}
               isDisabled={busy}
               onPress={() =>
-                run("reject", "반려했어요.", reason.trim() || undefined)
+                run("reject", "반려 완료", reason.trim() || undefined)
               }
             >
               반려하기
@@ -536,10 +536,10 @@ function BizInfoForm({ member }: { member: AdminAdvertiserMember }) {
       });
       setBizName(saved.bizName ?? "");
       setBizNo(formatBizNoInput(saved.bizNo ?? ""));
-      success("사업자 정보를 저장했어요.");
+      success("사업자 정보 저장 완료");
     } catch (err) {
       await alert({
-        title: "저장하지 못했어요",
+        title: "저장 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -560,7 +560,7 @@ function BizInfoForm({ member }: { member: AdminAdvertiserMember }) {
             variant="secondary"
             fullWidth
             aria-label="상호"
-            placeholder="상호를 적어 주세요"
+            placeholder="상호 입력"
             maxLength={200}
             value={bizName}
             onChange={(e) => setBizName(e.target.value)}
@@ -569,7 +569,7 @@ function BizInfoForm({ member }: { member: AdminAdvertiserMember }) {
         </HeroField>
         <HeroField
           label="사업자번호"
-          error={noError ? "숫자 10자리를 모두 적어 주세요." : undefined}
+          error={noError ? "숫자 10자리를 모두 적어 주시기 바랍니다." : undefined}
         >
           <Input
             variant="secondary"

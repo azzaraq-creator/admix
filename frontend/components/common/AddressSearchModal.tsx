@@ -76,7 +76,7 @@ function PostcodeFrame({
       (err: unknown) => {
         if (alive)
           setError(
-            err instanceof Error ? err.message : "주소 검색을 열지 못했어요.",
+            err instanceof Error ? err.message : "주소 검색을 열지 못했습니다.",
           );
       },
     );

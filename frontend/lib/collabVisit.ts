@@ -31,5 +31,5 @@ export function visitWithinDays(v: VisitNotice): number {
 
 /** 서버 방문 안내 → 매장에 보이는 글 — "3일 이내 설치 방문 예정이에요." */
 export function visitMessageOf(kind: VisitKind, v: VisitNotice): string {
-  return `${visitWithinDays(v)}일 이내 ${kind === "install" ? "설치" : "철수"} 방문 예정이에요.`;
+  return `${visitWithinDays(v)}일 이내 ${kind === "install" ? "설치" : "철수"} 방문 예정`;
 }

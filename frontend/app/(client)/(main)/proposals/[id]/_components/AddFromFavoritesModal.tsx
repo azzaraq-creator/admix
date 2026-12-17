@@ -127,11 +127,11 @@ export function AddFromFavoritesModal({
       { id: proposalId, mediaIds: selected },
       {
         onSuccess: () => {
-          success(`기획안에 매체 ${count}개를 담았어요`);
+          success(`기획안에 매체 ${count}개 담기 완료`);
           onClose();
         },
         onError: () =>
-          error("매체를 담지 못했어요", "잠시 후 다시 시도해 주세요."),
+          error("매체 담기 실패", "잠시 후 다시 시도해 주시기 바랍니다."),
       },
     );
   };
@@ -182,7 +182,7 @@ export function AddFromFavoritesModal({
             >
               <SearchField.Group className="h-[36px] rounded-[15px]">
                 <SearchField.SearchIcon />
-                <SearchField.Input placeholder="매체명·주소로 검색해 보세요" />
+                <SearchField.Input placeholder="매체명·주소로 검색" />
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
@@ -295,8 +295,8 @@ export function AddFromFavoritesModal({
               </div>
             ) : allRows.length === 0 ? (
               <EmptyNote
-                title="아직 관심 매체가 없어요"
-                description="매체 찾기에서 마음에 드는 매체에 하트를 눌러 보세요."
+                title="관심 매체 없음"
+                description="매체 찾기에서 마음에 드는 매체에 하트를 누르시기 바랍니다."
                 action={
                   <Button
                     variant="outline"
@@ -309,8 +309,8 @@ export function AddFromFavoritesModal({
               />
             ) : rows.length === 0 ? (
               <EmptyNote
-                title="조건에 맞는 관심 매체가 없어요"
-                description="다른 검색어를 입력하거나 카테고리를 바꿔 보세요."
+                title="조건에 맞는 관심 매체 없음"
+                description="다른 검색어를 입력하거나 카테고리를 바꾸시기 바랍니다."
               />
             ) : (
               <ScrollShadow size={24} className="min-h-0 flex-1">
@@ -420,7 +420,7 @@ export function FavoritesPickPreview({
           <div className="flex h-[36px] w-full max-w-[420px] items-center gap-[10px] rounded-[15px] border border-gray-200 bg-gray-100 px-[12px]">
             <SearchOutlineIcon className="size-[16px] shrink-0 text-tone-6c757d" />
             <span className="text-[13px] text-zinc-400">
-              매체명·주소로 검색해 보세요
+              매체명·주소로 검색
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-[12px]">

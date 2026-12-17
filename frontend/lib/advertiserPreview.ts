@@ -92,9 +92,9 @@ export interface CollabContact {
 export type PrepKey = "ready" | "made" | "admix";
 export const PREP_KEYS: PrepKey[] = ["ready", "made", "admix"];
 export const PREP_LABEL: Record<PrepKey, string> = {
-  ready: "준비되어 있어요",
-  made: "제작 예정이에요",
-  admix: "admix에 제작을 맡길게요",
+  ready: "준비되어 있음",
+  made: "제작 예정",
+  admix: "admix에 제작 맡김",
 };
 export const PREP_OF: Record<PrepKey, ItemPrep> = {
   ready: { make: false },
@@ -745,8 +745,8 @@ export function earliestRequestStart(today = PREVIEW_TODAY, targetStores = 1, re
 
 /**
  * 의뢰서 일정 추천 — 오늘 보내면 그 모집 코스로 매장 확정까지 마친 뒤 준비 영업일 prepDays 를 채우고 설치(목표 매장 수로)를 마친 다음 날.
- * 가장 빠르게 = 7일 코스 + MIN_PREP_DAYS(earliestRequestStart 와 같다), 여유로운 시작 = 7일 코스 + MAKE_DAYS,
- * admix 제작 포함 = 14일 코스 + MAKE_DAYS.
+ * 가장 빠른 시작 = 7일 코스 + MIN_PREP_DAYS(earliestRequestStart 와 같다), 여유로운 시작 = 7일 코스 + 준비 30일,
+ * admix 제작 포함 = 14일 코스 + 준비 30일(prepDays 는 의뢰서 SCHEDULE_PRESET 이 정한다).
  */
 export function presetStart(course: Course, prepDays: number, targetStores: number, today = PREVIEW_TODAY) {
   const { s } = requestPlanPreviewOf(
@@ -1112,12 +1112,12 @@ export const needsDecision = (c: AdvCollab, today = PREVIEW_TODAY) =>
 
 export type ListTab = "request" | "matching" | "running" | "done" | "cancelled";
 export const LIST_TABS: { id: ListTab; label: string; empty: string }[] = [
-  { id: "request", label: "의뢰", empty: "검토 중인 의뢰가 없어요." },
-  { id: "matching", label: "모집 · 확정", empty: "모집하거나 매장을 확정하는 콜라보가 없어요." },
-  { id: "running", label: "진행", empty: "준비하거나 진행 중인 콜라보가 없어요." },
-  { id: "done", label: "완료", empty: "끝난 콜라보가 없어요." },
+  { id: "request", label: "의뢰", empty: "검토 중인 의뢰 없음" },
+  { id: "matching", label: "모집 · 확정", empty: "모집하거나 매장을 확정하는 콜라보 없음" },
+  { id: "running", label: "진행", empty: "준비하거나 진행 중인 콜라보 없음" },
+  { id: "done", label: "완료", empty: "끝난 콜라보 없음" },
   // 취소는 완료와 나눠 따로 칸(12-01 사용자 "탭에 취소도 추가해 줘") — 예전엔 완료 칸에 섞였다.
-  { id: "cancelled", label: "취소", empty: "취소한 콜라보가 없어요." },
+  { id: "cancelled", label: "취소", empty: "취소한 콜라보 없음" },
 ];
 
 export function tabOf(c: AdvCollab, today = PREVIEW_TODAY): ListTab {
@@ -1292,20 +1292,20 @@ export function todoOf(
     return {
       text: c.billing?.cancelledAt
         ? c.billing.refund !== undefined
-          ? `취소했어요 · 50% 공제 후 ${wonText(c.billing.refund)} 환불 예정`
-          : "취소했어요 · 환불은 admix와 협의해요"
+          ? `취소 완료 · 50% 공제 후 ${wonText(c.billing.refund)} 환불 예정`
+          : "취소 완료 · 환불은 admix와 협의"
         : c.cancelledAt
-          ? `${kstStamp(c.cancelledAt)}에 의뢰를 취소했어요`
-          : "의뢰를 취소했어요",
+          ? `${kstStamp(c.cancelledAt)}에 의뢰 취소`
+          : "의뢰 취소 완료",
     };
   if (c.status === "returned")
     return c.plan
       ? // 뒤 설명("수정 전 · 후를 보고 …")은 뺐다(11-18 사용자 "문구는 작게 하거나 없애줘") — 기획안 탭이 바로 보여 준다.
-        { text: "admix 기획안이 왔어요", kind: "returned" }
-      : { text: `admix 보완 요청 — ${c.reviewNote ?? "내용을 확인해 주세요"}`, kind: "returned" };
+        { text: "admix 기획안 도착", kind: "returned" }
+      : { text: `admix 보완 요청 — ${c.reviewNote ?? "내용을 확인해 주시기 바랍니다"}`, kind: "returned" };
   if (c.status === "requested")
     return {
-      text: c.plan?.rounds.length ? "admix가 고쳐 보낸 기획안을 검토하고 있어요" : "admix가 의뢰 내용을 검토하고 있어요",
+      text: c.plan?.rounds.length ? "admix가 고쳐 보낸 기획안 검토 중" : "admix가 의뢰 내용 검토 중",
     };
   const st = statsOf(c);
   const s = scheduleOf(c);
@@ -1314,7 +1314,7 @@ export function todoOf(
   if (needsDecision(c, today)) return { text: "목표 매장 미달 · 진행 여부 선택", kind: "decide" };
   if (canConfirmProceed(c, today))
     return {
-      text: `매장 ${st.confirmed}곳이 확정했어요 — 진행을 확정해 주세요`,
+      text: `매장 ${st.confirmed}곳 확정 — 진행 확정 필요`,
       kind: "proceed",
     };
   const pay = stagePaymentOf(c, today);
@@ -1322,38 +1322,38 @@ export function todoOf(
   if (pay === "contract" && c.billing) {
     const step = contractStepOf(c.billing);
     return step === "sign"
-      ? { text: "계약서를 보내 주세요 · 서명한 스캔본을 올리거나 원본을 전해 주세요", kind: "contract" }
+      ? { text: "계약서 보내기 · 서명한 스캔본 올리기 또는 원본 전달", kind: "contract" }
       : step === "review"
-        ? { text: "admix가 계약서를 확인하고 있어요" }
-        : { text: "admix가 계약서를 준비하고 있어요 · 금액과 입금 기한을 적어 보내 드려요" };
+        ? { text: "admix가 계약서 확인 중" }
+        : { text: "admix가 계약서 준비 중 · 금액과 입금 기한을 적어 보낼 예정" };
   }
   if (pay === "awaiting" && c.billing)
     return {
-      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금해 주세요`,
+      text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금`,
       kind: "pay",
     };
-  if (pay === "overdue") return { text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄어요 — admix에 연락해 주세요", kind: "pay" };
+  if (pay === "overdue") return { text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄습니다 — admix에 연락해 주시기 바랍니다", kind: "pay" };
   // 매장 변동(117) — admix가 제안한 대체 매장에 답할 차례.
-  if (c.changes.some((x) => x.state === "proposed")) return { text: "admix가 대체 매장을 제안했어요", kind: "change" };
+  if (c.changes.some((x) => x.state === "proposed")) return { text: "admix가 대체 매장 제안", kind: "change" };
   if (c.delay?.status === "pending")
     return { text: `일정 조정 확인 중 · 확정 매장 ${c.delay.confirmed.length}/${st.confirmed}곳 확인` };
   if (p === "review" || p === "confirming") {
     if (p === "review")
       return st.selected
-        ? { text: `고른 매장 ${st.selected}곳 · ${mdw(s.reviewEnd)}까지 바꿀 수 있어요`, kind: "review" }
-        : { text: "신청 매장을 골라 주세요", kind: "review" };
-    return { text: `매장들이 최종 확정하고 있어요 · ${mdw(s.confirmDue)}까지` };
+        ? { text: `고른 매장 ${st.selected}곳 · ${mdw(s.reviewEnd)}까지 변경 가능`, kind: "review" }
+        : { text: "신청 매장 선택", kind: "review" };
+    return { text: `매장 최종 확정 중 · ${mdw(s.confirmDue)}까지` };
   }
   const ready = reportsOf(c, today).filter((r) => r.ready);
-  if (p === "done" || p === "removal") return { text: "결과 보고서를 확인해 주세요", kind: "report" };
+  if (p === "done" || p === "removal") return { text: "결과 보고서 확인", kind: "report" };
   if (ready.length && (p === "running" || p === "installing"))
     return { text: `새 보고서 · ${ready[ready.length - 1].label}`, kind: "report" };
-  if (p === "upcoming") return { text: `${mdw(s.noticeDate)}에 매장 모집을 시작해요` };
+  if (p === "upcoming") return { text: `${mdw(s.noticeDate)} 매장 모집 시작` };
   if (p === "recruiting")
     // 신청 수 · 고른 매장 수는 뺐다(12-01 사용자 "신청 3곳, 고른 매장 2/10곳은 빼줘") — 신청 매장 탭 · 영수증에서 본다.
     return { text: `${mdw(s.recruitEnd)} 모집 마감` };
   if (p === "preparing" || p === "installing")
-    return { text: `${mdw(s.installStart)}부터 매장에 설치해요` };
+    return { text: `${mdw(s.installStart)}부터 매장 설치` };
   return null;
 }
 
@@ -1402,12 +1402,12 @@ export function etaOf(c: AdvCollab, today = PREVIEW_TODAY): string | null {
   if (c.status === "requested") {
     const from = reviewFromOf(c);
     const due = addBusinessDays(from ? kstDate(from) : today, ADMIX_REVIEW_DAYS);
-    if (today > due) return "검토 결과를 곧 알려 드려요";
-    if (today === due) return "오늘 검토를 마쳐요";
+    if (today > due) return "검토 결과 곧 안내";
+    if (today === due) return "오늘 검토 완료 예정";
     const n = businessDaysBetween(addDays(today, 1), due);
     return n >= ADMIX_REVIEW_DAYS
-      ? `영업일 ${ADMIX_REVIEW_DAYS}일 걸려요 · ${mdw(due)}까지`
-      : `영업일 ${n}일 남았어요 · ${mdw(due)}까지`;
+      ? `영업일 ${ADMIX_REVIEW_DAYS}일 소요 · ${mdw(due)}까지`
+      : `영업일 ${n}일 남음 · ${mdw(due)}까지`;
   }
   const s = scheduleOf(c);
   const left = (end: string) => {
@@ -1416,15 +1416,15 @@ export function etaOf(c: AdvCollab, today = PREVIEW_TODAY): string | null {
   };
   switch (phaseOf(s, today)) {
     case "upcoming":
-      return `${mdw(s.noticeDate)}부터 모집해요 · ${diffDays(s.noticeDate, today)}일 뒤`;
+      return `${mdw(s.noticeDate)}부터 모집 · ${diffDays(s.noticeDate, today)}일 뒤`;
     case "recruiting":
       return `모집 ${COURSE[c.course].recruit}일 · ${mdw(s.recruitEnd)}까지 · ${left(s.recruitEnd)}`;
     case "review":
-      return `${mdw(s.reviewEnd)}까지 검토해요 · ${left(s.reviewEnd)}`;
+      return `${mdw(s.reviewEnd)}까지 검토 · ${left(s.reviewEnd)}`;
     case "confirming":
-      return `${mdw(s.confirmDue)}까지 확정해요 · ${left(s.confirmDue)}`;
+      return `${mdw(s.confirmDue)}까지 확정 · ${left(s.confirmDue)}`;
     case "preparing":
-      return `${mdw(s.installStart)}부터 설치해요 · ${diffDays(s.installStart, today)}일 뒤`;
+      return `${mdw(s.installStart)}부터 설치 · ${diffDays(s.installStart, today)}일 뒤`;
     case "installing":
       return `설치 ${s.installDays}일 · ${mdw(s.startDate)} 진행 시작`;
     case "running":

@@ -39,8 +39,8 @@ export function ProductionItems({ collabId, v }: { collabId: string; v: AdminCol
       {!editable && (
         <p className="text-[14px] text-tone-4a5565">
           {v.cancelled
-            ? "취소한 콜라보예요. 남은 기록은 볼 수만 있어요."
-            : "입금을 확인하면 제작을 시작하고 사진을 올릴 수 있어요."}
+            ? "취소한 콜라보입니다. 남은 기록은 볼 수만 있습니다."
+            : "입금을 확인하면 제작을 시작하고 사진을 올릴 수 있습니다."}
         </p>
       )}
       {current.map((it) => (
@@ -51,7 +51,7 @@ export function ProductionItems({ collabId, v }: { collabId: string; v: AdminCol
           <div className="flex flex-col gap-[2px]">
             <p className="text-[14px] font-semibold text-black">진행 항목에서 빠진 기록</p>
             <p className="text-[13px] text-tone-4a5565">
-              콜라보를 고쳐 이름이 바뀌었거나 빠진 항목이에요. 사진은 보고 지울 수 있어요.
+              콜라보를 고쳐 이름이 바뀌었거나 빠진 항목입니다. 사진은 보고 지울 수 있습니다.
             </p>
           </div>
           {gone.map((it) => (
@@ -139,7 +139,7 @@ function ItemCard({
       success(done);
       setEditing(false);
     } catch (err) {
-      error("처리하지 못했어요", extractApiError(err));
+      error("처리 실패", extractApiError(err));
     }
   };
 
@@ -151,24 +151,24 @@ function ItemCard({
       title: retime ? "시작한 때 고치기" : `${it.label} 제작 시작`,
       fields: [{ key: "at", label: "시작한 때", value: it.startedAt, withTime: true, noFuture: true }],
       validate: (x) =>
-        it.doneAt && new Date(x.at) > new Date(it.doneAt) ? "시작한 때는 완료한 때보다 늦을 수 없어요." : null,
+        it.doneAt && new Date(x.at) > new Date(it.doneAt) ? "시작한 때는 완료한 때보다 늦을 수 없습니다." : null,
       confirmText: retime ? "저장" : "제작 시작",
     });
     if (!v) return;
-    if (retime) void run("start_at", "시작한 때를 고쳤어요.", undefined, v.at);
-    else void run("start", "제작을 시작했어요.", note, v.at);
+    if (retime) void run("start_at", "시작한 때 수정 완료", undefined, v.at);
+    else void run("start", "제작 시작", note, v.at);
   };
   const doneAt = async (retime: boolean) => {
     const v = await ask({
       title: retime ? "완료한 때 고치기" : `${it.label} 제작 완료`,
       fields: [{ key: "at", label: "완료한 때", value: it.doneAt, withTime: true, noFuture: true }],
       validate: (x) =>
-        it.startedAt && new Date(x.at) < new Date(it.startedAt) ? "완료한 때는 시작한 때보다 이를 수 없어요." : null,
+        it.startedAt && new Date(x.at) < new Date(it.startedAt) ? "완료한 때는 시작한 때보다 이를 수 없습니다." : null,
       confirmText: retime ? "저장" : "제작 완료",
     });
     if (!v) return;
-    if (retime) void run("done_at", "완료한 때를 고쳤어요.", undefined, v.at);
-    else void run("done", "제작을 마쳤어요.", undefined, v.at);
+    if (retime) void run("done_at", "완료한 때 수정 완료", undefined, v.at);
+    else void run("done", "제작 완료", undefined, v.at);
   };
 
   const head = (
@@ -247,7 +247,7 @@ function ItemCard({
                       <div className="flex aspect-square min-w-0 flex-col gap-[6px]">
                         <Button
                           size="sm"
-                          onPress={() => void run("note", "시작 기록을 고쳤어요.", note)}
+                          onPress={() => void run("note", "시작 기록 수정 완료", note)}
                           isDisabled={busy || note.trim() === (it.startNote ?? "")}
                           className="h-auto w-full flex-1 rounded-[10px]"
                         >
@@ -296,7 +296,7 @@ function ItemCard({
                     )}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-disabled">아직 시작하지 않았어요.</p>
+                  <p className="text-[13px] text-disabled">시작 전</p>
                 )}
               </StepBox>
 
@@ -312,7 +312,7 @@ function ItemCard({
                     meta={photos.length ? `${photos.length}장` : undefined}
                   >
                     {!canAct && !photos.length ? (
-                      <p className="text-[13px] text-disabled">사진이 없어요.</p>
+                      <p className="text-[13px] text-disabled">사진 없음</p>
                     ) : (
                       <PhotoGrid
                         label={PRODUCTION_PHOTO_STEP_LABEL[step]}
@@ -347,7 +347,7 @@ function ItemCard({
                     <Button
                       size="sm"
                       variant="tertiary"
-                      onPress={() => void run("undone", "완료를 되돌렸어요.")}
+                      onPress={() => void run("undone", "완료 되돌리기 완료")}
                       isDisabled={busy}
                     >
                       완료 되돌리기
@@ -362,7 +362,7 @@ function ItemCard({
                     <Button
                       size="sm"
                       variant="tertiary"
-                      onPress={() => void run("reset", "시작 기록을 되돌렸어요.")}
+                      onPress={() => void run("reset", "시작 기록 되돌리기 완료")}
                       isDisabled={busy}
                     >
                       시작 되돌리기

@@ -1,6 +1,6 @@
 "use client";
 
-import { Dropdown, Spinner } from "@heroui/react";
+import { Button, Dropdown, Spinner } from "@heroui/react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -47,7 +47,7 @@ function MobileUserButton({ member }: { member: boolean }) {
           />
         </Dropdown.Trigger>
         <Dropdown.Popover placement="bottom start" className="min-w-[160px]">
-          <ProfileMenu withTheme withCollab />
+          <ProfileMenu withTheme withUiToggle withCollab />
         </Dropdown.Popover>
       </Dropdown>
     );
@@ -63,7 +63,7 @@ function MobileUserButton({ member }: { member: boolean }) {
         />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start" className="min-w-[160px]">
-        <GuestMenu withCollab />
+        <GuestMenu withCollab withUiToggle />
       </Dropdown.Popover>
     </Dropdown>
   );
@@ -95,18 +95,19 @@ export function MobileTopNav({ member = false }: { member?: boolean }) {
       <div className="flex h-full">
         {hasTour && (
           // 현재 기획안 버튼(48px)보다 좁게 — 두 아이콘이 붙어 한 묶음으로 보이게.
-          <button
-            type="button"
+          <Button
+            isIconOnly
+            variant="ghost"
             aria-label="가이드"
-            onClick={() => {
+            onPress={() => {
               setPanelOpen(false);
               openPageTour();
             }}
-            className="flex h-full w-[36px] shrink-0 items-center justify-center text-gray-900"
+            className="flex h-full w-[36px] shrink-0 transform-none items-center justify-center bg-transparent text-gray-900 [&_svg]:m-0"
           >
             {/* 원본 22×20 비율로 폭 20px(옆 기획안 아이콘과 같은 크기). */}
             <GuideIcon aria-hidden className="h-[18px] w-[20px]" />
-          </button>
+          </Button>
         )}
         <CurrentProposalButton variant="header" />
       </div>

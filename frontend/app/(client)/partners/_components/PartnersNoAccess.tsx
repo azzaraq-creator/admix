@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import Link from "next/link";
 
 import { openMemberPlanModal } from "@/components/common/MemberPlanModal";
@@ -17,25 +18,25 @@ export function PartnersNoAccess({ guest = false }: { guest?: boolean }) {
         <PartnersIcon className="size-[28px] text-primary" />
       </span>
       <h1 className="text-[20px] font-bold text-gray-900">
-        {guest ? "로그인이 필요해요" : "광고주 · 제휴사(콜라보) 전용 메뉴예요"}
+        {guest ? "로그인 필요" : "광고주 · 제휴사(콜라보) 전용 메뉴"}
       </h1>
       <p className="text-[14px] leading-[22px] break-keep text-gray-500">
         {guest
-          ? "콜라보 매장 정보는 광고주 · 제휴사(콜라보) 회원만 볼 수 있어요."
-          : `콜라보는 광고주와 제휴사(콜라보) 회원만 이용할 수 있어요.${
+          ? "콜라보 매장 정보는 광고주 · 제휴사(콜라보) 회원만 볼 수 있습니다."
+          : `콜라보는 광고주와 제휴사(콜라보) 회원만 이용할 수 있습니다.${
               me
-                ? ` 지금은 ${MEMBER_CATEGORY_LABEL[me.member_category]} 회원이에요.`
+                ? ` 지금은 ${MEMBER_CATEGORY_LABEL[me.member_category]} 회원입니다.`
                 : ""
-            } 회원 정보에서 언제든 회원 유형을 바꿀 수 있어요.`}
+            } 회원 정보에서 언제든 회원 유형을 바꿀 수 있습니다.`}
       </p>
       <div className="mt-[8px] flex gap-[8px]">
-        <button
-          type="button"
-          onClick={openMemberPlanModal}
-          className="h-[40px] rounded-[17px] border border-gray-200 bg-surface px-[16px] text-[14px] font-semibold text-gray-700 hover:bg-gray-50"
+        <Button
+          variant="ghost"
+          onPress={openMemberPlanModal}
+          className="h-[40px] transform-none rounded-[17px] border border-gray-200 bg-surface px-[16px] text-[14px] font-semibold text-gray-700 hover:bg-gray-50"
         >
           회원 유형 비교
-        </button>
+        </Button>
         <Link
           href={guest ? LOGIN_HREF : "/profile"}
           className="flex h-[40px] items-center rounded-[17px] bg-primary px-[16px] text-[14px] font-semibold text-white"

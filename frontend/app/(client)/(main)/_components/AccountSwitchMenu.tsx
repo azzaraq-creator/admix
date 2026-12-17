@@ -56,7 +56,7 @@ export function AccountSwitchSubmenu() {
               if (!to || to.id === me.id) return;
               switchAccount.mutate(to, {
                 onError: (e) =>
-                  error(extractApiError(e, "계정을 바꾸지 못했어요.")),
+                  error(extractApiError(e, "계정 전환 실패")),
               });
             }}
           >

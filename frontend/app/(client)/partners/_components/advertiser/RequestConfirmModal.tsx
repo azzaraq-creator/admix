@@ -121,13 +121,13 @@ function ConfirmBody({
     <>
       <Modal.Header className="flex flex-col items-start gap-[4px] pr-[40px]">
         <Modal.Heading className="text-[18px] font-bold text-gray-900">
-          {editing ? "고친 의뢰를 다시 보낼까요?" : "이대로 의뢰할까요?"}
+          {editing ? "고친 의뢰를 다시 보내시겠습니까?" : "이대로 의뢰하시겠습니까?"}
         </Modal.Heading>
       </Modal.Header>
       <Modal.Body className="flex flex-col gap-[14px]">
         {left.length > 0 && (
           <p className="rounded-[14px] bg-gray-50 px-[14px] py-[10px] text-[13px] break-keep text-gray-700">
-            비운 칸은 admix가 채워 기획안으로 전달드려요.
+            비운 칸은 admix가 채워 기획안으로 전달드립니다.
           </p>
         )}
         <Group title="콜라보 기본">
@@ -145,7 +145,7 @@ function ConfirmBody({
           {d.summary.trim() && <Row label="한 줄 소개">{d.summary}</Row>}
           <Row label="콜라보 담당자">
             {[contact.name, contact.role, formatPhone(contact.phone)].filter(Boolean).join(" · ") || (
-              <span className="text-gray-400">계정 정보로 연락드려요</span>
+              <span className="text-gray-400">계정 정보로 연락드립니다</span>
             )}
           </Row>
         </Group>
@@ -160,7 +160,7 @@ function ConfirmBody({
                   <span className="flex flex-wrap items-center gap-x-[6px] text-[13px] font-semibold text-gray-900">
                     {ITEM_LABEL[i]}
                     <span className="text-[12px] font-medium text-gray-500">
-                      · {key ? PREP_LABEL[key] : "준비 상태는 admix가 정해요"}
+                      · {key ? PREP_LABEL[key] : "준비 상태는 admix가 결정"}
                     </span>
                   </span>
                   {d.itemNotes[i] && <span className="text-[13px] break-keep text-gray-700">{d.itemNotes[i]}</span>}
@@ -219,16 +219,16 @@ function ConfirmBody({
           {/* 11-12 사용자 "너무 길어" — 바로 위 안내를 받아 책임 쪽만 짧게. */}
           {tightStart && (
             <AgreeCheck isSelected={early} onChange={setEarly}>
-              일정이 밀려도 admix에 책임을 묻지 않을게요.
+              일정이 밀려도 admix에 책임을 묻지 않겠습니다.
             </AgreeCheck>
           )}
           <AgreeCheck isSelected={sure} onChange={setSure}>
-            내용을 확인했어요. 이대로 의뢰할게요.
+            내용을 확인했습니다. 이대로 의뢰하겠습니다.
           </AgreeCheck>
         </div>
         <div className="flex items-center justify-end gap-[8px]">
           <Button variant="tertiary" onPress={onCancel} isDisabled={sending} className="font-semibold">
-            다시 볼게요
+            다시 보기
           </Button>
           <Button onPress={onSend} isDisabled={!canSend} isPending={sending} className="font-bold">
             {sending ? <Spinner size="sm" color="current" /> : <MaskIcon src={sendIcon} className="size-[16px]" />}
@@ -268,13 +268,13 @@ export function TightNote({
 }) {
   return (
     <div className={cn(WARN_BOX, className)}>
-      <p className="font-semibold text-warning">준비 기간이 빠듯해요</p>
+      <p className="font-semibold text-warning">준비 기간 빠듯함</p>
       <ul className="mt-[4px] flex flex-col gap-[2px] text-gray-700">
         <NoteLine>
-          <strong className="font-semibold text-gray-900">{start} 이후 시작을 권해요.</strong>
+          <strong className="font-semibold text-gray-900">{start} 이후 시작을 권합니다.</strong>
         </NoteLine>
-        <NoteLine>그대로 진행하면 일정이 밀려도 admix가 책임지지 않아요.</NoteLine>
-        {admixTalk && <NoteLine>admix 제작은 빠듯하지만, 의뢰를 보고 함께 협의해요.</NoteLine>}
+        <NoteLine>그대로 진행하면 일정이 밀려도 admix가 책임지지 않습니다.</NoteLine>
+        {admixTalk && <NoteLine>admix 제작은 빠듯하지만, 의뢰를 보고 함께 협의합니다.</NoteLine>}
       </ul>
     </div>
   );
@@ -315,7 +315,7 @@ function AgreeCheck({
 
 /** 광고주가 비운 칸 — admix가 기획안에서 정한다. */
 function ByAdmix() {
-  return <span className="text-gray-400">admix가 정해요</span>;
+  return <span className="text-gray-400">admix가 결정</span>;
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {

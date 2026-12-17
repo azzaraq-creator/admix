@@ -93,7 +93,7 @@ function useRun() {
       await p;
       success(done);
     } catch (err) {
-      error("처리하지 못했어요", extractApiError(err));
+      error("처리 실패", extractApiError(err));
     }
   };
 }
@@ -233,12 +233,12 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
     if (!due || shopMissing) return;
     const ok = await confirm({
       title: changed
-        ? "바뀐 매장으로 계약서를 다시 보낼까요?"
+        ? "바뀐 매장으로 계약서를 다시 보내시겠습니까?"
         : sent
-          ? "금액 · 입금 기한을 바꿔 다시 보낼까요?"
-          : "계약서를 보낼까요?",
-      description: `${dotDate(due)}까지 입금 금액 ${won(withVat(total))}(부가세${costSum ? ` · 제작비 ${won(costSum)}` : ""} 포함)이 계약서에 들어가요.${
-        sent && resign ? " 광고주가 보낸 계약서는 돌려보내고 바뀐 계약서로 다시 받아요." : ""
+          ? "금액 · 입금 기한을 바꿔 다시 보내시겠습니까?"
+          : "계약서를 보내시겠습니까?",
+      description: `${dotDate(due)}까지 입금 금액 ${won(withVat(total))}(부가세${costSum ? ` · 제작비 ${won(costSum)}` : ""} 포함)이 계약서에 들어갑니다.${
+        sent && resign ? " 광고주가 보낸 계약서는 돌려보내고 바뀐 계약서로 다시 받습니다." : ""
       }`,
       confirmText: sent ? "다시 보내기" : "보내기",
       cancelText: "닫기",
@@ -252,9 +252,9 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
         production_costs: costs.filter((c) => c.label.trim() && c.amount.trim()).map((c) => ({ label: c.label.trim(), amount: num(c.amount) })),
       });
       setEditing(false);
-      success(sent ? "금액 · 입금 기한을 바꿔 다시 보냈어요." : "계약서를 보냈어요.");
+      success(sent ? "금액 · 입금 기한을 바꿔 다시 보냈습니다." : "계약서 보내기 완료");
     } catch (err) {
-      error("처리하지 못했어요", extractApiError(err));
+      error("처리 실패", extractApiError(err));
     }
   };
 
@@ -277,8 +277,8 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
       {changed && (
         <p className="text-[13px] font-semibold break-keep text-danger">
           {p.paidAt
-            ? "보낸 뒤 매장이 바뀌었어요. 입금 확인을 되돌린 뒤 금액을 고쳐 다시 보내 주세요."
-            : "보낸 뒤 매장이 바뀌었어요. 금액 · 입금 기한을 고쳐 다시 보내 주세요."}
+            ? "보낸 뒤 매장이 바뀌었습니다. 입금 확인을 되돌린 뒤 금액을 고쳐 다시 보내 주시기 바랍니다."
+            : "보낸 뒤 매장이 바뀌었습니다. 금액 · 입금 기한을 고쳐 다시 보내 주시기 바랍니다."}
         </p>
       )}
       {sent && !showForm && <SentSummary k={k} fixedCount={fixedCount} />}
@@ -356,7 +356,7 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
             <span className="mt-[4px] font-semibold text-black">합계</span>
             <b className="mt-[4px] text-[15px] font-bold text-black">{won(withVat(total))}</b>
           </div>
-          {shopMissing && <span className="text-[13px] text-tone-4a5565">금액 협의 매장 금액을 모두 적어 주세요.</span>}
+          {shopMissing && <span className="text-[13px] text-tone-4a5565">금액 협의 매장 금액을 모두 적어 주시기 바랍니다.</span>}
           <div className="flex flex-wrap items-center gap-[8px]">
             <Button size="sm" onPress={() => void send()} isDisabled={!due || shopMissing || busy}>
               {sent ? "다시 보내기" : "계약서 보내기"}
@@ -495,36 +495,36 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
   // 입금 확인 — 입금이 실제로 들어온 때를 고른다(처음엔 지금). 이미 확인했으면 그 때만 고친다.
   const markPaid = async () => {
     const v = await ask({
-      title: p.paidAt ? "입금된 때 고치기" : "입금을 확인했나요?",
+      title: p.paidAt ? "입금된 때 고치기" : "입금을 확인했습니까?",
       description: p.paidAt
         ? undefined
-        : `${won(withVat(p.amount ?? 0))}(부가세 포함) 입금을 확인하면 광고주 화면이 준비 단계로 넘어가요.`,
+        : `${won(withVat(p.amount ?? 0))}(부가세 포함) 입금을 확인하면 광고주 화면이 준비 단계로 넘어갑니다.`,
       fields: [{ key: "at", label: "입금된 때", value: p.paidAt, withTime: true, noFuture: true }],
       confirmText: p.paidAt ? "저장" : "입금 확인",
     });
     if (v)
       void run(
         actions.paid.mutateAsync({ paid: true, at: v.at }),
-        p.paidAt ? "입금된 때를 고쳤어요." : "입금을 확인했어요.",
+        p.paidAt ? "입금된 때 수정 완료" : "입금 확인 완료",
       );
   };
   const unpay = async () => {
     const ok = await confirm({
-      title: "입금 확인을 되돌릴까요?",
-      description: "광고주 화면이 다시 입금 대기로 돌아가요.",
+      title: "입금 확인을 되돌리시겠습니까?",
+      description: "광고주 화면이 다시 입금 대기로 돌아갑니다.",
       confirmText: "되돌리기",
       cancelText: "닫기",
     });
-    if (ok) void run(actions.paid.mutateAsync({ paid: false }), "입금 확인을 되돌렸어요.");
+    if (ok) void run(actions.paid.mutateAsync({ paid: false }), "입금 확인 되돌리기 완료");
   };
   // 입금 기한만 고치기 — 계약서를 다시 보내지 않고. 광고주 화면에도 바로 보인다.
   const changeDue = async () => {
     const v = await ask({
       title: "입금 기한 고치기",
-      description: "계약서를 다시 보내지 않고 기한만 바꿔요. 광고주 화면에도 바로 보여요.",
+      description: "계약서를 다시 보내지 않고 기한만 바꿉니다. 광고주 화면에도 바로 보입니다.",
       fields: [{ key: "due", label: "입금 기한", value: p.dueDate, min: todayKst() }],
     });
-    if (v) void run(actions.paymentDue.mutateAsync(v.due), "입금 기한을 바꿨어요.");
+    if (v) void run(actions.paymentDue.mutateAsync(v.due), "입금 기한 변경 완료");
   };
 
   const chip = p.paidAt ? (
@@ -587,7 +587,7 @@ function PaymentRow({ collabId, k }: { collabId: string; k: AdminCollabContracts
     >
       {resendFirst && (
         <p className="text-[13px] break-keep text-tone-4a5565">
-          매장이 바뀌어 위 계약서를 다시 보내면 입금 금액도 바뀌어요.
+          매장이 바뀌어 위 계약서를 다시 보내면 입금 금액도 바뀝니다.
         </p>
       )}
       {contractDone && !p.paidAt && (
@@ -625,7 +625,7 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
       await p;
       success(done);
     } catch (err) {
-      error("처리하지 못했어요", extractApiError(err));
+      error("처리 실패", extractApiError(err));
     }
   };
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -633,16 +633,16 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
     e.target.value = "";
     if (!file) return;
     if (file.size > CONTRACT_FILE_MAX) {
-      error("20MB 이하 파일만 올릴 수 있어요.");
+      error("20MB 이하 파일만 올릴 수 있습니다.");
       return;
     }
-    void run(actions.upload.mutateAsync(file), "스캔본을 올리고 확인 완료로 바꿨어요.");
+    void run(actions.upload.mutateAsync(file), "스캔본을 올리고 확인 완료로 바꿨습니다.");
   };
   const download = async () => {
     try {
       saveBlob(await contractApi.adminBrandFile(collabId), b.fileName || "광고주계약서");
     } catch (err) {
-      error("파일을 받지 못했어요", extractApiError(err));
+      error("파일 다운로드 실패", extractApiError(err));
     }
   };
   // 확인한 때를 고른다(처음엔 지금) — 광고주가 보낸 스캔본은 받은 날보다 앞설 수 없다. 이미 확인했으면 그 때만 고친다.
@@ -650,12 +650,12 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
     const direct = b.receivedVia === "direct" || !b.hasFile;
     const done = b.status === "confirmed";
     const v = await ask({
-      title: done ? "확인한 때 고치기" : direct ? "원본을 받았나요?" : "스캔본을 확인했나요?",
+      title: done ? "확인한 때 고치기" : direct ? "원본을 받았습니까?" : "스캔본을 확인했습니까?",
       description: done
         ? undefined
         : direct
-          ? "원본 계약서를 받았으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요."
-          : "서명 · 날인을 확인했으면 확인 완료로 바꿔요. 광고주는 더 고칠 수 없어요.",
+          ? "원본 계약서를 받았으면 확인 완료로 바꿉니다. 광고주는 더 고칠 수 없습니다."
+          : "서명 · 날인을 확인했으면 확인 완료로 바꿉니다. 광고주는 더 고칠 수 없습니다.",
       fields: [
         {
           key: "at",
@@ -671,7 +671,7 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
     if (v)
       void run(
         actions.confirm.mutateAsync(v.at),
-        done ? "확인한 때를 고쳤어요." : "광고주 계약서를 확인 완료로 바꿨어요.",
+        done ? "확인한 때 수정 완료" : "광고주 계약서 확인 완료",
       );
   };
 
@@ -710,9 +710,9 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
           },
         ]}
       />
-      {!sent && <p className="text-[13px] text-tone-4a5565">계약서를 보내면 광고주가 서명해 보내요.</p>}
+      {!sent && <p className="text-[13px] text-tone-4a5565">계약서를 보내면 광고주가 서명해 보냅니다.</p>}
       {sent && b.status === "pending" && (
-        <p className="text-[13px] text-tone-4a5565">광고주가 스캔본을 올리거나 원본 직접 전달을 고르면 여기 보여요.</p>
+        <p className="text-[13px] text-tone-4a5565">광고주가 스캔본을 올리거나 원본 직접 전달을 고르면 여기 보입니다.</p>
       )}
       {sent && (
         <div className="flex flex-wrap items-center gap-[8px]">
@@ -728,7 +728,7 @@ function BrandRow({ collabId, b, sent }: { collabId: string; b: BrandContract; s
               {b.receivedVia === "direct" || !b.hasFile ? "원본 받음" : "확인 완료"}
             </Button>
           ) : (
-            <Button size="sm" variant="tertiary" onPress={() => void run(actions.reopen.mutateAsync(), "확인을 되돌렸어요.")} isDisabled={busy}>
+            <Button size="sm" variant="tertiary" onPress={() => void run(actions.reopen.mutateAsync(), "확인 되돌리기 완료")} isDisabled={busy}>
               확인 되돌리기
             </Button>
           )}
@@ -756,7 +756,7 @@ function StoreContractModal({ id, onClose }: { id: string | null; onClose: () =>
     try {
       await downloadElementPdf(paperRef.current, `${q.data.storeName}_${q.data.collabTitle}_매장계약서.pdf`);
     } catch {
-      error("PDF를 내려받지 못했어요");
+      error("PDF 다운로드 실패");
     } finally {
       setPdfBusy(false);
     }
@@ -814,9 +814,9 @@ function StoreRows({
     if (!row.token) return;
     try {
       await copyText(storeContractUrl(row.token));
-      success("서명 링크를 복사했어요", row.storeName);
+      success("서명 링크 복사 완료", row.storeName);
     } catch {
-      error("복사하지 못했어요");
+      error("복사 실패");
     }
   };
   return (
@@ -930,7 +930,7 @@ function ContractsBox({ collabId, k, brand }: { collabId: string; k: AdminCollab
           {k.stores.length ? (
             <StoreRows rows={k.stores} linkedId={linkedId} onLinkedClose={clearLinked} />
           ) : (
-            <p className="py-[8px] text-[14px] text-tone-4a5565">확정한 매장이 없어요.</p>
+            <p className="py-[8px] text-[14px] text-tone-4a5565">확정한 매장 없음</p>
           )}
         </Tabs.Panel>
       </Tabs>
@@ -947,23 +947,23 @@ export function CollabContractsSection({ c }: { c: AdminCollabDetail }) {
     <CollabSection title="계약 · 입금">
       {!k ? (
         q.isError ? (
-          <p className="text-[14px] text-tone-4a5565">계약서를 불러오지 못했어요.</p>
+          <p className="text-[14px] text-tone-4a5565">계약서를 불러오지 못했습니다.</p>
         ) : (
           <LoadingState />
         )
       ) : !k.brand ? (
         cancelled ? (
           <p className="text-[14px] text-tone-4a5565">
-            취소한 콜라보예요{k.cancelledAt ? ` · 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했어요` : ""}.
+            취소한 콜라보입니다{k.cancelledAt ? `. 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했습니다` : ""}.
           </p>
         ) : (
-          <p className="text-[14px] text-tone-4a5565">아직 진행 확정을 기다리고 있어요.</p>
+          <p className="text-[14px] text-tone-4a5565">아직 진행 확정을 기다리고 있습니다.</p>
         )
       ) : (
         <div className="flex flex-col gap-[16px]">
           {cancelled && (
             <p className="text-[14px] text-tone-4a5565">
-              취소한 콜라보예요{k.cancelledAt ? ` · 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했어요` : ""}. 환불은 기준에 따라 따로 처리해 주세요.
+              취소한 콜라보입니다{k.cancelledAt ? `. 광고주가 ${dotDateTime(k.cancelledAt)}에 취소했습니다` : ""}. 환불은 기준에 따라 따로 처리해 주시기 바랍니다.
             </p>
           )}
           {!cancelled && <SendRow

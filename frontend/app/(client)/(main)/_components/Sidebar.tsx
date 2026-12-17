@@ -34,6 +34,7 @@ import {
 import { useMenuLink } from "./menuNav";
 import { GUEST_AVATAR_CLASS, ProfileMenu } from "./ProfileMenu";
 import { ThemeMenu } from "./ThemeMenu";
+import { UiModeSidebarRow } from "./UiModeSwitch";
 import { openLoginModal } from "./useLoginModal";
 import { useMixieChat } from "./useMixieChat";
 
@@ -195,45 +196,49 @@ export function Sidebar({ member = false }: { member?: boolean }) {
             <ul className="mt-[16px] flex flex-col sm:mt-[30px]">
               <li>
                 {/* 페이지 이동 대신 대화 패널을 여닫는다 — 어느 화면에서든 같은 대화를
-                    이어 볼 수 있다. 글자는 현재 위치와 무관하게 늘 그라데이션으로 둔다. */}
-                <button
-                  type="button"
-                  // 패널의 바깥 클릭 닫기에서 제외(이 버튼은 스스로 여닫는다).
-                  data-mixie-toggle
-                  data-tour="mixie-panel"
-                  aria-expanded={panelOpen}
-                  aria-label="AI 믹시"
-                  title={collapsed ? "AI 믹시" : undefined}
-                  onClick={() => {
-                    setPanelOpen(!panelOpen);
-                    handleNavClick();
-                  }}
-                  // 열려 있을 땐 다른 메뉴의 활성 표시(연보라 배경)와 겹치지 않도록
-                  // 보라 그라데이션으로 채우고 글자·아이콘을 흰색으로 뒤집어 눈에 띄게 한다.
-                  // 모바일은 누르면 드로어가 닫히고 패널이 화면 전체를 덮어 이 표시가 보이지 않으므로
-                  // (닫히는 동안 잠깐 번쩍일 뿐이라) sm: 에만 건다.
-                  className={cn(
-                    NAV_ROW,
-                    mixieActive
-                      ? "max-sm:hover:bg-tone-f7f3fe sm:bg-gradient-to-r sm:from-primary-500 sm:to-primary-700 sm:shadow-[0_4px_12px_0_rgba(163,59,209,0.35)]"
-                      : "hover:bg-tone-f7f3fe",
-                  )}
-                >
-                  {/* 아이콘의 그라데이션 fill은 속성값이라 CSS fill로 덮어 흰색으로 바꾼다. */}
-                  <MixieIcon
-                    className={`size-[18px] shrink-0 ${mixieActive ? "sm:[&_path]:fill-white" : ""}`}
-                  />
-                  <span
+                    이어 볼 수 있다. 글자는 현재 위치와 무관하게 늘 그라데이션으로 둔다.
+                    HeroUI Button은 title을 넘기지 않아 감싼 칸(contents)에 둔다. */}
+                <span title={collapsed ? "AI 믹시" : undefined} className="contents">
+                  <Button
+                    variant="ghost"
+                    // 패널의 바깥 클릭 닫기에서 제외(이 버튼은 스스로 여닫는다).
+                    data-mixie-toggle
+                    data-tour="mixie-panel"
+                    aria-expanded={panelOpen}
+                    aria-label="AI 믹시"
+                    onPress={() => {
+                      setPanelOpen(!panelOpen);
+                      handleNavClick();
+                    }}
+                    // 열려 있을 땐 다른 메뉴의 활성 표시(연보라 배경)와 겹치지 않도록
+                    // 보라 그라데이션으로 채우고 글자·아이콘을 흰색으로 뒤집어 눈에 띄게 한다.
+                    // 모바일은 누르면 드로어가 닫히고 패널이 화면 전체를 덮어 이 표시가 보이지 않으므로
+                    // (닫히는 동안 잠깐 번쩍일 뿐이라) sm: 에만 건다.
+                    // 앞 클래스 — HeroUI 버튼 기본 모양(가운데 정렬 · 바탕 · 누를 때 줄어듦 · 아이콘 여백)을 끄고 메뉴 줄 그대로.
                     className={cn(
-                      "text-sm font-semibold whitespace-nowrap",
-                      "bg-gradient-to-r from-primary-300 to-primary-800 bg-clip-text text-transparent",
-                      mixieActive && "sm:bg-none sm:text-white",
-                      fadeLabel(collapsed),
+                      "transform-none justify-start bg-transparent text-inherit [&_svg]:m-0",
+                      NAV_ROW,
+                      mixieActive
+                        ? "max-sm:hover:bg-tone-f7f3fe sm:bg-gradient-to-r sm:from-primary-500 sm:to-primary-700 sm:shadow-[0_4px_12px_0_rgba(163,59,209,0.35)]"
+                        : "hover:bg-tone-f7f3fe",
                     )}
                   >
-                    AI 믹시
-                  </span>
-                </button>
+                    {/* 아이콘의 그라데이션 fill은 속성값이라 CSS fill로 덮어 흰색으로 바꾼다. */}
+                    <MixieIcon
+                      className={`size-[18px] shrink-0 ${mixieActive ? "sm:[&_path]:fill-white" : ""}`}
+                    />
+                    <span
+                      className={cn(
+                        "text-sm font-semibold whitespace-nowrap",
+                        "bg-gradient-to-r from-primary-300 to-primary-800 bg-clip-text text-transparent",
+                        mixieActive && "sm:bg-none sm:text-white",
+                        fadeLabel(collapsed),
+                      )}
+                    >
+                      AI 믹시
+                    </span>
+                  </Button>
+                </span>
               </li>
             </ul>
 
@@ -330,6 +335,15 @@ export function Sidebar({ member = false }: { member?: boolean }) {
           </div>
 
           <div className="pb-[10px]">
+            {/* 새 UI 보기 — 화면 모드 줄과 같은 보조 줄. 모바일은 상단바 프로필 메뉴에서. */}
+            <UiModeSidebarRow
+              title={collapsed ? "새 UI 보기" : undefined}
+              className={cn(
+                "mb-[2px] flex h-[32px] w-full items-center gap-[9px] overflow-hidden rounded-[13px] text-[13px] font-medium text-gray-500 outline-none transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-gray-50 hover:text-gray-900 max-sm:hidden",
+                collapsed ? "pr-0 pl-[20px]" : "px-[13px]",
+              )}
+              labelClassName={fadeLabel(collapsed)}
+            />
             {/* 화면 모드 — PC는 회원·비회원 모두 가이드 줄과 같은 보조 줄로. 모바일은 상단바 프로필 메뉴에서 고른다. */}
             <ThemeMenu
               placement={collapsed ? "right bottom" : "top start"}
@@ -342,27 +356,28 @@ export function Sidebar({ member = false }: { member?: boolean }) {
             {/* 지금 페이지 가이드 — 현재 기획안 카드 바로 위. 모바일은 상단바의 아이콘 버튼을 쓴다.
                 메뉴보다 한 단계 옅은 보조 줄(높이 32px → 곡률 13px). 아이콘 가운데는 메뉴 아이콘 열(x=39px). */}
             {hasTour && (
-              <button
-                type="button"
-                aria-label="가이드"
-                title={collapsed ? "가이드" : undefined}
-                onClick={() => {
-                  setPanelOpen(false);
-                  openPageTour();
-                }}
-                // 좌우 여백은 아래 기획안 카드 내용과 같게(테두리 1 + 여백 12 = 13px). 접히면 안쪽 폭(58px)
-                // 가운데에 아이콘이 오도록 왼쪽 20px — 기획안 카드도 접히면 아이콘만 가운데에 둔다.
-                className={cn(
-                  "mb-[8px] flex h-[32px] w-full items-center gap-[9px] overflow-hidden rounded-[13px] text-[13px] font-medium text-gray-500 transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-gray-50 hover:text-gray-900 max-sm:hidden",
-                  collapsed ? "pr-0 pl-[20px]" : "px-[13px]",
-                )}
-              >
-                {/* 원본 22×20 비율로 폭 18px — 글자색을 따른다. */}
-                <GuideIcon aria-hidden className="h-[16px] w-[18px] shrink-0" />
-                <span className={cn("whitespace-nowrap", fadeLabel(collapsed))}>
-                  가이드
-                </span>
-              </button>
+              <span title={collapsed ? "가이드" : undefined} className="contents">
+                <Button
+                  variant="ghost"
+                  aria-label="가이드"
+                  onPress={() => {
+                    setPanelOpen(false);
+                    openPageTour();
+                  }}
+                  // 좌우 여백은 아래 기획안 카드 내용과 같게(테두리 1 + 여백 12 = 13px). 접히면 안쪽 폭(58px)
+                  // 가운데에 아이콘이 오도록 왼쪽 20px — 기획안 카드도 접히면 아이콘만 가운데에 둔다.
+                  className={cn(
+                    "mb-[8px] flex h-[32px] w-full transform-none items-center justify-start gap-[9px] overflow-hidden rounded-[13px] bg-transparent text-[13px] font-medium text-gray-500 transition-[padding,background-color,color] duration-300 ease-in-out hover:bg-gray-50 hover:text-gray-900 max-sm:hidden [&_svg]:m-0",
+                    collapsed ? "pr-0 pl-[20px]" : "px-[13px]",
+                  )}
+                >
+                  {/* 원본 22×20 비율로 폭 18px — 글자색을 따른다. */}
+                  <GuideIcon aria-hidden className="h-[16px] w-[18px] shrink-0" />
+                  <span className={cn("whitespace-nowrap", fadeLabel(collapsed))}>
+                    가이드
+                  </span>
+                </Button>
+              </span>
             )}
             {/* 현재 기획안 요약 카드 — 로그인 정보 바로 위. 모바일은 헤더 오른쪽 버튼을 쓴다. */}
             <div className="mb-[12px] max-sm:hidden">
@@ -420,11 +435,11 @@ export function Sidebar({ member = false }: { member?: boolean }) {
             ) : (
               // 비회원 — 회원 줄과 같은 자리·모양(회색 아바타 + "로그인 / 회원가입"). 누르면 바로 로그인 창.
               <div className="pr-[10px] pl-[17px]">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   aria-label="로그인 / 회원가입"
-                  onClick={openLoginModal}
-                  className="flex w-full items-center gap-[10px] overflow-hidden rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-primary-200"
+                  onPress={openLoginModal}
+                  className="flex h-auto w-full transform-none items-center justify-start gap-[10px] overflow-hidden rounded-[10px] bg-transparent px-0 outline-none focus-visible:ring-2 focus-visible:ring-primary-200 [&_svg]:m-0"
                 >
                   <ProfileAvatarIcon
                     className={cn("size-[24px] shrink-0", GUEST_AVATAR_CLASS)}
@@ -437,7 +452,7 @@ export function Sidebar({ member = false }: { member?: boolean }) {
                   >
                     로그인 / 회원가입
                   </span>
-                </button>
+                </Button>
               </div>
             )}
           </div>

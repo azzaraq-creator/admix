@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Button,
   Card,
   Chip,
   EmptyState,
@@ -87,16 +88,17 @@ export function PressCard({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onPress}
+    <Button
+      variant="ghost"
+      onPress={onPress}
       aria-label={label}
-      className="flex h-full w-full cursor-pointer flex-col rounded-[24px] text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-200"
+      // HeroUI 버튼 글자 · 정렬 · 여백 · 눌림 축소를 되돌려 카드 안 글자가 원래대로 물려받게 한다.
+      className="flex h-full w-full cursor-pointer transform-none flex-col items-stretch justify-start gap-0 rounded-[24px] bg-transparent px-0 text-left text-[length:inherit] leading-[inherit] [font-weight:inherit] whitespace-normal text-inherit outline-none focus-visible:ring-2 focus-visible:ring-primary-200"
     >
       <Card className={cn(CARD_CLASS, "w-full flex-1", className)}>
         {children}
       </Card>
-    </button>
+    </Button>
   );
 }
 
@@ -412,7 +414,7 @@ function MemberOnly({
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
         <p className="text-[15px] font-semibold text-gray-900">
-          {label} 회원만 볼 수 있는 화면이에요.
+          {label} 회원만 볼 수 있는 화면입니다.
         </p>
         <Link href="/partners" className="text-[14px] font-semibold">
           콜라보 첫 화면으로

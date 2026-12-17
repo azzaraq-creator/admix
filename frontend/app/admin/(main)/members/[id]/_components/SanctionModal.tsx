@@ -257,7 +257,7 @@ export function SanctionModal({
                   aria-label="정지 사유 상세"
                   value={detail}
                   onChange={(e) => setDetail(e.target.value)}
-                  placeholder="해당 회원을 정지하려는 사유를 입력해주세요."
+                  placeholder="해당 회원을 정지하려는 사유 입력"
                   className="min-h-[160px] resize-y p-[20px] text-[16px] leading-[24px]"
                 />
 

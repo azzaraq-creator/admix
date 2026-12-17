@@ -80,8 +80,8 @@ export function MailTemplatesView() {
   const leave = async () =>
     !dirty ||
     (await confirm({
-      title: "저장하지 않은 내용이 있어요",
-      description: "다른 메일로 가면 고친 내용이 사라져요.",
+      title: "저장하지 않은 내용이 있습니다",
+      description: "다른 메일로 가면 고친 내용이 사라집니다.",
       confirmText: "이동",
     }));
 
@@ -207,7 +207,7 @@ function MailEditor({
     try {
       return await upload.mutateAsync(file);
     } catch (err) {
-      await fail("사진을 올리지 못했어요")(err);
+      await fail("사진 올리기 실패")(err);
       return null;
     }
   };
@@ -215,9 +215,9 @@ function MailEditor({
   const submit = async () => {
     try {
       await save.mutateAsync({ key: template.key, fields: form });
-      success(`'${template.label}' 메일을 저장했어요.`);
+      success(`'${template.label}' 메일 저장 완료`);
     } catch (err) {
-      await fail("저장하지 못했어요")(err);
+      await fail("저장 실패")(err);
     }
   };
 
@@ -240,12 +240,12 @@ function MailEditor({
           </Button>
           <Tooltip.Content className="max-w-[280px]">
             {v.desc}
-            {v.block && " · 한 줄에 이것만 두면 목록으로 들어가요."}
+            {v.block && " · 한 줄에 이것만 두면 목록으로 들어갑니다."}
           </Tooltip.Content>
         </Tooltip>
       ))}
       {template.variables.length === 0 && (
-        <span className="text-xs text-disabled">없어요</span>
+        <span className="text-xs text-disabled">없음</span>
       )}
     </div>
   );
@@ -285,7 +285,7 @@ function MailEditor({
           <KindField
             ad={form.ad}
             onChange={setAd}
-            help="마케팅 이메일에 동의한 회원에게만 가요."
+            help="마케팅 이메일에 동의한 회원에게만 갑니다."
           />
         </EditRow>
 
@@ -301,7 +301,7 @@ function MailEditor({
             onChange={(e) => set({ subject: e.target.value })}
           />
           {form.ad && (
-            <p className="mt-[6px] text-xs text-disabled">광고는 (광고)로 시작해요.</p>
+            <p className="mt-[6px] text-xs text-disabled">광고는 (광고)로 시작합니다.</p>
           )}
         </EditRow>
 
@@ -309,7 +309,7 @@ function MailEditor({
           <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
             <span className="text-sm font-semibold text-black">본문</span>
             <span className="text-xs text-disabled">
-              {form.ad ? "로고 · 수신거부는 자동으로 붙어요." : "로고는 자동으로 붙어요."}
+              {form.ad ? "로고 · 수신거부는 자동으로 붙습니다." : "로고는 자동으로 붙습니다."}
             </span>
           </div>
           <div onFocusCapture={() => setTarget("body")}>
@@ -324,7 +324,7 @@ function MailEditor({
 
         <EditRow
           label="버튼"
-          help={bodyHasButton ? undefined : "본문에 버튼이 없어요. 툴바의 [버튼]으로 넣어요."}
+          help={bodyHasButton ? undefined : "본문에 버튼이 없습니다. 툴바의 [버튼]으로 넣습니다."}
         >
           <MailButtonStyleField
             label={form.button}
@@ -413,7 +413,7 @@ function MailPreviewPane({
       <div className="flex items-end justify-between gap-[12px] px-[4px]">
         <div className="flex flex-col gap-[2px]">
           <p className="text-xs font-semibold text-disabled">미리보기</p>
-          <p className="text-xs text-disabled">아래 내용은 예시 값이에요.</p>
+          <p className="text-xs text-disabled">아래 내용은 예시 값입니다.</p>
         </div>
         {members.length > 1 && (
           <Tabs
@@ -546,7 +546,7 @@ function TestSendBody({
     try {
       await test.mutateAsync({ key: templateKey, fields, email, member });
       window.localStorage.setItem(TEST_EMAIL_KEY, email);
-      success("보냈어요. 메일함을 확인해 주세요.");
+      success("보냈습니다. 메일함을 확인해 주시기 바랍니다.");
       onClose();
     } catch (err) {
       setError(extractApiError(err));

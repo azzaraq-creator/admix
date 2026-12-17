@@ -27,10 +27,10 @@ export function PartnersStoreDashboard() {
           <MaskIcon src="/icons/store.svg" className="size-[26px]" />
         </span>
         <h1 className="text-[18px] font-bold text-gray-900">
-          아직 연결된 매장이 없어요
+          연결된 매장 없음
         </h1>
         <p className="max-w-[380px] text-[14px] leading-[1.6] break-keep text-gray-500">
-          매장 정보는 admix 담당자가 등록하고 회원님 계정에 연결해 드려요.
+          매장 정보는 admix 담당자가 등록하고 회원님 계정에 연결해 드립니다.
           {me?.partner_code && (
             <>
               {" "}
@@ -38,7 +38,7 @@ export function PartnersStoreDashboard() {
               <b className="font-bold text-gray-900">
                 {me.partner_code}
               </b>
-              를 알려 주세요.
+              를 알려 주시기 바랍니다.
             </>
           )}
         </p>

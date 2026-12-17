@@ -102,8 +102,8 @@ function CurrentProposalContent({
         />
       ) : (
         <EmptyMessage
-          title="작성 중인 기획안이 없어요"
-          description="매체를 기획안에 담으면 여기에서 바로 보고 고칠 수 있어요."
+          title="작성 중인 기획안 없음"
+          description="매체를 기획안에 담으면 여기에서 바로 보고 고칠 수 있습니다."
         />
       )}
     </>
@@ -218,7 +218,7 @@ function ProposalBody({
       },
       {
         onError: () =>
-          error("옵션을 저장하지 못했어요", "잠시 후 다시 시도해 주세요."),
+          error("옵션 저장 실패", "잠시 후 다시 시도해 주시기 바랍니다."),
       },
     );
   };
@@ -316,8 +316,8 @@ function ProposalBody({
           <LoadingMessage />
         ) : rows.length === 0 ? (
           <EmptyMessage
-            title="아직 담긴 매체가 없어요"
-            description="매체 찾기에서 마음에 드는 매체를 이 기획안에 담아 보세요."
+            title="담긴 매체 없음"
+            description="매체 찾기에서 마음에 드는 매체를 이 기획안에 담으시기 바랍니다."
           />
         ) : (
           <ul className="flex flex-col gap-[10px]">
@@ -332,13 +332,13 @@ function ProposalBody({
                     {
                       onSuccess: () =>
                         removed(
-                          "기획안에서 뺐어요",
+                          "기획안에서 빼기 완료",
                           row.item.media_name ?? row.item.name ?? undefined,
                         ),
                       onError: () =>
                         error(
-                          "매체를 빼지 못했어요",
-                          "잠시 후 다시 시도해 주세요.",
+                          "매체 빼기 실패",
+                          "잠시 후 다시 시도해 주시기 바랍니다.",
                         ),
                     },
                   )
@@ -474,7 +474,7 @@ function ItemCard({
         </Button>
       </div>
 
-      <div className="flex flex-col gap-[8px] rounded-[12px] bg-tone-f7f7f8 px-[10px] py-[8px]">
+      <div className="fields-on-gray flex flex-col gap-[8px] rounded-[12px] bg-tone-f7f7f8 px-[10px] py-[8px]">
         {plan && (
           <div className={ROW}>
             <span className={ROW_LABEL}>상품</span>

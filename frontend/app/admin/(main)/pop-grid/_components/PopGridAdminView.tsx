@@ -101,14 +101,14 @@ export function PopGridAdminView() {
           `${ymText(r.ym)} — 자료 ${r.metrics.length}종${live ? ` · 서울 생활인구 ${Math.round(live / 10000).toLocaleString()}만 명` : ""}`,
         );
       } catch (err) {
-        failed.push(`${f.name} — ${extractApiError(err, "올리지 못했어요")}`);
+        failed.push(`${f.name} — ${extractApiError(err, "올리기 실패")}`);
       }
     }
     setHandoverBusy(null);
     await alert({
       title: failed.length
-        ? "일부를 올리지 못했어요"
-        : `${done.length}개 달을 올렸어요`,
+        ? "일부 올리기 실패"
+        : `${done.length}개 달 올리기 완료`,
       description: [...done, ...failed].join("\n"),
       confirmText: "확인",
     });
@@ -116,18 +116,18 @@ export function PopGridAdminView() {
 
   const handleDelete = async (ym: string) => {
     const ok = await confirm({
-      title: `${ymText(ym)} 값을 지울까요?`,
+      title: `${ymText(ym)} 값을 지우시겠습니까?`,
       description:
-        "지도에서 이 달을 더 고를 수 없게 돼요. 파일을 다시 올리면 되살릴 수 있어요.",
+        "지도에서 이 달을 더 고를 수 없게 됩니다. 파일을 다시 올리면 되살릴 수 있습니다.",
       confirmText: "지우기",
       cancelText: "취소",
     });
     if (!ok) return;
     try {
       await remove.mutateAsync(ym);
-      success(`${ymText(ym)} 값을 지웠어요.`);
+      success(`${ymText(ym)} 값 삭제 완료`);
     } catch {
-      error("지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+      error("지우지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -143,9 +143,9 @@ export function PopGridAdminView() {
         </h1>
         <p className="text-sm leading-[20px] text-gray-600">
           매체 찾기 지도의 「인구 분포」 층에 쓰는 서울 250m 격자(
-          {(data?.cellCount ?? 8617).toLocaleString()}칸) 월별 값이에요. 여기
-          올린 달만 지도에서 고를 수 있어요. 같은 달을 다시 올리면 파일에 든
-          자료만 새 값으로 바뀌어요.
+          {(data?.cellCount ?? 8617).toLocaleString()}칸) 월별 값입니다. 여기
+          올린 달만 지도에서 고를 수 있습니다. 같은 달을 다시 올리면 파일에 든
+          자료만 새 값으로 바뀝니다.
         </p>
       </div>
 
@@ -158,8 +158,8 @@ export function PopGridAdminView() {
             <p className="text-sm leading-[20px] text-gray-600">
               유동인구 지도 인계 패키지의{" "}
               <code>5_격자체류인구/period/YYYYMM.js</code> 파일(달마다 약 4MB).
-              생활·체류인구와 지하철·버스·보행까지 모두 들어 있어요. 여러 개를
-              한 번에 고를 수 있어요.
+              생활·체류인구와 지하철·버스·보행까지 모두 들어 있습니다. 여러 개를
+              한 번에 고를 수 있습니다.
             </p>
           </div>
           <input
@@ -195,8 +195,8 @@ export function PopGridAdminView() {
           <p className="text-sm text-gray-500">불러오는 중…</p>
         ) : months.length === 0 ? (
           <p className="text-sm text-gray-500">
-            아직 올린 달이 없어요. 위에서 파일을 올리면 매체 찾기 지도에 「인구
-            분포」 층이 생겨요.
+            아직 올린 달이 없습니다. 위에서 파일을 올리면 매체 찾기 지도에 「인구
+            분포」 층이 생깁니다.
           </p>
         ) : (
           <Table>
@@ -318,25 +318,25 @@ function HouseholdSection() {
     try {
       const r = await upload.mutateAsync(file);
       const lines = [
-        `${ymText(r.ym)} — 서울 행정동 ${r.dongs}곳, 세대 ${r.total.toLocaleString()}세대를 넣었어요.`,
+        `${ymText(r.ym)} — 서울 행정동 ${r.dongs}곳, 세대 ${r.total.toLocaleString()}세대를 넣었습니다.`,
       ];
       if (r.notOnMap.length)
         lines.push(
-          `지도 격자 목록에 없는 동이라 안 보여요: ${r.notOnMap.join(", ")}`,
+          `지도 격자 목록에 없는 동이라 안 보임: ${r.notOnMap.join(", ")}`,
         );
       if (r.missingOnMap.length)
         lines.push(
           `⚠ 파일에 없는 동(지도에서 자료 없음): ${r.missingOnMap.join(", ")}`,
         );
       await alert({
-        title: "올렸어요",
+        title: "올리기 완료",
         description: lines.join("\n"),
         confirmText: "확인",
       });
     } catch (err) {
       await alert({
-        title: "올리지 못했어요",
-        description: extractApiError(err, "올리지 못했어요"),
+        title: "올리기 실패",
+        description: extractApiError(err, "올리기 실패"),
         confirmText: "확인",
       });
     }
@@ -346,16 +346,16 @@ function HouseholdSection() {
     try {
       const r = await sync.mutateAsync();
       await alert({
-        title: r.added.length ? "받아 왔어요" : "새로 받을 달이 없어요",
+        title: r.added.length ? "받아 오기 완료" : "새로 받을 달 없음",
         description: r.added.length
-          ? `${r.added.map(ymText).join(", ")} 세대수를 넣었어요.`
-          : "2025년 1월부터 공공데이터포털에 올라온 달은 모두 들어 있어요.",
+          ? `${r.added.map(ymText).join(", ")} 세대수를 넣었습니다.`
+          : "2025년 1월부터 공공데이터포털에 올라온 달은 모두 들어 있습니다.",
         confirmText: "확인",
       });
     } catch (err) {
       await alert({
-        title: "받아 오지 못했어요",
-        description: extractApiError(err, "받아 오지 못했어요"),
+        title: "받아 오기 실패",
+        description: extractApiError(err, "받아 오기 실패"),
         confirmText: "확인",
       });
     }
@@ -363,18 +363,18 @@ function HouseholdSection() {
 
   const handleDelete = async (ym: string) => {
     const ok = await confirm({
-      title: `${ymText(ym)} 세대수를 지울까요?`,
+      title: `${ymText(ym)} 세대수를 지우시겠습니까?`,
       description:
-        "지도 거주인구에서 이 달을 더 고를 수 없게 돼요. 파일을 다시 올리면 되살릴 수 있어요.",
+        "지도 거주인구에서 이 달을 더 고를 수 없게 됩니다. 파일을 다시 올리면 되살릴 수 있습니다.",
       confirmText: "지우기",
       cancelText: "취소",
     });
     if (!ok) return;
     try {
       await remove.mutateAsync(ym);
-      success(`${ymText(ym)} 세대수를 지웠어요.`);
+      success(`${ymText(ym)} 세대수 삭제 완료`);
     } catch {
-      error("지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+      error("지우지 못했습니다. 잠시 뒤 다시 시도해 주시기 바랍니다.");
     }
   };
 
@@ -397,10 +397,10 @@ function HouseholdSection() {
             「지역별(행정동) 세대원수별 주민등록 세대수」
           </Link>
           을 서버가 하루 한 번 API로 확인해 2025년 1월부터 새 달을 저절로 받아
-          와요(매달 10일 무렵 새 달이 올라와요). 바로 받으려면 「지금 받아
-          오기」, API가 막히면 받은 CSV를 고르세요. 서울 행정동만 담고, 지도
-          「거주인구」에서 그 동의 칸을 같은 색으로 칠해요. 같은 달을 다시
-          올리면 그 달 값을 통째로 바꿔요.
+          옵니다(매달 10일 무렵 새 달이 올라옵니다). 바로 받으려면 「지금 받아
+          오기」, API가 막히면 받은 CSV를 고르시기 바랍니다. 서울 행정동만 담고, 지도
+          「거주인구」에서 그 동의 칸을 같은 색으로 칠합니다. 같은 달을 다시
+          올리면 그 달 값을 통째로 바꿉니다.
         </p>
       </div>
       <input
@@ -434,7 +434,7 @@ function HouseholdSection() {
       {isLoading ? (
         <p className="text-sm text-gray-500">불러오는 중…</p>
       ) : months.length === 0 ? (
-        <p className="text-sm text-gray-500">아직 올린 달이 없어요.</p>
+        <p className="text-sm text-gray-500">올린 달 없음</p>
       ) : (
         <Table>
           <Table.ScrollContainer>
@@ -533,7 +533,7 @@ function SeoulRawUpload() {
           else reject(new Error(msg.message));
         };
         worker.onerror = () =>
-          reject(new Error("요약하는 중에 오류가 났어요."));
+          reject(new Error("요약하는 중에 오류가 났습니다."));
         const start: SeoulZipWorkerIn = {
           type: "start",
           ym,
@@ -552,21 +552,21 @@ function SeoulRawUpload() {
       });
       const r = await upload.mutateAsync(file);
       const lines = [
-        `${ymText(r.ym)} — ${r.metrics.includes("live") ? "생활인구" : ""}${r.metrics.includes("live") && r.metrics.includes("stay") ? "·" : ""}${r.metrics.includes("stay") ? "체류인구" : ""}를 바꿨어요.`,
+        `${ymText(r.ym)} — ${r.metrics.includes("live") ? "생활인구" : ""}${r.metrics.includes("live") && r.metrics.includes("stay") ? "·" : ""}${r.metrics.includes("stay") ? "체류인구" : ""}를 바꿨습니다.`,
       ];
       if (r.missingDays.length)
         lines.push(
-          `⚠ zip에 ${r.missingDays.map((d) => `${d}일`).join(", ")} 자료가 없어요 — 있는 ${r.days}일로 평균을 냈어요. 서울시가 빠진 날을 채우면 다시 올려 주세요.`,
+          `⚠ zip에 ${r.missingDays.map((d) => `${d}일`).join(", ")} 자료가 없습니다 — 있는 ${r.days}일로 평균을 냈습니다. 서울시가 빠진 날을 채우면 다시 올려 주시기 바랍니다.`,
         );
       if (r.totals.live)
         lines.push(
-          `서울 생활인구(하루 평균) ${Math.round(r.totals.live / 10000).toLocaleString()}만 명 — 1,000만 명 남짓이면 정상이에요.`,
+          `서울 생활인구(하루 평균) ${Math.round(r.totals.live / 10000).toLocaleString()}만 명 — 1,000만 명 남짓이면 정상입니다.`,
         );
       lines.push(
-        "지하철·버스·보행은 이 방법으로 바뀌지 않아요(그 달에 있던 값 그대로).",
+        "지하철·버스·보행은 이 방법으로 바뀌지 않습니다(그 달에 있던 값 그대로).",
       );
       await alert({
-        title: "올렸어요",
+        title: "올리기 완료",
         description: lines.join("\n"),
         confirmText: "확인",
       });
@@ -574,7 +574,7 @@ function SeoulRawUpload() {
       setStay(null);
     } catch (err) {
       await alert({
-        title: "올리지 못했어요",
+        title: "올리기 실패",
         description: extractApiError(
           err,
           err instanceof Error ? err.message : String(err),
@@ -616,10 +616,10 @@ function SeoulRawUpload() {
           ② 서울시 원자료로 올리기
         </h2>
         <p className="text-sm leading-[20px] text-gray-600">
-          서울 열린데이터광장에서 받은 월 zip을 그대로 고르세요. 이 PC에서
-          격자별로 요약한 뒤(1~3분) 약 3MB만 올려요. 생활·체류인구만 바뀌고,
-          지하철·버스·보행은 그 달에 있던 값 그대로예요. 같은 달을 다시 올리면
-          그 달 값을 통째로 바꿔요(빠진 날이 있으면 알려 드려요).
+          서울 열린데이터광장에서 받은 월 zip을 그대로 고르시기 바랍니다. 이 PC에서
+          격자별로 요약한 뒤(1~3분) 약 3MB만 올립니다. 생활·체류인구만 바뀌고,
+          지하철·버스·보행은 그 달에 있던 값 그대로입니다. 같은 달을 다시 올리면
+          그 달 값을 통째로 바꿉니다(빠진 날이 있으면 알려 드립니다).
         </p>
       </div>
 

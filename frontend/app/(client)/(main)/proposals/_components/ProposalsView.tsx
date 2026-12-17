@@ -59,10 +59,10 @@ const DEFAULT_SORT: SortDescriptor = {
 
 /** 상태 탭을 골랐는데 해당 기획안이 없을 때 문구. */
 const TAB_EMPTY_TITLE: Record<Status, string> = {
-  "작성 중": "작성 중인 기획안이 없어요",
-  "제출 완료": "제출 완료 된 기획안이 없어요",
-  "맞춤 제안": "맞춤 제안 중인 기획안이 없어요",
-  "계약 완료": "계약 완료 된 기획안이 없어요",
+  "작성 중": "작성 중인 기획안 없음",
+  "제출 완료": "제출 완료 된 기획안 없음",
+  "맞춤 제안": "맞춤 제안 중인 기획안 없음",
+  "계약 완료": "계약 완료 된 기획안 없음",
 };
 
 // 기획안 가이드 — 1단계는 빈 표, 2단계(상태별 보기·검색)부터 예시 기획안(guideDemo)을 보여 준다.
@@ -73,14 +73,14 @@ const TOUR_STEPS: TourStep[] = [
     id: "create",
     target: "proposal-new",
     title: "새 기획안 만들기",
-    body: "새 기획안을 만들고, 매체 찾기·AI 믹시에서 매체를 담아요.",
+    body: "새 기획안을 만들고, 매체 찾기·AI 믹시에서 매체를 담습니다.",
     radius: 21,
   },
   {
     id: "filters",
     target: "proposal-filters",
     title: "상태별로 보기·검색",
-    body: "작성 중·제출 완료 등 상태별로 나눠 보고, 기획안명으로 찾아요.",
+    body: "작성 중·제출 완료 등 상태별로 나눠 보고, 기획안명으로 찾습니다.",
     radius: 23,
   },
   {
@@ -88,7 +88,7 @@ const TOUR_STEPS: TourStep[] = [
     target: "proposal-sort",
     targetAll: true,
     title: "정렬해서 보기",
-    body: "기획안명·최근 수정·제작 일시를 눌러 오름차순·내림차순으로 정렬해 볼 수 있어요.",
+    body: "기획안명·최근 수정·제작 일시를 눌러 오름차순·내림차순으로 정렬해 볼 수 있습니다.",
     radius: 14,
   },
   {
@@ -96,9 +96,9 @@ const TOUR_STEPS: TourStep[] = [
     target: ["proposal-title", "proposal-summary"],
     targetAll: true,
     title: "담긴 매체 미리보기",
-    body: "기획안명에 마우스를 올리면 담긴 매체와 금액을 볼 수 있어요.",
-    touchBody: "기획안명을 누르면 담긴 매체와 금액을 볼 수 있어요.",
-    mobileBody: "기획안명을 누르면 담긴 매체를 볼 수 있어요.",
+    body: "기획안명에 마우스를 올리면 담긴 매체와 금액을 볼 수 있습니다.",
+    touchBody: "기획안명을 누르면 담긴 매체와 금액을 볼 수 있습니다.",
+    mobileBody: "기획안명을 누르면 담긴 매체를 볼 수 있습니다.",
     radius: 14,
   },
   {
@@ -106,15 +106,15 @@ const TOUR_STEPS: TourStep[] = [
     target: "proposal-actions",
     targetAll: true,
     title: "PPT 다운로드·삭제",
-    body: "기획안을 PPT로 내려받거나 삭제할 수 있어요.",
+    body: "기획안을 PPT로 내려받거나 삭제할 수 있습니다.",
     radius: 16,
   },
   {
     id: "open",
     target: "proposal-row",
     title: "기획안 열어서 편집·제출",
-    body: "행을 누르면 슬라이드 순서·상품을 고치고, 제출해 맞춤 제안을 받을 수 있어요.",
-    mobileBody: "기획안 편집과 제출은 PC에서 할 수 있어요.",
+    body: "행을 누르면 슬라이드 순서·상품을 고치고, 제출해 맞춤 제안을 받을 수 있습니다.",
+    mobileBody: "기획안 편집과 제출은 PC에서 할 수 있습니다.",
     radius: 22,
   },
 ];
@@ -225,7 +225,7 @@ export function ProposalsView() {
       return null;
     } catch (err) {
       if (proposalErrorReason(err) === "duplicate_name") {
-        return "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주세요.";
+        return "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주시기 바랍니다.";
       }
       const tier = proposalLimitTier(err);
       if (tier) {
@@ -233,7 +233,7 @@ export function ProposalsView() {
         void showLimitDialog(tier);
         return null;
       }
-      return "기획안을 만들지 못했어요. 다시 시도해 주세요.";
+      return "기획안을 만들지 못했습니다. 다시 시도해 주시기 바랍니다.";
     }
   };
 
@@ -244,9 +244,9 @@ export function ProposalsView() {
       return null;
     } catch (err) {
       if (proposalErrorReason(err) === "duplicate_name") {
-        return "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주세요.";
+        return "이미 사용 중인 기획안 이름입니다. 다른 이름을 입력해 주시기 바랍니다.";
       }
-      return "이름을 변경하지 못했어요. 다시 시도해 주세요.";
+      return "이름을 변경하지 못했습니다. 다시 시도해 주시기 바랍니다.";
     }
   };
 
@@ -262,18 +262,18 @@ export function ProposalsView() {
     // 회원 정보 저장처럼 결과를 화면 위 알림(HeroUI Toast)으로 알린다.
     try {
       await deleteMutation.mutateAsync(proposal.id);
-      deleted("기획안을 삭제했어요", proposal.title);
+      deleted("기획안 삭제 완료", proposal.title);
     } catch {
-      toastError("기획안을 삭제하지 못했어요", "잠시 후 다시 시도해 주세요.");
+      toastError("기획안 삭제 실패", "잠시 후 다시 시도해 주시기 바랍니다.");
     }
   };
 
   const handleDownload = async (proposal: Proposal) => {
     if (!isMember()) {
       await confirm({
-        title: "로그인 후 다운로드 할 수 있어요.",
+        title: "로그인 후 다운로드 가능",
         description:
-          "기획안 다운로드는 회원 전용 기능이에요.\n로그인 후 기획안을 저장하고 관리해 보세요.",
+          "기획안 다운로드는 회원 전용 기능입니다.\n로그인 후 기획안을 저장하고 관리하시기 바랍니다.",
         confirmText: "로그인 화면으로",
       });
       return;
@@ -317,19 +317,19 @@ export function ProposalsView() {
     ) : proposals.length === 0 ? (
       <EmptyStateBox
         icon={<CollectionIcon className="size-[24px]" />}
-        title="아직 기획안이 없어요"
+        title="기획안 없음"
         description={
           <>
             오른쪽 위 &apos;새 기획안&apos;를 눌러
-            <br />첫 기획안을 만들어 보세요
+            <br />첫 기획안을 만드시기 바랍니다
           </>
         }
       ></EmptyStateBox>
     ) : (
       <EmptyStateBox
         icon={<SearchOutlineIcon className="size-[22px]" />}
-        title="조건에 맞는 기획안이 없어요"
-        description="다른 검색어를 입력하거나 상태 탭을 바꿔 보세요"
+        title="조건에 맞는 기획안 없음"
+        description="다른 검색어를 입력하거나 상태 탭을 바꾸시기 바랍니다."
       >
         <Button
           variant="outline"
@@ -412,7 +412,7 @@ export function ProposalsView() {
         >
           <SearchField.Group className="h-[40px] rounded-[17px]">
             <SearchField.SearchIcon />
-            <SearchField.Input placeholder="기획안명으로 검색해 보세요" />
+            <SearchField.Input placeholder="기획안명으로 검색" />
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>

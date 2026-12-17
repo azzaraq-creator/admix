@@ -22,6 +22,7 @@ from src.models.user import User
 from src.services import (
     advertiser_brand_service,
     collab_request_service,
+    collab_request_setting_service,
     collab_service,
     partners_service,
     partners_store_excel,
@@ -113,6 +114,12 @@ def tag_options(db: Session = Depends(get_db)) -> dict:
         "storeTypes": [{"id": st["id"], "name": st["name"]} for st in types],
         "photoKinds": list(partners_service.PHOTO_KINDS),
     }
+
+
+@router.get("/industry-presets")
+def industry_presets(db: Session = Depends(get_db)) -> list[dict]:
+    """의뢰서 업종별 추천 — 광고주 · 관리자 의뢰서 작성 화면이 같이 쓴다(로그인 없이도)."""
+    return collab_request_setting_service.get_industry_presets(db)
 
 
 # ── 회원 ───────────────────────────────────────────────────────────────

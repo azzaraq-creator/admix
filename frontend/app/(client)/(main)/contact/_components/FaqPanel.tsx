@@ -146,8 +146,8 @@ export function FaqPanel({
       ) : filtered ? (
         <ContactEmptyState
           icon={<SearchOutlineIcon className="size-[22px]" />}
-          title="찾는 질문이 없어요"
-          description="다른 검색어를 입력하거나 분류를 바꿔 보세요"
+          title="찾는 질문 없음"
+          description="다른 검색어를 입력하거나 분류를 바꾸시기 바랍니다."
         >
           <Button
             variant="outline"
@@ -163,8 +163,8 @@ export function FaqPanel({
       ) : (
         <ContactEmptyState
           icon={<MessageCircleQuestionIcon className="size-[24px]" />}
-          title="등록된 질문이 아직 없어요"
-          description="궁금한 점은 문의 접수 탭에서 편하게 남겨 주세요"
+          title="등록된 질문 없음"
+          description="궁금한 점은 문의 접수 탭에서 편하게 남겨 주시기 바랍니다."
         />
       )}
     </div>

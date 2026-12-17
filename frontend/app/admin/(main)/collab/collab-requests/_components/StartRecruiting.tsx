@@ -79,22 +79,24 @@ export function useStartRecruitingFlow(
     const plan = recruitPlanOf(src);
     if (plan.late) {
       await alert({
-        title: "지금 열면 일정이 맞지 않아요",
-        description: `오늘 모집을 시작해도 매장 확정(${mdw(plan.confirmDue)})이 설치 시작(${mdw(plan.installStart)})보다 늦어요. 광고주와 일정을 다시 맞춰 주세요.`,
+        title: "지금 열면 일정이 맞지 않습니다",
+        description: `오늘 모집을 시작해도 매장 확정(${mdw(plan.confirmDue)})이 설치 시작(${mdw(plan.installStart)})보다 늦습니다. 광고주와 일정을 다시 맞춰 주시기 바랍니다.`,
         confirmText: "확인",
       });
       return;
     }
     const ok = await confirm({
-      title: test ? "테스트로 매장 모집을 시작할까요?" : "매장 모집을 시작할까요?",
+      title: test
+        ? "테스트로 매장 모집을 시작하시겠습니까?"
+        : "매장 모집을 시작하시겠습니까?",
       // 안내는 한 줄, 일정 · 매장은 이름표와 값을 줄 맞춘 회색 상자(11-26 사용자: "제휴사 매장에 바로 보여요" 빼기 ·
       // "좀 더 깔끔하게 한 눈에 보기 쉽게").
       description: (
         <span className="flex flex-col gap-[12px]">
           <span>
             {test
-              ? `고른 회원(${testCodes.join(", ")})에게만 보이고, 새 콜라보 소식도 이 회원에게만 가요.`
-              : "확정한 기획안으로 모집 공고를 열어요."}
+              ? `고른 회원(${testCodes.join(", ")})에게만 보이고, 새 콜라보 소식도 이 회원에게만 갑니다.`
+              : "확정한 기획안으로 모집 공고를 엽니다."}
           </span>
           <span className="grid grid-cols-[auto_1fr] gap-x-[16px] gap-y-[8px] rounded-[10px] bg-gray-50 px-[14px] py-[12px]">
             {[
@@ -151,12 +153,12 @@ export function useStartRecruitingFlow(
         },
       });
       success(
-        test ? "테스트로 매장 모집을 시작했어요." : "매장 모집을 시작했어요.",
+        test ? "테스트로 매장 모집 시작 완료" : "매장 모집 시작 완료",
       );
       onStarted?.(collab);
     } catch (err) {
       await alert({
-        title: "모집을 시작하지 못했어요",
+        title: "모집 시작 실패",
         description: extractApiError(err),
         confirmText: "확인",
       });
@@ -272,14 +274,14 @@ function TestStartModal({
             </Modal.Heading>
             <p className="text-sm text-disabled">
               고른 회원에게만 콜라보가 보이고, 메일 · 카카오톡도 이 회원에게만
-              가요.
+              갑니다.
             </p>
           </Modal.Header>
           <PartnerMembersField
             label="받는 회원"
             value={codes}
             onChange={setCodes}
-            searchHelp="테스트 콜라보를 받을 제휴사 회원을 골라 주세요."
+            searchHelp="테스트 콜라보를 받을 제휴사 회원을 골라 주시기 바랍니다."
           />
           <div className="flex justify-end gap-[8px]">
             <Button variant="tertiary" onPress={() => onOpenChange(false)}>

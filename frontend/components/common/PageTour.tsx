@@ -574,14 +574,15 @@ function TourOverlay({
           <p className="text-[12px] font-semibold text-primary-500">
             {(shownIndex ?? index) + 1} / {steps.length}
           </p>
-          <button
-            type="button"
+          <Button
+            isIconOnly
+            variant="ghost"
             aria-label="가이드 닫기"
-            onClick={onClose}
-            className="-mt-[6px] -mr-[6px] flex size-[28px] shrink-0 items-center justify-center rounded-[11px] text-gray-400 transition-colors hover:bg-gray-50 hover:text-black"
+            onPress={onClose}
+            className="-mt-[6px] -mr-[6px] flex size-[28px] shrink-0 transform-none items-center justify-center rounded-[11px] bg-transparent text-gray-400 transition-colors hover:bg-gray-50 hover:text-black [&_svg]:m-0"
           >
             <XIcon className="size-[14px]" />
-          </button>
+          </Button>
         </div>
         <h2
           id={titleId}

@@ -20,6 +20,7 @@ import {
   todayKst,
   type PreviewCollab,
 } from "@/lib/partnersPreview";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { collabToast } from "./collabToast";
@@ -288,12 +289,12 @@ export function RecruitCard({
         <div className="mt-auto flex flex-col gap-[6px]">
           {kind === "blocked" ? (
             <span className="text-[12px] break-keep text-gray-500">
-              진행 중인 콜라보와 기간이 겹쳐요
+              진행 중인 콜라보와 기간 겹침
             </span>
           ) : (
             // 미참여로 답함(11-12). "· 마감 전까지 바꿀 수 있어요"는 뺐다(11-30 사용자 — 대신 목록에선 "미참여 취소" 버튼).
             <span className="text-[12px] break-keep text-gray-500">
-              미참여로 답했어요
+              미참여로 답함
             </span>
           )}
         </div>
@@ -345,17 +346,28 @@ export function RecruitCard({
  * 버튼을 안 누르면 미응답 처리 된다는 작은 설명도") — 상세 아래 고정 줄과 같은 명령 · 같은 알림 문구.
  * 사업자 인증 전이면 상세처럼 안내 창부터(ProvisionalGate).
  */
-function AnswerRow({ c }: { c: PreviewCollab }) {
+/** 참여 · 미참여 답하기 — 카드 아래 줄(AnswerRow)과 목록 한 줄(RecruitRow)이 같이 쓴다. */
+function useAnswer(c: PreviewCollab) {
   const commands = useCollabCommands();
   const gate = useProvisionalGate();
   const answer = async (kind: "apply" | "pass") => {
     if (gate.block()) return;
     if (kind === "apply") {
       if (await commands.apply(c.id))
-        collabToast.joined("참여했어요. 광고주가 고르면 확정 요청을 드려요.");
+        collabToast.joined("참여했습니다. 광고주가 고르면 확정 요청을 드립니다.");
     } else if (await commands.pass(c.id))
-      collabToast.passed("미참여로 답했어요. 마감 전까지는 참여로 바꿀 수 있어요.");
+      collabToast.passed("미참여로 답했습니다. 마감 전까지는 참여로 바꿀 수 있습니다.");
   };
+  const unpass = async () => {
+    if (await commands.unpass(c.id))
+      collabToast.undone("미참여를 취소했습니다. 참여 · 미참여를 다시 골라 주시기 바랍니다.");
+  };
+  return { pending: commands.pending, answer, unpass };
+}
+
+function AnswerRow({ c }: { c: PreviewCollab }) {
+  const commands = useAnswer(c);
+  const { answer } = commands;
   return (
     <div className="mt-auto flex flex-col gap-[8px] border-t border-black/5 pt-[12px] dark:border-white/10">
       <div className="flex gap-[8px]">
@@ -379,7 +391,7 @@ function AnswerRow({ c }: { c: PreviewCollab }) {
       </div>
       <p className="text-[12px] leading-[1.5] break-keep text-gray-500">
         {/* 11-30 사용자 "짧고 간결하게" — 예전 "마감까지 누르지 않으면 미응답으로 처리돼요." */}
-        마감까지 안 누르면 미응답이에요.
+        마감까지 안 누르면 미응답입니다.
       </p>
     </div>
   );
@@ -390,21 +402,18 @@ function AnswerRow({ c }: { c: PreviewCollab }) {
  * 취소하면 아직 답하지 않은 상태로 돌아가 카드에 참여 · 미참여 버튼이 다시 나온다(서버 unpass, 모집 기간 안에만).
  */
 function UnpassRow({ c }: { c: PreviewCollab }) {
-  const commands = useCollabCommands();
+  const commands = useAnswer(c);
   return (
     <div className="mt-auto flex items-center justify-between gap-[8px]">
       <span className="text-[12px] break-keep text-gray-500">
-        미참여로 답했어요
+        미참여로 답함
       </span>
       {/* 높이 32px → 곡률 13px. */}
       <Button
         size="sm"
         variant="tertiary"
         isDisabled={commands.pending}
-        onPress={async () => {
-          if (await commands.unpass(c.id))
-            collabToast.undone("미참여를 취소했어요. 참여 · 미참여를 다시 골라 주세요.");
-        }}
+        onPress={() => void commands.unpass()}
         className="h-[32px] shrink-0 rounded-[13px] px-[12px] text-[13px] font-semibold"
       >
         미참여 취소
@@ -413,8 +422,148 @@ function UnpassRow({ c }: { c: PreviewCollab }) {
   );
 }
 
+/** 목록 한 줄의 일정 칸 — 칸 폭을 고정해 줄끼리 날짜가 나란히 선다. 이름표는 글자만(색 점 없음). */
+const ROW_PHASES = [
+  { key: "recruit", width: "@[880px]:w-[108px]" },
+  { key: "install", width: "@[880px]:w-[108px]" },
+  { key: "run", width: "@[880px]:w-[108px]" },
+  { key: "removal", width: "@[880px]:w-[56px]" },
+] as const;
+
+/**
+ * 콜라보 참여 목록 한 줄 — 마감(D-day · 마감일) · 브랜드 · 콜라보 이름 · 일정(모집 · 설치 · 진행 · 철수) · 참여 답을 한 줄에.
+ * 기간 막대는 없이 날짜만. 줄 전체가 상세로 가는 링크이고(제목 링크의 ::after 를 줄 크기로 넓힘 — 링크는 static 이어야
+ * 줄(relative)을 기준으로 잡는다), 답 버튼만 그 위에 올린다. 흐린 줄의 일정 칸은 opacity 로 링크 위에 그려져서 누름을 흘려보낸다.
+ * 좁으면(@container 880px 미만) 일정 · 답이 아래 줄로 내려가고, 아주 좁으면 일정이 두 칸씩.
+ */
+function RecruitRow({ c, today }: { c: PreviewCollab; today: string }) {
+  const commands = useAnswer(c);
+  const kind = recruitKindOf(c, today);
+  const left = diffDays(c.recruitEnd, today);
+  const badge = kind === "open" ? `D-${left}` : recruitBadgeOf(c, today);
+  const faded = kind === "blocked" || kind === "passed";
+  const removal = removalDayOf(c);
+  const phaseText: Record<(typeof ROW_PHASES)[number]["key"], string> = {
+    recruit: `${md(c.recruitStart)} ~ ${md(c.recruitEnd)}`,
+    install: storeInstallLabelOf(c),
+    run: `${md(c.startDate)} ~ ${md(c.endDate)}`,
+    removal: md(removal),
+  };
+  return (
+    <Card
+      className={cn(
+        CARD_CLASS,
+        "relative flex-row flex-wrap items-center gap-x-[20px] gap-y-[14px] rounded-[20px] px-[18px] py-[16px] @[880px]:flex-nowrap",
+        !faded && [SHADOW_FLOAT, SHADOW_LIFT],
+        RECRUIT_TONE[kind].card,
+      )}
+    >
+      <div className="flex min-w-[76px] shrink-0 flex-col items-start gap-[5px]">
+        <RecruitBadge kind={kind}>{badge}</RecruitBadge>
+        <span className="text-[12px] whitespace-nowrap text-gray-500">
+          <b className="font-semibold text-gray-700">{md(c.recruitEnd)}</b> 마감
+        </span>
+      </div>
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-[4px]", faded && "opacity-60")}>
+        <span className="flex min-w-0 items-center gap-[6px] text-[12px] font-semibold text-gray-500">
+          <BrandAvatar
+            src={c.brandImage}
+            name={c.brand}
+            className="size-[18px] shrink-0 rounded-[6px] text-[12px]"
+          />
+          <span className="truncate">{c.brand}</span>
+        </span>
+        <Link
+          href={collabHref(c.id)}
+          aria-label={`${c.brand} ${c.title}`}
+          className="static block w-full min-w-0 truncate text-[15px] font-bold text-gray-900 no-underline outline-none after:absolute after:inset-0 after:rounded-[20px] hover:no-underline focus-visible:after:ring-2 focus-visible:after:ring-primary-200"
+        >
+          {c.title}
+        </Link>
+      </div>
+      <dl
+        aria-label="일정"
+        className={cn(
+          "pointer-events-none order-3 grid basis-full grid-cols-2 gap-x-[16px] gap-y-[10px] border-t border-black/5 pt-[12px] @[520px]:grid-cols-4 @[880px]:order-none @[880px]:flex @[880px]:basis-auto @[880px]:gap-x-[12px] @[880px]:border-t-0 @[880px]:border-l @[880px]:pt-0 @[880px]:pl-[20px] dark:border-white/10",
+          faded && "opacity-60",
+        )}
+      >
+        {ROW_PHASES.map((ph) => (
+          <div key={ph.key} className={cn("flex min-w-0 flex-col gap-[3px]", ph.width)}>
+            <dt className="text-[12px] text-gray-500">{BAR[ph.key].label}</dt>
+            <dd className="text-[14px] font-medium whitespace-nowrap text-gray-900">
+              {phaseText[ph.key]}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="relative z-10 order-4 flex basis-full flex-col gap-[6px] @[880px]:order-none @[880px]:w-[176px] @[880px]:shrink-0 @[880px]:basis-auto">
+        {c.standing === "none" ? (
+          // 중간 폭은 버튼을 오른쪽에 작게 · 설명은 왼쪽, 휴대폰은 버튼을 꽉 채우고 설명은 아래.
+          <div className="flex flex-col gap-[6px] @[520px]:flex-row-reverse @[520px]:items-center @[520px]:justify-between @[880px]:flex-col @[880px]:items-stretch">
+            <div className="flex gap-[8px] @[520px]:w-[200px] @[880px]:w-auto">
+              {/* 높이 36px → 곡률 15px. */}
+              <Button
+                variant="tertiary"
+                isDisabled={commands.pending}
+                onPress={() => void commands.answer("pass")}
+                className="h-[36px] flex-1 rounded-[15px] text-[14px]"
+              >
+                미참여
+              </Button>
+              <Button
+                variant="primary"
+                isDisabled={commands.pending}
+                onPress={() => void commands.answer("apply")}
+                className="h-[36px] flex-1 rounded-[15px] text-[14px]"
+              >
+                참여
+              </Button>
+            </div>
+            <p className="text-[11px] leading-[1.4] break-keep text-gray-500 @[880px]:text-center">
+              마감까지 안 누르면 미응답입니다.
+            </p>
+          </div>
+        ) : kind === "passed" ? (
+          <div className="flex items-center justify-between gap-[8px] @[880px]:flex-col @[880px]:items-stretch @[880px]:gap-[6px]">
+            <span className="text-[12px] break-keep text-gray-500 @[880px]:text-center">
+              미참여로 답함
+            </span>
+            {/* 높이 32px → 곡률 13px. */}
+            <Button
+              size="sm"
+              variant="tertiary"
+              isDisabled={commands.pending}
+              onPress={() => void commands.unpass()}
+              className="h-[32px] shrink-0 rounded-[13px] px-[12px] text-[13px] font-semibold"
+            >
+              미참여 취소
+            </Button>
+          </div>
+        ) : kind === "blocked" ? (
+          <span className="text-[12px] break-keep text-gray-500 @[880px]:text-center">
+            진행 중인 콜라보와 기간 겹침
+          </span>
+        ) : kind === "applied" ? (
+          // 신청한 뒤엔 버튼 자리에 누를 수 없는 연한 회색 "참여 신청함"(버튼 폭 그대로).
+          <div className="flex @[520px]:justify-end">
+            <Button
+              variant="tertiary"
+              isDisabled
+              className="h-[36px] w-full rounded-[15px] text-[14px] @[520px]:w-[200px] @[880px]:w-full"
+            >
+              참여 신청함
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 function Board() {
   const { state, today, isLoading } = usePartnerWorkspace();
+  const nextUi = useUiMode() === "next";
   if (isLoading) return <LoadingState />;
   // 참여 신청한 콜라보도 모집이 끝날 때까지 목록에 남는다.
   const answered = (c: PreviewCollab) =>
@@ -493,25 +642,36 @@ function Board() {
         )}
       </div>
       {recruiting.length ? (
-        <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-3">
-          {recruiting.map((c) => (
-            <RecruitCard
-              key={c.id}
-              c={c}
-              withPeriod
-              withAnswer
-              today={today}
-            />
-          ))}
-        </div>
+        // 한 줄 목록은 새 UI에만 — 지금 UI는 카드 바둑판 그대로.
+        nextUi ? (
+          <ul className="flex flex-col gap-[10px]">
+            {recruiting.map((c) => (
+              <li key={c.id} className="@container min-w-0">
+                <RecruitRow c={c} today={today} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-3">
+            {recruiting.map((c) => (
+              <RecruitCard
+                key={c.id}
+                c={c}
+                withPeriod
+                withAnswer
+                today={today}
+              />
+            ))}
+          </div>
+        )
       ) : (
         <EmptyBox
           icon={
             <MaskIcon src="/icons/face-sleep.svg" className="size-[26px]" />
           }
         >
-          <b className="text-gray-700">지금 모집 중인 콜라보가 없어요.</b>새
-          모집이 열리면 알려 드려요.
+          <b className="text-gray-700">지금 모집 중인 콜라보 없음</b>새
+          모집이 열리면 알려 드립니다.
           <KakaoChannelAdd className="mt-[2px]" />
         </EmptyBox>
       )}

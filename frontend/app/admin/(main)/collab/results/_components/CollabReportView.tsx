@@ -131,7 +131,7 @@ function Report({ c }: { c: AdminCollabDetail }) {
         <ReportFilesPanel c={c} />
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <p className="text-sm text-tone-4a5565">
-            확정 매장의 설치 · 점검 사진으로 만든 보고서예요. PDF로 저장할 수 있어요.
+            확정 매장의 설치 · 점검 사진으로 만든 보고서입니다. PDF로 저장할 수 있습니다.
           </p>
           <Button size="sm" variant="primary" onPress={savePdf}>
             PDF로 저장
@@ -199,8 +199,8 @@ function Report({ c }: { c: AdminCollabDetail }) {
 
         <p className="text-sm leading-[1.6] text-black">
           {cancelled
-            ? "취소된 콜라보예요. 진행하지 않았어요."
-            : `${dotDate(c.startDate)} ~ ${shortDate(c.endDate)} 동안 ${confirmed.length}곳에서 진행했고, ${removalShort}에 철수했어요.`}
+            ? "취소된 콜라보입니다. 진행하지 않았습니다."
+            : `${dotDate(c.startDate)} ~ ${shortDate(c.endDate)} 동안 ${confirmed.length}곳에서 진행했고, ${removalShort}에 철수했습니다.`}
           {!cancelled && c.task ? ` 매장이 한 일: ${c.task}` : ""}
         </p>
 
@@ -263,7 +263,7 @@ function Report({ c }: { c: AdminCollabDetail }) {
               </div>
             ))
           ) : (
-            <p className="text-sm text-disabled">확정한 매장이 없어요.</p>
+            <p className="text-sm text-disabled">확정한 매장 없음</p>
           )}
         </section>
 
@@ -332,7 +332,7 @@ function ReportWritePanel() {
   return (
     <AdminPanel title="보고서 쓰기" desc="양식 준비 중">
       <div className="flex min-h-[140px] items-center justify-center rounded-[16px] border border-dashed border-gray-200 px-[20px] py-[28px] text-center">
-        <p className="text-sm text-disabled">보고서 양식을 정하면 여기에서 써요.</p>
+        <p className="text-sm text-disabled">보고서 양식을 정하면 여기에서 씁니다.</p>
       </div>
     </AdminPanel>
   );
@@ -361,11 +361,11 @@ function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
         await upload.mutateAsync({ collabId: c.id, file });
         ok += 1;
       } catch (err) {
-        error(`${file.name}을(를) 올리지 못했어요.`, extractApiError(err));
+        error(`${file.name} 올리기 실패`, extractApiError(err));
       }
     }
     setProgress(null);
-    if (ok) success(`보고서 파일 ${ok}개를 올렸어요.`);
+    if (ok) success(`보고서 파일 ${ok}개 올리기 완료`);
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -378,22 +378,22 @@ function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
     try {
       await openFileInNewTab(() => adminCollabApi.reportFile(f.id), f.name);
     } catch (err) {
-      error("파일을 열지 못했어요.", extractApiError(err));
+      error("파일 열기 실패", extractApiError(err));
     }
   };
 
   const del = async (f: CollabReportFile) => {
     const yes = await confirm({
-      title: "보고서 파일을 지울까요?",
-      description: `${f.name} — 지우면 되돌릴 수 없어요.`,
+      title: "보고서 파일을 지우시겠습니까?",
+      description: `${f.name} — 지우면 되돌릴 수 없습니다.`,
       confirmText: "지우기",
     });
     if (!yes) return;
     try {
       await remove.mutateAsync(f.id);
-      success("보고서 파일을 지웠어요.");
+      success("보고서 파일 삭제 완료");
     } catch (err) {
-      error("지우지 못했어요.", extractApiError(err));
+      error("삭제 실패", extractApiError(err));
     }
   };
 
@@ -500,7 +500,7 @@ function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
         >
           {progress
             ? `올리는 중… (${progress.done + 1}/${progress.total})`
-            : "파일을 끌어 놓거나 '파일 올리기'를 눌러요. 한 개 50MB까지예요."}
+            : "파일을 끌어 놓거나 '파일 올리기'를 누르시기 바랍니다. 한 개 50MB까지입니다."}
         </p>
       </div>
       {confirmDialog}

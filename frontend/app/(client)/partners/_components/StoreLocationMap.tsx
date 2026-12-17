@@ -163,7 +163,7 @@ export function StoreLocationMap({
       <div ref={ref} className="absolute inset-0" />
       {failed && (
         <p className="absolute inset-0 flex items-center justify-center text-[13px] text-gray-400">
-          지도를 불러오지 못했어요.
+          지도를 불러오지 못했습니다.
         </p>
       )}
     </div>

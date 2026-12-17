@@ -55,6 +55,8 @@ export type FlowTask = {
   body: ReactNode;
   title?: string;
   when?: ReactNode;
+  /** 본문 아래 작은 풀이(새 UI 진행 순서). */
+  note?: string;
 };
 /** 진행 순서 한 단계 — start · end 가 있으면 오늘과 견줘 지난 · 지금 · 다음을 가린다. */
 export type FlowStep = {
@@ -63,20 +65,30 @@ export type FlowStep = {
   start?: string;
   end?: string;
   when?: ReactNode;
+  /** 날짜가 확정이 아닌 예정(설치 · 철수 — 준비가 빨리 되면 앞당겨지고, 방문 전에 n일 이내로 알려 준다). */
+  planned?: boolean;
   tasks: FlowTask[];
 };
 
 /** 시작 전에 끝내 두는 준비 항목 — 포스터 · 안내물 부착. 나머지(샘플링 · 증정 · DP 유지 등)는 진행 중에 한다. */
 export const isSetupItem = (i: { label: string }) => i.label.includes("부착");
 
-/** 모집부터 완료까지 때 순서대로 — 한 단계 안에 매장 줄 먼저, admix 줄 다음. today 를 주면 오늘 점검에 "오늘"을 붙인다. */
-export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
+/**
+ * 모집부터 완료까지 때 순서대로 — 한 단계 안에 매장 줄 먼저, admix 줄 다음. today 를 주면 오늘 점검에 "오늘"을 붙인다.
+ * next — 새 UI 진행 순서(FlowTimeline): 설치 단계 맨 앞에 설치 자리 줄(정해졌을 때만), 설치 · 철수 방문은 미리 알려 준다는 말까지.
+ */
+export function flowStepsOf(
+  c: PreviewCollab,
+  today?: string,
+  opts?: { next?: boolean },
+): FlowStep[] {
+  const next = !!opts?.next;
   const store = (body: ReactNode, head?: string): FlowTask => ({
     who: "store",
     head,
     body,
   });
-  const admix = (body: ReactNode): FlowTask => ({ who: "admix", body });
+  const admix = (body: ReactNode, note?: string): FlowTask => ({ who: "admix", body, note });
   const inst = storeInstallSpanOf(c);
   const due = kstDate(c.confirmDue);
   const checks = c.checks;
@@ -87,7 +99,7 @@ export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
       start: c.recruitStart,
       end: c.recruitEnd,
       when: <DaySpan a={c.recruitStart} b={c.recruitEnd} />,
-      tasks: [store("마감까지 참여 · 미참여를 알려 주세요.")],
+      tasks: [store("마감까지 참여 · 미참여 응답")],
     },
     {
       label: "최종 확정",
@@ -98,14 +110,16 @@ export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
           <DayText d={due} /> {kstStamp(c.confirmDue).slice(6)}까지
         </>
       ),
-      tasks: [store("확정 요청이 오면 진행 항목을 보고 직접 확정해요.")],
+      tasks: [store("확정 요청이 오면 진행 항목을 보고 직접 확정")],
     },
     {
       label: "설치",
       start: inst.start,
       end: inst.end,
       when: <DaySpan a={inst.start} b={inst.end} />,
+      planned: true,
       tasks: [
+        ...(next && c.space?.trim() ? [store(c.space.trim(), "설치 자리")] : []),
         ...c.items.filter(isSetupItem).map((i) => store(i.note, i.label)),
         ...(c.staffScript
           ? [
@@ -118,7 +132,12 @@ export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
           : []),
         // "직원용 안내 카드를 출력해 계산대 · 서빙대에 둬요."(직원 안내 멘트가 있으면 붙던 줄)는 뺐다 —
         // 처음 예시 화면 때 코드에 박은 문구라 실제로 하는 일과 상관없이 보였다(11-30 사용자 "이거 빼줘").
-        admix("방문해서 설치해요."),
+        admix(
+          "방문 설치",
+          next
+            ? "준비가 빨리 끝나면 더 일찍 방문할 수 있습니다. 방문 전에 며칠 이내에 갈지 미리 알려 드립니다."
+            : undefined,
+        ),
       ],
     },
     {
@@ -168,7 +187,13 @@ export function flowStepsOf(c: PreviewCollab, today?: string): FlowStep[] {
       start: removal,
       end: removal,
       when: <DayText d={removal} />,
-      tasks: [admix("남은 물품을 모두 회수해요.")],
+      planned: true,
+      tasks: [
+        admix(
+          "남은 물품 모두 회수",
+          next ? "방문 전에 며칠 이내에 갈지 미리 알려 드립니다." : undefined,
+        ),
+      ],
     },
     // 결과 보고서는 브랜드와 admix 사이 일이라 매장 흐름은 완료에서 끝낸다.
     { label: "완료", tasks: [] },
