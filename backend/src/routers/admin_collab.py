@@ -676,8 +676,8 @@ def get_collab(collab_id: str, _: Admin = Perm, db: Session = Depends(get_db)) -
 
 
 @router.patch("/collabs/{collab_id}")
-def update_collab(collab_id: str, body: CollabIn, _: Admin = Perm, db: Session = Depends(get_db)) -> dict:
-    return collab_service.admin_update(db, collab_id, _data(body))
+def update_collab(collab_id: str, body: CollabIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    return collab_service.admin_update(db, collab_id, _data(body), admin.id)
 
 
 @router.post("/collabs/{collab_id}/cancel")

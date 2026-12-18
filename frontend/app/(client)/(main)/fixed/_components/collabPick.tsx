@@ -4,20 +4,19 @@ import type { ReactNode } from "react";
 
 import { Concealed } from "@/components/common/PartnersAccessMark";
 import type { MediaCardRow } from "@/hooks/media";
-import type { CollabGrade } from "@/lib/partners";
+import { COLLAB_GRADE_TONE, type CollabGrade } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
 import type { MoveTarget } from "./mapTypes";
 
 /*
  * 한 카테고리만 보는 매체 찾기 — 광고주 콜라보 "매장 찾기"(/partners/find)가 매체 찾기 화면(목록 + 지도)을
- * 그대로 쓰면서 콜라보 매장만 보이게 한다. 콜라보 카드의 운영 시간 옆에 등급 · 1건 금액을 단다
+ * 그대로 쓰면서 콜라보 매장만 보이게 한다. 콜라보 카드의 운영 시간 옆에 등급 · 1일 금액을 단다
  * (금액은 광고주 · 어드민에게만 내려온다, 067).
- * 예전엔 카드에 "매장 담기" 버튼이 있었는데 11-11 사용자가 없앴다 — 대신 하트가 "관심 매장"(/partners/favorites)에 담는다.
- * 하트 알림 문구도 이 카드에선 "관심 매장"(MediaFindCard · MarkerMediaPopup 이 collabPick 이 있으면 바꾼다).
+ * 콜라보 카드의 하트 자리는 매장 고정(StorePinButton) — 고정한 매장은 목록 맨 위에 최근에 고정한 순(pinnedIds).
  */
 
-/** 콜라보 매장 카드 금액 — 등급 · 1건 금액. 있으면 광고주 매장 찾기 카드(하트 = 관심 매장). */
+/** 콜라보 매장 카드 금액 — 등급 · 1일 금액. 있으면 광고주 매장 찾기 카드(하트 자리 = 매장 고정). */
 export interface CollabPick {
   grade: CollabGrade | null;
   fee: number | null;
@@ -34,9 +33,11 @@ export interface MediaFindOnly {
    * 고른 유형은 주소 storeType 에 두고 목록 · 지도에 건다(서버 store_type). 숫자는 고른 유형과 무관하게 센다.
    */
   storeTypes?: string[];
-  /** 탭 줄 오른쪽 끝(간략히 보기 옆) — 관심 매장 바로 가기. */
+  /** 탭 줄 오른쪽 끝(간략히 보기 옆)에 둘 것. */
   toolbar?: ReactNode;
-  /** 카드마다 등급 · 1건 금액 — 없으면(매장 찾기 목록에 없는 매장) 운영 시간만. */
+  /** 고정한 매장(매체 ID, 최근에 고정한 순) — 목록에서 조건에 맞는 것 중 이 순서로 맨 위에(서버 pinned). */
+  pinnedIds?: string[];
+  /** 카드마다 등급 · 1일 금액 — 없으면(매장 찾기 목록에 없는 매장) 운영 시간만. */
   pickOf?: (row: MediaCardRow) => CollabPick | undefined;
   /** 처음 지도 위치(주소에 조회 영역이 없을 때) — 없으면 매체 찾기와 같은 강남역. */
   initialView?: MoveTarget;
@@ -48,10 +49,6 @@ export interface MediaFindOnly {
 export const samePick = (a?: CollabPick, b?: CollabPick) =>
   !a === !b && a?.fee === b?.fee && a?.grade === b?.grade;
 
-/** 하트 이름 — 광고주 매장 찾기 카드(collabPick 있음)는 "관심 매장", 그 밖은 "관심 매체". */
-export const likeLabelOf = (pick?: CollabPick) =>
-  pick ? "관심 매장" : "관심 매체";
-
 export const collabFeeText = (fee: number | null) =>
   fee ? `${fee.toLocaleString()}원` : "금액 협의";
 
@@ -60,7 +57,10 @@ export function GradeBox({ grade }: { grade: CollabGrade | null }) {
   return (
     <span
       aria-label={`${grade}등급`}
-      className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] bg-gray-800 text-[11px] leading-none font-bold text-white dark:bg-gray-300 dark:text-gray-900"
+      className={cn(
+        "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] text-[11px] leading-none font-bold text-white",
+        COLLAB_GRADE_TONE[grade] ?? COLLAB_GRADE_TONE.C,
+      )}
     >
       {grade}
     </span>
@@ -68,7 +68,7 @@ export function GradeBox({ grade }: { grade: CollabGrade | null }) {
 }
 
 /**
- * 큰 카드 금액 줄 — 왼쪽 "콜라보 금액 / 1건", 오른쪽 등급 · 금액(11-17 사용자: 운영 시간이 금액 칸 옆에서 잘려 → 금액을 아래 한 줄로).
+ * 큰 카드 금액 줄 — 왼쪽 "콜라보 금액 / 1일", 오른쪽 등급 · 금액(11-17 사용자: 운영 시간이 금액 칸 옆에서 잘려 → 금액을 아래 한 줄로).
  * 관심 매장 · 매장 찾기 카드(MediaFindCard)가 쓴다. 글씨는 CollabFeeCell 과 같다.
  */
 export function CollabFeeRow({
@@ -84,7 +84,7 @@ export function CollabFeeRow({
   return (
     <div className={cn("flex items-center justify-between gap-[8px]", className)}>
       <span className="text-[11px] font-medium text-gray-400 max-sm:text-[10px]">
-        콜라보 금액 / 1건
+        콜라보 금액 / 1일
       </span>
       <FeeValue
         pick={pick}
@@ -136,7 +136,7 @@ function FeeValue({
   );
 }
 
-/** 큰 카드 금액 칸 — "콜라보 금액 / 1건" + 등급 · 금액(광고비 칸 PriceCell 과 같은 글씨). */
+/** 큰 카드 금액 칸 — "콜라보 금액 / 1일" + 등급 · 금액(광고비 칸 PriceCell 과 같은 글씨). */
 export function CollabFeeCell({
   pick,
   align = "end",
@@ -158,7 +158,7 @@ export function CollabFeeCell({
       )}
     >
       <span className="text-[11px] font-medium text-gray-400 max-sm:text-[10px]">
-        콜라보 금액 / 1건
+        콜라보 금액 / 1일
       </span>
       <FeeValue
         pick={pick}
@@ -169,7 +169,7 @@ export function CollabFeeCell({
   );
 }
 
-/** 좁은 카드(간략히 보기 · 지도 간단 팝업) 금액 한 줄 — "1건 [S] 150,000원". */
+/** 좁은 카드(간략히 보기 · 지도 간단 팝업) 금액 한 줄 — "1일 [S] 150,000원". */
 export function CollabFeeLine({
   pick,
   concealed = false,
@@ -181,7 +181,7 @@ export function CollabFeeLine({
   return (
     <p className="flex min-w-0 items-center gap-[6px] whitespace-nowrap">
       <span className="shrink-0 text-[11px] font-medium text-gray-400 max-sm:text-[10px]">
-        1건
+        1일
       </span>
       <FeeValue
         pick={pick}

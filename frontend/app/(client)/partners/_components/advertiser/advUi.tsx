@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MediaImage } from "@/components/common/MediaImage";
 import { useMyBrands } from "@/hooks/partners";
+import { COLLAB_GRADE_TONE } from "@/lib/partners";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import { type StoreRef } from "@/lib/advertiserPreview";
 import { mediaSrc } from "@/lib/media";
@@ -32,8 +33,6 @@ export const advCollabHref = (id: string, from?: AdvFrom) =>
   `/partners/collabs/${id}${from ? `?from=${from}` : ""}`;
 export const ADV_NEW_HREF = "/partners/collabs/new";
 export const ADV_FIND_HREF = "/partners/find";
-/** 관심 매장 — 매장 찾기에서 하트를 누른 매장(11-11 사용자). */
-export const ADV_FAVORITES_HREF = "/partners/favorites";
 export const ADV_BRANDS_HREF = "/partners/brands";
 /** 내 브랜드 — 들어가자마자 브랜드 등록 창을 열고, 등록하면 새 의뢰서로 간다(브랜드 없이 새 의뢰를 누른 때 · 11-23). */
 export const ADV_BRANDS_NEW_HREF = `${ADV_BRANDS_HREF}?new=1`;
@@ -88,20 +87,36 @@ export function StoreThumb({
   );
 }
 
-/** 등급 글자 칸 — S · A · B · C(없으면 그리지 않는다). */
+export { StepNum } from "@/components/collabPlan/NumberedSections";
+
+/** 등급 글자 칸 — S · A · B · C. 없으면 그리지 않거나(기본) showEmpty 면 흰 바탕 · 테두리에 "-". */
 export function GradeMark({
   grade,
+  showEmpty = false,
   className,
 }: {
   grade: StoreRef["grade"];
+  showEmpty?: boolean;
   className?: string;
 }) {
-  if (!grade) return null;
+  if (!grade)
+    return showEmpty ? (
+      <span
+        aria-label="등급 미정"
+        className={cn(
+          "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] border border-gray-300 bg-surface text-[11px] leading-none font-bold text-gray-400",
+          className,
+        )}
+      >
+        -
+      </span>
+    ) : null;
   return (
     <span
       aria-label={`${grade}등급`}
       className={cn(
-        "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] bg-gray-800 text-[11px] leading-none font-bold text-white dark:bg-gray-300 dark:text-gray-900",
+        "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[6px] text-[11px] leading-none font-bold text-white",
+        COLLAB_GRADE_TONE[grade] ?? COLLAB_GRADE_TONE.C,
         className,
       )}
     >

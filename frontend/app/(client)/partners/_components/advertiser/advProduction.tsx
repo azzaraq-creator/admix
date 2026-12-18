@@ -82,7 +82,7 @@ function stateOf(x: AdvProductionItem): { label: string; tone: Tone; when?: stri
 const shotsOf = (x: AdvProductionItem, step: ProductionPhotoStep) =>
   x.photos.filter((p) => p.step === step).sort((a, b) => a.at.localeCompare(b.at));
 
-/** 탭 머리 설명 — 입금 전 · 진행 · 모두 끝남. */
+/** 탭 머리 설명 — 입금 전 · 진행 · 모두 끝남. 입금 뒤 아직 아무것도 시작하지 않았으면 설명 없음. */
 export function productionHint(p: AdvProduction | undefined): string | undefined {
   if (!p) return undefined;
   if (!p.paidAt) return "입금 확인 후 제작 시작";
@@ -91,7 +91,7 @@ export function productionHint(p: AdvProduction | undefined): string | undefined
   const making = p.items.filter((x) => x.startedAt && !x.doneAt).length;
   if (done) return `${p.items.length}개 중 ${done}개 완료`;
   if (making) return `${p.items.length}개 중 ${making}개 제작 중`;
-  return "곧 제작 시작";
+  return undefined;
 }
 
 export function ProductionItems({ items }: { items: AdvProductionItem[] }) {

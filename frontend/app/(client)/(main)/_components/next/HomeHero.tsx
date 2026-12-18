@@ -9,7 +9,7 @@ import { AddToProposalModal } from "@/components/common/AddToProposalModal";
 import { MediaDetailModal } from "@/components/common/MediaDetailModal";
 import { MediaThumbnail } from "@/components/common/MediaThumbnail";
 import { useOpenPartners } from "@/components/common/PartnersAccessNotice";
-import { Logo, MixieIcon } from "@/components/icons";
+import { InfoIcon, Logo, MixieIcon } from "@/components/icons";
 import { useMe } from "@/hooks/auth";
 import { useFavoriteIds } from "@/hooks/favorites";
 import { useFixedMediaInfinite, type MediaCardRow } from "@/hooks/media";
@@ -399,9 +399,12 @@ function Shortcuts() {
   );
 }
 
+/** 홈 아래 묶음(바로 가기 카드 · 지금 많이 보는 매체) — 실제 내용이 준비될 때까지 숨긴다. */
+const SHOW_HOME_SECTIONS = false;
+
 /**
  * 새 UI 홈 — 대화를 시작하기 전 첫 화면. HomeContent가 상태(검색어 · 모드 · 가이드)를 쥐고 넘긴다.
- * 위: 이름표 · 두 톤 큰 제목 · 입력창 · 추천 알약. 아래: 바로 가기 카드 묶음 · 지금 많이 보는 매체.
+ * 위: 이름표 · 두 톤 큰 제목 · 입력창 · 추천 알약. 아래: 바로 가기 카드 묶음 · 지금 많이 보는 매체(SHOW_HOME_SECTIONS).
  * 대화가 시작되면 HomeContent가 지금 UI와 같은 대화 화면으로 바꾼다.
  */
 export function HomeHero({
@@ -423,20 +426,29 @@ export function HomeHero({
 }) {
   const [line1, line2] = TITLE[mode];
   const chips = mode === "ai" ? suggestions : searchSuggestions;
+  // AI ↔ 검색을 바꾸면 제목 · 설명과 추천 알약이 한 몸처럼 같은 때 옆으로 밀려 들어온다(흐려지기 없이,
+  // 토글 순서대로 검색은 오른쪽, AI는 왼쪽에서). 처음 열 때는 그냥 서서히 나타난다.
+  const [switched, setSwitched] = useState(false);
+  const changeMode = (next: Mode) => {
+    if (next !== mode) setSwitched(true);
+    onModeChange(next);
+  };
+  const enter = !switched
+    ? "animate-[admix-fade-in_300ms_ease-out]"
+    : mode === "search"
+      ? "animate-[admix-slide-from-right_380ms_cubic-bezier(0.25,1,0.5,1)]"
+      : "animate-[admix-slide-from-left_380ms_cubic-bezier(0.25,1,0.5,1)]";
 
   return (
     // 한국어는 낱말 중간에서 끊지 않는다(break-keep) — 좁은 카드에서 "광 / 고"처럼 갈리지 않게.
     <div className="flex min-h-full flex-col break-keep">
-      <section className="mx-auto flex w-full max-w-[1180px] flex-col px-[20px] pt-[28px] pb-[48px] sm:px-[56px] sm:pt-[72px] sm:pb-[72px]">
+      <section className="mx-auto flex w-full max-w-[1180px] flex-col overflow-x-clip px-[20px] pt-[28px] pb-[48px] sm:px-[56px] sm:pt-[72px] sm:pb-[72px]">
         <span className="ui-glass inline-flex w-fit items-center gap-[8px] rounded-[17px] py-[6px] pr-[14px] pl-[10px] text-[13px] font-medium text-gray-600">
           <MixieIcon className="size-[15px]" />
           AI 믹시 · 옥외광고 추천
         </span>
-        {/* 모드를 바꾸면 제목 · 설명이 살짝 바뀌며 나타난다(key로 다시 그려 admix-fade-in). */}
-        <div
-          key={mode}
-          className="animate-[admix-fade-in_300ms_ease-out] motion-reduce:animate-none"
-        >
+        {/* 모드를 바꾸면 key로 다시 그려 enter 애니메이션을 한 번 더 돈다. */}
+        <div key={mode} className={cn(enter, "motion-reduce:animate-none")}>
           <h1 className={cn("mt-[20px] sm:mt-[28px]", HERO_TITLE)}>
             {line1}
             <br />
@@ -452,14 +464,34 @@ export function HomeHero({
             value={query}
             onValueChange={onQueryChange}
             mode={mode}
-            onModeChange={onModeChange}
+            onModeChange={changeMode}
             onAiSubmit={onAiSubmit}
           />
         </div>
 
+        {/* AI 믹시 안내 — AI일 때만 보이고, 검색일 땐 자리만 남겨 아래 알약이 위아래로 움직이지 않게 한다.
+            휴대폰은 왼쪽 패널이 없어 아래 탭 바의 AI 믹시로 안내한다. */}
+        <p
+          key={`hint-${mode}`}
+          aria-hidden={mode !== "ai"}
+          className={cn(
+            "mt-[12px] max-w-[860px] text-[12px] leading-[16px] text-gray-500 max-sm:text-[13px] max-sm:leading-[18px] motion-reduce:animate-none",
+            mode === "ai" ? enter : "invisible",
+          )}
+        >
+          <span className="flex items-start gap-[4px] sm:hidden">
+            <InfoIcon aria-hidden className="mt-[2px] size-[14px] shrink-0" />
+            아래 AI 믹시에서 언제든 대화를 이어갈 수 있습니다.
+          </span>
+          <span className="hidden items-start gap-[4px] sm:inline-flex">
+            <InfoIcon aria-hidden className="mt-[1px] size-[14px] shrink-0" />
+            AI 믹시 채팅은 좌측 패널 및 상세 매체 탐색 과정에서도 지속적으로 지원됩니다.
+          </span>
+        </p>
+
         <ul
           key={`chips-${mode}`}
-          className="mt-[16px] flex max-w-[860px] animate-[admix-fade-in_300ms_ease-out] flex-wrap gap-[8px] motion-reduce:animate-none"
+          className={cn("mt-[14px] flex max-w-[860px] flex-wrap gap-[8px] motion-reduce:animate-none", enter)}
         >
           {chips.map((chip) => (
             <li key={chip} className="max-w-full">
@@ -476,10 +508,12 @@ export function HomeHero({
         </ul>
       </section>
 
-      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-[64px] px-[20px] pb-[72px] sm:px-[56px] sm:pb-[96px]">
-        <Shortcuts />
-        <PopularMedia />
-      </div>
+      {SHOW_HOME_SECTIONS && (
+        <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-[64px] px-[20px] pb-[72px] sm:px-[56px] sm:pb-[96px]">
+          <Shortcuts />
+          <PopularMedia />
+        </div>
+      )}
     </div>
   );
 }

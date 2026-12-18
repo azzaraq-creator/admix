@@ -152,9 +152,9 @@ SCOPE_ITEMS = {
     "space": "공간 활용",
 }
 SCOPE_VALUES = {"ok": "가능", "no": "불가능"}
-# 주요 고객층 · 소개(2~3줄) · 규모(좌석 수) 한도(093) — 화면 입력칸 maxLength 와 같다.
+# 주요 고객층 · 소개 · 규모(좌석 수) 한도(093) — 화면 입력칸 maxLength 와 같다.
 MAIN_CUSTOMERS_MAX = 100
-INTRO_MAX = 300
+INTRO_MAX = 1000
 SEATS_MAX = 9999
 PARTNERS_MEDIA_SMALL = "매장"
 # 회원 · 매장 고유번호 머리 — P-0001(제휴사 회원), S-0001(매장). 매장은 한 글자 — 매체 ID 머리(정류장 ST 등)는
@@ -632,13 +632,13 @@ def serialize(store: PartnersStore, *, admin: bool = False, pricing: bool = Fals
         updatedAt=store.updated_at.isoformat() if store.updated_at else None,
     )
     if admin or pricing:
-        out.update(collabGrade=store.collab_grade, collabFee=store.collab_fee)
+        # 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) — 광고주 의뢰서 지정 매장 목록은 이 매장만.
+        out.update(collabGrade=store.collab_grade, collabFee=store.collab_fee, partnered=is_partnered(store))
     if admin:
         out.update(
             adminMemo=store.admin_memo,
             gradeScores=dict(store.grade_scores or {}),
-            # 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) · 회원 없이 확정한 때.
-            partnered=is_partnered(store),
+            # 회원 없이 협업 확정한 때(130).
             partneredAt=store.partnered_at.isoformat() if store.partnered_at else None,
             # 연결 회원(094) — 먼저 연결한 순. via 는 admin 담당자 연결 · request 연결 요청 승인 · lead 영업 기록.
             members=[
@@ -798,11 +798,11 @@ def clean_scope(raw) -> dict[str, str]:
 
 
 def clean_intro(v) -> str | None:
-    """소개(2~3줄) — 줄마다 앞뒤 공백을 다듬고 빈 줄은 뺀다(줄바꿈은 그대로)."""
+    """소개 — 줄마다 앞뒤 공백을 다듬고 빈 줄은 뺀다(줄바꿈은 그대로)."""
     lines = [" ".join(line.split()) for line in str(v or "").splitlines()]
     text = "\n".join(line for line in lines if line)
     if len(text) > INTRO_MAX:
-        raise HTTPException(status_code=400, detail=f"소개는 {INTRO_MAX}자까지 쓸 수 있어요.")
+        raise HTTPException(status_code=400, detail=f"소개는 {INTRO_MAX}자까지 입력할 수 있습니다.")
     return text or None
 
 

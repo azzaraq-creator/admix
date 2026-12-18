@@ -7,10 +7,13 @@ import { Logo, RotateLeftIcon, SearchIcon } from "@/components/icons";
 // 모양(HeroUI EmptyState) — 아이콘 칸 + 제목 + 안내 + (되돌릴 조건이 있으면) 초기화 버튼.
 export function MediaEmptyResults({
   iconOnly = false,
+  title = "조건에 맞는 매체 없음",
   description = "검색어나 필터를 바꿔 다시 찾아보시기 바랍니다.",
   onReset,
 }: {
   iconOnly?: boolean;
+  /** 제목 — 걸린 조건이 없으면 "매체 없음"처럼 부르는 쪽이 바꾼다. */
+  title?: string;
   description?: string;
   /** 있으면 "검색 조건 초기화" 버튼을 보여 준다(걸린 조건이 없으면 넘기지 않는다). */
   onReset?: () => void;
@@ -30,7 +33,7 @@ export function MediaEmptyResults({
         <SearchIcon className="size-[24px] max-sm:size-[20px]" />
       </span>
       <p className="text-[16px] font-semibold text-gray-900 max-sm:text-[14px]">
-        조건에 맞는 매체 없음
+        {title}
       </p>
       <p className="text-[13px] leading-[1.6] break-keep text-tone-8c8c94 max-sm:text-[12px]">
         {description}

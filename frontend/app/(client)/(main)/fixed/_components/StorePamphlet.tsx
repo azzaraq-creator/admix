@@ -9,6 +9,7 @@ import { MediaThumbnail } from "@/components/common/MediaThumbnail";
 import { SkeletonLoading } from "@/components/common/SkeletonLoading";
 import { MediaLocationMapModal } from "@/components/common/media-detail/MediaLocationMapModal";
 import { NearbyStations } from "@/components/common/media-detail/NearbyStations";
+import { splitHoursText } from "@/components/common/PartnersCardDetails";
 import type { MediaDetailViewModel } from "@/components/common/media-detail/useMediaDetailViewModel";
 import {
   ChevronRightBoldIcon,
@@ -30,7 +31,9 @@ import {
   PHOTO_KINDS,
   photoKindLabel,
 } from "@/lib/partners";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
+import { FEE_PLANS, gradeDayFee, MIN_FEE_DAYS, periodFee } from "@/lib/collabFee";
 
 import { GradeBox } from "./collabPick";
 import {
@@ -51,9 +54,9 @@ import {
  *     (11-24 사용자: "첫 장엔 외관 사진이 아닌 썸네일 사진이 들어갈 건데 지금은 없으니 영역만 표시하고 비워줘").
  *  2. 매장 둘러보기 — 분류 탭(전체 + 사진 있는 분류) → 큰 사진 → 그 탭 사진 작은 줄(11-24 사용자: "사진이 없으면 휑해 보일 것
  *     같은데, 탭으로 분류를 나눠서 전체 보게" — 잠깐 분류 여섯 자리 2열 3줄 바둑판이었다).
- *  3. 매장 정보(운영 시간 · 규모 · 주요 고객층) | 콜라보 가능 범위(체크 목록) | 맨 아래 콜라보 금액(광고주만) — 서로 구분되게
+ *  3. 매장 정보(운영 시간 · 휴무일 · 규모) | 콜라보 가능 범위(체크 목록) | 맨 아래 콜라보 금액(광고주만) — 서로 구분되게
  *     (11-24 사용자 "매장 정보와 가능 범위, 금액은 서로 구분이 되게"): 정보 · 범위 사이는 가는 선, 금액은 옅은 회색 판.
- *     금액은 가안 — 하루 기준 · 3일 · 7일 · 한 달(FEE_PLANS).
+ *     금액은 가안 — 등급별 하루 금액(gradeDayFee, 의뢰서 예상 비용과 같은 값) × 3일 · 7일 · 한 달(FEE_PLANS).
  * 세 칸 · 자리는 늘 같다 — 사진 · 매장 정보가 아직 없어도 자리는 그리고 값만 비운다(11-24 사용자: "입력되어 있지 않아도
  * 영역은 뜨게 해줘. 대신 값을 비워줘" — 처음엔 빈 칸을 빼고 팝업 폭을 줄였다). 사진이 하나도 없으면 탭 없이 큰 사진 자리만 빈 칸.
  * 매장 정보 세 줄은 이름표 옆에 흐린 "-", 가능 범위 여섯 항목은 고르지 않은 항목도 흐리게(미정) 이름 · 설명만.
@@ -101,12 +104,36 @@ function photoSlots(store: PartnersStore): PhotoSlot[] {
   }));
 }
 
-/** 매장 정보 세 줄 — 값이 없으면 null(이름표 옆에 흐린 "-"). 전화번호 · 사장님은 뺐다(11-17 사용자). */
-const infoRows = (store: PartnersStore): [string, string | null][] => [
-  ["운영 시간", store.businessHours?.trim() || null],
-  ["규모", store.seats != null ? `좌석 ${store.seats}석` : null],
-  ["주요 고객층", store.mainCustomers?.trim() || null],
-];
+/**
+ * 매장 정보 세 줄 — 운영 시간(평일 · 주말처럼 다르면 줄마다) · 휴무일 · 규모. 값이 없으면 null(이름표 옆에 흐린 "-").
+ * 전화번호 · 사장님 · 주요 고객층은 보이지 않는다.
+ */
+const infoRows = (store: PartnersStore): [string, ReactNode][] => {
+  const { slots, closed } = splitHoursText(store.businessHours ?? "");
+  return [
+    [
+      "운영 시간",
+      slots.length ? (
+        <span className="flex flex-col gap-[2px]">
+          {slots.map((s, i) => (
+            <span key={i}>
+              {s.time ? (
+                <>
+                  {s.label && <span className="mr-[6px] font-normal text-gray-500">{s.label}</span>}
+                  {s.time}
+                </>
+              ) : (
+                s.label
+              )}
+            </span>
+          ))}
+        </span>
+      ) : null,
+    ],
+    ["휴무일", closed],
+    ["규모", store.seats != null ? `좌석 ${store.seats}석` : null],
+  ];
+};
 
 export function StorePamphletModal({
   store,
@@ -446,7 +473,7 @@ function CoverPanel({
               </span>
             </div>
           )}
-          <NearbyStations stations={stations} />
+          <NearbyStations stations={stations} stacked />
         </div>
       </div>
       {mapOpen && location && (
@@ -714,24 +741,17 @@ const DIVIDER =
   "border-t border-gray-100 pt-[24px] max-sm:-mx-[20px] max-sm:px-[20px]";
 
 /**
- * 콜라보 금액 가안(11-24 사용자: "최소 3일, 하루 기준 금액을 작게, 3일 · 7일 · 한 달 여러 금액, 7일은 10% 할인 · 한 달은 15% 할인 —
- * 일단 가안으로, 전체 매장 하루 50만 원"). 매장별 금액(collabFee)은 아직 쓰지 않는다. 한 달은 30일로 셈한다.
- */
-const DRAFT_DAY_FEE = 500_000;
-const FEE_PLANS = [
-  { label: "3일", days: 3, off: 0 },
-  { label: "7일", days: 7, off: 10 },
-  { label: "한 달", days: 30, off: 15 },
-] as const;
-
-/**
- * 콜라보 금액 — 옅은 회색 판 안에 제목 줄(등급 · 오른쪽 끝 "하루 500,000원 · 최소 3일"), 아래 기간별 금액 줄(할인은 작은 이름표).
+ * 콜라보 금액 — 옅은 회색 판 안에 제목 줄(등급 · 오른쪽 끝 "하루 400,000원 · 최소 3일"), 아래 기간별 금액 줄(할인은 작은 이름표).
+ * 하루 금액은 등급 금액(의뢰서 예상 비용 · 고른 매장과 같은 값) — 등급이 없으면 금액 협의.
  * 11-24 처음엔 1건 금액 한 줄(점선 쿠폰 칸 → 옅은 회색 판 → 묶음 사이 선 → 다시 회색 판)이었다.
  */
 function FeePlans({ grade }: { grade: Parameters<typeof GradeBox>[0]["grade"] }) {
+  const nextUi = useUiMode() === "next";
+  const dayFee = grade ? gradeDayFee(grade) : null;
   return (
     // 옅은 회색 판(11-24 사용자 "콜라보 금액은 그 전 UI처럼 배경 있는 게 좋은 것 같아") — 판이 위 묶음과 나눠 주니 가는 선은 없다.
-    <section className="rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
+    // 새 UI는 판 둘레에 옅은 테두리.
+    <section className={cn("rounded-[12px] bg-gray-50 px-[16px] py-[14px]", nextUi && "ring-1 ring-gray-200 ring-inset")}>
       <div className="flex items-baseline justify-between gap-[10px]">
         <span className="flex items-center gap-[6px]">
           <h3 className="text-[14px] leading-[20px] font-bold text-gray-900">
@@ -740,9 +760,14 @@ function FeePlans({ grade }: { grade: Parameters<typeof GradeBox>[0]["grade"] })
           <GradeBox grade={grade} />
         </span>
         <span className="text-[12px] leading-[20px] whitespace-nowrap text-gray-500">
-          하루 {DRAFT_DAY_FEE.toLocaleString()}원 · 최소 3일
+          {dayFee ? `하루 ${dayFee.toLocaleString()}원 · 최소 ${MIN_FEE_DAYS}일` : `최소 ${MIN_FEE_DAYS}일`}
         </span>
       </div>
+      {dayFee == null ? (
+        <p className="mt-[10px] text-[13px] leading-[20px] font-medium text-gray-500">
+          등급이 정해지지 않아 금액은 협의로 정합니다.
+        </p>
+      ) : (
       <dl className="mt-[12px] flex flex-col gap-[8px]">
         {FEE_PLANS.map((p) => (
           <div
@@ -758,12 +783,13 @@ function FeePlans({ grade }: { grade: Parameters<typeof GradeBox>[0]["grade"] })
               )}
             </dt>
             <dd className="text-[15px] leading-[22px] font-bold text-gray-900">
-              {((DRAFT_DAY_FEE * p.days * (100 - p.off)) / 100).toLocaleString()}
+              {periodFee(dayFee, p.days).toLocaleString()}
               원
             </dd>
           </div>
         ))}
       </dl>
+      )}
     </section>
   );
 }

@@ -11,6 +11,7 @@ import {
   ProfileMenu,
 } from "@/app/(client)/(main)/_components/ProfileMenu";
 import { avatarColorClass } from "@/lib/avatarColor";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import {
@@ -21,6 +22,7 @@ import {
   type PartnersMenuItem,
 } from "./partnersNav";
 import { BrandSwitchSubmenu } from "./advertiser/BrandSwitch";
+import { StoreSwitchSubmenu } from "./workspace/StoreSwitch";
 
 /*
  * 콜라보 모바일(sm 미만) 메뉴 — 예전엔 위 띠의 햄버거로 여는 왼쪽 드로어였다(11-08 사용자: "메뉴도 다른 형태의 UI").
@@ -42,6 +44,7 @@ const MoreIcon = maskIcon("/icons/more.svg");
  */
 function AccountButton({ member }: { member: boolean }) {
   const { me, meLoading } = usePartnersNav(member);
+  const nextUi = useUiMode() === "next";
   const BUTTON =
     "flex h-full w-[48px] shrink-0 items-center justify-center outline-none";
 
@@ -81,7 +84,13 @@ function AccountButton({ member }: { member: boolean }) {
         {me ? (
           <ProfileMenu
             // 광고주 브랜드가 둘 이상이면 화면 모드 위에 브랜드 전환 + 구분선(11-12 사용자).
-            top={<BrandSwitchSubmenu />}
+            // 새 UI는 제휴사 매장 전환도 같은 자리(페이지 위 매장 고르기 대신).
+            top={
+              <>
+                <BrandSwitchSubmenu />
+                {nextUi && <StoreSwitchSubmenu />}
+              </>
+            }
             withTheme
             withUiToggle
             backToAdmix

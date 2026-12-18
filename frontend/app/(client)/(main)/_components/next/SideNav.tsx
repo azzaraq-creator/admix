@@ -71,7 +71,8 @@ export function SideNav({ member = false }: { member?: boolean }) {
           <Link href="/" aria-label="홈" className="flex h-[28px] items-center pl-[11px]">
             <span
               className={cn(
-                "block overflow-hidden transition-[width] duration-300 ease-in-out",
+                // flex — 로고(inline-flex)가 글자 줄 기준선에 얹혀 위로 뜨지 않고 접기 단추와 가운데가 맞게.
+                "flex overflow-hidden transition-[width] duration-300 ease-in-out",
                 collapsed ? "w-[22px]" : "w-[77px]",
               )}
             >
@@ -94,13 +95,21 @@ export function SideNav({ member = false }: { member?: boolean }) {
             className={cn(
               ROW_BUTTON,
               NEXT_ROW,
-              "mt-[22px] h-[40px] font-semibold",
-              mixieActive
-                ? "bg-gradient-to-r from-[#6d8bff] via-[#b95bec] to-[#f472d0] text-white shadow-[0_8px_20px_-8px_rgba(185,91,236,0.65)]"
-                : "bg-[linear-gradient(90deg,rgba(109,139,255,0.14),rgba(185,91,236,0.14),rgba(244,114,208,0.14))] text-black hover:bg-[linear-gradient(90deg,rgba(109,139,255,0.22),rgba(185,91,236,0.22),rgba(244,114,208,0.22))]",
+              "relative isolate mt-[22px] h-[40px] font-semibold",
+              "bg-[linear-gradient(90deg,rgba(109,139,255,0.14),rgba(185,91,236,0.14),rgba(244,114,208,0.14))] hover:bg-[linear-gradient(90deg,rgba(109,139,255,0.22),rgba(185,91,236,0.22),rgba(244,114,208,0.22))]",
+              mixieActive ? "text-white shadow-[0_8px_20px_-8px_rgba(185,91,236,0.65)]" : "text-black",
               ROW_BUTTON_RADIUS,
             )}
           >
+            {/* 열린 상태의 진한 그라데이션은 위에 겹친 판을 서서히 켠다 — 바탕 그라데이션을 바꾸면
+                색 변수가 투명에서 다시 차오르며 누르는 순간 깜빡인다. */}
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-0 -z-10 rounded-[inherit] bg-gradient-to-r from-[#6d8bff] via-[#b95bec] to-[#f472d0] opacity-0 transition-opacity duration-200",
+                mixieActive && "opacity-100",
+              )}
+            />
             <MixieIcon
               className={cn("size-[18px] shrink-0", mixieActive && "[&_path]:fill-white")}
             />

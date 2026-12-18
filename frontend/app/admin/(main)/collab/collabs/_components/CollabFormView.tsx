@@ -47,7 +47,7 @@ import {
   type Schedule,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
-import { OPS_DEFAULT, OPS_MAX } from "@/lib/collabPlan";
+import { OPS_DEFAULT, OPS_MAX, roundNo } from "@/lib/collabPlan";
 import type { AdminCollabDetail, AdminCollabPayload } from "@/lib/partners";
 import { addDays, diffDays, periodDays } from "@/lib/partnersPreview";
 import { shrinkImage } from "@/lib/shrinkImage";
@@ -383,9 +383,14 @@ function CollabForm({
       const res = await save.mutateAsync({ id, payload });
       success(
         "콜라보를 저장했습니다.",
-        res.status === "draft"
-          ? "비공개 상태라 제휴사 화면에는 아직 보이지 않습니다."
-          : undefined,
+        [
+          res.planRound != null &&
+            `확정 기획안을 ${roundNo(res.planRound)}차로 바꿨습니다.`,
+          res.status === "draft" &&
+            "비공개 상태라 제휴사 화면에는 아직 보이지 않습니다.",
+        ]
+          .filter(Boolean)
+          .join("\n") || undefined,
       );
       setSaved(true);
       void leave(`/admin/collab/collabs/${res.id}`, { force: true });

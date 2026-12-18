@@ -13,6 +13,7 @@ import {
   NumberField,
   Radio,
   RadioGroup,
+  ScrollShadow,
   Select,
   Switch,
   TextArea,
@@ -23,18 +24,16 @@ import {
   ArrowRight,
   Check,
   ChevronLeft,
-  CircleCheck,
-  Hammer,
   ImageIcon,
   Palette,
   Plus,
   RotateCcw,
-  type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { MakeCheckInput } from "@/components/collabPlan/PlanSheet";
+import { feeOffFor, gradeDayFee, periodFee } from "@/lib/collabFee";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { PHONE } from "@/app/(client)/(main)/contact/_components/ContactChannels";
@@ -42,7 +41,7 @@ import { LoadingState } from "@/components/common/RouteStates";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { useMe, type MeResponse } from "@/hooks/auth";
 import { useIndustryPresets } from "@/hooks/industryPresets";
-import { partnersApi, useMyBrands, usePartnersStores, useSaveBrand } from "@/hooks/partners";
+import { partnersApi, useMyBrands, usePartnersStores, useSaveBrand, useStorePins } from "@/hooks/partners";
 import { useModalConfirm } from "@/hooks/useModalConfirm";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { extractApiError } from "@/lib/apiError";
@@ -66,12 +65,12 @@ import {
   PREVIEW_TODAY,
   presetStart,
   admixMakeItems,
+  PREP_SHORT,
   makeItems,
-  averageFee,
   blankRequest,
-  estimateOf,
   estimateText,
   installDays,
+  STORES_PER_INSTALL_DAY,
   mdw,
   prepKeyOf,
   refOfStore,
@@ -92,15 +91,16 @@ import { cn } from "@/lib/utils";
 import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 
 import { PanelCard } from "../workspace/workspaceUi";
-import { useFavoriteStores } from "./favoriteStores";
 import { useBrandSelect } from "./advBrandSelect";
 import { advActions, useAdvReady, useAdvServerSync, useAdvState, useRememberSentRequest } from "./advStore";
-import { PreferredStorePicker } from "./PreferredStorePicker";
+import { GradeCostEstimate, gradeEstimateOf, type GradeSim } from "./GradeCostEstimate";
+import { PreferredStoreBrowser } from "./PreferredStoreBrowser";
 import { RequestConfirmModal, TightNote, WARN_BOX } from "./RequestConfirmModal";
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import {
   ADV_BRANDS_NEW_HREF,
   GradeMark,
+  StepNum,
   StoreThumb,
   advCollabHref,
   say,
@@ -109,10 +109,10 @@ import {
 /*
  * /partners/collabs/new (광고주) — 콜라보 의뢰서. ?edit=id 면 검토 중 · 보완 요청 의뢰를 고친다.
  * 왼쪽: 기본(캠페인명 · 진행 기간) → 콜라보 기본안(기본안마다 조건 · 준비 상태 · admix 제작 대행, + 추가 기획 글 · 파일)
- *       → 매장 모집 → 지정 희망 매장(관심 매장 화면에서 고른 매장 · 관심 매장 고르기) → 정리(남길 말은 여기서 적는다).
+ *       → 매장 모집 → 지정 희망 매장(아래 매장 목록에서 고른다, 매장 찾기에서 고정한 매장이 맨 위) → 정리(남길 말은 여기서 적는다).
  * 콜라보 유형(준비형 · 제작형)은 따로 고르지 않고 기본안 준비 상태에서 계산한다(하나라도 제작이면 제작형, 11-11).
  * 매장 운영(할 일 · 수량 · 혜택 · 직원 멘트)은 11-11부터 받지 않는다 — admix와 협의해 정한다.
- * 오른쪽: 준비 기간(11-16 "예상 일정"에서 이름 바꿈 — 진행 기간 · 확정 후 준비 기간 · 빠듯함 안내) · 예상 비용(지정 매장 금액 + 나머지 × 실제 매장 평균) · 진행 방식 · 보내기.
+ * 오른쪽: 준비 기간(11-16 "예상 일정"에서 이름 바꿈 — 진행 기간 · 확정 후 준비 기간 · 빠듯함 안내) · 매장 설치(매장 모집) · 고른 매장(지정 매장) · 진행 방식 · 보내기. 예상 비용은 매장 모집 본문(GradeCostEstimate, 등급 예시).
  * 보낸 의뢰는 이 탭(예시 상태)에만 남는다.
  */
 
@@ -361,8 +361,8 @@ const ERROR_FIELD = {
   contactPhone: "전화번호",
   contactRole: "직책 또는 소속팀",
   items: "콜라보 기본안",
-  stores: "목표 매장 수",
-  minStores: "최소 매장 수",
+  minStores: "최소 집행 매장 수",
+  stores: "최대 집행 매장 수",
 } as const;
 const ERROR_ORDER = Object.keys(ERROR_FIELD);
 const fieldOrder = (k: string) => {
@@ -415,6 +415,7 @@ function CountInput({
   invalid?: boolean;
   onChange: (n: number) => void;
 }) {
+  // 단위(곳)는 칸 오른쪽 바깥에.
   return (
     <NumberField
       aria-label={label}
@@ -424,19 +425,16 @@ function CountInput({
       step={1}
       isInvalid={invalid}
       onChange={(n) => onChange(Number.isFinite(n) ? Math.min(MAX_STORES, Math.max(0, Math.round(n))) : 0)}
-      className="self-start"
+      className="flex-row items-center gap-[6px] self-start"
     >
-      <NumberField.Group className="h-[44px] w-[120px] text-[14px] font-medium">
+      {/* 칸 나눔(grid)을 버튼 폭과 맞춘다 — HeroUI 기본 40px 칸이면 + 쪽만 넓어 보인다. */}
+      <NumberField.Group className="h-[36px] w-[108px] grid-cols-[34px_minmax(0,1fr)_34px] text-[14px] font-medium">
         <NumberField.DecrementButton className="w-[34px] [&_svg]:size-[13px]" />
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-[1px]">
-          <NumberField.Input
-            style={{ width: `${Math.max(String(value || "").length, 1)}ch` }}
-            className="h-full min-w-0 px-0 text-center text-[14px] font-medium [font-variant-numeric:normal]"
-          />
-          <span className="shrink-0 text-[13px] text-gray-500">곳</span>
-        </div>
-        <NumberField.IncrementButton className="w-[34px] [&_svg]:size-[13px]" />
+        <NumberField.Input className="h-full min-w-0 flex-1 px-0 text-center text-[14px] font-medium [font-variant-numeric:normal]" />
+        {/* +는 같은 크기면 −보다 커 보여 한 단계 작게. */}
+        <NumberField.IncrementButton className="w-[34px] [&_svg]:size-[11px]" />
       </NumberField.Group>
+      <span className="shrink-0 text-[13px] font-medium text-gray-700">곳</span>
     </NumberField>
   );
 }
@@ -477,15 +475,6 @@ export function Field({
         hint && <span className="text-[12px] break-keep text-gray-400">{hint}</span>
       )}
     </div>
-  );
-}
-
-/** 칸 · 단계 번호 네모. */
-function StepNum({ n }: { n: number }) {
-  return (
-    <span className="flex size-[24px] shrink-0 items-center justify-center rounded-[8px] bg-gray-900 text-[12px] font-bold text-gray-50">
-      {n}
-    </span>
   );
 }
 
@@ -743,6 +732,109 @@ const ITEM_ICON: Record<BaseItem, string> = {
   space: "/icons/stroke-store.svg",
 };
 
+/** 고른 매장 카드 — 준비 기간(회색 판)과 다르게 흰 판 · 그림자, 아래 합계 줄은 회색 띠. */
+const CART_CARD =
+  "gap-[10px] overflow-hidden p-0 border-gray-200 bg-surface shadow-[0_10px_28px_-14px_rgba(17,17,26,0.22)] backdrop-blur-none hover:border-gray-200 dark:border-gray-100 dark:hover:border-gray-100";
+
+/**
+ * 고른 매장 장바구니 — PC는 오른쪽 준비 기간 아래(지정 매장 단계), 좁은 화면은 매장 목록 위.
+ * 금액은 고른 진행 기간의 가안(collabFee.ts, 모든 매장 같은 금액) — 기간을 아직 안 골랐으면 하루 기준.
+ */
+function PreferredCart({
+  stores,
+  days,
+  onRemove,
+  inline = false,
+}: {
+  stores: StoreRef[];
+  days: number;
+  onRemove: (store: StoreRef) => void;
+  /** 좁은 화면 — 단계 칸 안에 넣는다(카드 대신 회색 판). */
+  inline?: boolean;
+}) {
+  // 매장마다 등급 하루 금액 × 진행 일수(기간 할인), 등급 없는 매장은 금액 협의.
+  const off = days ? feeOffFor(days) : 0;
+  const feeOf = (p: StoreRef) => (p.grade ? periodFee(gradeDayFee(p.grade), days) : null);
+  const negotiable = stores.filter((p) => !p.grade).length;
+  const sum = periodFee(stores.reduce((a, p) => a + (p.grade ? gradeDayFee(p.grade) : 0), 0), days);
+  const title = (
+    <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
+      <MaskIcon src="/icons/store.svg" className="size-[16px] text-gray-500" />
+      고른 매장
+      <span className="font-semibold text-gray-500">{stores.length}곳</span>
+    </h2>
+  );
+  const sumText = (
+    <span className="flex flex-col text-[12px] text-gray-600">
+      {days ? `${days}일 기준` : "하루 기준"} · {stores.length}곳
+      {off > 0 && <b className="font-bold text-primary-600 dark:text-primary-300">{off}% 할인 적용</b>}
+      {!days && <span className="text-[11px] font-medium text-gray-700">일정 선택 후 기간 금액</span>}
+    </span>
+  );
+  const rows = (
+    <ul className={inline ? "flex flex-col gap-[6px]" : "flex flex-col divide-y divide-gray-100"}>
+      {stores.map((p) => (
+        <li
+          key={p.id}
+          className={cn(
+            "flex items-center gap-[10px]",
+            inline ? "rounded-[14px] bg-surface py-[8px] pr-[4px] pl-[8px]" : "py-[10px] pr-[2px]",
+          )}
+        >
+          <StoreThumb store={p} className="size-[40px]" />
+          <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
+            <span className="flex min-w-0 items-center gap-[5px]">
+              <GradeMark grade={p.grade} showEmpty />
+              <b className="truncate text-[13px] font-semibold text-gray-900">{p.name}</b>
+            </span>
+            <span className="truncate text-[11px] text-gray-500">{p.area}</span>
+          </span>
+          {(() => {
+            const fee = feeOf(p);
+            return (
+              <span className={cn("shrink-0 text-[13px] font-bold", fee == null ? "text-gray-500" : "text-gray-900")}>
+                {fee == null ? "금액 협의" : wonText(fee)}
+              </span>
+            );
+          })()}
+          <CloseButton aria-label={`${p.name} 빼기`} onPress={() => onRemove(p)} />
+        </li>
+      ))}
+    </ul>
+  );
+  // 빈 칸 — 바탕 없이 점선 테두리.
+  const empty = (
+    <p className="rounded-[14px] border border-dashed border-gray-300 px-[12px] py-[16px] text-center text-[12px] break-keep text-gray-500">
+      아직 고른 매장 없음
+    </p>
+  );
+  if (inline)
+    return (
+      <div className="flex flex-col gap-[10px] rounded-[18px] bg-gray-100/70 p-[14px]">
+        {title}
+        {rows}
+        <div className="flex items-end justify-between gap-[8px] border-t border-gray-200 pt-[10px]">
+          {sumText}
+          <strong className="text-[20px] leading-none font-extrabold text-gray-900">{estimateText(sum, negotiable)}</strong>
+        </div>
+      </div>
+    );
+  return (
+    <PanelCard className={CART_CARD}>
+      <div className="flex flex-col gap-[6px] px-[20px] pt-[18px] pb-[4px]">
+        {title}
+        {stores.length ? <ScrollShadow className="max-h-[320px] overflow-y-auto">{rows}</ScrollShadow> : <div className="pt-[4px] pb-[14px]">{empty}</div>}
+      </div>
+      {stores.length > 0 && (
+        <div className="flex items-end justify-between gap-[8px] bg-gray-50 px-[20px] py-[14px] dark:bg-gray-100">
+          {sumText}
+          <strong className="text-[20px] leading-none font-extrabold text-gray-900">{estimateText(sum, negotiable)}</strong>
+        </div>
+      )}
+    </PanelCard>
+  );
+}
+
 /** 기본안 고르기 칸 하나 — 아이콘 · 이름 · 예시(휴대폰은 칸이 좁아 아이콘을 이름 위로). 아이콘은 고르기 전엔 회색, 고르면 보라 바탕 + 흰 아이콘. 고르면 옅은 보라 바탕 + 보라 테두리 · 체크(테두리는 ring — 새 UI 카드 유리 규칙이 border 를 지우지 않게). */
 function ItemTile({ item, on, onChange }: { item: BaseItem; on: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -751,14 +843,15 @@ function ItemTile({ item, on, onChange }: { item: BaseItem; on: boolean; onChang
       <Checkbox.Content
         className={cn(
           "relative flex h-full w-full cursor-pointer items-start gap-[10px] rounded-[16px] px-[12px] py-[12px] transition-[box-shadow,background-color] ring-inset max-sm:flex-col max-sm:gap-[8px]",
-          on ? "bg-primary-50 ring-[1.5px] ring-primary-400 dark:bg-primary-500/15" : "bg-surface ring-1 ring-gray-200 hover:ring-gray-300",
+          // 테두리 없이 고르기 전 연한 회색 · 고르면 옅은 보라(일정 추천 칸과 같은 모양).
+          on ? "bg-primary-100/70 dark:bg-primary-500/20" : "bg-gray-100 hover:bg-gray-200/70",
         )}
       >
         <span
           aria-hidden
           className={cn(
             "flex size-[34px] shrink-0 items-center justify-center rounded-[11px] transition-colors",
-            on ? "bg-primary-500 text-white" : "bg-gray-100 text-gray-400",
+            on ? "bg-primary-500 text-white" : "bg-surface text-gray-400",
           )}
         >
           <MaskIcon src={ITEM_ICON[item]} className="size-[18px]" />
@@ -779,16 +872,14 @@ function ItemTile({ item, on, onChange }: { item: BaseItem; on: boolean; onChang
 }
 
 /** 준비 상태 짧은 이름 · 색 점 — 고른 기본안 줄의 탭. */
-const PREP_SHORT: Record<PrepKey, string> = { ready: "준비 완료", made: "직접 제작", admix: "admix 제작" };
 const PREP_DOT: Record<PrepKey, string> = { ready: "bg-emerald-500", made: "bg-amber-400", admix: "bg-primary-500" };
 /**
  * 준비 상태 칸 아이콘 — 고른 칸만 색(어드민 제작 가능 확인 칸과 같은 방식).
- * svg 는 새 UI 아이콘 — 둘 다 그려 두고 ui-next.css([data-prep-icon])가 하나만 보인다.
  */
-const PREP_ICON: Record<PrepKey, { Icon: LucideIcon; svg: string; on: string }> = {
-  ready: { Icon: CircleCheck, svg: "/icons/stroke-square-check.svg", on: "group-data-[selected=true]:text-emerald-500" },
-  made: { Icon: Hammer, svg: "/icons/hammer.svg", on: "group-data-[selected=true]:text-amber-500" },
-  admix: { Icon: Palette, svg: "/icons/palette.svg", on: "group-data-[selected=true]:text-primary-500" },
+const PREP_ICON: Record<PrepKey, { svg: string; on: string }> = {
+  ready: { svg: "/icons/stroke-square-check.svg", on: "group-data-[selected=true]:text-emerald-500" },
+  made: { svg: "/icons/hammer.svg", on: "group-data-[selected=true]:text-amber-500" },
+  admix: { svg: "/icons/palette.svg", on: "group-data-[selected=true]:text-primary-500" },
 };
 
 /**
@@ -810,17 +901,7 @@ function PrepSegment({ label, value, onChange }: { label: string; value: PrepKey
             <Radio.Control className="hidden">
               <Radio.Indicator />
             </Radio.Control>
-            {(() => {
-              const { Icon, svg, on } = PREP_ICON[k];
-              return (
-                <>
-                  <Icon aria-hidden data-prep-icon="classic" strokeWidth={2.2} className={cn("size-[14px] shrink-0 text-gray-400", on)} />
-                  <span data-prep-icon="next" className="hidden shrink-0">
-                    <MaskIcon src={svg} className={cn("block size-[15px] text-gray-400", on)} />
-                  </span>
-                </>
-              );
-            })()}
+            <MaskIcon src={PREP_ICON[k].svg} className={cn("block size-[15px] text-gray-400", PREP_ICON[k].on)} />
             <Label className="cursor-pointer text-[13px] font-medium whitespace-nowrap text-muted group-data-[hovered=true]:text-gray-700 group-data-[selected=true]:font-semibold group-data-[selected=true]:text-segment-foreground">
               {PREP_SHORT[k]}
             </Label>
@@ -949,32 +1030,6 @@ function ItemRow({
   );
 }
 
-/**
- * "관심 매장 고르기" — 보라색(secondary) 말고(11-12 사용자) 흰 바탕 회색 테두리 + 관심 매장 메뉴와 같은 하트.
- * 하트는 연한 빨강(11-16 사용자 "아이콘에 연한 빨강으로 해서 색깔을 넣어줘").
- */
-function PickFavoritesButton({
-  onPress,
-  className,
-  label = "관심 매장 고르기",
-}: {
-  onPress: () => void;
-  className?: string;
-  label?: string;
-}) {
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      onPress={onPress}
-      className={cn("shrink-0 gap-[6px] border-gray-200 bg-white font-semibold text-gray-800 dark:bg-surface", className)}
-    >
-      <MaskIcon src="/icons/heart.svg" className="size-[14px] text-red-400" />
-      {label}
-    </Button>
-  );
-}
-
 export const INPUT = "h-[44px] rounded-[19px]";
 
 /**
@@ -1079,14 +1134,12 @@ const ASIDE_BOTTOM = 16;
 /** 진행 기간 최소 일수(11-11 사용자) — 이보다 짧은 기간은 고를 수 없다. */
 const MIN_PERIOD_DAYS = 3;
 
-/** 매장 목록 · 관심 매장 — 광고주는 매장 찾기 · 관심 매장 API, 어드민은 어드민 매장 목록(관심 매장 대신 모든 공개 매장). */
+/** 매장 목록 · 고정한 매장 — 광고주는 매장 찾기 · 매장 고정 API, 어드민은 어드민 매장 목록(고정 없이 모든 공개 매장). */
 export interface RequestFormSources {
   stores: Parameters<typeof refOfStore>[0][];
   storesLoading: boolean;
-  /** "관심 매장 고르기"에 보일 매장(StoreRef.id). */
-  favoriteIds: Set<string>;
-  favoritesLoading: boolean;
-  refetchFavorites: () => void;
+  /** 매장 찾기에서 고정한 매장(매체 ID, 최근에 고정한 순) — 지정 매장 목록 맨 위에. 어드민은 없음. */
+  pinnedIds?: string[];
   /** 계정 담당자(068) — "계정 담당자와 같아요". */
   me: MeResponse | undefined;
 }
@@ -1100,7 +1153,7 @@ export type AdminRequestFields = Omit<CollabRequestPayload, "brand_id" | "memo" 
 /**
  * 어드민 의뢰서 작성(103, 2026-11-27 사용자: "광고주의 새 콜라보 의뢰 화면과 동일한 UI로") — 이 화면을 그대로 쓰고 아래만 바꾼다.
  * 브랜드 칸 자리에 광고주 고르기(advertiser), 담당자 · 브랜드는 모두 선택(같은 날 "다 필수 입력 말고, 선택 입력으로"),
- * "admix에 남길 말"은 없고, 관심 매장 대신 모든 공개 매장에서 고르고, 확인 창은 짧게, 보내기는 onSend.
+ * "admix에 남길 말"은 없고, 고정 순서 없이 모든 공개 매장에서 고르고, 확인 창은 짧게, 보내기는 onSend.
  */
 export interface AdminRequestMode {
   /** 브랜드 칸 자리 — 광고주 구분 · 광고주 회원(또는 회사 이름) · 브랜드. 값은 어드민 화면이 들고 있다. */
@@ -1207,8 +1260,6 @@ export function RequestForm({
   };
   // 일정 추천(맨 위 달력 카드) — 추천을 고르면 그 일정으로 기간 · 모집 코스를 채운다. 달력에서 고르거나 코스를 바꾸면 직접 선택.
   const [mode, setMode] = useState<ScheduleMode>("direct");
-  /** 모집 코스를 매장 모집 단계에서 직접 골랐는지 — 일정 추천 · 달력이 코스를 바꾼 건 단계 체크로 치지 않는다. */
-  const [courseTouched, setCourseTouched] = useState(false);
   /** 전부 admix 제작 맡기기 스위치 — 켜 두면 지금 · 앞으로 고르는 기본안이 모두 admix 제작. admix 제작 포함 일정이면 늘 켜진 것으로 본다. */
   const [allAdmixOn, setAllAdmixOn] = useState(() => d.items.length > 0 && d.items.every((i) => !!d.itemPrep?.[i]?.byAdmix));
   const autoAdmix = allAdmixOn || mode === "make";
@@ -1216,6 +1267,8 @@ export function RequestForm({
   const [planOpen, setPlanOpen] = useState(() => !!(d.extraPlan || d.extraPlanFile));
   // 진행 일수 — 기간을 골랐으면 그 일수를 보이고, 고치면 끝날을 옮긴다. 기간이 없을 땐 추천에 쓸 값(처음 14일).
   const [days, setDays] = useState(DEFAULT_PERIOD_DAYS);
+  // 매장 모집 단계 예상 비용의 나머지 매장 등급(랜덤 · 전부 · 직접 고른 칸) — 처음엔 비어 있고, 단계를 오가도 그대로.
+  const [gradeSim, setGradeSim] = useState<GradeSim>({});
   // 기본안 세부 구성 · 직접 입력 · 세부 설명 — 칸 값은 여기, 서버로 보낼 글은 d.itemNotes(noteOf)에 같이 적는다.
   const [details, setDetails] = useState<Partial<Record<BaseItem, ItemDetail>>>({});
   const detailFor = (i: BaseItem) => details[i] ?? detailOf(i, d.itemNotes[i] ?? "");
@@ -1226,13 +1279,10 @@ export function RequestForm({
     setErrors((e) => ({ ...e, [`note-${i}`]: undefined }));
   };
 
-  const real = sources.stores.map(refOfStore);
-  const avg = averageFee(real);
   // 목표 매장 수를 비웠으면 계산은 기본값(10곳, 지정 매장이 더 많으면 그 수)으로 — 보낼 때도 이 값으로 채운다.
   const target = d.targetStores || Math.max(DEFAULT_TARGET, d.preferred.length);
   // 일정 계산용 — 목표를 비웠으면 설치 1일부터(scheduleStoresOf).
   const dd: AdvCollab = { ...d, targetStores: scheduleStoresOf(d) };
-  const est = estimateOf(d.preferred, target, avg);
   // 진행 기간을 아직 안 골랐으면 계산만 기본 기간(45일 뒤부터 14일)으로 하고, 예상 일정 · 경고는 보이지 않는다.
   const hasPeriod = !!(d.startDate && d.endDate);
   const plan = requestPlanPreviewOf(hasPeriod ? dd : { ...dd, startDate: addDays(PREVIEW_TODAY, 45), endDate: addDays(PREVIEW_TODAY, 58) });
@@ -1246,11 +1296,6 @@ export function RequestForm({
   const tightStart = hasPeriod && plan.tight ? mdw(plan.makeReady) : null;
   // admix 제작 대행인데 준비 영업일이 14일 이하 — 같은 안내 끝에 "의뢰를 보고 함께 협의해요"(11-16 사용자).
   const admixTalk = !!tightStart && plan.admixTalk;
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const openPicker = () => {
-    sources.refetchFavorites();
-    setPickerOpen(true);
-  };
 
   // 콜라보 담당자 — 같아요를 켜면 채우고, 모든 칸은 고칠 수 있다. 채워 준 칸을 고치면 같아요가 풀린다(11-11 사용자).
   const me = sources.me;
@@ -1332,6 +1377,15 @@ export function RequestForm({
   const laterHint = d.course === "standard" ? "늦추거나 7일 모집 코스를 골라 주시기 바랍니다" : "늦춰 주시기 바랍니다";
   // 진행 기간 일수 — 날짜가 없거나 거꾸로면 0(날짜 칸 옆에 "-").
   const len = d.startDate && d.endDate && d.endDate >= d.startDate ? periodDays(d.startDate, d.endDate) : 0;
+  // 예상 비용 — 지정 매장 등급 + 나머지 등급 예시(매장 모집 단계에서 보인 값), 확인 창 · 보내는 값도 같은 계산.
+  const est = gradeEstimateOf(d.preferred, target, gradeSim, len);
+  const estimateFor = (x: AdvCollab) =>
+    gradeEstimateOf(x.preferred, x.targetStores, gradeSim, x.startDate && x.endDate ? periodDays(x.startDate, x.endDate) : 0);
+  // 지정 희망 매장에서 빼기 — 장바구니 X · 매장 목록 체크 해제가 같이 쓴다.
+  const removePreferred = (store: StoreRef) => {
+    set("preferred", d.preferred.filter((x) => x.id !== store.id));
+    if (!editing && !admin) advActions.removeFromCart(store.id);
+  };
 
   // 고를 수 있는 첫날 — 7일 코스 · 지금 목표 매장 수의 설치 일수로(목표를 늘리면 하루씩 늦어질 수 있다).
   const earliestStart = earliestRequestStart(PREVIEW_TODAY, dd.targetStores);
@@ -1525,7 +1579,7 @@ export function RequestForm({
           e[`make-${i}`] = "제작이 어려운 이유를 적어 주시기 바랍니다.";
       }
       if (!hasPeriod) e.start = "진행 기간을 골라 주시기 바랍니다.";
-      if (!d.targetStores) e.stores = "목표 매장 수를 적어 주시기 바랍니다.";
+      if (!d.targetStores) e.stores = "최대 집행 매장 수를 적어 주시기 바랍니다.";
     }
     if (hasPeriod) {
       if (d.startDate <= PREVIEW_TODAY) e.start = "시작일은 오늘 뒤로 골라 주시기 바랍니다.";
@@ -1533,7 +1587,8 @@ export function RequestForm({
       if (d.endDate < d.startDate) e.end = "종료일은 시작일과 같거나 뒤여야 합니다.";
       else if (periodDays(d.startDate, d.endDate) < MIN_PERIOD_DAYS) e.end = `진행 기간은 최소 ${MIN_PERIOD_DAYS}일입니다.`;
     }
-    if (d.minStores && d.targetStores && d.minStores > d.targetStores) e.minStores = "최소 매장 수는 목표와 같거나 적어야 합니다.";
+    if (d.minStores && d.targetStores && d.minStores > d.targetStores)
+      e.minStores = "최소 집행 매장 수는 최대 집행 매장 수와 같거나 적어야 합니다.";
     else if (d.preferred.length > target) e.stores = `지정 희망 매장(${d.preferred.length}곳)보다 목표가 적습니다.`;
     setErrors(e);
     return e;
@@ -1595,7 +1650,7 @@ export function RequestForm({
     // 일정은 화면과 같게 — 목표를 비워 기본값으로 채웠으면 설치는 비운 때처럼 센다.
     const pl = requestPlanPreviewOf({ ...next, targetStores: scheduleStoresOf({ ...next, targetStores: d.targetStores }) });
     const ps = pl.s;
-    const pe = estimateOf(next.preferred, next.targetStores, avg);
+    const pe = estimateFor(next);
     return {
     brand_id: brandId,
     title: next.title,
@@ -1647,6 +1702,7 @@ export function RequestForm({
       say("브랜드를 다시 골라 주시기 바랍니다.");
       return;
     }
+    const ex = estimateFor(x);
     const next: AdvCollab = {
       ...x,
       brand: x.brand.trim(),
@@ -1658,7 +1714,9 @@ export function RequestForm({
       extraPlan: x.extraPlan?.trim() || undefined,
       itemPrep: Object.fromEntries(x.items.map((i) => [i, x.itemPrep?.[i]]).filter(([, v]) => v)),
       itemNotes: Object.fromEntries(Object.entries(x.itemNotes).filter(([k, v]) => x.items.includes(k as BaseItem) && v?.trim())),
-      estimateAvg: avg,
+      estimateAvg: ex.avg,
+      estimateTotal: ex.total,
+      estimateNegotiable: ex.negotiable,
     };
     if (admin) {
       setSending(true);
@@ -1798,21 +1856,19 @@ export function RequestForm({
           className="ml-auto flex-row items-center gap-[8px]"
         >
           <Label className="text-[13px] font-semibold text-gray-700">진행 일수</Label>
-          <NumberField.Group style={{ borderRadius: 12 }} className="h-[34px] w-[112px] text-[13px] font-medium">
+          {/* 칸 나눔(grid)을 버튼 폭과 맞춘다 — HeroUI 기본 40px 칸이면 + 쪽만 넓어 보인다. */}
+          <NumberField.Group style={{ borderRadius: 12 }} className="h-[34px] w-[100px] grid-cols-[30px_minmax(0,1fr)_30px] text-[13px] font-medium">
             <NumberField.DecrementButton className="w-[30px] [&_svg]:size-[13px]" />
-            <div className="flex min-w-0 flex-1 items-center justify-center gap-[1px]">
-              <NumberField.Input
-                style={{ width: `${String(len || days).length}ch` }}
-                className="h-full min-w-0 px-0 text-center text-[13px] font-medium [font-variant-numeric:normal]"
-              />
-              <span className="shrink-0 text-gray-700">일</span>
-            </div>
-            <NumberField.IncrementButton className="w-[30px] [&_svg]:size-[13px]" />
+            <NumberField.Input className="h-full min-w-0 flex-1 px-0 text-center text-[13px] font-medium [font-variant-numeric:normal]" />
+            {/* +는 같은 크기면 −보다 커 보여 한 단계 작게. */}
+            <NumberField.IncrementButton className="w-[30px] [&_svg]:size-[11px]" />
           </NumberField.Group>
+          {/* 단위(일)는 칸 오른쪽 바깥에. */}
+          <span className="-ml-[2px] shrink-0 text-[13px] font-medium text-gray-700">일</span>
         </NumberField>
       </div>
-      {/* 일정 추천 — 네 칸(휴대폰 · 좁으면 2×2): 이름 · 시작일(굵게) · 모집 코스. 안 고른 칸도 누르는 칸인 걸 알게 옅은 회색 테두리,
-          고른 칸은 보라 네모(기본안 칸과 같은 모양). data-schedule-presets 는 새 UI 카드 유리 규칙 제외용. */}
+      {/* 일정 추천 — 네 칸(휴대폰 · 좁으면 2×2): 이름 · 시작일(굵게) · 모집 코스. 안 고른 칸은 테두리 없이 아주 연한 회색,
+          고른 칸은 옅은 보라. data-schedule-presets 는 새 UI 카드 유리 규칙 제외용. */}
       <div className="flex flex-col gap-[6px]">
         {/* 추천에 없는 일정도 협의할 수 있다는 안내 — 이름 줄 오른쪽에 작게(높이를 늘리지 않게). */}
         <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
@@ -1842,10 +1898,10 @@ export function RequestForm({
                   <Radio.Content
                     className={cn(
                       "flex h-full w-full cursor-pointer flex-col items-start gap-[1px] rounded-[14px] px-[12px] pt-[8px] pb-[9px] transition-[background-color,box-shadow] ring-inset",
-                      // 올렸을 때 테두리가 바뀌는 건 안 고른 칸만 — 고른 칸은 그대로.
+                      // 테두리 없이 — 고르기 전 아주 연한 회색, 고르면 옅은 보라.
                       mode === m
-                        ? "bg-primary-50 ring-[1.5px] ring-primary-400 dark:bg-primary-500/15"
-                        : "bg-surface ring-1 ring-gray-200 group-data-[focus-visible=true]:bg-gray-50 data-[hovered=true]:bg-gray-50 data-[hovered=true]:ring-gray-300",
+                        ? "bg-primary-100/70 dark:bg-primary-500/20"
+                        : "bg-gray-50 group-data-[focus-visible=true]:bg-gray-100 data-[hovered=true]:bg-gray-100",
                     )}
                   >
                     <Radio.Control className="hidden">
@@ -1928,34 +1984,31 @@ export function RequestForm({
       {tightStart && <TightNote start={tightStart} admixTalk={admixTalk} />}
     </PanelCard>
   );
-  const costCard = (
-    <PanelCard className="gap-[10px] p-[18px] sm:p-[20px] border-gray-200 bg-gray-100/50 backdrop-blur-none hover:border-gray-200 dark:border-gray-100 dark:bg-gray-100 dark:hover:border-gray-100">
-      <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
-        <MaskIcon src="/icons/receipt.svg" className="size-[16px] text-gray-500" />
-        예상 비용
-      </h2>
-      <strong className="text-[26px] leading-none font-extrabold text-gray-900">{estimateText(est.total, est.negotiable)}</strong>
-      <dl className="flex flex-col gap-[4px] text-[12px] text-gray-600">
-        <div className="flex justify-between gap-[8px]">
-          <dt>지정 매장 {d.preferred.length}곳</dt>
-          <dd>{d.preferred.length ? estimateText(est.preferred, est.negotiable) : "-"}</dd>
-        </div>
-        <div className="flex justify-between gap-[8px]">
-          <dt>
-            나머지 {est.rest}곳 × 평균 {wonText(est.avg)}
-          </dt>
-          <dd>{wonText(est.rest * est.avg)}</dd>
-        </div>
-        {admixMakeItems(d).length > 0 && (
-          <div className="flex justify-between gap-[8px]">
-            <dt>제작 대행</dt>
-            <dd className="font-semibold text-gray-700">추가 비용(별도 견적)</dd>
+  /** 매장 설치 안내 — 매장 모집 단계에서만, 최대(목표) 매장 수로 설치 일수를 센다. 모양은 고른 매장 카드와 같게(흰 판 · 아래 회색 띠). */
+  const installCard = (
+    <PanelCard className={CART_CARD}>
+      <div className="flex flex-col gap-[4px] px-[20px] pt-[18px] pb-[6px]">
+        <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
+          <MaskIcon src="/icons/brush.svg" className="size-[16px] text-gray-500" />
+          매장 설치
+        </h2>
+        <dl className="flex flex-col divide-y divide-gray-100 text-[12px] text-gray-600">
+          <div className="flex justify-between gap-[8px] py-[9px]">
+            <dt>설치 기준</dt>
+            <dd className="font-medium text-gray-800">{STORES_PER_INSTALL_DAY}곳당 1일</dd>
           </div>
-        )}
-      </dl>
-      <p className="text-[12px] leading-[1.55] break-keep text-gray-500">
-        평균은 admix 콜라보 매장의 1건 금액입니다. 최종 비용은 확정 매장 금액 합계로 정해지고, 공간 임대료는 따로 없습니다.
-      </p>
+          <div className="flex justify-between gap-[8px] py-[9px]">
+            <dt>admix가 하는 일</dt>
+            <dd className="font-medium text-gray-800">매장 직접 방문 · 물품 설치</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="flex items-center justify-between gap-[8px] bg-gray-50 px-[20px] py-[14px] dark:bg-gray-100">
+        <span className="text-[12px] text-gray-600">설치 일정</span>
+        <strong aria-live="polite" className="text-[14px] font-bold text-gray-900">
+          콜라보 시작 전 {installDays(dd.targetStores)}일
+        </strong>
+      </div>
     </PanelCard>
   );
   /** 보낸 뒤 진행 방식 — 오른쪽 칸(관리자 작성) · 정리 단계가 같이 쓴다. */
@@ -1982,12 +2035,12 @@ export function RequestForm({
   );
 
   // 단계 줄 표시 — 적은 게 있는 단계는 초록 체크, 보내기 검사에 걸린 칸이 있는 단계는 빨간 번호.
-  // 매장 모집은 매장 수를 적었거나 이 단계에서 코스를 직접 골랐을 때만 체크(코스는 처음부터 골라져 있고, 일정 추천도 코스를 바꾼다).
+  // 매장 모집은 필수 칸인 목표(최대 집행) 매장 수를 적었을 때만 체크 — 코스 · 최소 매장 수만 고른 건 치지 않는다.
   const entered: Record<StepKey, boolean> = {
     schedule: hasPeriod,
     basic: !!(d.title.trim() || d.summary.trim()) || anyContact(contact),
     items: d.items.length > 0 || !!d.extraPlan?.trim() || !!d.extraPlanFile,
-    recruit: d.targetStores > 0 || d.minStores > 0 || courseTouched,
+    recruit: d.targetStores > 0,
     stores: d.preferred.length > 0,
     summary: false,
   };
@@ -2098,7 +2151,8 @@ export function RequestForm({
       {step > 0 && (
         <Button variant="ghost" onPress={() => goStep(step - 1)} className="group/prev h-[40px] gap-[6px] rounded-[17px] px-[14px] text-[15px] font-semibold text-gray-600">
           <ChevronLeft className="size-[16px] transition-transform duration-200 group-hover/prev:-translate-x-[3px]" />
-          이전
+          {/* 다음 단추처럼 이전 단계 이름을 적는다. */}
+          {STEP_LABEL[steps[step - 1]]}
         </Button>
       )}
       {step < lastStep ? (
@@ -2109,8 +2163,8 @@ export function RequestForm({
           className="group/next ml-auto h-[40px] gap-[6px] rounded-[17px] px-[14px] text-[15px] font-bold text-gray-900"
         >
           {STEP_LABEL[steps[step + 1]]}
-          {/* 새 UI는 화살표에 동그란 바탕 — ui-next.css [data-step-next-arrow]. 마우스를 올리면 화살표가 오른쪽으로 살짝. */}
-          <span data-step-next-arrow className="flex items-center justify-center">
+          {/* 화살표엔 동그란 바탕. 마우스를 올리면 화살표가 오른쪽으로 살짝. */}
+          <span className="flex size-[26px] items-center justify-center rounded-full bg-(--color-default) transition-colors in-data-[hovered=true]:bg-(--color-default-hover)">
             <ArrowRight className="size-[16px] transition-transform duration-200 group-hover/next:translate-x-[3px]" />
           </span>
         </Button>
@@ -2125,7 +2179,7 @@ export function RequestForm({
 
   // 정리 단계 — 단계마다 적은 값(비운 칸은 회색 "비워 둠", 선택 칸은 "없음")과 그 단계로 가는 수정.
   const blank = (t = "비워 둠") => <span className="text-gray-400">{t}</span>;
-  const contactText = [contact.name.trim(), contact.phone && formatPhoneInput(contact.phone), contact.role.trim()].filter(Boolean).join(" · ");
+  const contactText = [contact.name.trim(), contact.phone && formatPhoneInput(contact.phone), contact.role.trim()].filter(Boolean).join(" / ");
   const extraPlanText = d.extraPlan?.trim();
   const summary: [StepKey, [string, ReactNode][]][] = [
     [
@@ -2149,8 +2203,8 @@ export function RequestForm({
             blank()
           ),
         ],
-        // 정리 단계엔 오른쪽 준비 기간 칸 대신 여기에.
-        ...(hasPeriod ? [["준비 기간", `확정 후 영업일 ${Math.max(0, plan.prep)}일`] as [string, ReactNode]] : []),
+        // 정리 단계엔 오른쪽 준비 기간 칸 대신 여기에 — 진행 기간을 비웠으면 회색 안내.
+        ["준비 기간", hasPeriod ? `확정 후 영업일 ${Math.max(0, plan.prep)}일` : blank("진행 기간에 따라 결정")],
       ],
     ],
     [
@@ -2191,6 +2245,17 @@ export function RequestForm({
             blank()
           ),
         ],
+        // admix 제작을 고르면 제작비가 따로 든다는 줄 — 보내기 전에 한 번 더 보이게.
+        ...(admixMakeItems(d).length
+          ? [
+              [
+                "제작비",
+                <span key="make" className="font-semibold text-gray-900">
+                  admix 제작 {admixMakeItems(d).length}개 · 콜라보 비용과 별도 발생
+                </span>,
+              ] as [string, ReactNode],
+            ]
+          : []),
         [
           "추가 기획",
           extraPlanText || d.extraPlanFile ? (
@@ -2208,8 +2273,8 @@ export function RequestForm({
       "recruit",
       [
         ["모집 코스", `${COURSE[d.course].label} 모집 코스`],
-        ["목표 매장 수", d.targetStores ? `${d.targetStores}곳` : blank()],
-        ["최소 매장 수", d.minStores ? `${d.minStores}곳` : blank()],
+        ["최소 집행 매장 수", d.minStores ? `${d.minStores}곳` : blank()],
+        ["최대 집행 매장 수", d.targetStores ? `${d.targetStores}곳` : blank()],
       ],
     ],
     ["stores", [["지정 희망 매장", d.preferred.length ? d.preferred.map((p) => p.name).join(", ") : blank("없음")]]],
@@ -2233,41 +2298,42 @@ export function RequestForm({
         </span>
       }
     >
-      {/* 단계마다 작은 칸, 넓으면 두 줄씩 — 한 화면에 다 들어가게. */}
-      <ul className="grid gap-[8px] md:grid-cols-2">
+      {/* 단계마다 한 줄 — 넓으면 단계 이름 | 내용 | 수정, 좁으면 이름 · 수정 아래로 내용. 위에서 아래로 읽는다. */}
+      <ol className="flex flex-col divide-y divide-gray-200 border-y border-gray-200">
         {summary
           .filter(([key]) => steps.includes(key))
           .map(([key, rows]) => (
-          <li key={key} className="flex flex-col gap-[8px] rounded-[16px] px-[14px] py-[12px] ring-1 ring-gray-200 ring-inset sm:px-[16px]">
-            <div className="flex items-center gap-[8px]">
-              <b className="text-[14px] font-bold text-gray-900">
+            <li
+              key={key}
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-[16px] gap-y-[6px] py-[12px] sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-start"
+            >
+              <b className="col-start-1 row-start-1 text-[14px] leading-[20px] font-bold text-gray-900">
                 {no(key)}. {STEP_LABEL[key]}
               </b>
+              <dl className="col-span-2 row-start-2 grid grid-cols-[116px_minmax(0,1fr)] gap-x-[10px] gap-y-[4px] text-[13px] leading-[20px] sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                {rows.map(([k, v]) => (
+                  <Fragment key={k}>
+                    <dt className="text-gray-500">{k}</dt>
+                    <dd className="min-w-0 break-keep text-gray-900">{v}</dd>
+                  </Fragment>
+                ))}
+              </dl>
               {/* 그 단계로 되돌아간다는 뜻으로 글자 앞에 왼쪽 화살표. */}
               <Button
                 size="sm"
                 variant="ghost"
                 onPress={() => goStep(steps.indexOf(key))}
-                className="ml-auto h-[28px] min-w-0 gap-[3px] rounded-[10px] px-[8px] text-[12px] font-semibold text-gray-500"
+                className="col-start-2 row-start-1 -my-[4px] h-[28px] min-w-0 gap-[3px] rounded-[10px] px-[8px] text-[12px] font-semibold text-gray-500 sm:col-start-3"
               >
                 <ArrowLeft aria-hidden className="size-[13px]" />
                 수정
               </Button>
-            </div>
-            <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-[10px] gap-y-[6px] text-[13px] leading-[1.5]">
-              {rows.map(([k, v]) => (
-                <Fragment key={k}>
-                  <dt className="text-gray-500">{k}</dt>
-                  <dd className="min-w-0 break-keep text-gray-900">{v}</dd>
-                </Fragment>
-              ))}
-            </dl>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+      </ol>
       {/* admix에 남길 말 — 따로 단계 없이 정리를 보고 마지막에 적는다(선택). 관리자 의뢰서엔 없다. */}
       {!admin && (
-        <Field label="admix에 남길 말 (선택)">
+        <Field label="admix에 남길 말 (선택)" className="mt-[12px]">
           <TextArea
             aria-label="admix에 남길 말"
             rows={2}
@@ -2279,22 +2345,18 @@ export function RequestForm({
           />
         </Field>
       )}
-      {/* 좁은 화면은 오른쪽 요약 칸이 없어서 예상 비용 · 준비 기간을 여기에. */}
-      <div className="flex flex-col gap-[8px] rounded-[16px] bg-gray-50 px-[14px] py-[12px] lg:hidden">
-        <p className="flex items-baseline justify-between gap-[8px]">
-          <span className="text-[13px] font-semibold text-gray-700">예상 비용</span>
-          <strong className="text-[18px] leading-none font-extrabold text-gray-900">{estimateText(est.total, est.negotiable)}</strong>
-        </p>
-        {hasPeriod && (
+      {/* 좁은 화면은 오른쪽 요약 칸이 없어서 준비 기간을 여기에(예상 비용은 매장 모집 단계에서만). */}
+      {hasPeriod && (
+        <div className="flex flex-col gap-[8px] rounded-[16px] bg-gray-50 px-[14px] py-[12px] lg:hidden">
           <p className="flex items-baseline justify-between gap-[8px]">
             <span className="text-[13px] font-semibold text-gray-700">
               확정 후 준비 기간 <span className="text-[12px] font-medium text-gray-600">(영업일)</span>
             </span>
             <strong className="text-[15px] leading-none font-bold text-gray-900">{Math.max(0, plan.prep)}일</strong>
           </p>
-        )}
-      </div>
-      {/* PC는 오른쪽 칸(예상 비용 아래)에 — 정리 칸만 본문에 남겨 스크롤 없이 보이게. */}
+        </div>
+      )}
+      {/* PC는 오른쪽 칸에 — 정리 칸만 본문에 남겨 스크롤 없이 보이게. */}
       <div className="flex flex-col gap-[12px] rounded-[16px] bg-gray-50 px-[14px] py-[14px] lg:hidden">
         <h3 className="text-[14px] font-bold text-gray-900">{admin ? "올린 뒤에는 이렇게 진행됩니다" : "보낸 뒤에는 이렇게 진행됩니다"}</h3>
         {flowBody}
@@ -2627,6 +2689,12 @@ export function RequestForm({
                       />
                     ))}
                   </ul>
+                  {/* admix 제작을 하나라도 고르면 제작비 안내 — 콜라보 비용(매장 금액)과 따로 든다. */}
+                  {!admin && admixMakeItems(d).length > 0 && (
+                    <p className="text-[13px] leading-[1.5] font-medium break-keep text-gray-700">
+                      admix 제작은 콜라보 비용과 별도로 제작비가 발생합니다. 견적은 기획안에서 안내합니다.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="rounded-[16px] border border-dashed border-gray-200 px-[14px] py-[14px] text-center text-[13px] break-keep text-gray-400">
@@ -2714,8 +2782,7 @@ export function RequestForm({
           {pane(
             "recruit",
             <Section step={no("recruit")} title="매장 모집">
-              {/* data-recruit-fields — 새 UI는 이 칸들의 입력칸 높이를 줄인다(ui-next.css). */}
-              <div data-recruit-fields className="grid gap-[14px] sm:grid-cols-2">
+              <div className="grid gap-[14px] sm:grid-cols-2">
                 {/* 고른 시작일이 14일 코스로는 모자라면 14일을 막고 7일만(11-16 사용자). */}
                 <Field
                   label="모집 코스"
@@ -2728,20 +2795,19 @@ export function RequestForm({
                     // 코스를 직접 바꾸면 일정 추천은 직접 선택으로(기간은 그대로).
                     onChange={(v) => {
                       set("course", v as Course, "start");
-                      setCourseTouched(true);
                       setMode("direct");
                     }}
                     className="grid gap-[8px] sm:grid-cols-2"
                   >
                     {(["standard", "rush"] as const).map((k) => (
                       <Radio key={k} value={k} isDisabled={k === "standard" && !standardOk} className="group mt-0 w-full data-[disabled=true]:opacity-50">
-                        {/* 고르기 모양은 일정 추천과 같게 — 동그라미 없이 안 고른 칸은 옅은 회색 테두리, 고른 칸은 옅은 보라 바탕 + 보라 테두리(ring). */}
+                        {/* 고르기 모양은 일정 추천과 같게 — 동그라미 · 테두리 없이 안 고른 칸은 아주 연한 회색, 고른 칸은 옅은 보라. */}
                         <Radio.Content
                           className={cn(
                             "flex w-full cursor-pointer items-center gap-[10px] rounded-[14px] px-[12px] pt-[8px] pb-[9px] transition-[background-color,box-shadow] ring-inset group-data-[disabled=true]:cursor-not-allowed",
                             d.course === k
-                              ? "bg-primary-50 ring-[1.5px] ring-primary-400 dark:bg-primary-500/15"
-                              : "bg-surface ring-1 ring-gray-200 group-data-[focus-visible=true]:bg-gray-50 data-[hovered=true]:bg-gray-50 data-[hovered=true]:ring-gray-300",
+                              ? "bg-primary-100/70 dark:bg-primary-500/20"
+                              : "bg-gray-50 group-data-[focus-visible=true]:bg-gray-100 data-[hovered=true]:bg-gray-100",
                           )}
                         >
                           <Radio.Control className="hidden">
@@ -2757,33 +2823,36 @@ export function RequestForm({
                     ))}
                   </RadioGroup>
                 </Field>
-                {/* 목표만 필수, 최소는 따로 선택(비우면 admix가 정한다). 칸 너비는 세 자리(최대 200)에 맞춰 60px(11-16 사용자). */}
-                <Field label="목표 매장 수" required error={errors.stores}>
-                  {/* 최소 매장 수 아래로는 내려가지 않는다(적고 나가면 최소로). 비운 채로 두면 admix가 정한다. */}
-                  <CountInput label="목표 매장 수" value={d.targetStores} min={Math.max(1, d.minStores)} invalid={!!errors.stores} onChange={changeTarget} />
-                </Field>
-                <Field label="최소 매장 수" error={errors.minStores}>
-                  <CountInput
-                    label="최소 매장 수"
-                    value={d.minStores}
-                    invalid={!!errors.minStores}
-                    // 목표보다 많아지면 목표도 같이 올린다.
-                    onChange={(n) => {
-                      set("minStores", n, "minStores");
-                      if (n && d.targetStores && n > d.targetStores) changeTarget(n);
-                    }}
-                  />
-                </Field>
-                {/* 준비 기간은 받지 않는다(11-11) — 대신 목표 매장 수로 설치 기간을 보여 준다(5곳당 1일). 시작 전에 매장에 물품을 설치하는 날이라는 걸 이름 · 글자로 드러낸다(11-11). */}
-                <Field label="매장 설치 기간" className="sm:col-span-2">
-                  <div
-                    data-install-days
-                    aria-live="polite"
-                    className={cn(INPUT, "flex items-center bg-gray-50 px-[16px] text-[13px] font-semibold text-gray-900")}
-                  >
-                    콜라보 시작 전 {installDays(dd.targetStores)}일 · admix가 매장에 직접 방문해 물품 설치
-                  </div>
-                </Field>
+                {/* 최대(목표)만 필수, 최소는 따로 선택(비우면 admix가 정한다). 최소 → 최대 순으로 한 줄에 붙여 둔다. */}
+                <div className="flex flex-wrap items-start gap-x-[32px] gap-y-[14px] sm:col-span-2">
+                  <Field label="최소 집행 매장 수" error={errors.minStores}>
+                    <CountInput
+                      label="최소 집행 매장 수"
+                      value={d.minStores}
+                      invalid={!!errors.minStores}
+                      // 최대보다 많아지면 최대도 같이 올린다.
+                      onChange={(n) => {
+                        set("minStores", n, "minStores");
+                        if (n && d.targetStores && n > d.targetStores) changeTarget(n);
+                      }}
+                    />
+                  </Field>
+                  <Field label="최대 집행 매장 수" required error={errors.stores}>
+                    {/* 최소 아래로는 내려가지 않는다(적고 나가면 최소로). 비운 채로 두면 admix가 정한다. */}
+                    <CountInput label="최대 집행 매장 수" value={d.targetStores} min={Math.max(1, d.minStores)} invalid={!!errors.stores} onChange={changeTarget} />
+                  </Field>
+                </div>
+                {/* 예상 비용 — 구분선 아래, 최대 집행 매장 수를 적어야 그 수만큼 칸이 나온다(그 전엔 안내만). */}
+                <GradeCostEstimate
+                  count={d.targetStores}
+                  days={len}
+                  preferred={d.preferred}
+                  sim={gradeSim}
+                  onChange={setGradeSim}
+                  makeExtra={admixMakeItems(d).length > 0}
+                />
+                {/* 매장 설치(목표 매장 수로 설치 기간, 5곳당 1일)는 PC는 오른쪽 칸에, 좁은 화면은 오른쪽 칸이 없어 여기에. */}
+                <div className="sm:col-span-2 lg:hidden">{installCard}</div>
               </div>
             </Section>,
           )}
@@ -2794,63 +2863,36 @@ export function RequestForm({
               step={no("stores")}
               title="지정 희망 매장"
               description={
-                // 매장이 거절할 수 있다는 안내에 밑줄 — 기본안 안내의 밑줄과 같은 모양.
-                <span className="underline decoration-gray-400 underline-offset-[3px]">
-                  매장 사정에 따라 함께하지 못할 수도 있습니다.
-                </span>
+                // 여기서 다 고르는 게 아니라는 안내를 먼저(기본안 설명처럼 한 단계 진하게), 매장이 거절할 수 있다는 안내는 밑줄.
+                <>
+                  <span className="block text-[13px] font-medium text-gray-700">
+                    고른 매장엔 admix가 먼저 연락합니다. 비워 두면 모집 때 신청한 매장 중에서 고릅니다.
+                  </span>
+                  <span className="underline decoration-gray-400 underline-offset-[3px]">
+                    매장 사정에 따라 함께하지 못할 수도 있습니다.
+                  </span>
+                </>
               }
             >
-              {/* 11-16 사용자 "배치를 바꿔줘" — "관심 매장 고르기"를 제목 줄 오른쪽(설명이 밀려 두 줄로 꺾였다)에서
-                  아래 칸으로: 빈 상태면 안내 상자 오른쪽, 고른 매장이 있으면 목록 아래 오른쪽. */}
-              {d.preferred.length ? (
-                <div className="flex flex-col gap-[10px]">
-                  <ul className="grid gap-[8px] sm:grid-cols-2">
-                    {d.preferred.map((p) => (
-                      <li key={p.id} className="flex items-center gap-[10px] rounded-[16px] bg-gray-50 px-[10px] py-[8px] ring-1 ring-gray-100">
-                        <StoreThumb store={p} className="size-[36px]" />
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <span className="flex items-center gap-[6px]">
-                            <GradeMark grade={p.grade} />
-                            <b className="truncate text-[14px] font-semibold text-gray-900">{p.name}</b>
-                          </span>
-                          <span className="truncate text-[12px] text-gray-500">
-                            {p.area} · {p.fee ? wonText(p.fee) : "금액 협의"}
-                          </span>
-                        </div>
-                        <CloseButton
-                          aria-label={`${p.name} 빼기`}
-                          onPress={() => {
-                            set("preferred", d.preferred.filter((x) => x.id !== p.id));
-                            if (!editing && !admin) advActions.removeFromCart(p.id);
-                          }}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                  <PickFavoritesButton onPress={openPicker} className="self-end" label={admin ? "매장 고르기" : undefined} />
-                </div>
-              ) : (
-                <div className="flex items-center gap-[12px] rounded-[16px] bg-gray-50 px-[14px] py-[12px] max-sm:flex-col max-sm:items-start">
-                  <p className="min-w-0 flex-1 text-[13px] break-keep text-gray-500">
-                    {/* "지정 희망 매장 없이도 의뢰할 수 있어요." 는 뺐다(11-12 사용자).
-                        뒤의 "매장 정보는 매장 찾기(새 탭)에서 자세히 볼 수 있어요."도 뺐다(11-16 사용자 "매장 정보는 이후부터는 지워줘"). */}
-                    원하는 매장이 있다면 {admin ? "매장 고르기" : "관심 매장 고르기"}로 골라 주시기 바랍니다.
-                  </p>
-                  <PickFavoritesButton onPress={openPicker} label={admin ? "매장 고르기" : undefined} />
+              {/* 고른 매장 장바구니 — PC는 오른쪽 준비 기간 아래, 좁은 화면(오른쪽 칸 없음)은 여기 목록 위. */}
+              {d.preferred.length > 0 && (
+                <div className="lg:hidden">
+                  <PreferredCart inline stores={d.preferred} days={len} onRemove={removePreferred} />
                 </div>
               )}
-              <PreferredStorePicker
-                isOpen={pickerOpen}
-                onOpenChange={setPickerOpen}
-                stores={real}
-                loading={sources.storesLoading || sources.favoritesLoading}
-                picked={d.preferred}
-                favoriteIds={sources.favoriteIds}
-                title={admin ? "매장 고르기" : undefined}
-                onApply={(next: StoreRef[]) => {
-                  set("preferred", next, "stores");
-                }}
-              />
+              {/* 매장 목록 — 검색 · 매장 유형 · 지역 · 등급, 매장 찾기에서 고정한 매장이 맨 위. */}
+              <div>
+                <PreferredStoreBrowser
+                  stores={sources.stores}
+                  loading={sources.storesLoading}
+                  pinnedIds={sources.pinnedIds}
+                  picked={d.preferred}
+                  showInfo={!admin}
+                  onToggle={(store, on) =>
+                    on ? set("preferred", [...d.preferred, store], "stores") : removePreferred(store)
+                  }
+                />
+              </div>
             </Section>,
           )}
 
@@ -2868,7 +2910,12 @@ export function RequestForm({
         >
           {/* 정리 단계는 준비 기간을 정리 칸에 두고, 그 자리에 보낸 뒤 진행 순서. */}
           {steps[step] !== "summary" && prepCard}
-          {costCard}
+          {/* 지정 매장 단계 — 준비 기간 아래 고른 매장 장바구니. */}
+          {steps[step] === "stores" && (
+            <PreferredCart stores={d.preferred} days={len} onRemove={removePreferred} />
+          )}
+          {/* 매장 모집 단계 — 준비 기간 아래 매장 설치(예상 비용은 본문에). */}
+          {steps[step] === "recruit" && installCard}
           {steps[step] === "summary" && (
             <PanelCard className="gap-[12px] p-[18px] sm:p-[20px] border-gray-200 bg-gray-100/50 backdrop-blur-none hover:border-gray-200 dark:border-gray-100 dark:bg-gray-100 dark:hover:border-gray-100">
               <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
@@ -2889,7 +2936,7 @@ export function RequestForm({
         d={filled?.next ?? d}
         left={filled?.left}
         contact={contact}
-        estimate={filled ? estimateOf(filled.next.preferred, filled.next.targetStores, avg) : est}
+        estimate={filled ? estimateFor(filled.next) : est}
         editing={editing}
         sending={sending}
         sendIcon={SEND_ICON}
@@ -2945,7 +2992,7 @@ function Loaded({ editId, brands }: { editId?: string; brands: AdvertiserBrand[]
   const initial = editing ?? {
     ...blankRequest(state, first?.name ?? ""),
     brandImage: first?.imageUrl ?? null,
-    // 지정 희망 매장은 광고주가 "관심 매장 고르기"에서 직접 고른다 — 관심 매장 · 예전에 고른 매장을 미리 채우지 않는다(11-11 사용자).
+    // 지정 희망 매장은 광고주가 의뢰서 매장 목록에서 직접 고른다 — 고정한 매장 · 예전에 고른 매장을 미리 채우지 않는다.
     preferred: [],
     // 진행 기간도 비워 두고 시작한다(11-11 사용자: "처음에 값 초기화") — 고르기 전엔 예상 일정 대신 안내.
     startDate: "",
@@ -2957,11 +3004,11 @@ function Loaded({ editId, brands }: { editId?: string; brands: AdvertiserBrand[]
   return <AdvertiserRequestForm key={initial.id} initial={initial} editing={!!editing} brands={brands} />;
 }
 
-/** 광고주 의뢰서 — 매장 찾기 매장 · 관심 매장 · 내 계정 담당자를 받아 의뢰서 폼에 넘긴다. */
+/** 광고주 의뢰서 — 매장 찾기 매장 · 고정한 매장 · 내 계정 담당자를 받아 의뢰서 폼에 넘긴다. */
 function AdvertiserRequestForm(props: { initial: AdvCollab; editing: boolean; brands: AdvertiserBrand[] }) {
   const stores = usePartnersStores({});
-  // 관심 매장 — "관심 매장 고르기" 팝업 맨 위에 하트와 함께. 다른 탭(매장 찾기)에서 누른 하트도 열 때 다시 받아 온다.
-  const favorites = useFavoriteStores();
+  // 매장 찾기에서 고정한 매장 — 지정 매장 목록 맨 위에(다른 탭에서 고정해도 이 화면으로 돌아오면 다시 받는다).
+  const pins = useStorePins();
   const { data: me } = useMe();
   return (
     <RequestForm
@@ -2969,9 +3016,7 @@ function AdvertiserRequestForm(props: { initial: AdvCollab; editing: boolean; br
       sources={{
         stores: stores.data ?? [],
         storesLoading: stores.isLoading,
-        favoriteIds: favorites.storeIds,
-        favoritesLoading: favorites.isLoading,
-        refetchFavorites: () => void favorites.ids.refetch(),
+        pinnedIds: pins.data,
         me,
       }}
     />

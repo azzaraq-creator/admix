@@ -197,6 +197,12 @@ def _preferred(db: Session, ids) -> list[dict]:
     return [_store_ref(stores[u]) for u in uids if u in stores]
 
 
+def clean_scope(raw) -> dict[str, str]:
+    from src.services.partners_service import clean_scope as _clean  # partners_service 가 이 모듈을 가져다 쓴다
+
+    return _clean(raw)
+
+
 def _store_ref(s: PartnersStore) -> dict:
     """광고주에게 보이는 매장 한 줄 — 이름 · 지역 · 등급 · 금액(지정 희망 매장 · 신청 매장이 같이 쓴다)."""
     return {
@@ -446,7 +452,14 @@ def _entries(req: AdvertiserCollabRequest) -> list[dict]:
             # 광고주 제외 · 어드민 미참여도 declined 라 declined_by 로 가른다.
             "declinedByStore": p.status == "declined" and p.declined_by == "store",
             "declineReason": p.decline_reason if p.status == "declined" else None,
-            "store": {**_store_ref(p.store), "image": (p.store.image_urls or [None])[0]},
+            # 신청 매장끼리 견줘 보게 가능 범위 · 규모(좌석 수)도. 표 매장 이름 아래 줄은 도로명 주소(상세 주소 포함).
+            "store": {
+                **_store_ref(p.store),
+                "image": (p.store.image_urls or [None])[0],
+                "scope": clean_scope(p.store.scope),
+                "seats": p.store.seats,
+                "address": " ".join(x for x in (p.store.address, p.store.address_detail) if x) or None,
+            },
             # 철수 방문 일시 — 광고주 진행 흐름 "완료" 날짜(확정 매장 중 가장 늦은 철수, 없으면 콜라보 철수일).
             "removalVisitAt": _iso(p.removal_visit_at) if p.status == "confirmed" else None,
             # 설치 · 점검 사진(118) — admix가 올렸거나 검토해 올린 것만, 확정 매장만. at = 올린 때(새 사진 N).
@@ -1682,6 +1695,107 @@ def admin_start_recruiting(db: Session, request_id: str, data: dict) -> dict:
     )
     db.commit()
     return collab
+
+
+# ── 매장 모집을 시작한 뒤 콜라보를 고치면 → 확정 기획안도 고친 내용으로 ──
+
+def _clean_str(v) -> str | None:
+    return v.strip() if isinstance(v, str) and v.strip() else None
+
+
+def _content_from_collab(collab, base: dict) -> dict:
+    """콜라보 값으로 다시 적은 기획안 내용 — 콜라보에 없는 칸(담당자 · 코스 · 추가 기획 · 첨부 · 지정 희망 매장)은 base 그대로.
+    기본안은 이름으로 키를 찾는다(기본안 6개 밖의 예전 진행 항목은 기획안에 없어 뺀다). 예상 일정은 콜라보 날짜로 적는다."""
+    from src.services.collab_service import make_checks
+
+    out = dict(base)
+    out["title"] = collab.title
+    out["summary"] = _clean_str(collab.summary)
+    start, end = collab.start_date, collab.end_date
+    out["startDate"], out["endDate"] = start.isoformat(), end.isoformat()
+    # 50% 날(기본 점검일) 그대로면 고른 날이 없는 것 — 기간을 바꿔도 50% 날로 따라가게.
+    checks = [k.get("date") for k in collab.checks or [] if k.get("date")]
+    out["midReports"] = [] if checks == [k["date"] for k in make_checks(start, end)] else checks
+
+    key_of = {v: k for k, v in ITEM_LABELS.items()}
+    was = {x.get("key"): x for x in base.get("items") or [] if isinstance(x, dict)}
+    items: list[dict] = []
+    for it in collab.items or []:
+        key = key_of.get(str(it.get("label") or "").strip())
+        if not key or any(x["key"] == key for x in items):
+            continue
+        w = was.get(key) or {}
+        prep = it.get("prep") if it.get("prep") in PREP_KEYS else (w.get("prep") or "ready")
+        row = {"key": key, "prep": prep, "note": str(it.get("note") or "").strip()}
+        if prep == "admix" and w.get("prep") == "admix" and w.get("makeCheck"):
+            row["makeCheck"] = w["makeCheck"]
+        items.append(row)
+    if items:
+        out["items"] = sorted(items, key=lambda x: ITEM_KEYS.index(x["key"]))
+
+    ops = {
+        "space": _clean_str(collab.space),
+        "staffScript": _clean_str(collab.staff_script),
+        "checkPhoto": _clean_str(collab.check_photo),
+        "benefit": _clean_str(collab.benefit),
+        "benefitWhen": _clean_str(collab.benefit_when),
+    }
+    out["ops"] = ops if any(ops.values()) else None
+
+    out["targetStores"] = collab.target_stores
+    if collab.min_stores:
+        out["minStores"] = collab.min_stores
+    est = base.get("estimate")
+    if isinstance(est, dict) and out["targetStores"] != base.get("targetStores"):
+        # 예상 비용 = 지정 매장 금액 + 나머지 매장 × 평균(화면 estimateOf 와 같다).
+        rest = max(0, int(out["targetStores"] or 0) - len(out.get("preferred") or []))
+        out["estimate"] = {**est, "rest": rest, "total": int(est.get("preferred") or 0) + rest * int(est.get("avg") or 0)}
+
+    schedule = dict(base.get("schedule") or {})
+    due = collab.confirm_due.astimezone(KST).date() if collab.confirm_due else None
+    for k, v in (
+        ("noticeDate", collab.recruit_start),
+        ("recruitEnd", collab.recruit_end),
+        ("confirmDue", due),
+        ("installStart", collab.install_date),
+        ("startDate", start),
+        ("endDate", end),
+        ("removalDate", collab.removal_date),
+    ):
+        if v:
+            schedule[k] = v.isoformat()
+    mids = _effective_mid_reports(out)
+    schedule["midReports"], schedule["midReport"] = mids, (mids[0] if mids else None)
+    out["schedule"] = schedule
+    return out
+
+
+def sync_confirmed_plan(db: Session, collab, admin_id=None) -> int | None:
+    """확정한 의뢰로 연 콜라보를 어드민이 고치면 — 바뀐 기획안 항목이 있을 때 admix n+1차로 쌓는다. 의뢰는 확정 그대로라
+    마지막 차수(= 확정 기획안)가 고친 내용이 된다. 기획안에 없는 칸(모집 일정 · 관리 메모 등)만 바꿨으면 쌓지 않는다.
+    커밋은 부르는 쪽에서. 돌려주는 값: 새 차수 번호(쌓지 않았으면 None)."""
+    req = db.query(AdvertiserCollabRequest).filter(AdvertiserCollabRequest.collab_id == collab.id).first()
+    if req is None or req.status != "confirmed":
+        return None
+    base = _latest_content(req)
+    content = _content_from_collab(collab, base)
+    changed = changed_keys(base, content)
+    if not changed:
+        return None
+    latest = req.rounds[-1].round_no if req.rounds else 0
+    req.rounds.append(
+        Round(
+            request_id=req.id,
+            round_no=latest + 1,
+            author="admix",
+            base_round_no=latest,
+            content=content,
+            notes={},
+            changed=changed,
+            admin_id=admin_id,
+        )
+    )
+    return latest + 1
 
 
 # ── 매장 모집(어드민 "콜라보 관리 → 매장 모집", 2026-11-26 사용자) ─────────────────────────────

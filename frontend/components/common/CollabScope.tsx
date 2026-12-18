@@ -102,10 +102,13 @@ export function CollabScopeRadios({
 export function CollabScopeLines({
   scope,
   empty = "-",
+  onFill,
   className,
 }: {
   scope: CollabScope | null | undefined;
   empty?: ReactNode;
+  /** 회색 · 보라 바탕 칸 위에 놓일 때 — 칩을 흰 바탕으로(회색 위 회색 칩은 안 보인다). */
+  onFill?: boolean;
   className?: string;
 }) {
   const items = scopeEntries(scope).filter((e) => e.value === "ok");
@@ -115,7 +118,10 @@ export function CollabScopeLines({
       {items.map((e) => (
         <Chip
           key={e.key}
-          className="rounded-[7px] bg-gray-100 px-[6px] py-[1px] text-[11px] leading-[16px] font-medium text-gray-700 max-sm:text-[10px]"
+          className={cn(
+            "rounded-[7px] px-[6px] py-[1px] text-[11px] leading-[16px] font-medium max-sm:text-[10px]",
+            onFill ? "bg-surface text-gray-700" : "bg-gray-100 text-gray-700",
+          )}
         >
           {e.label}
         </Chip>

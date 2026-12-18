@@ -78,9 +78,9 @@ class PartnersStore(Base):
     notes = Column(JSONB, nullable=False, default=list, server_default="[]")
     # 가능 범위(093) — {"print": "ok", "goods": "no", …} 항목마다 가능 · 불가능(partners_service.SCOPE_ITEMS), 고르지 않은 항목은 없다.
     scope = Column(JSONB, nullable=False, default=dict, server_default="{}")
-    # 주요 고객층 · 소개(2~3줄) · 규모(좌석 수) — 093, 어드민 매장 정보 탭 · 영업 기록 매장 정보에서 적는다(11-17 사용자).
+    # 주요 고객층 · 소개(최대 1000자) · 규모(좌석 수) — 093, 어드민 매장 정보 탭 · 영업 기록 매장 정보에서 적는다(11-17 사용자).
     main_customers = Column(String(100), nullable=True)
-    intro = Column(String(300), nullable=True)
+    intro = Column(String(1000), nullable=True)
     seats = Column(Integer, nullable=True)
     # 운영 시간 글(화면에 보이는 것) — 어드민 입력값(hours)이 있으면 서버가 그 값으로 만든다.
     business_hours = Column(String(300), nullable=True)

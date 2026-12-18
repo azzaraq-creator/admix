@@ -427,7 +427,15 @@ export function MediaFindPanel({
     isFetchingNextPage,
     isFetching: listFetching,
     isPending: listPending,
-  } = useFixedMediaInfinite({ ...scopedFilters, sort }, scopeReady);
+  } = useFixedMediaInfinite(
+    {
+      ...scopedFilters,
+      sort,
+      // 광고주 매장 찾기 — 고정한 매장을 조건에 맞는 것 중 맨 위에(최근에 고정한 순).
+      pinned: only?.pinnedIds?.length ? only.pinnedIds : undefined,
+    },
+    scopeReady,
+  );
 
   // 첫 진입 — 지도가 자리를 잡으며 조회 영역이 한 번 더 바뀌면, 먼저 받은 목록이 보였다가 다른
   // 목록으로 바뀌며 깜빡인다. 목록이 도착한 뒤에도 조회가 잠시(ENTRY_SETTLE_MS) 멈출 때까지는
@@ -1187,6 +1195,8 @@ export function MediaFindPanel({
               pinned ? null : (
                 // 목록은 지도 영역을 따르므로, 걸린 조건이 없으면 지도를 옮겨 보라고 안내한다.
                 <MediaEmptyResults
+                  // 검색 · 장소 · 카테고리(매장 유형) 탭 중 하나라도 걸려 있을 때만 "조건에 맞는".
+                  title={`${searched || storeType || (!only && category.length) ? "조건에 맞는 " : ""}${only ? "매장" : "매체"} 없음`}
                   description={
                     searched
                       ? "검색어를 바꾸거나, 지도를 옮겨 다시 찾아보시기 바랍니다."

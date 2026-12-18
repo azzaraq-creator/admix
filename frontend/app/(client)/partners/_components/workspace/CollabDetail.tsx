@@ -531,19 +531,7 @@ function TimelineTask({ t, now }: { t: FlowTask; now?: boolean }) {
             : "bg-gray-50 ring-1 ring-gray-200 ring-inset"),
       )}
     >
-      {/* 높이 20 → 곡률 7. 두 이름표 폭을 맞춰 글자 시작이 줄마다 같다. 지금 단계 매장 이름표는 꽉 찬 보라. */}
-      <span
-        className={cn(
-          "mt-[2px] flex h-[20px] w-[44px] shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold",
-          store
-            ? now
-              ? "bg-primary-500 text-white"
-              : "bg-primary-100 text-primary-700 dark:text-primary-300"
-            : "bg-gray-100 text-gray-500",
-        )}
-      >
-        {store ? "매장" : "admix"}
-      </span>
+      <WhoTag store={store} now={now} />
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col gap-[2px] text-[14px] leading-[1.6] break-keep",
@@ -577,6 +565,70 @@ function TimelineTask({ t, now }: { t: FlowTask; now?: boolean }) {
           </>
         )}
       </div>
+    </li>
+  );
+}
+
+/** 할 일 줄 앞 이름표 — 높이 20 → 곡률 7. 두 이름표 폭을 맞춰 글자 시작이 줄마다 같다. 지금 단계 매장 이름표는 꽉 찬 보라. */
+function WhoTag({ store, now }: { store: boolean; now?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "mt-[2px] flex h-[20px] w-[44px] shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold",
+        store
+          ? now
+            ? "bg-primary-500 text-white"
+            : "bg-primary-100 text-primary-700 dark:text-primary-300"
+          : "bg-gray-100 text-gray-500",
+      )}
+    >
+      {store ? "매장" : "admix"}
+    </span>
+  );
+}
+
+/** 이름(head)이 있는 매장 일 — 매장 운영 항목(브랜딩 홍보물 · 굿즈 …). */
+const isStoreAsk = (t: FlowTask) => t.who === "store" && !!t.head && !t.title;
+
+/** 이어지는 매장 운영 항목은 한 묶음(배열)으로, 나머지는 한 줄씩. */
+function groupStoreAsks(tasks: FlowTask[]): (FlowTask | FlowTask[])[] {
+  const out: (FlowTask | FlowTask[])[] = [];
+  for (const t of tasks) {
+    const last = out[out.length - 1];
+    if (isStoreAsk(t) && Array.isArray(last)) last.push(t);
+    else out.push(isStoreAsk(t) ? [t] : t);
+  }
+  return out;
+}
+
+/**
+ * 매장 운영 항목 묶음 — 보라 판 하나에 "매장" 이름표는 한 번, 항목마다 굵은 이름 + 아래 흰 말풍선(할 일 글).
+ * 말풍선은 이름 쪽 위 왼쪽 모서리만 덜 둥글게 — 이름에서 나온 말처럼 보인다.
+ */
+function StoreAskGroup({ items, now }: { items: FlowTask[]; now?: boolean }) {
+  return (
+    <li
+      className={cn(
+        "flex min-w-0 items-start gap-[10px] rounded-[14px] bg-primary-50 px-[12px] py-[12px] dark:bg-primary-500/10",
+        now && "ring-1 ring-primary-300 ring-inset dark:ring-primary-500/50",
+      )}
+    >
+      <WhoTag store now={now} />
+      <ul className="flex min-w-0 flex-1 flex-col gap-[14px]">
+        {items.map((t, i) => (
+          <li key={i} className="flex min-w-0 flex-col items-start gap-[6px]">
+            <b className="text-[15px] leading-[24px] font-bold break-keep text-gray-900">
+              {t.head}
+            </b>
+            <div className="max-w-full rounded-[14px] rounded-tl-[4px] bg-surface px-[12px] py-[8px] text-[14px] leading-[1.6] break-keep text-gray-700">
+              {t.body}
+              {t.note && (
+                <span className="mt-[2px] block text-[12px] leading-[1.55] text-gray-500">{t.note}</span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
     </li>
   );
 }
@@ -703,9 +755,13 @@ function FlowTimeline({ c, today }: { c: PreviewCollab; today: string }) {
               </div>
               {st.tasks.length > 0 && (
                 <ul className={cn("flex flex-col gap-[6px]", past && "opacity-60")}>
-                  {st.tasks.map((t, j) => (
-                    <TimelineTask key={j} t={t} now={now} />
-                  ))}
+                  {groupStoreAsks(st.tasks).map((g, j) =>
+                    Array.isArray(g) ? (
+                      <StoreAskGroup key={j} items={g} now={now} />
+                    ) : (
+                      <TimelineTask key={j} t={g} now={now} />
+                    ),
+                  )}
                 </ul>
               )}
             </TimelineItem>
@@ -1171,7 +1227,7 @@ export function LifeSteps({
 /**
  * 지금 상황의 진행 흐름 — 단계마다 위에 가는 막대 + 이름 · 날짜. 끝난 단계는 옅은 보라, 지금 단계는 진한 보라, 남은 단계는 회색.
  * 바탕 상자 · 점선 없이 한 줄(대시보드 "의뢰 및 매장 모집" 머리 막대와 같은 결).
- * note — 지금 단계 아래 옅은 회색 말풍선(꼬리가 지금 단계 가운데를 가리킨다). 앞쪽 단계면 그 칸 왼쪽에서, 뒤쪽이면 그 칸 오른쪽에서 맞춘다.
+ * note — 지금 단계 아래 흰 말풍선 + 그림자(꼬리가 지금 단계 가운데를 가리킨다). 앞쪽 단계면 그 칸 왼쪽에서, 뒤쪽이면 그 칸 오른쪽에서 맞춘다.
  */
 export function StatusTrack({ steps, at, note }: { steps: LifeStep[]; at: number; note?: string }) {
   const n = steps.length;
@@ -1236,16 +1292,20 @@ export function StatusTrack({ steps, at, note }: { steps: LifeStep[]; at: number
   return (
     <div className="flex flex-col">
       {track}
-      <div className="relative mt-[14px] flex" style={{ justifyContent: fromLeft ? "flex-start" : "flex-end" }}>
+      {/* 그림자는 꼬리까지 한 모양으로 지게 묶음에 drop-shadow. */}
+      <div
+        className="relative mt-[14px] flex drop-shadow-[0_1px_4px_rgba(17,17,26,0.08)] dark:drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]"
+        style={{ justifyContent: fromLeft ? "flex-start" : "flex-end" }}
+      >
         <span
           aria-hidden
-          className="absolute -top-[5px] size-[10px] -translate-x-1/2 rotate-45 rounded-[2px] bg-gray-100"
+          className="absolute -top-[5px] size-[10px] -translate-x-1/2 rotate-45 rounded-[2px] bg-surface"
           style={{ left: `${((cur + 0.5) / n) * 100}%` }}
         />
         <p
           // 휴대폰은 칸이 좁아 말풍선을 줄 전체로, 넓으면 지금 칸 끝에서 시작.
           className={cn(
-            "relative rounded-[12px] bg-gray-100 px-[12px] py-[8px] text-[13px] leading-[1.5] break-keep text-gray-700 max-sm:w-full sm:max-w-[calc(100%-var(--note-gap))]",
+            "relative rounded-[12px] bg-surface px-[12px] py-[8px] text-[13px] leading-[1.5] break-keep text-gray-700 max-sm:w-full sm:max-w-[calc(100%-var(--note-gap))]",
             fromLeft ? "sm:ml-(--note-gap)" : "sm:mr-(--note-gap)",
           )}
           style={{ "--note-gap": `${gap}%` } as CSSProperties}
@@ -1374,8 +1434,13 @@ function StatusPanel({ c, showSub }: { c: PreviewCollab; showSub: boolean }) {
           </dl>
         )}
         {meta && (
-          // 높이 26px → 곡률 26/2 - 3 = 10px.
-          <span className="flex h-[26px] shrink-0 items-center rounded-[10px] bg-gray-100 px-[10px] text-[12px] font-bold text-gray-800">
+          // 높이 26px → 곡률 26/2 - 3 = 10px. 모집 마감 남은 날은 광고주 상세와 같게 옅은 빨강.
+          <span
+            className={cn(
+              "flex h-[26px] shrink-0 items-center rounded-[10px] px-[10px] text-[12px] font-bold",
+              meta.startsWith("마감") ? "bg-tone-fff1f0 text-red" : "bg-gray-100 text-gray-800",
+            )}
+          >
             {meta}
           </span>
         )}

@@ -290,6 +290,13 @@ export interface StoreType {
  */
 export const COLLAB_GRADES = ["S", "A", "B", "C"] as const;
 export type CollabGrade = (typeof COLLAB_GRADES)[number];
+/** 등급 글자 칸 바탕색 — S(가장 좋음)는 보라(메인 색), A 파랑, B 청록, C 회색. 글자는 흰색. 광고주 화면 · 매장 찾기 공용. */
+export const COLLAB_GRADE_TONE: Record<CollabGrade, string> = {
+  S: "bg-primary-600 dark:bg-primary-500",
+  A: "bg-blue-500",
+  B: "bg-teal-500",
+  C: "bg-gray-400 dark:bg-gray-500",
+};
 export const COLLAB_GRADE_LABEL: Record<CollabGrade, string> = {
   S: "S",
   A: "A",
@@ -325,10 +332,19 @@ export const GRADE_CRITERIA = [
 ] as const;
 export type GradeCriterionKey = (typeof GRADE_CRITERIA)[number]["key"];
 export const GRADE_MEMO_MAX_LEN = 300;
+/** 매장 소개 글자 수 한도 — 백엔드 partners_service.INTRO_MAX 와 같다. */
+export const STORE_INTRO_MAX_LEN = 1000;
 export type GradeScores = Partial<
   Record<GradeCriterionKey, { score: number | null; memo: string }>
 >;
 
+/** 등급별 기준 매장 금액(1건, 만 원) — 관리자 매장 편집에서 등급을 고르면 금액 칸에 채운다(고쳐 적을 수 있음). */
+export const COLLAB_GRADE_BASE_FEE_MAN: Record<CollabGrade, number> = {
+  S: 40,
+  A: 20,
+  B: 10,
+  C: 5,
+};
 /** 광고주 예시 데이터(lib/advertiserPreview)가 쓰는 등급별 예시 금액(1건, 원) — 실제 기준 금액은 아직 없다. */
 export const COLLAB_GRADE_FEE: Record<CollabGrade, number> = {
   S: 2_000_000,
@@ -461,6 +477,8 @@ export interface PartnersStore {
   isMine?: boolean;
   /** 협업 확정 전 매장(영업 기록, 090) — 광고주 지도에 매장처럼 뜬다. 등급 · 금액 · 운영 시간 · 연락처가 아직 없다. */
   unconfirmed?: boolean;
+  /** 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) — 광고주 · 어드민에게만 온다. */
+  partnered?: boolean;
   /** 콜라보 등급 · 매장별 금액(1건, 원) — 광고주 · 어드민에게만 온다(매장 화면에는 없다). */
   collabGrade?: CollabGrade | null;
   collabFee?: number | null;
@@ -954,6 +972,8 @@ export interface AdminCollabDetail extends AdminCollab {
   /** 이 콜라보를 연 의뢰(id · 문서 번호) — 상세 "의뢰서" 탭. 어드민이 바로 만든 콜라보는 null. */
   requestId?: string | null;
   requestCode?: string | null;
+  /** 고치기(PATCH) 응답만 — 확정 기획안이 바뀌어 새로 쌓인 차수(서버 번호, 화면은 roundNo). 바뀐 항목이 없으면 null. */
+  planRound?: number | null;
 }
 
 /** 매장 변동 진행 — 찾는 중 · 광고주 답 기다림 · 광고주 거절 · 매장 확정 기다림 · 확정 안 됨(매장 거절 · 기한 지남) · 대체 완료. */
@@ -1266,6 +1286,11 @@ export interface CollabRequestEntry {
     grade: string | null;
     fee: number | null;
     image: string | null;
+    /** 가능 범위 · 규모(좌석 수) — 신청 매장끼리 견줘 보게. */
+    scope?: CollabScope;
+    seats?: number | null;
+    /** 도로명 주소 + 상세 주소 — 신청 · 확정 매장 표 이름 아래 줄. */
+    address?: string | null;
   };
   /** 설치 · 점검 사진(118) — admix가 올렸거나 검토해 올린 것만, 확정 매장만. at = 올린 때(오래된 순). */
   photos?: { id: string; step: CollabPhotoStep; url: string; at: string | null }[];

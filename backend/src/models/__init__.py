@@ -9,6 +9,7 @@ from src.models.faq import Faq
 from src.models.media import KeywordCategory, MediaItem, MediaKeyword
 from src.models.media_image import MediaImage
 from src.models.media_favorite import MediaFavorite
+from src.models.collab_store_pin import CollabStorePin
 from src.models.media_master import Media
 from src.models.media_plan import MediaPlan
 from src.models.inquiry import Inquiry
@@ -73,6 +74,7 @@ __all__ = [
     "MediaKeyword",
     "Media",
     "MediaFavorite",
+    "CollabStorePin",
     "MediaImage",
     "MediaPlan",
     "Faq",

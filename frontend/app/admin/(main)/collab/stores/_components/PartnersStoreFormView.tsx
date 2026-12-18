@@ -53,9 +53,11 @@ import { extractApiError } from "@/lib/apiError";
 import {
   ADMIN_ONLY_PHOTO_KINDS,
   CLOSED_DAYS,
+  COLLAB_GRADE_BASE_FEE_MAN,
   COLLAB_GRADES,
   GRADE_CRITERIA,
   GRADE_MEMO_MAX_LEN,
+  STORE_INTRO_MAX_LEN,
   hoursDayOptions,
   hoursDaysLabel,
   MAX_HOURS_SLOTS,
@@ -888,8 +890,8 @@ function PartnersStoreForm({
                   fullWidth
                   aria-label="소개"
                   rows={3}
-                  maxLength={300}
-                  placeholder="2~3줄로 작성"
+                  maxLength={STORE_INTRO_MAX_LEN}
+                  placeholder={`(최대 ${STORE_INTRO_MAX_LEN}자)`}
                   value={form.intro}
                   onChange={(e) => set("intro", e.target.value)}
                 />
@@ -1038,14 +1040,17 @@ function PartnersStoreForm({
                     ariaLabel="콜라보 등급"
                     emptyLabel="미정"
                     value={form.collabGrade}
-                    onChange={(v) =>
-                      set(
-                        "collabGrade",
-                        (COLLAB_GRADES as readonly string[]).includes(v)
-                          ? (v as CollabGrade)
-                          : "",
-                      )
-                    }
+                    onChange={(v) => {
+                      const grade = (COLLAB_GRADES as readonly string[]).includes(v)
+                        ? (v as CollabGrade)
+                        : "";
+                      set("collabGrade", grade);
+                      // 등급을 고르면 기준 금액을 채운다 — 그 뒤 금액 칸에서 고쳐 적을 수 있다. 미정이면 금액은 그대로.
+                      if (grade) {
+                        set("collabFeeMan", String(COLLAB_GRADE_BASE_FEE_MAN[grade]));
+                        setErrors((prev) => ({ ...prev, fee: undefined }));
+                      }
+                    }}
                     options={GRADE_OPTIONS}
                   />
                 </HeroField>

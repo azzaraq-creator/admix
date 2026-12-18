@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     Text,
     and_,
+    case,
     or_,
     cast,
     column,
@@ -845,6 +846,7 @@ def list_fixed_media(
     sort: str | None = None,
     linked_stores_only: bool = False,
     store_types: list[str] | None = None,
+    pinned: list[str] | None = None,
 ) -> tuple[int, list[dict], dict[str, int], dict]:
     """매체 찾기 목록 — (매체 수, 카드, 탭별 매체 수 {fixed, moving, all}, 카테고리 탭별 매체 수).
 
@@ -902,6 +904,10 @@ def list_fixed_media(
         else Media.media_source.in_(("FIXED", "MOVING"))
     )
     total = counts[source]
+    if pinned:
+        # 고정한 매장 먼저(넘겨받은 순서 = 최근에 고정한 순), 나머지는 고른 정렬대로.
+        order = {mid: i for i, mid in enumerate(dict.fromkeys(pinned))}
+        base = base.order_by(case(order, value=Media.media_id, else_=len(order)))
     rows = (
         _apply_media_sort(base, sort)
         .options(selectinload(Media.images), selectinload(Media.plans))

@@ -95,12 +95,11 @@ const patch = (id: string, fn: (c: AdvCollab) => AdvCollab) =>
   }));
 
 export const advActions = {
-  // cart — 새 의뢰서로 넘길 지정 희망 매장. 매장 찾기의 "매장 담기"는 11-11에 없앴고(하트 = 관심 매장, favoriteStores.ts),
-  // 의뢰서의 "관심 매장 고르기"가 채운다(관심 매장 화면의 "이 매장들로 의뢰하기"는 11-11에 없앴다).
+  // cart — 새 의뢰서로 넘길 지정 희망 매장. 의뢰서 지정 희망 매장 단계의 매장 목록에서 고른다.
   removeFromCart(id: string) {
     update((s) => ({ ...s, cart: s.cart.filter((x) => x.id !== id) }));
   },
-  /** 지정 희망 매장을 바꾼다 — 의뢰서 "관심 매장 고르기" 팝업(11-11). */
+  /** 지정 희망 매장을 바꾼다. */
   setCart(stores: StoreRef[]) {
     update((s) => ({ ...s, cart: stores }));
   },
@@ -233,6 +232,8 @@ export const advActions = {
         const changes = changesOf(r, startDate, endDate);
         if (
           sameEntries(c.entries, next.entries) &&
+          // 신청 매장 정보(등급 · 금액 · 가능 범위 · 규모 · 사진)도 서버 값으로 — 신청이 그대로여도 매장 정보는 바뀔 수 있다.
+          JSON.stringify(c.applicantStores ?? []) === JSON.stringify(next.applicantStores ?? []) &&
           (c.brandImage ?? null) === (brandImage ?? null) &&
           JSON.stringify(c.recruit ?? null) === JSON.stringify(recruit ?? null) &&
           c.startDate === startDate &&

@@ -7,6 +7,7 @@ import { contractKeys } from "@/hooks/collabContract";
 import { useSonner } from "@/hooks/useSonner";
 import { dotDateTime } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
+import { roundNo } from "@/lib/collabPlan";
 import type { AdminCollabDetail, AdminCollabPayload } from "@/lib/partners";
 
 import { DateEditButton, useDateDialog, type DateDialogOptions } from "../../_components/useDateDialog";
@@ -95,11 +96,16 @@ export function useCollabDateEdit(c: AdminCollabDetail) {
     const v = await ask(o);
     if (!v) return;
     try {
-      await save.mutateAsync({ id: c.id, payload: o.toPayload(v) });
+      const res = await save.mutateAsync({ id: c.id, payload: o.toPayload(v) });
       // 설치일 · 기간은 계약 · 제작 목록에도 보인다.
       void qc.invalidateQueries({ queryKey: contractKeys.adminDeals() });
       void qc.invalidateQueries({ queryKey: contractKeys.adminProductionList() });
-      success("날짜 변경 완료");
+      success(
+        "날짜 변경 완료",
+        res.planRound != null
+          ? `확정 기획안을 ${roundNo(res.planRound)}차로 바꿨습니다.`
+          : undefined,
+      );
     } catch (err) {
       error("변경 실패", extractApiError(err));
     }

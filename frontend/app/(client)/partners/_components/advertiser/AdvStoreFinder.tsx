@@ -10,10 +10,12 @@ import type {
 import type { MoveTarget } from "@/app/(client)/(main)/fixed/_components/mapTypes";
 import { LoadingState } from "@/components/common/RouteStates";
 import type { MediaCardRow } from "@/hooks/media";
-import { useStoreTypeNames } from "@/hooks/partners";
-import { PARTNERS_MEDIA_CATEGORY } from "@/lib/partners";
-
-import { useFavoriteStores } from "./favoriteStores";
+import {
+  usePartnersStores,
+  useStorePins,
+  useStoreTypeNames,
+} from "@/hooks/partners";
+import { PARTNERS_MEDIA_CATEGORY, type PartnersStore } from "@/lib/partners";
 
 /*
  * /partners/find (광고주) — admix 매체 찾기 화면(목록 + 지도 · 검색 · 인구 분포 · 실시간 인구)을 그대로 쓰고
@@ -21,9 +23,8 @@ import { useFavoriteStores } from "./favoriteStores";
  * 협업 확정과 상관없이 매장 관리에 있는 매장은 모두 — 공개한 협업 확정 매장 + 영업 기록(협업 확정 전 매장, 090, 11-13 사용자).
  * 예전엔 제휴사 회원에 연결된 매장만 보였다(11-11, linkedOnly). 영업 기록은 등급 · 금액이 아직 없어 "금액 협의".
  * 탭은 "콜라보 매장" 하나 대신 매장 유형(전체 · 카페 · 식당 …, 어드민 "매장 유형 관리" 순서, 11-11 사용자).
- * 카드 · 지도 말풍선에 등급 · 1건 금액(어드민이 정한 값, 067). 하트를 누르면 관심 매장(/partners/favorites)에 담긴다 —
- * 예전 "매장 담기" 버튼은 11-11 사용자가 없앴다(관심 매장에서 골라 의뢰하거나, 의뢰서의 "관심 매장 고르기"로 지정 희망 매장을 고른다).
- * 탭 줄 오른쪽 "관심 매장 N곳 →" 바로 가기 · 지도 실시간 정보(실시간 인구 · 도로 현황)도 11-11 사용자가 뺐다 — 관심 매장은 왼쪽 메뉴로.
+ * 카드 · 지도 말풍선에 등급 · 1건 금액(어드민이 정한 값, 067). 하트 자리는 매장 고정 — 고정한 매장은 목록 맨 위에
+ * 최근에 고정한 순(132, 의뢰서 지정 매장 목록도 같은 순서). 지도 실시간 정보(실시간 인구 · 도로 현황)는 뺐다.
  * 지도 핀은 늘 매장 이름표, 같은 자리에 겹쳐도 숫자로 묶지 않는다(MapArea namePins).
  * 카드 · 지도 말풍선을 누르면 매장 정보 팝업(StoreDetailModal — 매체 정보 팝업과 같은 틀, 11-16 사용자: "admix처럼 상세 팝업"). 예전엔 매장 상세가 새 탭으로.
  *
@@ -48,8 +49,18 @@ const SEONGSU_STATION: MoveTarget = {
 export function AdvStoreFinder() {
   // 매장 유형 탭 — 못 받아 오면 예전처럼 "콜라보 매장" 탭 하나.
   const { data: storeTypes, isLoading: typesLoading } = useStoreTypeNames();
-  const favorites = useFavoriteStores();
-  const byMedia = favorites.byMedia;
+  const stores = usePartnersStores({});
+  const pins = useStorePins();
+  const byMedia = useMemo(
+    () =>
+      new Map<string, PartnersStore>(
+        (stores.data ?? [])
+          .filter((s) => s.mediaId)
+          .map((s) => [s.mediaId as string, s]),
+      ),
+    [stores.data],
+  );
+  const pinnedIds = pins.data;
 
   const only = useMemo<MediaFindOnly>(
     () => ({
@@ -57,6 +68,7 @@ export function AdvStoreFinder() {
       label: "콜라보 매장",
       storeTypes,
       initialView: SEONGSU_STATION,
+      pinnedIds,
       pickOf: (row: MediaCardRow): CollabPick | undefined => {
         const store = byMedia.get(row.id);
         if (!store) return undefined;
@@ -66,11 +78,11 @@ export function AdvStoreFinder() {
         };
       },
     }),
-    [byMedia, storeTypes],
+    [byMedia, storeTypes, pinnedIds],
   );
 
-  // 매장 유형을 기다린다 — 탭이 "콜라보 매장"으로 잠깐 보였다가 바뀌지 않게.
-  if (typesLoading) return <LoadingState />;
+  // 매장 유형 · 고정한 매장을 기다린다 — 탭이 "콜라보 매장"으로 잠깐 보였다가 바뀌거나, 목록이 고정 순서로 한 번 더 바뀌지 않게.
+  if (typesLoading || pins.isLoading) return <LoadingState />;
 
   return (
     <div className="absolute inset-0 flex flex-col [--tabbar-space:var(--partners-tabbar-space,0px)]">

@@ -46,6 +46,15 @@ function useCollabSaved() {
       queryKey: [...adminCollabKeys.all, "collabs"],
     });
     void queryClient.invalidateQueries({ queryKey: adminCollabKeys.summary() });
+    // 확정 기획안이 새 차수로 바뀌었으면 의뢰 상세 · 목록(차수 기록 · 확정 기획안)도 다시.
+    if (detail.planRound != null) {
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequest"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [...adminCollabKeys.all, "advRequests"],
+      });
+    }
   };
 }
 

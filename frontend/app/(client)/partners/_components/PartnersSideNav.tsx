@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { PartnersLogo, usePartnersNav, type PartnersMenuItem } from "./partnersNav";
 import { BrandSwitchButton } from "./advertiser/BrandSwitch";
+import { StoreSwitchButton } from "./workspace/StoreSwitch";
 
 /**
  * 새 UI의 콜라보 사이드 메뉴(PC) — admix 새 UI 사이드 메뉴(SideNav)와 같은 모양으로 바탕 위에 그대로 놓인다.
@@ -84,6 +85,8 @@ export function PartnersSideNav({ member = false }: { member?: boolean }) {
           <>
             {/* 광고주 브랜드 전환 — 메뉴 내용을 정하는 고르기라 로고 바로 아래. */}
             <BrandSwitchButton collapsed={collapsed} next className="mt-[18px]" />
+            {/* 제휴사 매장 전환(매장 둘 이상) — 같은 자리. 페이지 위 매장 고르기(StorePicker)는 새 UI에서 그리지 않는다. */}
+            <StoreSwitchButton collapsed={collapsed} className="mt-[18px]" />
             <ul className="mt-[18px] flex flex-col gap-[2px]">{menu.map(row)}</ul>
 
             <NextGroupDivider />

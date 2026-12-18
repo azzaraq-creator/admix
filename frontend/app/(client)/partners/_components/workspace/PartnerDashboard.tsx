@@ -1,7 +1,7 @@
 "use client";
 
-import { Button, Card, Chip, Link, ProgressBar } from "@heroui/react";
-import { ArrowRight } from "lucide-react";
+import { Button, Card, Chip, Link, Popover, ProgressBar } from "@heroui/react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useRef, type ChangeEvent, type ReactNode } from "react";
 
@@ -31,6 +31,7 @@ import {
 import { storeContractPath } from "@/lib/collabContract";
 import { visitParts, visitWithinDays } from "@/lib/collabVisit";
 import { cn } from "@/lib/utils";
+import { useUiMode } from "@/lib/uiModeClient";
 
 import { collabHref } from "./CollabBoard";
 import { DaySpan } from "./collabFlow";
@@ -583,14 +584,53 @@ function StatIcon({
 function StatTile({
   href,
   label,
+  picks,
   className,
   children,
 }: {
   href?: string;
   label: string;
+  /** 새 UI — 콜라보가 둘 이상이면 첫 콜라보로 바로 가지 않고 목록 팝오버에서 고른다. */
+  picks?: { title: string; collabs: PreviewCollab[] };
   className?: string;
   children: ReactNode;
 }) {
+  const nextUi = useUiMode() === "next";
+  if (nextUi && picks && picks.collabs.length > 1) {
+    return (
+      <Popover>
+        <Popover.Trigger aria-label={label} className={cn("cursor-pointer text-left outline-none", className)}>
+          {children}
+        </Popover.Trigger>
+        <Popover.Content placement="bottom start" offset={8} className="w-[320px] max-w-[calc(100vw-24px)] rounded-[16px]">
+          <Popover.Dialog aria-label={picks.title} className="flex flex-col p-[6px] outline-none">
+            <span className="px-[10px] pt-[6px] pb-[4px] text-[12px] font-semibold text-gray-500">
+              {picks.title} {picks.collabs.length}건
+            </span>
+            <ul className="flex flex-col">
+              {picks.collabs.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={collabHref(c.id, "dashboard")}
+                    className="flex w-full items-center gap-[10px] rounded-[12px] px-[10px] py-[8px] text-inherit no-underline hover:bg-gray-50 hover:no-underline"
+                  >
+                    <BrandAvatar src={c.brandImage} name={c.brand} className="size-[32px] rounded-[9px] text-[14px]" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-[14px] font-semibold text-gray-900">{c.title}</span>
+                      <span className="truncate text-[12px] text-gray-500">
+                        {c.brand} · {md(c.startDate)} ~ {md(c.endDate)}
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden className="size-[16px] shrink-0 text-gray-400" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Popover.Dialog>
+        </Popover.Content>
+      </Popover>
+    );
+  }
   return href ? (
     <Link href={href} aria-label={label} className={className}>
       {children}
@@ -677,6 +717,7 @@ function Overview() {
     href?: string;
     /** 할 일이 있으면 이름 옆 빨간 N — 메뉴 "대시보드" 숫자와 같은 기준(useDashboardTodoCount). */
     hasNew?: boolean;
+    picks?: { title: string; collabs: PreviewCollab[] };
   }[] = [
     {
       label: "진행 중인 콜라보",
@@ -697,6 +738,7 @@ function Overview() {
       href: applied[0]
         ? collabHref(applied[0].id, "dashboard")
         : "/partners/collabs",
+      picks: { title: "신청한 콜라보", collabs: applied },
     },
     {
       label: "확정할 콜라보",
@@ -731,6 +773,7 @@ function Overview() {
           <StatTile
             key={s.label}
             href={s.href}
+            picks={s.picks}
             label={`${s.label} ${s.value}건${s.hasNew ? ", 확인할 일 있음" : ""}`}
             className={cn(
               // w-full — HeroUI Link 의 w-fit 을 덮어 칸을 꽉 채운다.
@@ -766,6 +809,7 @@ function Overview() {
           <StatTile
             key={s.label}
             href={s.href}
+            picks={s.picks}
             label={`${s.label} ${s.value}건${s.hasNew ? ", 확인할 일 있음" : ""}`}
             className={cn(
               "flex w-full items-start justify-between gap-[10px] rounded-[20px] border bg-surface px-[20px] py-[18px] no-underline hover:no-underline",

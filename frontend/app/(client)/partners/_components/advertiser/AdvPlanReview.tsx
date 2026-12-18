@@ -45,6 +45,7 @@ import {
   type PlanVersion,
 } from "@/lib/collabPlan";
 import { kstStamp } from "@/lib/partnersPreview";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { PanelCard } from "../workspace/workspaceUi";
@@ -80,6 +81,7 @@ export function AdvPlanReview({
   onEditingChange?: (editing: boolean) => void;
 }) {
   const requestId = c.requestId!;
+  const nextUi = useUiMode() === "next";
   // 추가 기획 첨부(11-12) — admix 가 기획안에 붙인 파일 · 내 의뢰서 첨부를 받아 본다(기획안에서 첨부를 바꾸지는 않는다).
   const fileActions: PlanFileActions = {
     load: (f) => partnersApi.collabRequestPlanFile(requestId, f.id),
@@ -249,6 +251,7 @@ export function AdvPlanReview({
     <PlanAuthorLabels.Provider value={BRAND_AUTHOR_LABEL}>
     <div className="flex flex-col gap-[16px]">
       <RoundTrail
+        split={nextUi}
         versions={cmp.versions}
         selected={editing ? lastAt : (viewing ?? lastAt)}
         onSelect={editing ? undefined : (i) => setViewAt(i === lastAt ? null : i)}
@@ -308,6 +311,7 @@ export function AdvPlanReview({
               )}
             </div>
             <PlanCompare
+              look={nextUi ? "sections" : "card"}
               before={shown.before}
               after={shown.after}
               notes={shown.notes}
@@ -388,10 +392,13 @@ function RoundTrail({
   versions,
   selected,
   onSelect,
+  split = false,
 }: {
   versions: PlanVersion[];
   selected: number;
   onSelect?: (i: number) => void;
+  /** 차수 · 보낸 쪽을 점 대신 글자 굵기 · 색으로 나눈다("2차" 진하게 + "admix" 옅게, 새 UI). */
+  split?: boolean;
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   // 넘치는지 · 양 끝에 닿았는지 — 크기가 바뀔 때(처음 포함) · 넘길 때 잰다. 화살표가 생겨 줄이 좁아져도 계속 넘쳐 흔들리지 않는다.
@@ -473,7 +480,14 @@ function RoundTrail({
                   onSelect && !on && "group-hover:text-gray-900",
                 )}
               >
-                {roundLabel(v, BRAND_AUTHOR_LABEL)}
+                {split && v.round > 0 ? (
+                  <span className="flex items-baseline gap-[5px]">
+                    {roundNo(v.round)}차
+                    <span className={cn("font-medium", on ? "text-primary-400" : "text-gray-400")}>{BRAND_AUTHOR_LABEL[v.author]}</span>
+                  </span>
+                ) : (
+                  roundLabel(v, BRAND_AUTHOR_LABEL)
+                )}
               </span>
             </>
           );

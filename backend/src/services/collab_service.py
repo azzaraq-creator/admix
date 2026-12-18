@@ -1852,12 +1852,17 @@ def admin_create(db: Session, data: dict) -> dict:
     return _detail(db, c)
 
 
-def admin_update(db: Session, collab_id: str, data: dict) -> dict:
+def admin_update(db: Session, collab_id: str, data: dict, admin_id=None) -> dict:
+    """고치기 — 확정한 의뢰로 연 콜라보면 바뀐 기획안 항목을 admix n+1차로 쌓아 확정 기획안도 같이 바꾼다(planRound)."""
+    from src.services import collab_request_service
+
     c = _get_collab(db, collab_id)
     _apply_collab(c, data)
+    db.flush()
+    round_no = collab_request_service.sync_confirmed_plan(db, c, admin_id)
     db.commit()
     db.refresh(c)
-    return _detail(db, c)
+    return {**_detail(db, c), "planRound": round_no}
 
 
 def admin_delete(db: Session, collab_id: str) -> None:

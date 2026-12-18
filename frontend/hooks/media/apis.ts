@@ -243,6 +243,8 @@ export interface MediaFilterParams {
   linkedOnly?: boolean;
   /** 콜라보 매장 유형(카페 · 식당 …) — 광고주 매장 찾기 탭. 목록·지도에 건다(서버 store_type). */
   storeType?: string[];
+  /** 광고주가 고정한 매장(매체 ID, 최근에 고정한 순) — 목록만 이 순서로 맨 위에(서버 pinned). */
+  pinned?: string[];
 }
 
 export interface MapBounds {
@@ -352,6 +354,7 @@ function buildFixedQuery(
   q.set("source", f?.source ?? "all");
   appendFilters(q, f);
   appendBounds(q, f);
+  f?.pinned?.forEach((v) => q.append("pinned", v));
   return q.toString();
 }
 

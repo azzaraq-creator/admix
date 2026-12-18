@@ -116,7 +116,7 @@ const ROLES: {
  * 진행 방식 — 여섯 단계(11-13 판 · 11-17 되살림)마다 브랜드 · 매장이 하는 일. 하지 않는 단계는 비운다.
  * admix 몫(기획안 · 준비 · 설치 · 결과 보고)은 표 아래 한 줄과 다음 구역(AdmixPart)이 말한다(11-23 사용자 레퍼런스: 브랜드 · 매장 두 줄 표).
  */
-const FLOW: {
+export const FLOW: {
   title: string;
   brand?: string;
   partner?: string;
@@ -139,7 +139,7 @@ const FLOW: {
 
 /** admix가 맡는 일 — 진행 순서대로 한 문장씩. 운영 관리는 "문제를 대신 처리해요"처럼 책임을 떠맡는 말은 쓰지 않는다(11-17 사용자). */
 // 11-23 사용자 문구를 다듬음 — "캠페인"은 이 화면 용어 "콜라보"로, "사전에"는 "미리"로.
-const ADMIX_PART: { title: string; body: string }[] = [
+export const ADMIX_PART: { title: string; body: string }[] = [
   {
     title: "제휴 매장 확인",
     body: "admix가 직접 확인한 매장의 사진과 정보를 제공합니다.",
@@ -177,9 +177,9 @@ const AUDIENCES: {
         body: "매장 사진과 예상 비용을 보고 콜라보에 어울리는 매장을 고릅니다.",
       },
       {
-        icon: "/icons/heart.svg",
-        title: "관심 매장 저장",
-        body: "마음에 드는 매장을 저장해 두고, 콜라보를 준비할 때 다시 봅니다.",
+        icon: "/icons/pin.svg",
+        title: "매장 고정",
+        body: "마음에 드는 매장을 고정해 두면 매장 목록과 의뢰서에서 맨 위에 보입니다.",
       },
       {
         icon: "/icons/presentation.svg",
@@ -591,7 +591,7 @@ const REQUEST_HREF = "/partners/collabs/new";
  * - 광고주: 의뢰서로. 사업자등록증 승인 전이면 승인 안내 창(ProvisionalGate).
  * - 다른 유형 회원: "광고주 회원만" 창.
  */
-function useRequestStart(signedIn: boolean) {
+export function useRequestStart(signedIn: boolean) {
   const router = useRouter();
   const { data: me } = useMe();
   const advLock = useAdvBizLock();
@@ -617,7 +617,7 @@ function useRequestStart(signedIn: boolean) {
 }
 
 /** 콜라보 구성 아래 "의뢰서 작성하기" — 동작은 useRequestStart(첫 화면 "콜라보 의뢰하기"와 같다). */
-function FormatActions({ signedIn }: { signedIn: boolean }) {
+export function FormatActions({ signedIn }: { signedIn: boolean }) {
   const start = useRequestStart(signedIn);
   return (
     <Reveal className="mt-[32px] flex justify-center sm:mt-[48px]">
@@ -729,8 +729,8 @@ function Flow() {
   );
 }
 
-const FLOW_SIDES = ["brand", "partner"] as const;
-type FlowSide = (typeof FLOW_SIDES)[number];
+export const FLOW_SIDES = ["brand", "partner"] as const;
+export type FlowSide = (typeof FLOW_SIDES)[number];
 /** 줄 · 칸 이름(브랜드 · 매장) — 할 일 칸보다 한 단계 진하게. */
 const FLOW_LABEL: Record<FlowSide, string> = {
   // 보라 글자는 primary-700 그대로 — 다크에선 토큰이 밝은 보라로 바뀐다(primary-200은 다크에서 어두워 안 보임).
@@ -742,12 +742,12 @@ const FLOW_CELL: Record<FlowSide, string> = {
   brand: "bg-primary-50 dark:bg-primary-500/10",
   partner: "bg-amber-50 dark:bg-amber-400/10",
 };
-const flowNo = (i: number) => String(i + 1).padStart(2, "0");
+export const flowNo = (i: number) => String(i + 1).padStart(2, "0");
 /** 앞 단계의 이어진 칸(span)에 덮인 칸인지 — 덮인 칸은 그리지 않는다(그리드가 자리를 넘긴다). */
-const flowCovered = (side: FlowSide, i: number) =>
+export const flowCovered = (side: FlowSide, i: number) =>
   FLOW.some((s, j) => j < i && j + (s.span?.[side] ?? 1) > i);
 
-function FlowLabel({
+export function FlowLabel({
   side,
   className,
 }: {
@@ -767,7 +767,7 @@ function FlowLabel({
   );
 }
 
-function FlowCell({
+export function FlowCell({
   side,
   text,
   className,

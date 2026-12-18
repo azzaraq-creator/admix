@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ from src.services import (
     collab_service,
     partners_service,
     partners_store_excel,
+    store_pin_service,
 )
 from src.utils.deps import get_current_user, require_permission
 
@@ -91,9 +92,9 @@ class AdminPartnersStoreIn(PartnersStoreIn):
     hours: StoreHoursIn | None = None
     # 가능 범위(093) — {"print": "ok", "goods": "no", …}, 보내면 통째로 바꾼다(partners_service.SCOPE_ITEMS).
     scope: dict[str, str] | None = None
-    # 주요 고객층 · 소개(2~3줄) · 규모(좌석 수) — 093(partners_service.MAIN_CUSTOMERS_MAX · INTRO_MAX · SEATS_MAX).
+    # 주요 고객층 · 소개 · 규모(좌석 수) — 093(partners_service.MAIN_CUSTOMERS_MAX · INTRO_MAX · SEATS_MAX).
     main_customers: str | None = Field(default=None, max_length=100)
-    intro: str | None = Field(default=None, max_length=300)
+    intro: str | None = Field(default=None, max_length=1000)
     seats: int | None = None
     # 콜라보 등급(S·A·B·C, 기준은 아직 정하지 않음)·매장별 금액(1건, 원) — 광고주 매장 찾기 · 예상 비용에 쓴다(067).
     collab_grade: str | None = Field(default=None, max_length=1)
@@ -393,6 +394,30 @@ def upload_brand_image(
     """브랜드 사진 올리기 — 받은 주소를 브랜드 등록 · 수정에 담아 보낸다."""
     advertiser_brand_service.ensure_advertiser(user)
     return {"url": partners_service.upload_image(file, folder="brand")}
+
+
+# ── 매장 고정(132) — 광고주 매장 찾기 · 의뢰서 지정 매장 목록 맨 위(최근에 고정한 순) ──
+
+
+@router.get("/me/pins")
+def my_store_pins(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    store_pin_service.ensure_advertiser(user)
+    return {"media_ids": store_pin_service.list_pin_ids(db, user.id)}
+
+
+@router.put("/me/pins/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+def pin_store(media_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
+    store_pin_service.ensure_advertiser(user)
+    if not store_pin_service.add_pin(db, user.id, media_id):
+        raise HTTPException(status_code=404, detail="매장을 찾을 수 없습니다.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/me/pins/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+def unpin_store(media_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
+    store_pin_service.ensure_advertiser(user)
+    store_pin_service.remove_pin(db, user.id, media_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/brands")

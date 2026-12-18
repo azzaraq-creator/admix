@@ -61,33 +61,48 @@ function LineBadge({ line }: { line: string }) {
  */
 export function NearbyStations({
   stations,
+  stacked = false,
 }: {
   stations: MediaNearbyStation[];
+  /** 좁은 칸 — 이름표 오른쪽에 역을 한 줄씩, 모든 역이 같은 왼쪽 끝(이름표 오른쪽)에서 시작한다. */
+  stacked?: boolean;
 }) {
   if (!stations.length) return null;
+  const label = (
+    <span className="shrink-0 text-[12px] leading-[16px] font-semibold text-tone-6c757d">
+      가까운 역
+    </span>
+  );
+  const rows = stations.map((s) => (
+    <span key={s.name} className="flex items-center gap-[4px]">
+      <span className="flex items-center gap-[2px]">
+        {s.lines.map((l) => (
+          <LineBadge key={l} line={l} />
+        ))}
+      </span>
+      <span className="text-[12px] font-semibold whitespace-nowrap text-zinc-800">
+        {s.name}
+      </span>
+      <span
+        className="text-[12px] whitespace-nowrap text-tone-6c757d"
+        title="매체 위치에서 직선 거리"
+      >
+        직선 {s.distanceM.toLocaleString()}m
+      </span>
+    </span>
+  ));
+  // 좁은 칸 — 이름표 오른쪽에 역을 한 줄씩 쌓아, 둘째 역도 첫 역과 같은 자리(이름표 오른쪽)에서 시작한다.
+  if (stacked)
+    return (
+      <div className="flex min-w-0 items-start gap-x-[10px]">
+        {label}
+        <div className="flex min-w-0 flex-col items-start gap-y-[6px]">{rows}</div>
+      </div>
+    );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[6px]">
-      <span className="text-[12px] font-semibold text-tone-6c757d">
-        가까운 역
-      </span>
-      {stations.map((s) => (
-        <span key={s.name} className="flex items-center gap-[4px]">
-          <span className="flex items-center gap-[2px]">
-            {s.lines.map((l) => (
-              <LineBadge key={l} line={l} />
-            ))}
-          </span>
-          <span className="text-[12px] font-semibold whitespace-nowrap text-zinc-800">
-            {s.name}
-          </span>
-          <span
-            className="text-[12px] whitespace-nowrap text-tone-6c757d"
-            title="매체 위치에서 직선 거리"
-          >
-            직선 {s.distanceM.toLocaleString()}m
-          </span>
-        </span>
-      ))}
+      {label}
+      {rows}
     </div>
   );
 }

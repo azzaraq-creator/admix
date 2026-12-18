@@ -10,7 +10,6 @@ import {
   Label,
   Skeleton,
   ToggleButton,
-  Tooltip,
 } from "@heroui/react";
 
 import { PARTNERS_MEDIA_CATEGORY, photoKindLabel } from "@/lib/partners";
@@ -43,10 +42,10 @@ import { StopNoChip } from "@/components/common/StopNoChip";
 import {
   CollabFeeLine,
   CollabFeeRow,
-  likeLabelOf,
   samePick,
   type CollabPick,
 } from "./collabPick";
+import { StorePinButton } from "./StorePinButton";
 
 // 금액 — 광고비가 없으면 "별도 문의"(제작비는 없으면 칸째 숨기므로 여기 오지 않는다).
 const formatKrw = formatAdFee;
@@ -153,7 +152,6 @@ function MediaFindCardImpl({
   compact,
   partnersAccess,
   collabPick,
-  likeTooltip,
   eager,
 }: {
   row: MediaCardRow;
@@ -178,13 +176,8 @@ function MediaFindCardImpl({
    * 관심 매체 페이지는 눌러도 매체 정보 창이 떠서 주지 않는다(표시 없음, 전처럼 눌림).
    */
   partnersAccess?: PartnersCardAccess;
-  /** 광고주 콜라보 매장 찾기 — 콜라보 카드에 등급 · 1건 금액, 하트는 "관심 매장". collabPick.tsx 참고. */
+  /** 광고주 콜라보 매장 찾기 — 콜라보 카드에 등급 · 1건 금액, 하트 자리는 매장 고정(StorePinButton). collabPick.tsx 참고. */
   collabPick?: CollabPick;
-  /**
-   * 하트에 마우스를 올리면 툴팁 — 켜져 있으면 "관심 해제", 꺼져 있으면 "관심 매장(매체)에 담기".
-   * 광고주 관심 매장 화면(/partners/favorites, 11-11 사용자)만 쓴다. 하트 위에선 카드의 자물쇠 툴팁은 숨긴다.
-   */
-  likeTooltip?: boolean;
   /** 처음 화면에 바로 보이는 카드(목록 맨 위 몇 장) — 첫 사진을 늦게 불러오지 않는다(LCP). */
   eager?: boolean;
 }) {
@@ -205,18 +198,18 @@ function MediaFindCardImpl({
   const categorySmall =
     (partners && row.partners?.storeType) || row.categorySmall;
   // 관심 매체 — 회원은 서버에 저장(저장되면 위쪽 알림), 비회원은 로그인 안내 알림.
-  // 광고주 콜라보 매장 찾기(pick)에선 같은 목록을 "관심 매장"이라 부른다(/partners/favorites).
-  const likeLabel = likeLabelOf(pick);
+  // 광고주 콜라보 매장 찾기(pick)에선 하트 대신 매장 고정.
+  const likeLabel = "관심 매체";
   const { liked, setLiked } = useFavorite(row.id, {
     notifyName: row.name,
     label: likeLabel,
   });
   const locked = isCardLocked(access);
-  // 승인 전 광고주 — 금액 · 가능 범위를 흐리게 가리고 관심(하트)도 못 누른다(11-17 사용자).
+  // 승인 전 광고주 — 금액 · 가능 범위를 흐리게 가리고 고정도 못 누른다.
   const concealed = access === "unverified";
   // 카드에 마우스를 올렸는지 — 콜라보 표시의 툴팁을 띄운다(콜라보 카드만 상태를 바꾼다).
   const [hovered, setHovered] = useState(false);
-  // 하트에 마우스를 올렸는지(likeTooltip 일 때만) — 하트 툴팁과 자물쇠 툴팁이 같이 뜨지 않게.
+  // 고정 핀에 마우스를 올렸는지 — 핀 툴팁과 자물쇠 툴팁이 같이 뜨지 않게.
   const [likeHovered, setLikeHovered] = useState(false);
   // 마우스를 올린 채로 카드가 사라지면(탭 · 정렬로 목록이 바뀜) 뗌이 오지 않는다 — 그때도 뗀 것으로 알려
   // 지도 강조(운행 지역 · 핀)가 남지 않게 한다.
@@ -246,7 +239,6 @@ function MediaFindCardImpl({
       isSelected={liked}
       onChange={setLiked}
       isDisabled={concealed}
-      onHoverChange={likeTooltip ? setLikeHovered : undefined}
       className={cn(
         compact
           ? "size-[28px] min-w-0 shrink-0 rounded-[11px] p-0"
@@ -273,7 +265,6 @@ function MediaFindCardImpl({
     </ToggleButton>
   );
 
-  // 하트 툴팁 — 버튼을 그대로 트리거로 쓴다(자리 · 모양은 하트 버튼 그대로).
   // 광고주가 아닌 회원(preview)의 콜라보 카드는 하트 대신 "콜라보 바로 가기"(export.svg) — 같은 자리 · 같은 칸(11-19 사용자).
   const like = access === "preview" ? (
     <PartnersLinkButton
@@ -286,13 +277,14 @@ function MediaFindCardImpl({
       )}
       iconClassName={compact ? "size-[13px]" : "size-[15px]"}
     />
-  ) : likeTooltip ? (
-    <Tooltip delay={0} closeDelay={0}>
-      {likeButton}
-      <Tooltip.Content placement="top" className="whitespace-nowrap">
-        {liked ? "관심 해제" : `${likeLabel}에 담기`}
-      </Tooltip.Content>
-    </Tooltip>
+  ) : pick ? (
+    <StorePinButton
+      mediaId={row.id}
+      name={row.name}
+      variant={compact ? "compact" : "card"}
+      isDisabled={concealed}
+      onHoverChange={setLikeHovered}
+    />
   ) : (
     likeButton
   );
@@ -579,7 +571,6 @@ export const MediaFindCard = memo(
     prev.compact === next.compact &&
     prev.partnersAccess === next.partnersAccess &&
     samePick(prev.collabPick, next.collabPick) &&
-    prev.likeTooltip === next.likeTooltip &&
     prev.eager === next.eager &&
     !prev.onHoverChange === !next.onHoverChange,
 );

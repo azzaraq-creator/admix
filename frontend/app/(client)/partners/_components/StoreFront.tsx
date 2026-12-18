@@ -11,6 +11,7 @@ import {
   Tabs,
   TextArea,
   TextField,
+  ToggleButton,
 } from "@heroui/react";
 import { ChevronRight, Search, Star } from "lucide-react";
 import Link from "next/link";
@@ -21,6 +22,7 @@ import {
   CollabScopeChips,
   CollabScopeRadios,
 } from "@/components/common/CollabScope";
+import { PinGlyph } from "@/app/(client)/(main)/fixed/_components/StorePinButton";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { MediaImage } from "@/components/common/MediaImage";
 import { MediaImageCarousel } from "@/components/common/MediaImageCarousel";
@@ -259,8 +261,9 @@ function TitleBar({
 }
 
 /**
- * ② 광고주에게 보이는 화면 미리보기 — 매체 찾기 목록 카드(MediaFindCard)와 같은 모양:
- * 점으로 넘기는 사진(누르면 크게 보기) · 매장명 · 주소 · 분류 칩, 아래에 운영 시간.
+ * ② 광고주에게 보이는 화면 미리보기 — 광고주 매장 찾기 카드(MediaFindCard + collabPick)와 같은 모양:
+ * 점으로 넘기는 사진(누르면 크게 보기) · 고정 핀 · 매장명 · 주소 · 분류 칩, 아래에 운영 시간 · 가능 범위.
+ * 등급 · 콜라보 금액 줄만 뺀다(제휴사에게는 보이지 않는 값).
  */
 function PreviewCard({
   store,
@@ -291,7 +294,7 @@ function PreviewCard({
   );
 }
 
-/** 미리보기 카드 본체 — 회색 틀 안 매체 찾기 목록 카드. PC 카드와 모바일 창이 같이 쓴다. */
+/** 미리보기 카드 본체 — 회색 틀 안 광고주 매장 찾기 카드. PC 카드와 모바일 창이 같이 쓴다. */
 function PreviewFrame({
   store,
   onOpen,
@@ -305,12 +308,13 @@ function PreviewFrame({
   // 모바일은 회색 틀 여백을 8px로 — 카드 안 틀 안 카드라 좁은 화면에선 미리보기가 너무 작아졌다.
   return (
     <div className="rounded-[22px] bg-gray-50 p-[8px] ring-1 ring-gray-100 max-sm:rounded-[20px] sm:p-[16px]">
-      <div className="mx-auto w-full max-w-[400px] overflow-hidden rounded-[16px] border border-gray-200 bg-surface">
+      {/* 폭은 PC 매장 찾기 목록 카드쯤(두 줄 목록 약 290px) — 가능 범위 칩이 같은 자리에서 줄바꿈된다. */}
+      <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[16px] border border-gray-200 bg-surface">
         {/* 사진이 바뀌면(더하기 · 지우기 · 대표 바꾸기) 첫 장부터 다시 — 지운 장에 머물러 빈칸이 보이지 않게. */}
         <MediaImageCarousel
           key={slides.join("|")}
           slides={slides}
-          sizes="400px"
+          sizes="300px"
           className="h-[199px] w-full"
           // 사진마다 분류 이름표 — 매체 찾기 카드와 같다(11-12 사용자).
           labels={slides.map((src) =>
@@ -319,8 +323,21 @@ function PreviewFrame({
           onSlideClick={(i) =>
             onOpen(Math.max(0, store.imageUrls.indexOf(covers[i] ?? "")))
           }
-        />
-        {/* 여기부터 매체 찾기 목록 카드(MediaFindCard 콜라보)와 같은 크기 · 여백 · 글자. */}
+        >
+          {/* 광고주 카드의 매장 고정 핀(StorePinButton) — 모양만 보여 주고 눌리지 않는다(누르면 아래 사진이 눌림). */}
+          <div inert className="pointer-events-none">
+            <ToggleButton
+              isIconOnly
+              variant="ghost"
+              aria-label="매장 고정"
+              isSelected={false}
+              className="absolute top-[11px] right-[11px] size-[30px] min-w-0 rounded-[12px] bg-surface p-0"
+            >
+              <PinGlyph pinned={false} className="size-[16px] text-gray-500" />
+            </ToggleButton>
+          </div>
+        </MediaImageCarousel>
+        {/* 여기부터 광고주 매장 찾기 카드와 같은 크기 · 여백 · 글자. */}
         <div className="flex flex-col px-[10px] pt-[11px]">
           <p className="truncate pl-[2px] text-[16px] leading-[19px] font-bold text-black max-sm:text-[14px]">
             {store.name}

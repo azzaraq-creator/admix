@@ -28,6 +28,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 
 import { HEROUI_CHECKBOX_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { FilePreviewModal, fileSizeText } from "@/components/collabPlan/FilePreview";
+import { NumberedSections, type NumberedSection, type SectionRow } from "@/components/collabPlan/NumberedSections";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import {
   COURSE,
@@ -36,6 +37,7 @@ import {
   ITEM_LABEL,
   PREP_KEYS,
   PREP_LABEL,
+  PREP_SHORT,
   checkpoints,
   chosenMidReports,
   estimateText,
@@ -51,6 +53,7 @@ import {
   contactOf,
   derivedOf,
   estimateLine,
+  fieldLabel,
   fieldText,
   filesOf,
   MAKE_CHECK_LABEL,
@@ -65,6 +68,7 @@ import {
   PLAN_FILE_MAX,
   PLAN_FILE_MAX_COUNT,
   roundLabel,
+  roundNo,
   scheduleParts,
   shownFields,
   storeText,
@@ -81,7 +85,7 @@ import {
   type SchedulePart,
 } from "@/lib/collabPlan";
 import { extractApiError } from "@/lib/apiError";
-import { formatPhoneInput, PHONE_INPUT_MAX_LENGTH } from "@/lib/phone";
+import { formatPhone, formatPhoneInput, PHONE_INPUT_MAX_LENGTH } from "@/lib/phone";
 import { PREVIEW_TODAY, addDays, periodDays } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
@@ -776,8 +780,8 @@ export function PlanCompare({
   before: PlanVersion | null;
   after: PlanVersion;
   notes: Record<string, string>;
-  /** "doc" — 의뢰서 표 모양(어드민 기획안 탭, 11-18). 기본은 광고주 화면 모양. */
-  look?: "card" | "doc";
+  /** "doc" — 의뢰서 표 모양(어드민 기획안 탭). "sections" — 의뢰서 단계 번호 묶음(광고주 새 UI). 기본은 광고주 화면 모양. */
+  look?: "card" | "doc" | "sections";
   beforeLabel?: string;
   afterLabel?: string;
   /** 추가 기획 첨부 받기 — 없으면 파일 이름만. */
@@ -856,6 +860,19 @@ export function PlanCompare({
       />
     );
   });
+  if (look === "sections")
+    return (
+      <SectionsCompare
+        fields={fields}
+        before={before}
+        after={after}
+        changed={changed}
+        changeOf={changeOf}
+        valueOf={valueOf}
+        extraOf={extraOf}
+        authorLabels={authorLabels}
+      />
+    );
   const doc = look === "doc";
   // 어드민 비교(앞 차수가 있을 때)는 세 칸 비교표로.
   if (doc && before) {
@@ -941,6 +958,174 @@ export function PlanCompare({
         )}
       </div>
     </DocLook.Provider>
+  );
+}
+
+/** 굵은 값 + 옆 회색 풀이 — 글자색은 칸을 따른다(수정 전 칸에선 흐리게). */
+function SecVal({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
+      <b className="font-semibold">{main}</b>
+      {sub && <span className="text-[13px] font-normal text-gray-500">{sub}</span>}
+    </span>
+  );
+}
+
+const SEC_NONE = <span className="font-normal text-gray-400">없음</span>;
+
+/**
+ * 기획안 비교 — 의뢰서 단계 묶음(일정 · 기본 정보 · 기본안 · 매장 운영 · 매장 모집 · 지정 매장)에 번호를 달아 한 줄기로.
+ * 그대로인 줄은 이름표 | 값, 바뀐 줄은 진한 이름표 + "수정" · 수정 전 → 후 · 수정 이유. 예상 비용은 매장 모집 묶음 안에,
+ * 날짜별 일정은 따로 있는 "일정" 탭에서 본다.
+ */
+function SectionsCompare({
+  fields,
+  before,
+  after,
+  changed,
+  changeOf,
+  valueOf,
+  extraOf,
+  authorLabels,
+}: {
+  fields: { key: PlanFieldKey; label: string }[];
+  before: PlanVersion | null;
+  after: PlanVersion;
+  changed: Set<PlanFieldKey>;
+  changeOf: (k: PlanFieldKey) => ChangeProps | null;
+  valueOf: (c: PlanContent, k: PlanFieldKey) => ReactNode;
+  extraOf: (k: PlanFieldKey, c: PlanContent | undefined) => ReactNode;
+  authorLabels: Record<PlanAuthor, string>;
+}) {
+  const nice = (c: PlanContent, k: PlanFieldKey): ReactNode => {
+    switch (k) {
+      case "title":
+        return c.title ? <SecVal main={c.title} /> : SEC_NONE;
+      case "summary":
+        return c.summary?.trim() ? <span className="font-medium">{c.summary}</span> : SEC_NONE;
+      case "contact": {
+        const ct = contactOf(c);
+        if (!ct.name && !ct.phone && !ct.role) return SEC_NONE;
+        return <SecVal main={ct.name || "-"} sub={[ct.role, ct.phone && formatPhone(ct.phone)].filter(Boolean).join(" / ")} />;
+      }
+      case "period":
+        return c.startDate && c.endDate ? (
+          <SecVal main={`${mdw(c.startDate)} ~ ${mdw(c.endDate)}`} sub={`${periodDays(c.startDate, c.endDate)}일`} />
+        ) : (
+          SEC_NONE
+        );
+      case "course": {
+        const co = COURSE[c.course === "rush" ? "rush" : "standard"];
+        return <SecVal main={co.label} sub={co.detail} />;
+      }
+      case "stores":
+        return <SecVal main={`최소 ${c.minStores}곳 · 최대 ${c.targetStores}곳`} />;
+      case "preferred":
+        return c.preferred.length ? <span className="font-medium">{valueOf(c, k)}</span> : <span className="font-normal text-gray-400">없음 · 모집 때 신청한 매장 중에서 고름</span>;
+      case "midReport":
+        return midReportsOf(c).length ? <span className="font-medium">{valueOf(c, k)}</span> : SEC_NONE;
+    }
+    if (k.startsWith("item:")) {
+      const item = c.items.find((x) => x.key === k.slice(5));
+      if (!item) return <span className="font-normal text-gray-400">넣지 않음</span>;
+      return (
+        <span className="flex flex-col gap-[2px]">
+          {item.prep ? (
+            <Chip size="sm" variant="soft" color={item.prep === "admix" ? "accent" : "default"} className="self-start">
+              {PREP_SHORT[item.prep]}
+            </Chip>
+          ) : (
+            <span className="text-[14px] font-normal text-gray-400">준비 상태 미정</span>
+          )}
+          {item.note?.trim() && <span className="text-[14px] leading-[1.55] font-normal whitespace-pre-wrap">{item.note}</span>}
+          {item.prep === "admix" && <MakeCheckLine check={item.makeCheck} />}
+        </span>
+      );
+    }
+    const text = fieldText(c, k);
+    return text && text !== "-" ? <span className="font-medium whitespace-pre-wrap">{text}</span> : extraOf(k, c) ? null : SEC_NONE;
+  };
+  const rowOf = (k: PlanFieldKey, label: string): SectionRow => {
+    const change = changeOf(k);
+    if (change)
+      return {
+        key: k,
+        label,
+        changed: true,
+        value: <ChangeBody {...change} before={before && nice(before.content, k)} after={nice(after.content, k)} />,
+      };
+    const extra = extraOf(k, after.content);
+    return {
+      key: k,
+      label,
+      value: (
+        <span className="flex flex-col gap-[8px]">
+          {nice(after.content, k)}
+          {extra}
+        </span>
+      ),
+    };
+  };
+  const has = (k: PlanFieldKey) => fields.some((f) => f.key === k);
+  const rowsOf = (keys: PlanFieldKey[]) => keys.filter(has).map((k) => rowOf(k, fieldLabel(k)));
+  const itemRows = fields.filter((f) => f.key.startsWith("item:")).map((f) => rowOf(f.key, ITEM_LABEL[f.key.slice(5) as BaseItem]));
+  const opsRows = fields.filter((f) => f.key.startsWith("ops:")).map((f) => rowOf(f.key, OPS_LABEL[f.key.slice(4) as OpsKey]));
+
+  const cost = estimateLine(after.content);
+  const costB = before ? estimateLine(before.content) : null;
+
+  // 앞 차수 이름 — 문장 안이라 "3차 · admix" 대신 "3차 기획안(admix)".
+  const prevName = before
+    ? before.round === 0
+      ? roundLabel(before, authorLabels)
+      : `${roundNo(before.round)}차 기획안(${authorLabels[before.author]})`
+    : "";
+  const sections: NumberedSection[] = [
+    {
+      name: "일정",
+      rows: rowsOf(["period", "midReport"]),
+    },
+    { name: "기본 정보", rows: rowsOf(["title", "summary", "contact"]) },
+    {
+      name: "콜라보 기본안",
+      rows: [
+        ...(itemRows.length ? itemRows : [{ key: "items", label: "기본안", value: <span className="font-normal text-gray-400">고른 기본안 없음</span> }]),
+        ...rowsOf(["extraPlan"]),
+      ],
+    },
+    ...(opsRows.length ? [{ name: "매장 운영", rows: opsRows }] : []),
+    {
+      name: "매장 모집",
+      rows: [
+        ...rowsOf(["course", "stores"]),
+        ...(cost !== "-"
+          ? [
+              {
+                key: "cost",
+                label: "예상 비용",
+                value: (
+                  <SecVal
+                    main={cost}
+                    sub={costB && costB !== "-" && costB !== cost ? `지난 차수 ${costB}` : "확정 매장 금액 합계로 결정"}
+                  />
+                ),
+              },
+            ]
+          : []),
+      ],
+    },
+    { name: "지정 매장", rows: rowsOf(["preferred"]) },
+  ].filter((x) => x.rows.length > 0);
+
+  return (
+    <div className="flex flex-col gap-[12px]">
+      {before && (
+        <p className="text-[13px] font-medium text-gray-600">
+          {changed.size ? `${prevName}에서 ${changed.size}개 항목 수정` : `바꾼 항목 없음 — ${prevName} 내용 그대로`}
+        </p>
+      )}
+      <NumberedSections sections={sections} />
+    </div>
   );
 }
 

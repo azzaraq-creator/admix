@@ -204,3 +204,47 @@ def test_plan_ops_compare_and_limits(db: Session, made):  # noqa: F811
             db, _Admin(), rid, {"content": _round_content(two, ops={"checkPhoto": "가" * 201}), "baseRound": 2}
         )
     assert e.value.status_code == 400
+
+
+def test_collab_edit_adds_confirmed_round(db: Session, made):  # noqa: F811
+    """모집을 시작한 뒤 콜라보를 고치면 — 바뀐 기획안 항목이 admix n+1차로 쌓이고 의뢰는 확정 그대로(확정 기획안 = 고친 내용)."""
+    advertiser, collabs = made
+    brand = bs.create(db, advertiser, {"name": "수정", "image_url": None})
+    req = rs.create(db, advertiser, _payload(brand["id"]))
+    rid = req["id"]
+    one = rs.admin_send_round(
+        db, _Admin(), rid, {"content": _round_content(req, title="봄 콜라보", targetStores=10), "baseRound": 0}
+    )
+    rs.confirm(db, advertiser, rid, {"round": 1})
+    out = rs.admin_start_recruiting(db, rid, _dates(one))
+    collabs.append(out["id"])
+
+    # 기획안에 없는 칸(관리 메모)만 바꾸면 차수를 쌓지 않는다.
+    same = cs.admin_update(db, out["id"], {"admin_memo": "메모"})
+    assert same["planRound"] is None
+    assert len(rs.admin_get(db, rid)["rounds"]) == 1
+
+    items = [{"label": i["label"], "note": i["note"], "prep": i.get("prep")} for i in out["items"]]
+    consumable = next(i for i in items if i["label"] == "브랜딩 소모품")
+    consumable["note"] = "컵홀더 절반"
+    got = cs.admin_update(
+        db, out["id"], {"title": "봄 콜라보 2", "target_stores": 14, "items": items, "benefit": "샘플 세트"}
+    )
+    assert got["planRound"] == 2
+    after = rs.admin_get(db, rid)
+    assert after["status"] == "confirmed" and after["collabId"] == out["id"]
+    last = after["rounds"][-1]
+    assert (last["round"], last["author"], last["baseRound"]) == (2, "admix", 1)
+    assert set(last["changed"]) == {"title", "stores", "item:consumable", "ops:benefit"}
+    c = last["content"]
+    assert c["title"] == "봄 콜라보 2" and c["targetStores"] == 14
+    assert next(i for i in c["items"] if i["key"] == "consumable")["note"] == "컵홀더 절반"
+    assert c["ops"]["benefit"] == "샘플 세트"
+    # 콜라보에 없는 칸은 앞 차수 그대로.
+    prev = one["rounds"][-1]["content"]
+    assert (c["contact"], c["course"], c["preferred"]) == (prev["contact"], prev["course"], prev["preferred"])
+
+    # 같은 값으로 다시 저장하면 쌓지 않는다.
+    again = cs.admin_update(db, out["id"], {"title": "봄 콜라보 2"})
+    assert again["planRound"] is None
+    assert len(rs.admin_get(db, rid)["rounds"]) == 2

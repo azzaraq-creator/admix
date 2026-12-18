@@ -74,7 +74,6 @@ export function CollabRequestCreateView() {
   // 지정 희망 매장 · 나머지 매장 평균 금액 — 공개 매장(관심 매장 대신 모두 고를 수 있다).
   const stores = useAdminPartnersStores({ status: "active", page_size: 100 });
   const items = useMemo(() => stores.data?.items ?? [], [stores.data]);
-  const allIds = useMemo(() => new Set(items.map((s) => s.id)), [items]);
   const [initial] = useState(() => ({
     ...blankRequest(SEED_STATE, ""),
     preferred: [],
@@ -237,9 +236,6 @@ export function CollabRequestCreateView() {
       sources={{
         stores: items,
         storesLoading: stores.isLoading,
-        favoriteIds: allIds,
-        favoritesLoading: false,
-        refetchFavorites: () => {},
         me: undefined,
       }}
       admin={{

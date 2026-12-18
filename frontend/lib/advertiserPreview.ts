@@ -101,6 +101,12 @@ export const PREP_OF: Record<PrepKey, ItemPrep> = {
   made: { make: true, byAdmix: false },
   admix: { make: true, byAdmix: true },
 };
+/** 기본안 준비 상태 — 상세 · 기획안에선 짧게(의뢰서 선택지 말은 길다). */
+export const PREP_SHORT: Record<PrepKey, string> = {
+  ready: "준비 완료",
+  made: "직접 제작",
+  admix: "admix 제작",
+};
 export const prepKeyOf = (p?: ItemPrep): PrepKey | null => (!p ? null : !p.make ? "ready" : p.byAdmix ? "admix" : "made");
 export const typeOfPrep = (items: BaseItem[], prep: AdvCollab["itemPrep"]): CollabType =>
   items.some((i) => prep?.[i]?.make) ? "made" : "ready";
@@ -188,6 +194,12 @@ export interface StoreRef {
   image?: string | null;
   /** 가능 범위(093) — 실제 매장만, 관심 매장 고르기 창에 보인다(11-17). 서버로는 매장 id 만 보낸다. */
   scope?: CollabScope;
+  /** 규모(좌석 수) — 실제 신청 매장만, 신청 매장 표에 보인다. */
+  seats?: number | null;
+  /** 도로명 주소(상세 주소 포함) — 실제 신청 매장만, 신청 · 확정 매장 표 이름 아래 줄에 보인다. */
+  address?: string | null;
+  /** 매장 소개 한 줄 — 실제 매장만, 의뢰서 지정 매장 줄(새 UI)에 보인다. */
+  intro?: string | null;
   /** 예시 매장만 — 공간 · 분위기 칩. */
   spaces?: string[];
   /** 예시 매장만 — 하루 영수증 수(예상 소진율 계산용, 광고주에게 숫자는 보이지 않는다). */
@@ -206,6 +218,7 @@ export function refOfStore(s: PartnersStore): StoreRef {
     fee: s.collabFee ?? null,
     image: s.imageUrls[0] ?? null,
     scope: s.scope ?? {},
+    intro: s.intro?.trim() || null,
   };
 }
 
@@ -434,6 +447,9 @@ export interface AdvCollab {
   preferred: StoreRef[];
   /** 의뢰 때 계산한 예상 비용(나머지 매장 평균 금액). */
   estimateAvg: number;
+  /** 의뢰 때 보낸 예상 비용 합계 · 금액 협의 매장 수 — 있으면 상세가 다시 세지 않고 이 값을 보인다. */
+  estimateTotal?: number;
+  estimateNegotiable?: number;
   /** 목표 미달 때 답한 진행 여부 — 12-01부터 "proceed"(신청한 매장으로 진행)만 남는다. 안 하면 콜라보를 취소한다. */
   decision?: { option: string; at: string };
   billing?: Billing;
@@ -1879,6 +1895,9 @@ export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCol
       grade: (e.store.grade as CollabGrade | null) ?? null,
       fee: e.store.fee,
       image: e.store.image,
+      scope: e.store.scope ?? {},
+      seats: e.store.seats ?? null,
+      address: e.store.address ?? null,
     })),
   };
 }
@@ -1957,6 +1976,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
   ) as AdvCollab["itemPrep"];
   const preferred = c?.preferred ?? r.preferred;
   const avg = c?.estimate?.avg || r.estimate?.avg;
+  const estimate = c?.estimate?.total != null ? c.estimate : r.estimate;
   return plan({
     id: r.id,
     requestId: r.id,
@@ -2026,6 +2046,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
       fee: p.fee,
     })),
     ...(avg ? { estimateAvg: avg } : {}),
+    ...(estimate?.total != null ? { estimateTotal: estimate.total, estimateNegotiable: estimate.negotiable ?? 0 } : {}),
     ...applicantsOf(r),
     changes: changesOf(r, startDate, endDate),
   });

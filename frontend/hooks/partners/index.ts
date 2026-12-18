@@ -6,6 +6,7 @@ import type { PlanRoundPayload } from "@/lib/collabPlan";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { useMe } from "@/hooks/auth";
+import { useSonner } from "@/hooks/useSonner";
 import { api } from "@/lib/api";
 import {
   type AdvertiserBrand,
@@ -203,6 +204,15 @@ export const partnersApi = {
     api
       .get<PartnersStore>(`/partners/stores/${encodeURIComponent(key)}`)
       .then((r) => r.data),
+  /** 광고주가 고정한 매장(132) — 매체 ID, 최근에 고정한 순. */
+  storePins: () =>
+    api
+      .get<{ media_ids: string[] }>("/partners/me/pins")
+      .then((r) => r.data.media_ids),
+  pinStore: (mediaId: string) =>
+    api.put(`/partners/me/pins/${encodeURIComponent(mediaId)}`),
+  unpinStore: (mediaId: string) =>
+    api.delete(`/partners/me/pins/${encodeURIComponent(mediaId)}`),
   /** 광고주 내 브랜드(068). */
   myBrands: () =>
     api
@@ -316,6 +326,7 @@ export const partnersKeys = {
     [...partnersKeys.all, "stores", params] as const,
   store: (key: string) => [...partnersKeys.all, "store", key] as const,
   brands: () => [...partnersKeys.all, "brands"] as const,
+  storePins: () => [...partnersKeys.all, "storePins"] as const,
   collabRequests: () => [...partnersKeys.all, "collabRequests"] as const,
   requests: (storeId: string) =>
     [...partnersKeys.all, "requests", storeId] as const,
@@ -336,6 +347,56 @@ export const useStoreTypeNames = () =>
     queryFn: partnersApi.storeTypeNames,
     staleTime: 5 * 60 * 1000,
   });
+
+/**
+ * 고정한 매장(132) — 매체 ID, 최근에 고정한 순. 광고주만 받는다.
+ * 매장 찾기 목록 · 의뢰서 지정 매장 목록이 이 순서로 맨 위에 둔다.
+ */
+export const useStorePins = () => {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: partnersKeys.storePins(),
+    queryFn: partnersApi.storePins,
+    enabled: me?.member_category === "advertiser",
+  });
+};
+
+/** 매장 하나의 고정 상태와 토글 — 누르는 즉시 바꾸고(실패하면 되돌림) 저장이 끝나면 위쪽 알림. */
+export function useStorePin(mediaId: string, name?: string) {
+  const qc = useQueryClient();
+  const { data: ids } = useStorePins();
+  const { added, removed, error } = useSonner();
+  const pinned = !!ids?.includes(mediaId);
+  const mutation = useMutation({
+    mutationFn: (next: boolean) =>
+      next ? partnersApi.pinStore(mediaId) : partnersApi.unpinStore(mediaId),
+    onMutate: async (next) => {
+      await qc.cancelQueries({ queryKey: partnersKeys.storePins() });
+      const prev = qc.getQueryData<string[]>(partnersKeys.storePins());
+      qc.setQueryData<string[]>(partnersKeys.storePins(), (old = []) =>
+        next
+          ? [mediaId, ...old.filter((id) => id !== mediaId)]
+          : old.filter((id) => id !== mediaId),
+      );
+      return { prev };
+    },
+    onSuccess: (_data, next) => {
+      if (next) added("매장 고정 완료", name);
+      else removed("고정 해제 완료", name);
+    },
+    onError: (_err, next, ctx) => {
+      qc.setQueryData(partnersKeys.storePins(), ctx?.prev);
+      error(
+        next ? "매장을 고정하지 못했습니다" : "고정을 풀지 못했습니다",
+        "잠시 후 다시 시도해 주시기 바랍니다.",
+      );
+    },
+    onSettled: () =>
+      qc.invalidateQueries({ queryKey: partnersKeys.storePins() }),
+  });
+  const setPinned = (next: boolean) => mutation.mutate(next);
+  return { pinned, setPinned, toggle: () => setPinned(!pinned) };
+}
 
 /** 광고주 내 브랜드 — 광고주만 받는다. */
 export const useMyBrands = () => {

@@ -146,6 +146,8 @@ def list_fixed_media(
     linked_only: bool = Query(False),
     # 콜라보 매장 유형(카페 · 식당 …) — 광고주 매장 찾기 탭. 여러 개면 OR.
     store_type: list[str] | None = Query(None),
+    # 광고주가 고정한 매장(매체 ID, 최근에 고정한 순) — 조건에 맞는 것 중 이 순서로 맨 위에(132).
+    pinned: list[str] | None = Query(None),
     db: Session = Depends(get_db),
 ) -> MediaCardListResponse:
     total, items, counts, category_counts = media_service.list_fixed_media(
@@ -170,6 +172,7 @@ def list_fixed_media(
         sort=sort,
         linked_stores_only=linked_only,
         store_types=store_type,
+        pinned=pinned,
     )
     return MediaCardListResponse(
         total=total, items=items, sourceCounts=counts, categoryCounts=category_counts

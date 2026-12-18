@@ -20,6 +20,7 @@ import { useHasUserToken, useMe } from "@/hooks/auth";
 import { useSelectedPartnerStore } from "@/hooks/partners";
 import type { RecruitKind, Tone } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
+import { useUiMode } from "@/lib/uiModeClient";
 import { HEROUI_ACCENT_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { openLoginModalTo } from "@/app/(client)/(main)/_components/useLoginModal";
 import { getUserToken } from "@/lib/userToken";
@@ -114,7 +115,9 @@ export const VIEWING_STORE_LABEL = "보는 매장";
  */
 export function StorePicker({ className }: { className?: string }) {
   const { stores, store, setStore } = useSelectedPartnerStore();
-  if (stores.length < 2 || !store) return null;
+  // 새 UI는 사이드 메뉴(모바일은 프로필 메뉴)의 매장 전환(StoreSwitch)으로 고른다.
+  const nextUi = useUiMode() === "next";
+  if (nextUi || stores.length < 2 || !store) return null;
   return (
     <div className={cn("flex max-w-full items-center gap-[10px]", className)}>
       <span className="inline-flex shrink-0 items-center gap-[5px] text-[13px] font-semibold text-gray-500">

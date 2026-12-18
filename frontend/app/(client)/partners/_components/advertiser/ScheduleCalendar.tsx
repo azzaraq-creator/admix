@@ -58,7 +58,8 @@ const PHASE_TONE: Record<Phase, string> = {
   request: ADMIX_TONE,
   admix: ADMIX_TONE,
   recruit: "bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300",
-  review: ADMIX_TONE,
+  // 검토 · 확정은 매장 모집과 한 묶음으로 보이게 한 단계 진한 하늘.
+  review: "bg-sky-100 text-sky-800 dark:bg-sky-400/[0.18] dark:text-sky-200",
   prep: "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
   install: "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300",
   run: "bg-primary-500 text-white",

@@ -50,7 +50,11 @@ import {
   type LeadStoreInfo,
 } from "@/lib/collabLeads";
 import type { DaumPostcodeResult } from "@/lib/daumPostcode";
-import { type StoreHours, type StorePhoto } from "@/lib/partners";
+import {
+  STORE_INTRO_MAX_LEN,
+  type StoreHours,
+  type StorePhoto,
+} from "@/lib/partners";
 import {
   formatStorePhoneInput,
   STORE_PHONE_INPUT_MAX_LENGTH,
@@ -772,8 +776,8 @@ function LeadForm({
                     fullWidth
                     aria-label="소개"
                     rows={3}
-                    maxLength={300}
-                    placeholder="2~3줄로 입력"
+                    maxLength={STORE_INTRO_MAX_LEN}
+                    placeholder={`(최대 ${STORE_INTRO_MAX_LEN}자)`}
                     value={form.storeInfo.intro}
                     onChange={(e) => setInfo("intro", e.target.value)}
                   />

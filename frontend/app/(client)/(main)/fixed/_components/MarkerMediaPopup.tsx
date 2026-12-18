@@ -10,9 +10,9 @@ import { PARTNERS_MEDIA_CATEGORY } from "@/lib/partners";
 import {
   CollabFeeCell,
   CollabFeeLine,
-  likeLabelOf,
   type CollabPick,
 } from "./collabPick";
+import { StorePinButton } from "./StorePinButton";
 import { formatAdFee } from "@/lib/media";
 import {
   PartnersCardDetails,
@@ -87,7 +87,6 @@ function LikeButton({
 }: {
   liked: boolean;
   onToggle: () => void;
-  /** "관심 매체" · 광고주 매장 찾기는 "관심 매장". */
   label: string;
   /** 승인 전 광고주 — 관심(하트)을 못 누른다(11-17). */
   isDisabled?: boolean;
@@ -155,7 +154,7 @@ export function MediaPopupCard({
    * 믹시 추천 목록은 주지 않는다(표시 없음, 전처럼 눌림).
    */
   partnersAccess?: PartnersCardAccess;
-  /** 광고주 콜라보 매장 찾기 — 등급 · 1건 금액, 하트는 "관심 매장". collabPick.tsx 참고. */
+  /** 광고주 콜라보 매장 찾기 — 등급 · 1건 금액, 하트 자리는 매장 고정. collabPick.tsx 참고. */
   collabPick?: CollabPick;
 }) {
   const slides =
@@ -186,8 +185,8 @@ export function MediaPopupCard({
     />
   );
   // 관심 매체 — 회원은 서버에 저장(저장되면 위쪽 알림), 비회원은 로그인 안내 알림.
-  // 지도 팝업과 믹시 추천 목록(ChatMediaList)이 이 카드를 같이 쓴다. 광고주 매장 찾기(pick)에선 "관심 매장".
-  const likeLabel = likeLabelOf(pick);
+  // 지도 팝업과 믹시 추천 목록(ChatMediaList)이 이 카드를 같이 쓴다. 광고주 매장 찾기(pick)에선 하트 대신 매장 고정.
+  const likeLabel = "관심 매체";
   const { liked, toggle: toggleLiked } = useFavorite(row.id, {
     notifyName: row.name,
     label: likeLabel,
@@ -199,6 +198,13 @@ export function MediaPopupCard({
         target={{ mediaId: row.id, lat: row.lat, lng: row.lng }}
         className="size-[28px] shrink-0 rounded-[11px] bg-gray-100 text-gray-400 data-[hovered=true]:bg-gray-200 data-[hovered=true]:text-gray-600"
         iconClassName="size-[13px]"
+      />
+    ) : pick ? (
+      <StorePinButton
+        mediaId={row.id}
+        name={row.name}
+        variant="compact"
+        isDisabled={concealed}
       />
     ) : (
       <LikeButton

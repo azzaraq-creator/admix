@@ -49,6 +49,7 @@ import {
   type StorePhotoView,
   storeRows,
 } from "./storeDetailParts";
+import { StorePinButton } from "./StorePinButton";
 import { StorePamphletModal } from "./StorePamphlet";
 
 /*
@@ -114,12 +115,12 @@ export function StoreDetailModal({
   // 매체 상세를 못 받아도 매장 내용은 그대로 보인다.
   const media = useMediaDetail(mediaId);
   const vm = media.data ? toMediaDetailViewModel(media.data) : null;
-  // 광고주만 금액 칸 · 하트는 "관심 매장"(관심 매장 메뉴는 광고주 화면).
+  // 광고주만 금액 칸 · 하트 자리는 매장 고정(콜라보 화면).
   // 광고주가 아닌 회원은 간단히 보기 — 금액 · 가능 범위 없이, 하트 대신 "콜라보 바로 가기"(11-19).
   const { data: me } = useMe();
   const advertiser = me?.member_category === "advertiser";
   const brief = briefProp || (!!me && !advertiser);
-  const likeLabel = advertiser ? "관심 매장" : "관심 매체";
+  const likeLabel = "관심 매체";
   // 금액 — 콜라보 화면의 광고주만(admix 매체 찾기에선 광고주도 안 그린다).
   const showFee = advertiser && !brief;
   const { liked, setLiked } = useFavorite(mediaId, {
@@ -153,6 +154,8 @@ export function StoreDetailModal({
             />
             콜라보 바로 가기
           </Button>
+        ) : advertiser ? (
+          <StorePinButton mediaId={mediaId} name={store.name} variant="footer" />
         ) : undefined
       }
     />
@@ -179,7 +182,9 @@ export function StoreDetailModal({
       hint={
         brief
           ? "콜라보 매장 정보를 간단히 볼 수 있습니다."
-          : `매장 정보를 확인하고 ${likeLabel}에 담을 수 있습니다.`
+          : advertiser
+            ? "매장 정보를 확인하고 목록 맨 위에 고정할 수 있습니다."
+            : `매장 정보를 확인하고 ${likeLabel}에 담을 수 있습니다.`
       }
       onClose={onClose}
       narrow
@@ -556,7 +561,7 @@ function ScopeRows({ scope }: { scope: CollabScope | undefined }) {
   );
 }
 
-/** 금액 칸 — 매체 정보 팝업의 가격 칸(광고비)과 같은 모양, "콜라보 금액 / 1건" + 등급 · 금액(없으면 "금액 협의"). */
+/** 금액 칸 — 매체 정보 팝업의 가격 칸(광고비)과 같은 모양, "콜라보 금액 / 1일" + 등급 · 금액(없으면 "금액 협의"). */
 function CollabPriceBox({
   grade,
   fee,
@@ -568,7 +573,7 @@ function CollabPriceBox({
     <div className="flex w-full items-center justify-between rounded-[12px] border border-tone-ececef bg-tone-f7f7f8 p-[12px] whitespace-nowrap">
       <div className="flex items-center gap-[3px] text-[12px] text-zinc-400">
         <span className="font-semibold">콜라보 금액</span>
-        <span>/ 1건</span>
+        <span>/ 1일</span>
       </div>
       <span className="flex items-center gap-[6px]">
         <GradeBox grade={grade} />
