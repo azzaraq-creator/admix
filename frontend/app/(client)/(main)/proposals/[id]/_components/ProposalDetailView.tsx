@@ -9,6 +9,7 @@ import {
 } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
+import { LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -460,6 +461,8 @@ function ProposalEditorView({ id }: { id: string }) {
       description:
         "페이지를 나가면 수정한 내용이 사라집니다.\n저장하지 않고 나가시겠습니까?",
       confirmText: "나가기",
+      kind: "나가기",
+      kindIcon: "/icons/exit.svg",
       icon: <SaveIcon className="size-[22px]" />,
       iconTone: "danger",
       compactActions: true,
@@ -680,6 +683,8 @@ function ProposalEditorView({ id }: { id: string }) {
         description:
           "기획안 다운로드는 회원 전용 기능입니다.\n로그인 후 기획안을 저장하고 관리하시기 바랍니다.",
         confirmText: "로그인 화면으로",
+        kind: "로그인",
+        kindIcon: LogIn,
       });
       if (ok) openLoginModal();
       return;
@@ -710,6 +715,8 @@ function ProposalEditorView({ id }: { id: string }) {
         description:
           "기획안을 제출하고 맞춤 제안을 받으시려면 회원가입을 진행해 주시기 바랍니다.",
         confirmText: "로그인 화면으로",
+        kind: "로그인",
+        kindIcon: LogIn,
       });
       if (ok) openLoginModal();
       return;
@@ -724,6 +731,8 @@ function ProposalEditorView({ id }: { id: string }) {
         </>
       ),
       confirmText: "제출하기",
+      kind: "기획안 제출",
+      kindIcon: "/icons/stroke-send.svg",
       // 제목 위 연보라 아이콘 칸에 제출하기 버튼의 종이비행기 — 원본(send.svg)이 흰색이라 마스크로 칸 글자색(메인 컬러)을 입힌다.
       icon: (
         <span className="h-[17px] w-[22px] bg-current [mask:url(/icons/proposal-detail/send.svg)_center/contain_no-repeat]" />

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { useRecruitBoard } from "@/hooks/adminCollab";
-import { kstDate, mdw } from "@/lib/advertiserPreview";
+import { kstDate, mdw, mdwRange } from "@/lib/advertiserPreview";
 import type { RecruitReadyRow } from "@/lib/collabRecruit";
 import { cn } from "@/lib/utils";
 
@@ -95,13 +95,13 @@ function ReadyRow({
     {
       label: "매장 모집",
       days: plan ? days(plan.recruitStart, plan.recruitEnd) : undefined,
-      value: plan ? `${mdw(plan.recruitStart)} ~ ${mdw(plan.recruitEnd)}` : "-",
+      value: plan ? `${mdwRange(plan.recruitStart, plan.recruitEnd)}` : "-",
       late: plan?.late,
     },
     {
       label: "콜라보 진행",
       days: plan ? days(plan.startDate, plan.endDate) : undefined,
-      value: plan ? `${mdw(plan.startDate)} ~ ${mdw(plan.endDate)}` : "-",
+      value: plan ? `${mdwRange(plan.startDate, plan.endDate)}` : "-",
     },
     {
       label: "매장",

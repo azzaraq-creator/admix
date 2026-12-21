@@ -1,8 +1,11 @@
 "use client";
 
 import { AlertDialog, Button } from "@heroui/react";
+import { CircleAlert, Trash2, TriangleAlert } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from "react";
+
+import { ModalKind } from "@/components/common/ModalKind";
 
 type AlertConfirmOptions = {
   title: string;
@@ -15,6 +18,10 @@ type AlertConfirmOptions = {
   alertOnly?: boolean;
   /** 지우기 확인 — 경고 아이콘 대신 빨간 휴지통(public/icons/trash.svg, 지운 알림과 같은 그림). */
   icon?: "trash";
+  /** 새 UI 머리 띠 이름 — 없으면 확인 버튼 글자(안내만 하는 창은 "알림"). */
+  kind?: string;
+  /** 새 UI 머리 띠 아이콘 — 없으면 휴지통 · 경고 · 안내 중에서. */
+  kindIcon?: ComponentProps<typeof ModalKind>["icon"];
 };
 
 // 곡률 규칙: 높이/2 - 3px. HeroUI 기본 버튼 높이 36px → 15px.
@@ -56,6 +63,16 @@ export function useAlertConfirm() {
     >
       <AlertDialog.Container placement="center" size="sm">
         <AlertDialog.Dialog className="rounded-[24px]">
+          {/* 새 UI 머리 띠 — 지금 UI에선 그리지 않는다(아이콘 칸 · 제목 모양은 app/ui-next.css). */}
+          <ModalKind
+            icon={
+              options?.kindIcon ??
+              (options?.icon === "trash" ? Trash2 : options?.destructive ? TriangleAlert : CircleAlert)
+            }
+            danger={options?.destructive}
+          >
+            {options?.kind ?? (options?.alertOnly ? "알림" : (options?.confirmText ?? "확인"))}
+          </ModalKind>
           <AlertDialog.Header>
             <AlertDialog.Icon
               status={options?.destructive ? "danger" : "accent"}

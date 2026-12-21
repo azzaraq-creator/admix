@@ -142,6 +142,8 @@ export function ProductionItems({ items }: { items: AdvProductionItem[] }) {
                               alt={`${x.label} ${name} 사진`}
                               width={120}
                               height={120}
+                              // 맨 위 항목 사진은 첫 화면 가장 큰 그림(LCP)이 되기 쉬워 바로 불러온다.
+                              loading={i === 0 ? "eager" : undefined}
                               className="size-full object-cover"
                             />
                             {shots.length > 1 && (

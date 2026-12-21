@@ -12,7 +12,7 @@ import { useStartRecruiting } from "@/hooks/adminCollab/mutations";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
 import { useSonner } from "@/hooks/useSonner";
 import type { AdminAdvCollabRequestDetail } from "@/lib/adminCollab";
-import { kstDate, mdw } from "@/lib/advertiserPreview";
+import { kstDate, mdw, mdwRange } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
 import { confirmedScheduleOf, type PlanContent } from "@/lib/collabPlan";
 import { COLLAB_PHASE_LABEL, type AdminCollabDetail } from "@/lib/partners";
@@ -102,12 +102,12 @@ export function useStartRecruitingFlow(
             {[
               {
                 label: "모집",
-                value: `${mdw(plan.recruitStart)} ~ ${mdw(plan.recruitEnd)}`,
+                value: `${mdwRange(plan.recruitStart, plan.recruitEnd)}`,
                 days: daysOf(plan.recruitStart, plan.recruitEnd),
               },
               {
                 label: "진행",
-                value: `${mdw(plan.startDate)} ~ ${mdw(plan.endDate)}`,
+                value: `${mdwRange(plan.startDate, plan.endDate)}`,
                 days: daysOf(plan.startDate, plan.endDate),
               },
               {

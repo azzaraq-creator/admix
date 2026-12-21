@@ -7,6 +7,7 @@ import { ChevronLeftIcon, ProfileAvatarIcon } from "@/components/icons";
 import type { MeResponse } from "@/hooks/auth/apis";
 import { avatarColorClass } from "@/lib/avatarColor";
 import type { MemberCategory } from "@/lib/memberCategory";
+import { UI_MODE_SWITCHABLE } from "@/lib/uiMode";
 import { cn } from "@/lib/utils";
 
 import { GUEST_AVATAR_CLASS, ProfileMenu } from "../ProfileMenu";
@@ -14,7 +15,7 @@ import { ThemeSubmenu } from "../ThemeMenu";
 import { UI_TOGGLE_KEY, UiModeMenuItem, useToggleUiMode } from "../UiModeSwitch";
 import { openLoginModal } from "../useLoginModal";
 import { setLnbCollapsed } from "../useLnb";
-import { NEXT_SOFT_PILL, nextFade } from "./navStyles";
+import { NEXT_SOFT_PILL, NEXT_SUB_ROW, nextFade } from "./navStyles";
 
 /** HeroUI Button 기본 모양(가운데 정렬 · 바탕 · 눌림 축소 · 아이콘 여백)을 끈다. 곡률은 부르는 쪽이 클래스로 정한다. */
 const BUTTON_RESET = "transform-none justify-start bg-transparent [&_svg]:m-0";
@@ -124,16 +125,42 @@ export function NextAccount({
   );
 }
 
-/** 비회원 — 로그인 카드 + 옆 작은 설정 버튼(화면 모드 · UI 바꾸기). 접히면 로그인 아바타만. */
+/**
+ * 비회원 — 위에 화면 설정 줄(화면 모드 · UI 바꾸기, 가이드와 같은 보조 줄 모양) + 아래 폭 전체 로그인 카드.
+ * 설정을 로그인 카드 옆에 두면 196px 메뉴에서 "로그인 / 회원가입"이 잘린다. 접히면 둘 다 아이콘만.
+ */
 function GuestAccount({ collapsed }: { collapsed: boolean }) {
   const { toggle } = useToggleUiMode();
   return (
-    <div className="flex items-center gap-[6px]">
+    <div className="flex flex-col gap-[6px]">
+      <Dropdown>
+        <Dropdown.Trigger
+          aria-label="화면 설정"
+          className={cn(
+            NEXT_SUB_ROW,
+            "aria-expanded:bg-white/80 aria-expanded:text-black data-[focus-visible=true]:ring-2 data-[focus-visible=true]:ring-primary-300 dark:aria-expanded:bg-white/[0.07]",
+          )}
+        >
+          <Settings2 aria-hidden className="h-[16px] w-[18px] shrink-0" strokeWidth={1.8} />
+          <span className={nextFade(collapsed)}>화면 설정</span>
+        </Dropdown.Trigger>
+        <Dropdown.Popover placement={collapsed ? "right bottom" : "top start"} className="min-w-[160px]">
+          <Dropdown.Menu
+            aria-label="화면 설정"
+            onAction={(key) => {
+              if (key === UI_TOGGLE_KEY) toggle();
+            }}
+          >
+            <ThemeSubmenu />
+            {UI_MODE_SWITCHABLE ? <UiModeMenuItem /> : null}
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown>
       <Button
         variant="ghost"
         aria-label="로그인 / 회원가입"
         onPress={openLoginModal}
-        className={cn(BUTTON_RESET, ACCOUNT_CARD, "min-w-0 flex-1")}
+        className={cn(BUTTON_RESET, ACCOUNT_CARD, "min-w-0")}
       >
         <ProfileAvatarIcon className={cn("size-[30px] shrink-0", GUEST_AVATAR_CLASS)} />
         <span
@@ -145,30 +172,6 @@ function GuestAccount({ collapsed }: { collapsed: boolean }) {
           로그인 / 회원가입
         </span>
       </Button>
-      {!collapsed && (
-        <Dropdown>
-          <Dropdown.Trigger
-            aria-label="화면 설정"
-            className={cn(
-              NEXT_SOFT_PILL,
-              "flex size-[52px] shrink-0 items-center justify-center rounded-[14px] text-gray-500 outline-none hover:text-gray-900 data-[focus-visible=true]:ring-2 data-[focus-visible=true]:ring-primary-300",
-            )}
-          >
-            <Settings2 aria-hidden className="size-[18px]" strokeWidth={1.8} />
-          </Dropdown.Trigger>
-          <Dropdown.Popover placement="top end" className="min-w-[160px]">
-            <Dropdown.Menu
-              aria-label="화면 설정"
-              onAction={(key) => {
-                if (key === UI_TOGGLE_KEY) toggle();
-              }}
-            >
-              <ThemeSubmenu />
-              <UiModeMenuItem />
-            </Dropdown.Menu>
-          </Dropdown.Popover>
-        </Dropdown>
-      )}
     </div>
   );
 }

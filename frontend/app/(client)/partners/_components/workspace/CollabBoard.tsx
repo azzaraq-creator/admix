@@ -12,6 +12,7 @@ import {
   diffDays,
   heldSpanOf,
   md,
+  mdRange,
   recruitBadgeOf,
   recruitKindOf,
   removalDayOf,
@@ -173,13 +174,13 @@ export function PeriodBar({
        */}
       <ul className="mt-[4px] flex flex-col gap-[6px] text-[12px] leading-[16px]">
         <LegendItem color={BAR.recruit.color} label="모집">
-          {md(c.recruitStart)} ~ {md(c.recruitEnd)}
+          {mdRange(c.recruitStart, c.recruitEnd)}
         </LegendItem>
         <LegendItem color={BAR.install.color} label="설치">
           {installLabel}
         </LegendItem>
         <LegendItem color={BAR.run.color} label="진행">
-          {md(c.startDate)} ~ {md(c.endDate)}
+          {mdRange(c.startDate, c.endDate)}
         </LegendItem>
         <LegendItem color={BAR.removal.color} label="철수">
           {md(removal)}
@@ -280,7 +281,7 @@ export function RecruitCard({
         ) : (
           <span className="mt-[2px] flex items-center gap-[4px] text-[12px] text-gray-500">
             <MaskIcon src="/icons/calendar.svg" className="size-[12px]" />
-            진행 {md(c.startDate)} ~ {md(c.endDate)}
+            진행 {mdRange(c.startDate, c.endDate)}
           </span>
         )}
       </div>
@@ -444,9 +445,9 @@ function RecruitRow({ c, today }: { c: PreviewCollab; today: string }) {
   const faded = kind === "blocked" || kind === "passed";
   const removal = removalDayOf(c);
   const phaseText: Record<(typeof ROW_PHASES)[number]["key"], string> = {
-    recruit: `${md(c.recruitStart)} ~ ${md(c.recruitEnd)}`,
+    recruit: `${mdRange(c.recruitStart, c.recruitEnd)}`,
     install: storeInstallLabelOf(c),
-    run: `${md(c.startDate)} ~ ${md(c.endDate)}`,
+    run: `${mdRange(c.startDate, c.endDate)}`,
     removal: md(removal),
   };
   return (
@@ -615,7 +616,7 @@ function Board() {
         {held && heldSpan && (
           <Link
             href={collabHref(held.id)}
-            aria-label={`지금 잡힌 콜라보 ${held.brand}, ${md(heldSpan.start)} ~ ${md(heldSpan.end)}`}
+            aria-label={`지금 잡힌 콜라보 ${held.brand}, ${mdRange(heldSpan.start, heldSpan.end)}`}
             className="flex max-w-full items-center gap-[6px] rounded-full bg-primary-50 py-[3px] pr-[10px] pl-[4px] text-[12px] font-medium whitespace-nowrap text-primary-700 no-underline transition-colors hover:bg-primary-100 hover:no-underline"
           >
             <BrandAvatar
@@ -636,7 +637,7 @@ function Board() {
                 src="/icons/calendar.svg"
                 className="size-[12px] text-gray-500 max-sm:hidden"
               />
-              {md(heldSpan.start)} ~ {md(heldSpan.end)}
+              {mdRange(heldSpan.start, heldSpan.end)}
             </span>
           </Link>
         )}

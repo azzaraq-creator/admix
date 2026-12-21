@@ -40,6 +40,7 @@ export function PhotoGrid({
   readOnly = false,
   canDelete = !readOnly,
   onWhite = true,
+  eager = false,
   className = "grid-cols-3 sm:grid-cols-5",
 }: {
   /** 단계 이름 — 버튼 · 알림 글에 쓴다(예: 설치, 시안). */
@@ -54,6 +55,8 @@ export function PhotoGrid({
   canDelete?: boolean;
   /** 흰 판 위면 칸 바탕이 회색, 회색 판 위면 흰색. */
   onWhite?: boolean;
+  /** 첫 화면에 보이는 묶음 — 첫 줄 사진을 늦추지 않고 바로 불러온다(LCP). */
+  eager?: boolean;
   /** 칸 수 — grid-cols-*. */
   className?: string;
 }) {
@@ -100,7 +103,7 @@ export function PhotoGrid({
   return (
     <>
       <ul className={cn("grid gap-[8px]", className)}>
-        {photos.map((ph) => {
+        {photos.map((ph, i) => {
           const src = mediaSrc(ph.url);
           return (
             <li key={ph.id} className="flex min-w-0 flex-col gap-[4px]">
@@ -118,6 +121,7 @@ export function PhotoGrid({
                     alt=""
                     fill
                     sizes="120px"
+                    loading={eager && i < 3 ? "eager" : undefined}
                     unoptimized={!isOptimizable(src)}
                     className="object-cover"
                   />

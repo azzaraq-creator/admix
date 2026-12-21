@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   useEffect,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -213,13 +214,19 @@ export function ImageSlot({
   );
 }
 
+const noopSubscribe = () => () => {};
+
 /**
  * 시작 버튼을 고르는 회원 정보 + 회원 유형 바꾸기 창(내 정보와 같은 창, 11-17 사용자: "페이지 이동 말고 팝업").
  * 광고주 · 제휴사로 바꾸면 내 정보를 다시 받아 버튼이 "대시보드로 가기"로 바뀐다(소개 첫 화면은 PartnersHome 이 대시보드로 옮겨 준다).
  * member — 서버에서 본 로그인 쿠키(회원 정보를 받기 전에도 가입 버튼 대신 유형 바꾸기를 고르게).
  */
 export function useCollabStart(member: boolean) {
-  const { data: me } = useMe();
+  const { data: loaded } = useMe();
+  // 서버는 회원 정보를 모르고 그린다 — 브라우저 첫 그림(hydration)도 똑같이 모르는 채로 그리고, 붙은 뒤에 회원 정보로 바꾼다.
+  // 이 페이지 칸은 늦게 붙어서 그 사이 회원 정보가 먼저 도착하면 버튼 · 안내 줄이 서버 그림과 달라진다.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const me = hydrated ? loaded : undefined;
   const collabMember = canUsePartners(me?.member_category);
   const otherMember = (member || !!me) && !collabMember;
   const [categoryOpen, setCategoryOpen] = useState(false);

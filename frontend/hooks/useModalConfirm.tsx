@@ -1,10 +1,13 @@
 "use client";
 
 import { Button, Modal } from "@heroui/react";
+import { CircleAlert, Trash2, TriangleAlert } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { ModalKind } from "@/components/common/ModalKind";
 import { CloseMediumIcon } from "@/components/icons";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 type ConfirmOptions = {
@@ -34,6 +37,10 @@ type ConfirmOptions = {
   width?: number;
   /** 확인 버튼을 보라 대신 회색(취소 버튼과 같은 모양)으로 — 단순 안내용. */
   neutral?: boolean;
+  /** 새 UI 머리 띠 이름 — 없으면 확인 버튼 글자. */
+  kind?: string;
+  /** 새 UI 머리 띠 아이콘 — 없으면 삭제는 휴지통, 빨강 창은 경고, 그 밖엔 안내. */
+  kindIcon?: ComponentProps<typeof ModalKind>["icon"];
 };
 
 // 버튼 — 매체 정보·기획안에 담기 팝업 하단 버튼과 같은 모양(13px, 곡률 15px).
@@ -67,6 +74,56 @@ export function useModalConfirm() {
 
   // 확인 버튼을 빨강으로 — 삭제 확인이거나 빨간 아이콘 칸일 때.
   const danger = options?.destructive || options?.iconTone === "danger";
+  const nextUi = useUiMode() === "next";
+
+  // 새 UI — 다른 창과 같은 틀(머리 띠 · 구분선 아래 큰 제목 · 회색 바닥 띠, 모양은 app/ui-next.css).
+  if (nextUi)
+    return {
+      confirm,
+      confirmDialog: (
+        <Modal.Backdrop
+          isOpen={open}
+          onOpenChange={(next) => {
+            if (!next) settle(false);
+          }}
+        >
+          <Modal.Container placement="center" size="md">
+            <Modal.Dialog role="alertdialog" aria-label={options?.title}>
+              <ModalKind
+                icon={
+                  options?.kindIcon ??
+                  (options?.destructive ? Trash2 : danger ? TriangleAlert : CircleAlert)
+                }
+                danger={danger}
+              >
+                {options?.kind ?? options?.confirmText ?? "확인"}
+              </ModalKind>
+              <Modal.Body className="flex flex-col gap-[8px]">
+                <Modal.Heading>{options?.title}</Modal.Heading>
+                {options?.description && (
+                  <div className="text-[14px] leading-[1.6] break-keep whitespace-pre-line text-gray-600">
+                    {options.description}
+                  </div>
+                )}
+              </Modal.Body>
+              <Modal.Footer>
+                {!options?.hideCancel && (
+                  <Button variant="tertiary" onPress={() => settle(false)}>
+                    {options?.cancelText ?? "취소"}
+                  </Button>
+                )}
+                <Button
+                  variant={danger ? "danger" : options?.neutral ? "tertiary" : "primary"}
+                  onPress={() => settle(true)}
+                >
+                  {options?.confirmText ?? "확인"}
+                </Button>
+              </Modal.Footer>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      ),
+    };
 
   const confirmDialog = (
     <Modal.Backdrop

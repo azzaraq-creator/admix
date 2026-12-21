@@ -24,6 +24,8 @@ import {
   Package,
   Plus,
   Trash2,
+  CircleCheck,
+  TriangleAlert,
 } from "lucide-react";
 import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -113,6 +115,7 @@ import {
   SectionHead,
   VIEWING_STORE_LABEL,
 } from "./workspaceUi";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * /partners/collabs/[id] — 콜라보 상세(프로토타입의 기획 보기 · 진행 안내함 흉내).
@@ -1229,6 +1232,24 @@ export function LifeSteps({
  * 바탕 상자 · 점선 없이 한 줄(대시보드 "의뢰 및 매장 모집" 머리 막대와 같은 결).
  * note — 지금 단계 아래 흰 말풍선 + 그림자(꼬리가 지금 단계 가운데를 가리킨다). 앞쪽 단계면 그 칸 왼쪽에서, 뒤쪽이면 그 칸 오른쪽에서 맞춘다.
  */
+/**
+ * 말풍선 글 — "고른 매장 2곳 · 12.30 (수)까지 변경 가능"처럼 두 덩이면 점 대신 나눠 보인다:
+ * 앞(무엇)은 굵게, 뒤(기한 · 덧붙임)는 옅게, 사이는 세로 가는 선(휴대폰은 두 줄).
+ */
+function TrackNote({ text }: { text: string }) {
+  const m = /\s(?:·|—)\s/.exec(text);
+  if (!m) return text;
+  const head = text.slice(0, m.index);
+  const rest = text.slice(m.index + m[0].length);
+  return (
+    <span className="flex flex-col gap-[1px] sm:flex-row sm:items-center sm:gap-[10px]">
+      <b className="font-semibold text-gray-900">{head}</b>
+      <span aria-hidden className="h-[12px] w-px shrink-0 bg-gray-200 max-sm:hidden" />
+      <span className="text-gray-500">{rest}</span>
+    </span>
+  );
+}
+
 export function StatusTrack({ steps, at, note }: { steps: LifeStep[]; at: number; note?: string }) {
   const n = steps.length;
   const fromLeft = at < n / 2;
@@ -1310,7 +1331,7 @@ export function StatusTrack({ steps, at, note }: { steps: LifeStep[]; at: number
           )}
           style={{ "--note-gap": `${gap}%` } as CSSProperties}
         >
-          {note}
+          <TrackNote text={note} />
         </p>
       </div>
     </div>
@@ -2201,6 +2222,7 @@ function Detail({
       <Modal.Backdrop isOpen={dialogOpen} onOpenChange={setDialogOpen}>
         <Modal.Container placement="center" size="md">
           <Modal.Dialog aria-label="최종 확정">
+            <ModalKind icon={CircleCheck}>최종 확정</ModalKind>
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
                 최종 확정하시겠습니까?
@@ -2253,6 +2275,7 @@ function Detail({
       <Modal.Backdrop isOpen={withdrawOpen} onOpenChange={setWithdrawOpen}>
         <Modal.Container placement="center" size="sm">
           <Modal.Dialog aria-label="참여 취소">
+            <ModalKind icon={TriangleAlert} danger>참여 취소</ModalKind>
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
                 참여를 취소하시겠습니까?
@@ -2295,6 +2318,7 @@ function Detail({
       <Modal.Backdrop isOpen={declineOpen} onOpenChange={setDeclineOpen}>
         <Modal.Container placement="center" size="md">
           <Modal.Dialog aria-label="최종 확정 요청 거절">
+            <ModalKind icon={TriangleAlert} danger>확정 요청 거절</ModalKind>
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
                 최종 확정 요청을 거절하시겠습니까?

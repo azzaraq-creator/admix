@@ -4,6 +4,8 @@ import { Button, Modal } from "@heroui/react";
 import { useSyncExternalStore } from "react";
 
 import { MaskIcon } from "@/components/common/MaskIcon";
+import { FileText } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 광고주 회원만 쓰는 곳 안내 창 — 콜라보 소개 "의뢰서 작성하기"를 광고주가 아닌 회원이 눌렀을 때(11-23 사용자).
@@ -34,9 +36,10 @@ export function AdvertiserOnlyNotice() {
     <Modal.Backdrop isOpen={isOpen} onOpenChange={setOpen}>
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label="광고주 회원 안내">
+          <ModalKind icon={FileText}>의뢰서 작성</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-col items-start gap-[10px] pr-[36px]">
-            <span className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">
+            <span data-next-hide className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">
               <MaskIcon src="/icons/file-text.svg" className="size-[20px]" />
             </span>
             <Modal.Heading className="text-[17px] font-bold break-keep text-gray-900">

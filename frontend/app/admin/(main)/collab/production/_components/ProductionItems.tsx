@@ -43,8 +43,15 @@ export function ProductionItems({ collabId, v }: { collabId: string; v: AdminCol
             : "입금을 확인하면 제작을 시작하고 사진을 올릴 수 있습니다."}
         </p>
       )}
-      {current.map((it) => (
-        <ItemCard key={it.label} collabId={collabId} it={it} max={v.maxPerStep} editable={editable} />
+      {current.map((it, i) => (
+        <ItemCard
+          key={it.label}
+          collabId={collabId}
+          it={it}
+          max={v.maxPerStep}
+          editable={editable}
+          eager={i === 0}
+        />
       ))}
       {gone.length > 0 && (
         <div className="mt-[12px] flex flex-col gap-[12px]">
@@ -108,11 +115,14 @@ function ItemCard({
   it,
   max,
   editable,
+  eager = false,
 }: {
   collabId: string;
   it: ProductionItem;
   max: number;
   editable: boolean;
+  /** 맨 위 항목 — 사진을 바로 불러온다(LCP). */
+  eager?: boolean;
 }) {
   const actions = useAdminProductionActions(collabId);
   const { success, error } = useSonner();
@@ -319,6 +329,7 @@ function ItemCard({
                         max={max}
                         readOnly={!canAct}
                         canDelete={canDelete}
+                        eager={eager}
                         className="grid-cols-3"
                         photos={photos.map((ph) => ({
                           id: ph.id,

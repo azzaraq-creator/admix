@@ -9,6 +9,8 @@ import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
 import agreement from "./agreement.json";
+import { FileText } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 기본협약 동의 화면(PartnerAgreement)과 단계 화면(agreementStages) · PDF(agreementPdf)가 함께 쓰는 데이터 · 작은 조각.
@@ -300,6 +302,7 @@ export function TextModal({
           // 높이는 내용만큼(11-13 사용자: 짧은 별지 창이 너무 높다) — 긴 글만 화면 높이에서 멈추고 안에서 스크롤된다.
           className="max-h-[80dvh] max-sm:max-h-[calc(100dvh-64px)]"
         >
+          <ModalKind icon={FileText}>협약서</ModalKind>
           <Modal.Header>
             <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
               {title}

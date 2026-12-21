@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { SpinningSymbol } from "@/components/common/SpinningSymbol";
 import { cn } from "@/lib/utils";
+import { Paperclip } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 첨부 파일 미리보기 창(2026-11-17 사용자: 어드민 의뢰서 · 기획안 첨부 "열기 말고 미리보기를 할 수 있게").
@@ -145,6 +147,7 @@ export function FilePreviewModal({
           aria-label={`${file.name} 미리보기`}
           className="max-w-[880px]"
         >
+          <ModalKind icon={Paperclip}>첨부 파일</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex min-w-0 flex-col items-start gap-[2px] pr-[40px]">
             <Modal.Heading className="w-full truncate text-base font-bold text-black">

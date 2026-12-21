@@ -106,7 +106,13 @@ const dDay = (date: string) => {
 function boardNoteOf(
   c: AdvCollab,
   step: BoardStep,
-): { text: string; warn?: boolean; recruit?: { due: string; applied: number; target: number } } {
+): {
+  text: string;
+  warn?: boolean;
+  recruit?: { due: string; applied: number; target: number };
+  /** 새 UI 매장 검토 칸 — 모집 칸처럼 칩(검토 · 확정 남은 날) + 확정 막대(목표 대비, 확정 요청 보낸 곳은 옅게). */
+  confirm?: ProgressNoteProps;
+} {
   const s = scheduleOf(c);
   const p = phaseOf(s);
   const st = statsOf(c);
@@ -124,10 +130,19 @@ function boardNoteOf(
             text: `마감 ${dDay(s.recruitEnd)} · 신청 ${st.applied}/${c.targetStores}`,
             recruit: { due: dDay(s.recruitEnd), applied: st.applied, target: c.targetStores },
           };
-    case "review":
+    case "review": {
+      const due = p === "review" ? dDay(s.reviewEnd) : dDay(s.confirmDue);
+      const confirm: ProgressNoteProps = {
+        chip: due ? `${p === "review" ? "검토" : "확정"} ${due}` : undefined,
+        label: "확정",
+        value: st.confirmed,
+        pending: st.requested,
+        target: c.targetStores,
+      };
       return p === "review"
-        ? { text: `신청 ${st.applied}곳 · 검토 ${dDay(s.reviewEnd)}` }
-        : { text: `매장 확정 중 · ${st.confirmed}/${st.selected}곳` };
+        ? { text: `신청 ${st.applied}곳 · 검토 ${dDay(s.reviewEnd)}`, confirm }
+        : { text: `매장 확정 중 · ${st.confirmed}/${st.selected}곳`, confirm };
+    }
     case "proceed": {
       if (canConfirmProceed(c)) return { text: `확정 ${st.confirmed}곳 · 진행 확정 필요` };
       const pay = paymentOf(c, endOfDay(PREVIEW_TODAY));
@@ -148,32 +163,52 @@ function boardNoteOf(
   }
 }
 
+type ProgressNoteProps = {
+  chip?: string;
+  label: string;
+  value: number;
+  /** 막대에 옅게 더 칠할 수 — 확정 요청을 보내고 답을 기다리는 곳. */
+  pending?: number;
+  target: number;
+};
+
 /** 모집 중 카드 아래 — 마감 칩(D-day) + 신청 막대(목표 대비, 넘으면 꽉 참). 칩 · 막대는 은은하게 보라 한 가지. */
 function RecruitNote({ due, applied, target }: { due: string; applied: number; target: number }) {
-  const pct = target > 0 ? Math.min(100, (applied / target) * 100) : 0;
+  return <ProgressNote chip={`마감 ${due}`} label="신청" value={applied} target={target} />;
+}
+
+/** 칩 + 이름 + 막대 + 수/목표 — 모집 칸(신청)과 새 UI 매장 검토 칸(확정)이 같이 쓴다. */
+function ProgressNote({ chip, label, value, pending = 0, target }: ProgressNoteProps) {
+  const pct = target > 0 ? Math.min(100, (value / target) * 100) : 0;
+  const pendingPct = target > 0 ? Math.min(100, ((value + pending) / target) * 100) : 0;
   // 새 UI는 한 줄(18px)로 — 다른 카드의 상태 줄과 높이를 맞춰 "없음" 칸과 카드 높이가 같다. 지금 UI는 칩 · 막대 두 줄.
   const nextUi = useUiMode() === "next";
   return (
     <span className={nextUi ? "flex h-[18px] min-w-0 items-center gap-[6px]" : "mt-[4px] flex flex-col gap-[8px]"}>
-      <StatusChip
-        tone="purple"
-        className={nextUi ? "h-[18px] rounded-[6px] px-[6px] text-[10px]" : "self-start"}
-      >
-        마감 {due}
-      </StatusChip>
+      {chip && (
+        <StatusChip
+          tone="purple"
+          className={nextUi ? "h-[18px] rounded-[6px] px-[6px] text-[10px]" : "self-start"}
+        >
+          {chip}
+        </StatusChip>
+      )}
       <span
         className={cn(
           "flex items-center text-[11px] text-gray-500",
           nextUi ? "min-w-0 flex-1 gap-[6px]" : "gap-[8px]",
         )}
-        aria-label={`신청 ${applied}곳 · 목표 ${target}곳`}
+        aria-label={`목표 ${target}곳 중 ${label} ${value}곳${pending ? `, 답을 기다리는 곳 ${pending}곳` : ""}`}
       >
-        <span aria-hidden className="shrink-0">신청</span>
+        <span aria-hidden className="shrink-0">{label}</span>
         <span aria-hidden className="relative h-[4px] min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100">
+          {pending > 0 && (
+            <span className="absolute inset-y-0 left-0 rounded-full bg-primary-200 dark:bg-primary-500/40" style={{ width: `${pendingPct}%` }} />
+          )}
           <span className="absolute inset-y-0 left-0 rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
         </span>
         <span aria-hidden className="shrink-0">
-          <b className="font-bold text-gray-900">{applied}</b>/{target}
+          <b className="font-bold text-gray-900">{value}</b>/{target}
         </span>
       </span>
     </span>
@@ -187,6 +222,7 @@ function RecruitNote({ due, applied, target }: { due: string; applied: number; t
  * 넓은 화면은 한 줄 4칸, 그보다 좁으면(모바일 포함) 2칸 × 2줄.
  */
 function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
+  const nextUi = useUiMode() === "next";
   const steps = BOARD_STEPS.map((step) => ({
     ...step,
     items: collabs
@@ -248,6 +284,8 @@ function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
                         <b title={c.title} className="truncate text-[13px] font-bold text-gray-900">{c.title}</b>
                         {note.recruit ? (
                           <RecruitNote {...note.recruit} />
+                        ) : nextUi && note.confirm ? (
+                          <ProgressNote {...note.confirm} />
                         ) : (
                           <span
                             className={cn(
@@ -408,13 +446,29 @@ function Overview() {
                       name={c.brand}
                       className="size-[36px] rounded-[12px] border border-gray-200 bg-surface text-[20px]"
                     />
-                    {/* 어느 콜라보 일인지 — 캠페인명을 할 일 앞에 회색으로. 브랜드는 화면 읽기 도구에만. */}
-                    <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+                    {/* 어느 콜라보 일인지 — 캠페인명을 할 일 앞에 회색으로(새 UI는 위 줄에 따로). 브랜드는 화면 읽기 도구에만. */}
+                    <span className={cn("flex min-w-0 flex-1 flex-col", nextUi ? "gap-[4px]" : "gap-[2px]")}>
                       <span className="sr-only">{c.brand}</span>
-                      <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
-                        <span className="text-gray-500">{c.title} · </span>
-                        {todo.text}
-                      </b>
+                      {nextUi ? (
+                        <>
+                          <span className="truncate text-[12px] leading-[1.4] font-medium text-gray-500">{c.title}</span>
+                          <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+                            {todo.warn && (
+                              <StatusChip tone="red" className="h-[20px] rounded-[7px] px-[7px] text-[11px]">
+                                {todo.warn.label}
+                              </StatusChip>
+                            )}
+                            <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
+                              {todo.warn ? todo.warn.rest : (todo.brief ?? todo.text)}
+                            </b>
+                          </span>
+                        </>
+                      ) : (
+                        <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
+                          <span className="text-gray-500">{c.title} · </span>
+                          {todo.text}
+                        </b>
+                      )}
                     </span>
                     <StatusChip
                       tone={todo.kind === "returned" && !c.plan ? "red" : todo.kind === "report" ? "green" : "amber"}

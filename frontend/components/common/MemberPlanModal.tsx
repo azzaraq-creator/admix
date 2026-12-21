@@ -6,6 +6,8 @@ import { useState, useSyncExternalStore } from "react";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { InfoIcon, MinusIcon, XIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { Users } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 회원 유형 비교(플랜 소개) 창 — 가입 1단계·회원 정보·콜라보 안내 창에서 연다.
@@ -313,6 +315,7 @@ export function MemberPlanModalHost() {
           aria-label="회원 유형 비교"
           className="w-full max-w-[920px] gap-0 rounded-[24px] bg-surface px-[16px] pt-[20px] pb-[20px] shadow-[0px_20px_60px_-12px_rgba(47,52,66,0.28)] sm:px-[32px] sm:pt-[28px] sm:pb-[28px]"
         >
+          <ModalKind icon={Users}>회원 유형</ModalKind>
           <Modal.CloseTrigger
             aria-label="닫기"
             className="top-[17px] right-[12px] size-[28px] rounded-[11px] sm:rounded-[13px] bg-transparent p-0 text-gray-400 data-[hovered=true]:bg-gray-50 data-[hovered=true]:text-black sm:top-[25px] sm:right-[20px] sm:size-[32px]"

@@ -327,6 +327,7 @@ export function AdvPlanReview({
         isOpen={dialog === "confirm"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`${roundNo(latest.round)}차 기획안으로 확정하시겠습니까?`}
+        kind="기획안 확정"
         confirmLabel="이대로 확정"
         isDisabled={busy}
         example={false}
@@ -340,6 +341,7 @@ export function AdvPlanReview({
         isOpen={dialog === "send"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`${changed.length}개 항목을 고쳐 admix에 보내시겠습니까?`}
+        kind="고친 기획안 보내기"
         confirmLabel="보내기"
         isDisabled={busy}
         example={false}
@@ -353,6 +355,7 @@ export function AdvPlanReview({
         isOpen={dialog === "discard"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="고친 내용을 버리시겠습니까?"
+        kind="고친 내용 버리기"
         confirmLabel="버리기"
         danger
         example={false}
@@ -368,6 +371,7 @@ export function AdvPlanReview({
         isOpen={!!leaving}
         onOpenChange={(o) => !o && answerLeave(false)}
         title="고치던 기획안이 있습니다"
+        kind="고치던 기획안"
         confirmLabel="나가기"
         danger
         example={false}

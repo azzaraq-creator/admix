@@ -228,6 +228,11 @@ export const diffDays = (a: string, b: string) =>
   Math.round((toDate(a).getTime() - toDate(b).getTime()) / 86_400_000);
 /** 11.06 */
 export const md = (d: string) => d.slice(5, 10).replace("-", ".");
+/** "11.06 ~ 11.12" — 두 날짜의 해가 다르면 둘 다 연도를 붙인다("2026.12.28 ~ 2027.01.03"). */
+export const mdRange = (from: string, to: string) =>
+  from.slice(0, 4) === to.slice(0, 4)
+    ? `${md(from)} ~ ${md(to)}`
+    : `${from.slice(0, 4)}.${md(from)} ~ ${to.slice(0, 4)}.${md(to)}`;
 /** 2026.11.03 — 11.14 */
 export const range = (a: string, b: string) =>
   `${a.replaceAll("-", ".")} — ${md(b)}`;
@@ -279,7 +284,7 @@ export function installLabelOf(
   c: Pick<PreviewCollab, "installDate" | "startDate" | "targetStores">,
 ) {
   const s = installSpanOf(c);
-  return s.start === s.end ? md(s.start) : `${md(s.start)} ~ ${md(s.end)}`;
+  return s.start === s.end ? md(s.start) : mdRange(s.start, s.end);
 }
 
 /**
@@ -296,7 +301,7 @@ export function storeInstallSpanOf(c: PreviewCollab) {
 /** "12.30 ~ 12.31"(하루면 "12.30") — 이 매장 기준(방문 안내를 따라감). */
 export function storeInstallLabelOf(c: PreviewCollab) {
   const s = storeInstallSpanOf(c);
-  return s.start === s.end ? md(s.start) : `${md(s.start)} ~ ${md(s.end)}`;
+  return s.start === s.end ? md(s.start) : mdRange(s.start, s.end);
 }
 
 /** 목록 칸 — 미참여·취소, 마감했는데 신청 안 한 콜라보는 목록에 없다(참여 이력에만). */

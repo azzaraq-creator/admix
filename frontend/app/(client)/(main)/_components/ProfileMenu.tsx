@@ -14,6 +14,7 @@ import {
 } from "@/components/icons";
 import { useOpenPartners } from "@/components/common/PartnersAccessNotice";
 import { useLogout } from "@/hooks/auth";
+import { UI_MODE_SWITCHABLE } from "@/lib/uiMode";
 
 import {
   ACCOUNT_KEY_PREFIX,
@@ -97,7 +98,7 @@ export function ProfileMenu({
     >
       {top}
       {withTheme ? <ThemeSubmenu /> : null}
-      {withUiToggle ? <UiModeMenuItem /> : null}
+      {withUiToggle && UI_MODE_SWITCHABLE ? <UiModeMenuItem /> : null}
       {/* 슈퍼 계정(087)만 — 일반 · 광고주 · 대행사 · 매체사 · 제휴사 계정 사이를 오간다. 보통 회원은 없다. */}
       <AccountSwitchSubmenu />
       <Dropdown.Item id={profileHref} textValue="내 정보">
@@ -209,7 +210,7 @@ export function GuestMenu({
       }}
     >
       <ThemeSubmenu />
-      {withUiToggle ? <UiModeMenuItem /> : null}
+      {withUiToggle && UI_MODE_SWITCHABLE ? <UiModeMenuItem /> : null}
       <Dropdown.Item id="login" textValue="로그인 / 회원가입">
         <LoginDoorIcon className="h-[16px] w-[14px] shrink-0 text-gray-500" />
         <span className="text-sm font-medium text-black">

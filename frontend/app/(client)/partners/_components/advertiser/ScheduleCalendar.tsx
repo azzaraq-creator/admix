@@ -4,7 +4,7 @@ import { Button, Tooltip } from "@heroui/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 
-import { PREVIEW_TODAY, isOffDay, mdw, type Schedule } from "@/lib/advertiserPreview";
+import { PREVIEW_TODAY, isOffDay, mdw, mdwRange, type Schedule } from "@/lib/advertiserPreview";
 import { holidayName } from "@/lib/krHolidays";
 import { addDays, periodDays } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
  * - 한 달씩 넘겨 본다(처음엔 의뢰하는 달). 의뢰서는 석 달을 한 번에(months=3 — PC 나란히, 모바일 세로로, 11-16 사용자).
  * - 콜라보 상세 일정 탭은 일정이 걸친 달을 전부 펼친다(months="all", 11-17 사용자 "2달이면 2개의 달, 3개이면 3개의 달로").
  *   다 보이면 넘기기 버튼은 없다. 크게(lg) 여러 달은 놓인 칸 너비를 보고(컨테이너 쿼리) 나란히 · 줄바꿈.
+ * - 새 UI 일정 탭은 months="fit" — 놓인 칸 너비에 들어가는 만큼(1 · 2 · 3달)만 한 줄로, 나머지는 좌우로 넘긴다(아래로 떨어지지 않게).
+ *   주 칸을 늘이지 않고 구분선 없이 낮게, 막대는 알약 모양.
  * - 의뢰서는 이 달력에서 진행 기간을 바로 고른다(select — 시작일 → 끝날 차례로 누르기, 11-16 사용자
  *   "집행 기간을 따로 고르는 게 아니라 예상 일정에서 기간을 선택").
  * - 무슨 단계인지는 막대 안에 글자로 적는다(범례 없음). 색은 옅게 — admix가 하는 일(의뢰 · 검토 · 확정)은 회색,
@@ -124,18 +126,37 @@ export function ScheduleCalendar({
   prepLabel?: string;
   /** lg — 콜라보 상세 일정 탭처럼 넓은 칸에서 날짜 · 막대를 크게. */
   size?: "md" | "lg";
-  /** 한 번에 보이는 달 수 — 의뢰서는 3(PC 나란히, 모바일은 세로로 쌓는다). "all"이면 일정이 걸친 달 전부(콜라보 상세). */
-  months?: number | "all";
+  /**
+   * 한 번에 보이는 달 수 — 의뢰서는 3(PC 나란히, 모바일은 세로로 쌓는다). "all"이면 일정이 걸친 달 전부(콜라보 상세).
+   * "fit"이면 놓인 칸 너비에 맞는 만큼 한 줄로 — 나머지는 넘겨 본다(새 UI 콜라보 상세).
+   */
+  months?: number | "all" | "fit";
   /** 주면 날짜를 눌러 진행 기간을 고른다. */
   select?: PeriodSelect;
   /** lg 에서 flex-1 을 주면 남는 높이만큼 주 칸이 똑같이 늘어난다(옆 카드와 높이 맞춤, 11-12 사용자). */
   className?: string;
 }) {
   const lg = size === "lg";
+  // 한 줄 달력(새 UI 상세) — 놓인 칸 너비로 보이는 달 수를 정한다.
+  const flat = months === "fit";
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [fitCount, setFitCount] = useState(3);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!flat || !el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const w = e.contentRect.width;
+      setFitCount(w >= 860 ? 3 : w >= 520 ? 2 : 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [flat]);
   // 기간을 고르는 달력(의뢰서) — 날짜 칸 · 글자를 크게(누를 날짜가 잘 보이게).
   const roomy = !lg && !!select;
   // 크게(상세 일정 탭)는 지금 상황 칸과 같은 "매장 검토 · 확정", 의뢰서 작은 달력은 칸이 좁아 그대로.
-  const labelOf = (p: Phase) => (p === "prep" ? prepLabel : p === "review" && lg ? "매장 검토 · 확정" : PHASE_LABEL[p]);
+  // 한 줄 달력(새 UI)은 점 구분 없이 "매장 검토와 확정".
+  const labelOf = (p: Phase) =>
+    p === "prep" ? prepLabel : p === "review" && lg ? (flat ? "매장 검토와 확정" : "매장 검토 · 확정") : PHASE_LABEL[p];
   const rawPhaseOf = (day: string): Phase | null => {
     if (!s) return null;
     if (day === s.removalDate) return "removal";
@@ -182,7 +203,7 @@ export function ScheduleCalendar({
   const rangeText = (p: Phase) => {
     const r = ranges.get(p);
     if (!r) return "";
-    return r.from === r.to ? mdw(r.from) : `${mdw(r.from)} ~ ${mdw(r.to)}`;
+    return r.from === r.to ? mdw(r.from) : `${mdwRange(r.from, r.to)}`;
   };
 
   // 넘겨 볼 수 있는 달 — 일정이 걸친 달. 기간을 고를 땐 이번 달부터 12달 뒤까지(일정이 더 길면 거기까지).
@@ -191,7 +212,7 @@ export function ScheduleCalendar({
   const selectEnd = monthOf(addDays(PREVIEW_TODAY, SELECT_MONTHS_AHEAD * 31));
   const lastMonth = select && selectEnd > scheduleEnd ? selectEnd : scheduleEnd;
   for (let m = monthOf(select ? PREVIEW_TODAY : first); m <= lastMonth; m = nextMonth(m)) allMonths.push(m);
-  const count = months === "all" ? allMonths.length : months;
+  const count = months === "all" ? allMonths.length : months === "fit" ? Math.min(fitCount, allMonths.length) : months;
   // 다 보이면(상세 일정 탭) 넘기기 버튼을 그리지 않는다.
   const browse = allMonths.length > count;
   const maxAt = Math.max(0, allMonths.length - count);
@@ -281,7 +302,7 @@ export function ScheduleCalendar({
         data-fill={day === PREVIEW_TODAY || opts.edge ? "" : undefined}
         className={cn(
           "flex items-center justify-center rounded-full leading-none text-gray-600",
-          lg || roomy ? "size-[28px] text-[13px]" : "size-[20px] text-[11px]",
+          flat ? "size-[26px] text-[13px]" : lg || roomy ? "size-[28px] text-[13px]" : "size-[20px] text-[11px]",
           (holiday || dow(day) === 0) && "text-error",
           day === PREVIEW_TODAY &&
             (roomy
@@ -343,9 +364,16 @@ export function ScheduleCalendar({
           {browse && (i === shown.length - 1 ? navButton("next") : <span aria-hidden className={lg ? "size-[32px]" : "size-[28px]"} />)}
         </div>
 
-        <div aria-hidden={select ? undefined : true} className={cn("flex flex-col", lg ? "flex-1 gap-[6px]" : "gap-[6px]")}>
+        <div aria-hidden={select ? undefined : true} className={cn("flex flex-col", lg && !flat ? "flex-1 gap-[6px]" : "gap-[6px]")}>
           {/* 고르는 달력은 요일 줄을 옅은 회색 띠로 — 날짜 칸과 구분되게. */}
-          <div aria-hidden className={cn("grid grid-cols-7 text-center", roomy && "rounded-[8px] bg-gray-50 py-[5px]")}>
+          <div
+            aria-hidden
+            className={cn(
+              "grid grid-cols-7 text-center",
+              roomy && "rounded-[8px] bg-gray-50 py-[5px]",
+              flat && "border-b border-gray-100 pb-[8px]",
+            )}
+          >
             {WEEK.split("").map((w, k) => (
               <span
                 key={w}
@@ -356,7 +384,7 @@ export function ScheduleCalendar({
             ))}
           </div>
           {/* lg — 주마다 가는 윗줄 + 같은 높이 칸(달력 한 달 보기처럼), 남는 높이는 주 칸들이 나눠 갖는다. */}
-          <div className={cn("flex flex-col", lg ? "flex-1" : roomy ? "gap-[4px]" : "gap-[6px]")}>
+          <div className={cn("flex flex-col", flat ? "gap-[2px] pt-[4px]" : lg ? "flex-1" : roomy ? "gap-[4px]" : "gap-[6px]")}>
             {weeks.map((days, wi) => {
               // 이 달 날짜 중 같은 단계가 이어지는 칸을 막대 하나로 — 윗줄 · 아랫줄 따로.
               const barsOf = (of: (day: string) => Phase | null) => {
@@ -379,7 +407,7 @@ export function ScheduleCalendar({
                   aria-hidden
                   className={cn(
                     "grid shrink-0 grid-cols-7 transition-opacity",
-                    lg ? "h-[26px]" : "h-[20px]",
+                    flat ? "h-[20px]" : lg ? "h-[26px]" : "h-[20px]",
                     className,
                     // 새 기간을 고르는 동안엔 지금 일정 막대를 흐리게 — 고르고 나면 새 일정으로 다시 그린다.
                     preview && "opacity-35",
@@ -388,11 +416,16 @@ export function ScheduleCalendar({
                   {bars.map((b) => (
                     <span
                       key={b.col}
-                      title={`${labelOf(b.phase)} · ${rangeText(b.phase)}`}
+                      title={flat ? `${labelOf(b.phase)} ${rangeText(b.phase)}` : `${labelOf(b.phase)} · ${rangeText(b.phase)}`}
                       style={{ gridColumn: `${b.col + 1} / span ${b.len}` }}
                       className={cn(
                         "flex min-w-0 items-center justify-center font-semibold",
-                        lg ? "mx-[2px] rounded-[8px] text-[12px]" : "mx-[1px] rounded-[6px] text-[10.5px]",
+                        // 끝은 둥글게 — 위 날짜 줄의 진행 기간 띠(rounded-full)와 같은 모양.
+                        flat
+                          ? "mx-[2px] rounded-full text-[11px]"
+                          : lg
+                            ? "mx-[2px] rounded-full text-[12px]"
+                            : "mx-[1px] rounded-full text-[10.5px]",
                         // 석 달을 나란히 두면 칸이 좁아(27px 안팎) 하루짜리 "설치" · "철수"가 잘린다 — 안쪽 여백을 줄인다.
                         // 크게(lg)도 여러 달을 나란히 두면 하루 칸이 45px 안팎이라 "admix"가 잘리지 않게 줄인다.
                         lg ? (count > 1 ? "px-[2px]" : "px-[6px]") : count > 1 ? (b.len === 1 ? "px-0 tracking-[-0.04em]" : "px-[1px]") : "px-[4px]",
@@ -419,9 +452,13 @@ export function ScheduleCalendar({
                   key={days[0]}
                   className={cn(
                     "flex flex-col",
-                    lg ? "flex-1 gap-[4px] border-t border-gray-100 pt-[6px] pb-[4px]" : "gap-[2px]",
+                    flat
+                      ? "gap-[2px] py-[2px]"
+                      : lg
+                        ? "flex-1 gap-[4px] border-t border-gray-100 pt-[6px] pb-[4px]"
+                        : "gap-[2px]",
                     // 아랫줄이 있는 주는 막대 한 줄만큼 더 높게.
-                    lg && (lanes.length ? "min-h-min" : "min-h-[66px]"),
+                    lg && !flat && (lanes.length ? "min-h-min" : "min-h-[66px]"),
                   )}
                 >
                   <div className="grid grid-cols-7 text-center">
@@ -429,7 +466,10 @@ export function ScheduleCalendar({
                       const inMonth = monthOf(day) === month;
                       if (!select || !inMonth)
                         return (
-                          <span key={day} className={cn("flex items-center justify-center", lg ? "h-[28px]" : roomy ? "h-[30px]" : "h-[20px]")}>
+                          <span
+                            key={day}
+                            className={cn("flex items-center justify-center", flat ? "h-[26px]" : lg ? "h-[28px]" : roomy ? "h-[30px]" : "h-[20px]")}
+                          >
                             {inMonth && dayNumber(day)}
                           </span>
                         );
@@ -500,7 +540,10 @@ export function ScheduleCalendar({
                   {/* 이 달엔 아랫줄이 없으면 빈 줄 — 달이 나란히 놓일 때만(세로로 쌓이면 필요 없다). */}
                   {lanes.map((bars, k) => (
                     <Fragment key={k}>
-                      {barRow(bars, bars.length ? undefined : lg ? "hidden @[540px]:grid" : "hidden sm:grid")}
+                      {barRow(
+                        bars,
+                        bars.length ? undefined : flat ? (count > 1 ? undefined : "hidden") : lg ? "hidden @[540px]:grid" : "hidden sm:grid",
+                      )}
                     </Fragment>
                   ))}
                 </div>
@@ -514,6 +557,7 @@ export function ScheduleCalendar({
 
   return (
     <div
+      ref={rootRef}
       className={cn("flex flex-col", lg || roomy ? "@container gap-[12px]" : "gap-[10px]", className)}
       // 고르는 중에 Esc — 시작일 고른 것을 취소.
       onKeyDown={(e) => {
@@ -529,13 +573,17 @@ export function ScheduleCalendar({
           // 고르는 달력은 달력 영역을 옅은 회색 테두리로 묶는다.
           roomy ? "gap-x-[28px] rounded-[18px] border border-gray-200 px-[16px] pt-[12px] pb-[14px]" : "gap-x-[24px]",
           // 작게는 화면 너비로, 크게(상세) · 고르는 달력(의뢰서)은 놓인 칸 너비로 — 한 달이 좁아지지 않게 나란히 놓는다.
-          lg
+          flat
+            ? "gap-x-[36px]"
+            : lg
             ? [count === 2 && "@[540px]:grid-cols-2", count >= 3 && "@[540px]:grid-cols-2 @[820px]:grid-cols-3"]
             : roomy
               ? [count === 2 && "@[440px]:grid-cols-2", count >= 3 && "@[620px]:grid-cols-3"]
               : [count === 2 && "sm:grid-cols-2", count >= 3 && "sm:grid-cols-3"],
-          lg && "flex-1",
+          lg && !flat && "flex-1",
         )}
+        // 한 줄 달력은 보이는 달 수만큼 칸 — 줄바꿈하지 않는다.
+        style={flat ? { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` } : undefined}
         onMouseLeave={() => anchor && setHover(anchor)}
       >
         {shown.map(monthView)}

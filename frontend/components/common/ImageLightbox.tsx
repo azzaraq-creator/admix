@@ -141,6 +141,7 @@ export function ImageLightbox({
       <Modal.Container className="h-dvh w-screen max-w-none p-0 sm:max-w-none sm:p-0">
         <Modal.Dialog
           aria-label="이미지 크게 보기"
+          data-ui-bare
           className="relative size-full max-w-none gap-0 rounded-none bg-transparent p-0 shadow-none"
         >
           <div

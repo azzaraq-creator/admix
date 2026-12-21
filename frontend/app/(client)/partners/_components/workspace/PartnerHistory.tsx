@@ -20,7 +20,7 @@ import {
   HISTORY_TONE,
   historyStatusOf,
   kstStamp,
-  md,
+  mdRange,
   type HistoryStatus,
 } from "@/lib/partnersPreview";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
@@ -296,7 +296,7 @@ function History({ initial }: { initial?: Filter }) {
                                 src="/icons/calendar.svg"
                                 className="size-[12px] shrink-0"
                               />
-                              {md(c.startDate)} ~ {md(c.endDate)}
+                              {mdRange(c.startDate, c.endDate)}
                             </span>
                             <span className="flex min-w-0 items-center gap-[10px]">
                               <BrandAvatar
@@ -322,7 +322,7 @@ function History({ initial }: { initial?: Filter }) {
                           </span>
                           {/* 운영 기간 — 오른쪽 끝(모바일은 사진 · 이름 묶음 위 왼쪽 줄). */}
                           <span className="shrink-0 text-[12px] text-gray-500 max-sm:hidden">
-                            {md(c.startDate)} ~ {md(c.endDate)}
+                            {mdRange(c.startDate, c.endDate)}
                           </span>
                         </Link>
                       </li>

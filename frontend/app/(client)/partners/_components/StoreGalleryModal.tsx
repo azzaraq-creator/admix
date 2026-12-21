@@ -64,6 +64,7 @@ export function StoreGalleryModal({
       <Modal.Container placement="center" className="px-0">
         <Modal.Dialog
           aria-label={`${name} 사진`}
+          data-ui-bare
           className="flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none bg-transparent p-0 text-white shadow-none"
         >
           {/* 위 — 몇 번째 · 닫기 */}

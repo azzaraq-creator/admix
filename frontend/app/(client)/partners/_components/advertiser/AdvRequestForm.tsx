@@ -72,6 +72,7 @@ import {
   installDays,
   STORES_PER_INSTALL_DAY,
   mdw,
+  mdwRange,
   prepKeyOf,
   refOfStore,
   requestPlanPreviewOf,
@@ -147,7 +148,12 @@ const RELAXED_PREP_DAYS = 30;
 type ScheduleMode = "direct" | "fast" | "relaxed" | "make";
 type PresetMode = Exclude<ScheduleMode, "direct">;
 const SCHEDULE_PRESET: Record<PresetMode, { label: string; course: Course; prep: number; tip?: string }> = {
-  fast: { label: "준비 완료/가장 빠른 시작", course: "rush", prep: MIN_PREP_DAYS },
+  fast: {
+    label: "준비 완료/가장 빠른 시작",
+    course: "rush",
+    prep: MIN_PREP_DAYS,
+    tip: "콜라보에 쓸 물품이 모두 준비된 상태에서만 가능합니다.",
+  },
   relaxed: { label: "여유로운 시작", course: "rush", prep: RELAXED_PREP_DAYS },
   make: {
     label: "admix 제작 포함",
@@ -157,9 +163,8 @@ const SCHEDULE_PRESET: Record<PresetMode, { label: string; course: Course; prep:
   },
 };
 const SCHEDULE_MODES: ScheduleMode[] = ["direct", "fast", "relaxed", "make"];
-/** 진행 일수 — 처음 값 · 최대. */
+/** 진행 일수 — 처음 값(최대는 두지 않는다). */
 const DEFAULT_PERIOD_DAYS = 7;
-const MAX_PERIOD_DAYS = 90;
 /** 목표 매장 수를 비웠을 때 계산 · 보낼 값. */
 const DEFAULT_TARGET = 10;
 /** 목표 · 최소 매장 수 최대. */
@@ -1190,6 +1195,16 @@ function scrollerOf(el: Element | null): HTMLElement | null {
   return y === "auto" || y === "scroll" ? main : null;
 }
 
+/** 기간 글 — 해가 달라 연도가 붙어 길어지면 "~" 뒤에서만 줄을 바꾼다. */
+function RangeText({ from, to }: { from: string; to: string }) {
+  const [a, b] = mdwRange(from, to).split(" ~ ");
+  return (
+    <>
+      <span className="whitespace-nowrap">{a} ~</span> <span className="whitespace-nowrap">{b}</span>
+    </>
+  );
+}
+
 export function RequestForm({
   initial,
   editing,
@@ -1228,6 +1243,8 @@ export function RequestForm({
           : "지금 나가면 적은 내용이 사라집니다.\n그래도 나가시겠습니까?",
         cancelText: "계속 작성하기",
         confirmText: "나가기",
+        kind: "나가기",
+        kindIcon: "/icons/exit.svg",
       }),
     { interceptLinks: true },
   );
@@ -1846,13 +1863,12 @@ export function RequestForm({
           <span className="-ml-[6px] text-danger">*</span>
         </h2>
         {/* 일정 추천 카드 넷이 한 줄을 다 쓰게 진행 일수는 제목 줄 오른쪽에. */}
-        {/* 숫자 칸 — 위아래 방향키 · −/+ 단추로 하루씩, 직접 적으면 나갈 때 범위 안으로 맞춘다(비우면 그대로). */}
+        {/* 숫자 칸 — 위아래 방향키 · −/+ 단추로 하루씩, 직접 적으면 나갈 때 최소 일수보다 작지 않게 맞춘다(비우면 그대로). */}
         <NumberField
           value={len || days}
           minValue={MIN_PERIOD_DAYS}
-          maxValue={MAX_PERIOD_DAYS}
           step={1}
-          onChange={(n) => Number.isFinite(n) && applyDays(Math.min(MAX_PERIOD_DAYS, Math.max(MIN_PERIOD_DAYS, n)))}
+          onChange={(n) => Number.isFinite(n) && applyDays(Math.max(MIN_PERIOD_DAYS, n))}
           className="ml-auto flex-row items-center gap-[8px]"
         >
           <Label className="text-[13px] font-semibold text-gray-700">진행 일수</Label>
@@ -1939,6 +1955,8 @@ export function RequestForm({
       )}
     </PanelCard>
   );
+  // admix 제작을 하나라도 고르면 제작비 안내 — 콜라보 비용(매장 금액)과 따로 든다. 관리자 작성 화면은 뺀다.
+  const makeFeeNote = !admin && admixMakeItems(d).length > 0;
   const prepCard = (
     <PanelCard className="gap-[10px] p-[18px] sm:p-[20px] border-gray-200 bg-gray-100/50 backdrop-blur-none hover:border-gray-200 dark:border-gray-100 dark:bg-gray-100 dark:hover:border-gray-100">
       <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
@@ -1954,10 +1972,12 @@ export function RequestForm({
       {/* 고른 진행 기간 — 달력은 맨 위로 옮겼다(11-16 사용자, 석 달 보기 · 달력에서 바로 고르기 · 위에 고정). */}
       {hasPeriod && (
         <p className="flex items-center justify-between gap-[8px] rounded-[14px] bg-surface px-[12px] py-[10px]">
-          <span className="text-[13px] font-semibold text-gray-700">진행 기간</span>
+          <span className="shrink-0 text-[13px] font-semibold whitespace-nowrap text-gray-700">진행 기간</span>
           {/* 일수는 위 고정 줄과 같은 회색 칩(12-01 사용자 "준비 기간 카드도 Chip으로 맞춰줘"). */}
-          <span className="flex items-center gap-[6px] text-right text-[13px] font-bold text-gray-900">
-            {mdw(d.startDate)} ~ {mdw(d.endDate)}
+          <span className="flex min-w-0 items-center gap-[6px] text-right text-[13px] font-bold text-gray-900">
+            <span className="min-w-0">
+              <RangeText from={d.startDate} to={d.endDate} />
+            </span>
             <Chip size="sm" variant="soft" className="shrink-0">
               {len}일
             </Chip>
@@ -1982,6 +2002,11 @@ export function RequestForm({
       {/* 제작(직접 · admix 대행)은 막지 않고 알려만 — 20영업일(MAKE_DAYS, 11-16)보다 짧으면 늦추기를 권하고, 그대로 진행하면
           책임은 광고주에게 있다는 걸 부드럽고 짧게(11-11 사용자). admix 대행 + 14영업일 이하면 협의 문장을 더한다(11-16). */}
       {tightStart && <TightNote start={tightStart} admixTalk={admixTalk} />}
+      {makeFeeNote && steps[step] !== "items" && (
+        <p className="px-[2px] text-[12px] leading-[1.5] break-keep text-gray-500">
+          admix 제작은 콜라보 비용과 별도로 제작비가 발생합니다. 견적은 기획안에서 안내합니다.
+        </p>
+      )}
     </PanelCard>
   );
   /** 매장 설치 안내 — 매장 모집 단계에서만, 최대(목표) 매장 수로 설치 일수를 센다. 모양은 고른 매장 카드와 같게(흰 판 · 아래 회색 띠). */
@@ -2007,6 +2032,69 @@ export function RequestForm({
         <span className="text-[12px] text-gray-600">설치 일정</span>
         <strong aria-live="polite" className="text-[14px] font-bold text-gray-900">
           콜라보 시작 전 {installDays(dd.targetStores)}일
+        </strong>
+      </div>
+    </PanelCard>
+  );
+  /** 고른 기본안 — 기본안 단계에서만, 준비 기간 아래(매장 설치 카드와 같은 모양). 준비 상태 · 세부 구성 · 설명까지. */
+  const madeByAdmix = admixMakeItems(d).length;
+  const itemsCard = (
+    <PanelCard className={CART_CARD}>
+      <div className="flex flex-col gap-[4px] px-[20px] pt-[18px] pb-[6px]">
+        <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
+          <MaskIcon src="/icons/box.svg" className="size-[16px] text-gray-500" />
+          콜라보 기본안
+        </h2>
+        {d.items.length ? (
+          <ul className="flex flex-col divide-y divide-gray-100">
+            {d.items.map((i) => {
+              const k = prepKeyOf(d.itemPrep?.[i]);
+              const x = detailFor(i);
+              const parts = [...x.kinds, x.custom.trim()].filter(Boolean).join(", ");
+              const desc = x.detail.trim();
+              return (
+                <li key={i} className="flex flex-col gap-[3px] py-[9px]">
+                  <span className="flex items-center justify-between gap-[8px]">
+                    <b className="min-w-0 truncate text-[13px] font-semibold text-gray-900">{ITEM_LABEL[i]}</b>
+                    {k ? (
+                      <span className="flex shrink-0 items-center gap-[5px] text-[12px] font-medium text-gray-800">
+                        <span aria-hidden className={cn("size-[6px] rounded-full", PREP_DOT[k])} />
+                        {PREP_SHORT[k]}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[12px] text-gray-400">준비 상태 미정</span>
+                    )}
+                  </span>
+                  {(parts || desc) && (
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-[8px] gap-y-[1px] text-[12px] leading-[1.5]">
+                      {parts && (
+                        <>
+                          <dt className="text-gray-400">구성</dt>
+                          <dd className="break-keep text-gray-700">{parts}</dd>
+                        </>
+                      )}
+                      {desc && (
+                        <>
+                          <dt className="text-gray-400">설명</dt>
+                          <dd className="break-keep whitespace-pre-line text-gray-700">{desc}</dd>
+                        </>
+                      )}
+                    </dl>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="py-[9px] text-[12px] break-keep text-gray-500">
+            고른 기본안이 없습니다.{!admin && " 비워 두면 admix가 정합니다."}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-[8px] bg-gray-50 px-[20px] py-[14px] dark:bg-gray-100">
+        <span className="text-[12px] text-gray-600">{madeByAdmix ? "admix 제작" : "고른 기본안"}</span>
+        <strong aria-live="polite" className="text-[14px] font-bold text-gray-900">
+          {madeByAdmix ? `${madeByAdmix}개, 제작비 별도` : `${d.items.length}개`}
         </strong>
       </div>
     </PanelCard>
@@ -2189,7 +2277,7 @@ export function RequestForm({
           "진행 기간",
           hasPeriod ? (
             <span className="flex flex-wrap items-center gap-[6px]">
-              {mdw(d.startDate)} ~ {mdw(d.endDate)}
+              {mdwRange(d.startDate, d.endDate)}
               <Chip size="sm" variant="soft">
                 {len}일
               </Chip>
@@ -2689,16 +2777,16 @@ export function RequestForm({
                       />
                     ))}
                   </ul>
-                  {/* admix 제작을 하나라도 고르면 제작비 안내 — 콜라보 비용(매장 금액)과 따로 든다. */}
-                  {!admin && admixMakeItems(d).length > 0 && (
-                    <p className="text-[13px] leading-[1.5] font-medium break-keep text-gray-700">
+                  {/* admix 제작을 하나라도 고르면 제작비 안내 — PC는 오른쪽 준비 기간 칸 아래(prepCard), 좁은 화면만 여기. */}
+                  {makeFeeNote && (
+                    <p className="text-[12px] leading-[1.5] break-keep text-gray-500 lg:hidden">
                       admix 제작은 콜라보 비용과 별도로 제작비가 발생합니다. 견적은 기획안에서 안내합니다.
                     </p>
                   )}
                 </div>
               ) : (
                 <p className="rounded-[16px] border border-dashed border-gray-200 px-[14px] py-[14px] text-center text-[13px] break-keep text-gray-400">
-                  기본안을 고르면 여기서 세부 구성 · 준비 상태를 정합니다.{!admin && " 고르지 않고 보내면 admix가 정합니다."}
+                  고른 기본안이 여기에 나옵니다.{!admin && " 비워 두면 admix가 정합니다."}
                 </p>
               )}
               <div className="flex flex-col gap-[8px] border-t border-gray-100 pt-[14px]">
@@ -2914,6 +3002,8 @@ export function RequestForm({
           {steps[step] === "stores" && (
             <PreferredCart stores={d.preferred} days={len} onRemove={removePreferred} />
           )}
+          {/* 기본안 단계 — 준비 기간 아래 고른 기본안. */}
+          {steps[step] === "items" && itemsCard}
           {/* 매장 모집 단계 — 준비 기간 아래 매장 설치(예상 비용은 본문에). */}
           {steps[step] === "recruit" && installCard}
           {steps[step] === "summary" && (

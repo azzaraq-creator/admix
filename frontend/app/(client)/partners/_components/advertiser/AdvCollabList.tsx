@@ -30,7 +30,7 @@ import {
   type AdvCollab,
   type ListTab,
 } from "@/lib/advertiserPreview";
-import { md, type Tone } from "@/lib/partnersPreview";
+import { md, mdRange, type Tone } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { EmptyBox, PageHead, StatusChip } from "../workspace/workspaceUi";
@@ -310,7 +310,7 @@ function Row({ c, updated }: { c: AdvCollab; updated: string }) {
   const action = !!todo?.kind;
   const sub = action ? todo!.text : (etaOf(c) ?? todo?.text);
   const title = c.title || "제목 없는 의뢰";
-  const period = `${md(c.startDate)} ~ ${md(c.endDate)}`;
+  const period = `${mdRange(c.startDate, c.endDate)}`;
   const now = (
     <span className="flex min-w-0 flex-col gap-[2px] rounded-[14px] bg-surface px-[12px] py-[8px] ring-1 ring-gray-200 ring-inset max-sm:rounded-[12px] max-sm:px-[10px] max-sm:py-[7px]">
       <span className="flex items-center gap-[6px]">

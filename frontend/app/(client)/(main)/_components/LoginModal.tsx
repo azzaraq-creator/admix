@@ -40,6 +40,8 @@ import {
   takeLoginNext,
   useLoginModalOpen,
 } from "./useLoginModal";
+import { CircleAlert } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 function KakaoIcon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -243,6 +245,7 @@ export function LoginModal({
         >
           <Modal.Dialog
             aria-label="로그인"
+            data-ui-plain
             className="w-full max-w-[420px] gap-0 rounded-[24px] bg-surface px-[24px] pt-[36px] pb-[28px] shadow-[0px_20px_60px_-12px_rgba(47,52,66,0.28)] sm:px-[36px]"
           >
             <Modal.CloseTrigger
@@ -418,6 +421,7 @@ export function LoginModal({
             aria-label="서비스 이용 제한"
             className="w-full max-w-[400px] gap-[20px] rounded-[24px] bg-surface p-[28px]"
           >
+            <ModalKind icon={CircleAlert} danger>이용 제한</ModalKind>
             <Modal.Header className="p-0">
               <Modal.Heading className="text-[18px] leading-[28px] font-bold text-black">
                 서비스 이용이 제한되었습니다

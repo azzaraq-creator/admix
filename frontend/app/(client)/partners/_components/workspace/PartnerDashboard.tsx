@@ -19,6 +19,7 @@ import {
   kstStamp,
   installSpanOf,
   md,
+  mdRange,
   nextActionOf,
   periodDays,
   removalDayOf,
@@ -618,7 +619,7 @@ function StatTile({
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[14px] font-semibold text-gray-900">{c.title}</span>
                       <span className="truncate text-[12px] text-gray-500">
-                        {c.brand} · {md(c.startDate)} ~ {md(c.endDate)}
+                        {c.brand} · {mdRange(c.startDate, c.endDate)}
                       </span>
                     </span>
                     <ChevronRight aria-hidden className="size-[16px] shrink-0 text-gray-400" />
@@ -683,6 +684,11 @@ function Overview() {
         a.c.startDate.localeCompare(b.c.startDate),
     )
     .map((x) => x.c);
+  // 새 UI 목록은 최근 콜라보(시작일이 늦은 것)부터. 칸 · "진행 현황 보기" 링크는 위 순서(지금 진행 중인 것)를 그대로 쓴다.
+  const nextUi = useUiMode() === "next";
+  const activeList = nextUi
+    ? [...active].sort((a, b) => b.startDate.localeCompare(a.startDate))
+    : active;
   // 확정할 콜라보 — 확정 요청을 받아 매장이 최종 확정해야 하는 콜라보(예전 "확정 요청").
   const toConfirm = state.collabs
     .filter((c) => c.standing === "requested")
@@ -853,7 +859,7 @@ function Overview() {
         />
         {active.length ? (
           <div className="flex flex-col gap-[12px]">
-            {active.map((c) => (
+            {activeList.map((c) => (
               <ActiveCard key={c.id} c={c} today={today} />
             ))}
           </div>

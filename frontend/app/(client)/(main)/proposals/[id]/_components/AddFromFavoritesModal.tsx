@@ -31,6 +31,8 @@ import { useAddProposalItems } from "@/hooks/proposals";
 import { useSonner } from "@/hooks/useSonner";
 import { cn } from "@/lib/utils";
 import { formatAdFee } from "@/lib/media";
+import { Heart } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 // 하단 버튼 — 시안 "닫기 / 추가하기"(36px → 곡률 15px).
 const ACTION_CLASS =
@@ -155,6 +157,7 @@ export function AddFromFavoritesModal({
           // 목록 칸(본문)이 남는 높이를 채운다.
           className="h-[min(780px,calc(100vh-80px))] w-full max-w-full gap-0 rounded-[24px] bg-surface p-[20px] shadow-[0px_4px_60px_0px_rgba(0,0,0,0.25)]"
         >
+          <ModalKind icon={Heart}>관심 매체</ModalKind>
           <Modal.CloseTrigger
             aria-label="닫기"
             className="top-[20px] right-[20px] z-10 size-[28px] rounded-[11px] border border-tone-ececef bg-tone-eaeaeb p-0 text-tone-70707a"

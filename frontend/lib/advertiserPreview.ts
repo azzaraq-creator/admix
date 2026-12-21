@@ -523,6 +523,11 @@ export const businessDaysBetween = (from: string, to: string) => {
 /** 11.06 (금) */
 export const mdw = (d: string) =>
   `${d.slice(5, 7)}.${d.slice(8, 10)} (${"일월화수목금토"[new Date(`${d.slice(0, 10)}T00:00:00Z`).getUTCDay()]})`;
+/** "11.06 (금) ~ 11.12 (목)" — 두 날짜의 해가 다르면 둘 다 연도를 붙인다("2026.12.28 (월) ~ 2027.01.03 (일)"). */
+export const mdwRange = (from: string, to: string) =>
+  from.slice(0, 4) === to.slice(0, 4)
+    ? `${mdw(from)} ~ ${mdw(to)}`
+    : `${from.slice(0, 4)}.${mdw(from)} ~ ${to.slice(0, 4)}.${mdw(to)}`;
 /** 11월 6일 */
 export const mdKo = (d: string) =>
   `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
@@ -1299,11 +1304,20 @@ export function progressAtOf(c: AdvCollab, today = PREVIEW_TODAY): number {
   return at < 0 ? reports.length : at;
 }
 
-/** 지금 광고주가 할 일 / 알아 둘 일 한 줄. kind 가 있으면 누를 일이 있는 것(대시보드 "확인할 일"). */
+/**
+ * 지금 광고주가 할 일 / 알아 둘 일 한 줄. kind 가 있으면 누를 일이 있는 것(대시보드 "확인할 일").
+ * warn 은 text 를 "경고 상태"와 "할 일"로 나눈 것 — 새 UI 대시보드가 경고를 칩으로 따로 보인다.
+ */
 export function todoOf(
   c: AdvCollab,
   today = PREVIEW_TODAY,
-): { text: string; kind?: "proceed" | "decide" | "contract" | "review" | "pay" | "report" | "returned" | "change" } | null {
+): {
+  text: string;
+  kind?: "proceed" | "decide" | "contract" | "review" | "pay" | "report" | "returned" | "change";
+  warn?: { label: string; rest: string };
+  /** 새 UI 대시보드 확인할 일 줄 — text보다 짧게(언제까지 무엇을). 없으면 text. */
+  brief?: string;
+} | null {
   if (c.status === "cancelled")
     return {
       text: c.billing?.cancelledAt
@@ -1327,7 +1341,8 @@ export function todoOf(
   const s = scheduleOf(c);
   const p = phaseOf(s, today);
   // 요체 없이 짧게(12-01 사용자 "요체를 빼고 간결하게" — 예전 "목표 매장을 채우지 못했어요 — 그래도 진행할지 답해 주세요").
-  if (needsDecision(c, today)) return { text: "목표 매장 미달 · 진행 여부 선택", kind: "decide" };
+  if (needsDecision(c, today))
+    return { text: "목표 매장 미달 · 진행 여부 선택", kind: "decide", warn: { label: "목표 매장 미달", rest: "진행 여부 선택" } };
   if (canConfirmProceed(c, today))
     return {
       text: `매장 ${st.confirmed}곳 확정 — 진행 확정 필요`,
@@ -1348,7 +1363,12 @@ export function todoOf(
       text: `${mdw(kstDate(c.billing.dueAt))}까지 ${wonText(withVat(c.billing.amount))} 입금`,
       kind: "pay",
     };
-  if (pay === "overdue") return { text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄습니다 — admix에 연락해 주시기 바랍니다", kind: "pay" };
+  if (pay === "overdue")
+    return {
+      text: "입금 기한이 지나 위약금이 생기고 진행이 멈췄습니다 — admix에 연락해 주시기 바랍니다",
+      kind: "pay",
+      warn: { label: "입금 기한 지남", rest: "위약금 발생으로 진행 중단, admix에 연락 필요" },
+    };
   // 매장 변동(117) — admix가 제안한 대체 매장에 답할 차례.
   if (c.changes.some((x) => x.state === "proposed")) return { text: "admix가 대체 매장 제안", kind: "change" };
   if (c.delay?.status === "pending")
@@ -1356,8 +1376,8 @@ export function todoOf(
   if (p === "review" || p === "confirming") {
     if (p === "review")
       return st.selected
-        ? { text: `고른 매장 ${st.selected}곳 · ${mdw(s.reviewEnd)}까지 변경 가능`, kind: "review" }
-        : { text: "신청 매장 선택", kind: "review" };
+        ? { text: `고른 매장 ${st.selected}곳 · ${mdw(s.reviewEnd)}까지 변경 가능`, kind: "review", brief: `${mdw(s.reviewEnd)}까지 매장 확정` }
+        : { text: "신청 매장 선택", kind: "review", brief: `${mdw(s.reviewEnd)}까지 매장 확정` };
     return { text: `매장 최종 확정 중 · ${mdw(s.confirmDue)}까지` };
   }
   const ready = reportsOf(c, today).filter((r) => r.ready);

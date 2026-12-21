@@ -10,7 +10,7 @@ import {
   Select,
   Separator,
 } from "@heroui/react";
-import { Plus } from "lucide-react";
+import { Plus, Eye, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -55,6 +55,7 @@ import {
   SHADOW_FLOAT,
 } from "../workspace/workspaceUi";
 import { ADV_BRANDS_HREF, ADV_NEW_HREF } from "./advUi";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * /partners/brands (광고주) — 내 브랜드(11-09 사용자: "광고주는 브랜드를 여러 개 가질 수 있다, 브랜드 이미지도 여기서 등록").
@@ -734,6 +735,7 @@ function BrandPreviewModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="sm" scroll="inside">
         <Modal.Dialog aria-label={PREVIEW_TITLE}>
+          <ModalKind icon={Eye}>미리보기</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-col items-start gap-[3px] pr-[36px]">
             <Modal.Heading className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
@@ -913,6 +915,7 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
           <Modal.Dialog
             aria-label={form.brand ? "브랜드 고치기" : "브랜드 등록"}
           >
+            <ModalKind icon="/icons/stroke-octogram.svg">{form.brand ? "브랜드 수정" : "브랜드 등록"}</ModalKind>
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold text-gray-900">
                 {form.brand ? "브랜드 고치기" : "브랜드 등록"}
@@ -947,6 +950,7 @@ export function AdvBrands({ openNew = false }: { openNew?: boolean }) {
       >
         <Modal.Container placement="center" size="sm">
           <Modal.Dialog aria-label="브랜드 삭제">
+            <ModalKind icon={TriangleAlert} danger>브랜드 삭제</ModalKind>
             <Modal.Header>
               <Modal.Heading className="text-[18px] font-bold break-keep text-gray-900">
                 {deleting?.name} 브랜드를 지우시겠습니까?

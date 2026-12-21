@@ -11,6 +11,8 @@ import { extractApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 
 import { say } from "./advUi";
+import { Paperclip } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 의뢰 상세 "추가 기획" 첨부 미리보기(11-17 사용자: "미리보기 기능을 만들어 줘").
@@ -161,6 +163,7 @@ export function PlanFilePreview({
       <Modal.Backdrop isOpen={open} onOpenChange={setOpen}>
         <Modal.Container placement="center" size="lg" scroll="inside">
           <Modal.Dialog aria-label={`${file.name} 미리보기`} className="max-w-[880px]">
+            <ModalKind icon={Paperclip}>첨부 파일</ModalKind>
             <Modal.CloseTrigger />
             <Modal.Header className="flex min-w-0 flex-col items-start gap-[2px] pr-[40px]">
               <Modal.Heading className="w-full truncate text-[16px] font-bold text-gray-900">{file.name}</Modal.Heading>

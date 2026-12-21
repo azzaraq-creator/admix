@@ -30,6 +30,7 @@ import {
 } from "@/hooks/proposals";
 import { getSessionId, setSessionId } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /** 기획안 이름 최대 길이 — 새 기획안 만들기 창(NewProposalModal)과 같다. */
 const MAX_NAME_LENGTH = 50;
@@ -197,6 +198,7 @@ export function AddToProposalModal({
             aria-label="기획안에 담기"
             className="w-full max-w-[440px] gap-0 rounded-[20px] bg-surface p-[20px] shadow-[0px_4px_60px_0px_rgba(0,0,0,0.25)] max-sm:p-[16px]"
           >
+            <ModalKind icon="/icons/stroke-add-folder.svg">기획안</ModalKind>
             <Modal.CloseTrigger
               aria-label="닫기"
               className="top-[20px] right-[20px] z-10 size-[28px] rounded-[11px] border border-tone-ececef bg-tone-eaeaeb p-0 text-tone-70707a max-sm:top-[16px] max-sm:right-[16px]"

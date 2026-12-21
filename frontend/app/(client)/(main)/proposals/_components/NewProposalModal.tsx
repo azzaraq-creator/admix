@@ -4,6 +4,7 @@ import { Button, FieldError, Input, Modal, TextField } from "@heroui/react";
 import { useState } from "react";
 
 import { XIcon } from "@/components/icons";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /** 기획안 이름 최대 길이 — 목록·PPT 표지에서 한눈에 보이도록 넉넉히 제한한다. */
 const MAX_NAME_LENGTH = 50;
@@ -102,6 +103,7 @@ export function NewProposalModal({
           aria-label={copy.heading}
           className="w-full max-w-[420px] gap-0 rounded-[24px] bg-surface px-[24px] pt-[28px] pb-[24px] shadow-[0px_20px_60px_-12px_rgba(47,52,66,0.28)] sm:px-[28px]"
         >
+          <ModalKind icon="/icons/stroke-add-folder.svg">기획안</ModalKind>
           {/* 닫기 32px → 곡률 13px. */}
           <Modal.CloseTrigger
             aria-label="닫기"

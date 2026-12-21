@@ -8,6 +8,7 @@ import {
   Tabs,
 } from "@heroui/react";
 import type { ReactNode } from "react";
+import { LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { SortDescriptor } from "react-aria-components";
@@ -36,6 +37,7 @@ import {
   useShownPageTourStep,
 } from "@/components/common/PageTour";
 import { useConfirm } from "@/hooks/useConfirm";
+import { useUiMode } from "@/lib/uiModeClient";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
 import { useModalConfirm } from "@/hooks/useModalConfirm";
 import { useSonner } from "@/hooks/useSonner";
@@ -142,6 +144,7 @@ export function ProposalsView() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirm();
+  const nextUi = useUiMode() === "next";
   // 삭제 확인·모바일 미지원 안내는 HeroUI Modal 확인창(admix 팝업 모양).
   const { confirm: confirmDelete, confirmDialog: deleteDialog } =
     useModalConfirm();
@@ -270,12 +273,15 @@ export function ProposalsView() {
 
   const handleDownload = async (proposal: Proposal) => {
     if (!isMember()) {
-      await confirm({
+      const login = {
         title: "로그인 후 다운로드 가능",
         description:
           "기획안 다운로드는 회원 전용 기능입니다.\n로그인 후 기획안을 저장하고 관리하시기 바랍니다.",
         confirmText: "로그인 화면으로",
-      });
+      };
+      // 새 UI는 다른 창과 같은 틀(머리 띠)의 확인창으로.
+      if (nextUi) await confirmDelete({ ...login, kind: "로그인", kindIcon: LogIn });
+      else await confirm(login);
       return;
     }
     if (downloadingId) return;

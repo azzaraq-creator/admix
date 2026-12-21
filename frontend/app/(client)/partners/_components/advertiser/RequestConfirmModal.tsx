@@ -11,7 +11,7 @@ import {
   PREP_LABEL,
   estimateText,
   installDays,
-  mdw,
+  mdwRange,
   prepKeyOf,
   type AdvCollab,
   type CollabContact,
@@ -19,6 +19,7 @@ import {
 import { periodDays } from "@/lib/partnersPreview";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 의뢰 보내기 전 확인 창(11-11 사용자) — 적은 값을 한 장으로 보여 주고, "확실해요" 체크를 해야 보낼 수 있다.
@@ -66,6 +67,7 @@ export function RequestConfirmModal({
     >
       <Modal.Container placement="center" size="lg" scroll="inside">
         <Modal.Dialog aria-label="의뢰 내용 확인" className="max-w-[600px]">
+          <ModalKind icon="/icons/stroke-send.svg">의뢰 보내기</ModalKind>
           <Modal.CloseTrigger />
           {/* 열 때마다 체크를 풀고 시작하도록 안쪽을 따로 둔다(닫히면 사라짐). */}
           <ConfirmBody
@@ -138,7 +140,7 @@ function ConfirmBody({
               <ByAdmix />
             ) : (
               <>
-                {mdw(d.startDate)} ~ {mdw(d.endDate)} · 총 {periodDays(d.startDate, d.endDate)}일
+                {mdwRange(d.startDate, d.endDate)} · 총 {periodDays(d.startDate, d.endDate)}일
               </>
             )}
           </Row>

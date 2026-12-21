@@ -10,6 +10,8 @@ import type { PartnersCardAccess } from "@/components/common/PartnersAccessMark"
 import { PARTNERS_DASHBOARD_HREF, advBizLockOf } from "@/lib/partners";
 import { getUserToken } from "@/lib/userToken";
 import { canUsePartners } from "@/lib/memberCategory";
+import { LockKeyhole } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 콜라보 안내 창 — 광고주·제휴사(콜라보)만 쓰는 메뉴라 비회원과 그 외 회원(일반·대행사·매체사)이 누르면 띄운다.
@@ -188,6 +190,7 @@ export function PartnersAccessNoticeHost() {
     >
       <AlertDialog.Container placement="center" size="sm">
         <AlertDialog.Dialog className="rounded-[24px]">
+          <ModalKind icon={LockKeyhole}>{guest ? "로그인" : "이용 안내"}</ModalKind>
           <AlertDialog.Header>
             <AlertDialog.Heading>
               {guest

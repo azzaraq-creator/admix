@@ -41,7 +41,7 @@ import {
   ITEM_EXAMPLE,
   ITEM_HINT,
   ITEM_LABEL,
-  mdw,
+  mdwRange,
   type BaseItem,
   type PrepKey,
   type Schedule,
@@ -539,7 +539,7 @@ function CollabForm({
               >
                 {errors.period ??
                   (len
-                    ? `${mdw(form.startDate)} ~ ${mdw(form.endDate)} · ${len}일`
+                    ? `${mdwRange(form.startDate, form.endDate)} · ${len}일`
                     : "아직 고르지 않음")}
               </span>
               <Button

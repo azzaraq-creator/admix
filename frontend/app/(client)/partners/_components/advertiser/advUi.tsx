@@ -1,17 +1,19 @@
 "use client";
 
 import { Button, Card, Link, Modal, SuccessIcon, toast } from "@heroui/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { MediaImage } from "@/components/common/MediaImage";
+import { ModalKind } from "@/components/common/ModalKind";
 import { useMyBrands } from "@/hooks/partners";
 import { COLLAB_GRADE_TONE } from "@/lib/partners";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
 import { type StoreRef } from "@/lib/advertiserPreview";
 import { mediaSrc } from "@/lib/media";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { openBizGate, useAdvBizLock } from "../workspace/ProvisionalGate";
@@ -168,6 +170,8 @@ export function InfoRows({ rows }: { rows: [string, ReactNode][] }) {
 /**
  * 아래 고정 줄 — 제휴사 상세와 같은 짙은 바탕 · 흰 글자 · 보라 버튼. 지금 할 일이 짙은 줄로 떠서 먼저 보인다.
  * 모바일은 아래 탭 바 위로(--partners-tabbar-space).
+ * 새 UI는 내용이 짧아도 늘 화면 맨 아래 — 부모(상세 칸 · flex-1)의 남는 높이를 mt-auto 로 밀고, 줄 아래 여백(상세 pb 24 + 본문 pb)을
+ * 음수 mb 로 덮어 스크롤 끝에서도 붙어 있을 때(bottom)와 같은 자리에 선다. 이 줄은 상세 칸의 마지막 칸이어야 한다.
  */
 export function ActionBar({
   title,
@@ -187,12 +191,14 @@ export function ActionBar({
   stack?: boolean;
   children?: ReactNode;
 }) {
+  const nextUi = useUiMode() === "next";
   return (
     <Card
       {...CALL_FAB_AVOID}
       className={cn(
         "sticky bottom-[12px] z-10 mt-[8px] flex-row flex-wrap items-center gap-[12px] rounded-[24px] border-0 bg-gray-800 px-[18px] py-[14px] shadow-[0px_4px_10px_0px_rgba(31,41,55,0.4)] max-sm:bottom-[calc(10px+var(--partners-tabbar-space,0px))] max-sm:flex-nowrap max-sm:gap-[10px] max-sm:rounded-[22px] max-sm:py-[12px] max-sm:pr-[12px] max-sm:pl-[16px] dark:bg-gray-200",
         stack && "max-sm:flex-wrap max-sm:pr-[16px]",
+        nextUi && "mt-auto max-sm:-mb-[30px] sm:-mb-[44px]",
       )}
     >
       {icon && (
@@ -227,11 +233,16 @@ export const BAR_BUTTON =
 export const BAR_GHOST =
   "h-[46px] shrink-0 rounded-[20px] bg-white/10 px-[16px] text-[14px] font-semibold text-white data-[hovered=true]:bg-white/20 max-sm:h-[40px] max-sm:rounded-[17px] max-sm:px-[12px] max-sm:text-[13px] dark:bg-black/10 dark:text-gray-900";
 
-/** 확인 창 — 제목 · 본문 · [닫기 | 확인]. danger 면 확인 버튼이 빨강. */
+/**
+ * 확인 창 — 제목 · 본문 · [닫기 | 확인]. danger 면 확인 버튼이 빨강.
+ * 새 UI는 "띠" 모양 — 위 머리 띠에 무슨 창인지(kind, 없으면 확인 버튼 글자)와 닫기 X, 선 아래 질문과 설명, 아래 회색 바닥 띠에 버튼.
+ */
 export function ConfirmModal({
   isOpen,
   onOpenChange,
   title,
+  kind,
+  icon,
   children,
   confirmLabel,
   onConfirm,
@@ -242,6 +253,10 @@ export function ConfirmModal({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** 새 UI 머리 띠 이름 — 확인 버튼 글자("취소" · "보내기")만으론 무슨 창인지 모를 때. */
+  kind?: string;
+  /** 새 UI 머리 띠 아이콘 — 없으면 보내기(빨강 창은 경고). */
+  icon?: ComponentProps<typeof ModalKind>["icon"];
   children: ReactNode;
   confirmLabel: string;
   onConfirm: () => void;
@@ -250,6 +265,37 @@ export function ConfirmModal({
   /** 예시 데이터 안내 한 줄 — 실제 동작(브랜드 등록 안내 등)이면 false. */
   example?: boolean;
 }) {
+  const nextUi = useUiMode() === "next";
+  const exampleNote = example && (
+    <small className="text-[12px] text-gray-400">예시 화면 — 이 탭에만 기록되고 실제 발행 · 결제 · 전송은 없습니다.</small>
+  );
+  if (nextUi)
+    return (
+      <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
+        <Modal.Container placement="center" size="md">
+          <Modal.Dialog aria-label={title}>
+            <ModalKind icon={icon ?? (danger ? TriangleAlert : "/icons/stroke-send.svg")} danger={danger}>
+              {kind ?? confirmLabel}
+            </ModalKind>
+            <Modal.Body className="flex flex-col gap-[8px]">
+              <Modal.Heading>{title}</Modal.Heading>
+              <div className="flex flex-col gap-[2px] text-[14px] leading-[1.6] break-keep text-gray-600">
+                {children}
+                {exampleNote}
+              </div>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="tertiary" onPress={() => onOpenChange(false)}>
+                닫기
+              </Button>
+              <Button variant={danger ? "danger" : "primary"} isDisabled={isDisabled} onPress={onConfirm}>
+                {confirmLabel}
+              </Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    );
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="md">
@@ -261,11 +307,7 @@ export function ConfirmModal({
           </Modal.Header>
           <Modal.Body className="flex flex-col gap-[8px] text-[14px] leading-[1.6] break-keep text-gray-600">
             {children}
-            {example && (
-              <small className="text-[12px] text-gray-400">
-                예시 화면 — 이 탭에만 기록되고 실제 발행 · 결제 · 전송은 없습니다.
-              </small>
-            )}
+            {exampleNote}
           </Modal.Body>
           <Modal.Footer className="flex gap-[8px]">
             <Button
@@ -314,6 +356,8 @@ export function useNewRequestStart() {
       isOpen={needBrand}
       onOpenChange={setNeedBrand}
       title="브랜드를 먼저 등록해 주시기 바랍니다"
+      kind="브랜드 등록"
+      icon="/icons/stroke-octogram.svg"
       confirmLabel="브랜드 등록하기"
       example={false}
       onConfirm={() => {

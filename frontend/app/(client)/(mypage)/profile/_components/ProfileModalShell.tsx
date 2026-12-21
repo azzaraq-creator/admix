@@ -4,6 +4,8 @@ import { Button, Modal, Spinner } from "@heroui/react";
 import type { ReactNode } from "react";
 
 import { XIcon } from "@/components/icons";
+import { UserRound } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 프로필 화면의 작은 변경 창(비밀번호·연락받을 이메일) — HeroUI Modal.
@@ -55,6 +57,7 @@ export function ProfileModalShell({
           aria-label={title}
           className="w-full max-w-[440px] gap-0 rounded-[24px] bg-surface px-[24px] pt-[28px] pb-[24px] shadow-[0px_20px_60px_-12px_rgba(47,52,66,0.28)] max-sm:px-[16px] max-sm:pt-[20px] max-sm:pb-[16px] sm:px-[32px]"
         >
+          <ModalKind icon={UserRound}>내 정보</ModalKind>
           {/* 제목 줄(위 28px + 줄높이 26px)의 가운데(41px)에 X(32px)의 가운데를 맞춘다 → top 25px.
               모바일은 위 20px + 줄높이 22px → 가운데 31px, X 28px → top 17px. */}
           {/* X는 배경 없이 회색 아이콘만, 올리면 옅은 회색 원 — 로그인 창 · 유형 비교 창과 같다(11-09 사용자: "배경 원래 없지 않았나"). */}

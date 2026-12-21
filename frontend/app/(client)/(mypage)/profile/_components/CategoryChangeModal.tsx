@@ -25,6 +25,7 @@ import { ProfileModalShell } from "./ProfileModalShell";
 /**
  * 회원 유형 바꾸기 — 가입 후에도 언제든 직접 바꾼다.
  * 유형을 고를 때 아래에 붙던 사업자등록증 안내(광고주 · 대행사 · 매체사 · 제휴사)는 뺐다(11-09 사용자: "이런 거 빼줘, 다른 것도").
+ * 유형을 바꾸면 서버가 사업자 인증(올린 등록증 · 인증 상태)을 비운다 — 새 유형으로 다시 인증받는다.
  */
 export function CategoryChangeModal({
   open,
@@ -50,7 +51,7 @@ export function CategoryChangeModal({
       open={open}
       onOpenChange={close}
       title="회원 유형 바꾸기"
-      description="회원 유형에 따라 이용할 수 있는 기능이 다릅니다."
+      description="회원 유형에 따라 이용할 수 있는 기능이 다릅니다. 유형을 바꾸면 사업자 인증을 다시 받아야 합니다."
       submitLabel="바꾸기"
       submitDisabled={!value || value === current}
       submitPending={update.isPending}

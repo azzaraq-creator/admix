@@ -9,6 +9,8 @@ import { MaskIcon } from "@/components/common/MaskIcon";
 import { CopyLineIcon } from "@/components/icons";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { Phone } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /** 아래 고정 줄에 붙이는 표시 — 전화 문의 버튼이 그 줄 위로 비켜 선다. */
 export const CALL_FAB_AVOID = { "data-call-fab-avoid": "" } as const;
@@ -108,6 +110,7 @@ export function CallFab({ className, hideOn = [] }: { className: string; hideOn?
       <AlertDialog.Backdrop isOpen={open} onOpenChange={setOpen} isDismissable isKeyboardDismissDisabled={false}>
         <AlertDialog.Container placement="center" size="sm">
           <AlertDialog.Dialog className="rounded-[24px]">
+            <ModalKind icon={Phone}>전화 문의</ModalKind>
             <AlertDialog.Header>
               <AlertDialog.Icon status="accent">
                 <MaskIcon src="/icons/call.svg" className="size-[18px]" />

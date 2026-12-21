@@ -6,6 +6,8 @@ import { useState } from "react";
 
 import { WriteIcon } from "@/components/icons";
 import { useMe } from "@/hooks/auth";
+import { FileText } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 진행 중인 가입 이어서 하기 — 제휴사(콜라보)로 가입(이메일 · 약관)은 끝났는데 기본협약에 아직 동의하지 않은 회원이
@@ -106,9 +108,11 @@ export function PartnerResumeModal() {
     >
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label={copy.title}>
+          <ModalKind icon={FileText}>협약서</ModalKind>
           <Modal.Header className="flex flex-col items-start gap-[12px]">
             {/* 아이콘 — 문의 작성하기 버튼과 같은 펜(WriteIcon), 회색 동그라미 위. */}
             <span
+              data-next-hide
               aria-hidden
               className="flex size-[44px] items-center justify-center rounded-full bg-gray-100 text-gray-500"
             >

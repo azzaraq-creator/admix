@@ -12,7 +12,7 @@ import {
 } from "@heroui/react";
 import { useRef, useState } from "react";
 
-import { CloseMediumIcon, InfoIcon } from "@/components/icons";
+import { CloseMediumIcon, InfoIcon, SquarePenIcon } from "@/components/icons";
 import { useMe, type MeResponse } from "@/hooks/auth";
 import { useCreateInquiry } from "@/hooks/inquiries";
 import { useKeepFocusedInView } from "@/hooks/useKeepFocusedInView";
@@ -23,6 +23,7 @@ import {
   PHONE_INPUT_MAX_LENGTH,
 } from "@/lib/phone";
 import { cn } from "@/lib/utils";
+import { ModalKind } from "@/components/common/ModalKind";
 
 const CONTENT_PLACEHOLDER =
   "• 화장품 신제품 홍보하려고 하는데 강남 성수 지역에 MZ 타켓으로 7-8월 캠페인 생각하고 있어요.\n• 중고차 앱 프로모션 생각합니다.\n• 서울 중요 지역 3곳 2040 대상으로 1달간 영상광고 집행 하려고 합니다.";
@@ -316,6 +317,7 @@ export function InquiryModal({
           aria-label="문의하기"
           className="w-full max-w-[640px] gap-0 rounded-[20px] bg-surface p-[20px] shadow-[0px_4px_60px_0px_rgba(0,0,0,0.25)] max-sm:p-[16px]"
         >
+          <ModalKind icon={SquarePenIcon}>문의</ModalKind>
           {/* me 도착 시 key 변경으로 remount → 프리필 초기값 재계산 */}
           <InquiryForm key={me?.id ?? "anon"} me={me} onClose={onClose} />
         </Modal.Dialog>

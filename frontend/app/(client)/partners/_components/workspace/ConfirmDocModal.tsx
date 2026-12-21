@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 
 import { confirmTasksOf, DaySpan, kstDate } from "./collabFlow";
 import { StatusChip } from "./workspaceUi";
+import { FileText } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /**
  * 콜라보 확정서 — 콜라보 상세 "지금 상황" 카드의 확정서 줄 · 참여 이력의 콜라보 줄에서 연다(HeroUI Modal).
@@ -76,6 +78,7 @@ export function ConfirmDocDialog({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="lg" scroll="inside">
         <Modal.Dialog aria-label="콜라보 확정서">
+          <ModalKind icon={FileText}>확정서</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex-row items-center pr-[44px]">
             {/* 높이 32 → 곡률 13. 만드는 동안엔 아이콘 자리에 작은 Spinner(어드민 의뢰서와 같게). */}

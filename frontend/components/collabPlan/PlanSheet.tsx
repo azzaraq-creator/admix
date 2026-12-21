@@ -42,6 +42,7 @@ import {
   chosenMidReports,
   estimateText,
   mdw,
+  mdwRange,
   type BaseItem,
   type PrepKey,
 } from "@/lib/advertiserPreview";
@@ -1010,7 +1011,7 @@ function SectionsCompare({
       }
       case "period":
         return c.startDate && c.endDate ? (
-          <SecVal main={`${mdw(c.startDate)} ~ ${mdw(c.endDate)}`} sub={`${periodDays(c.startDate, c.endDate)}일`} />
+          <SecVal main={`${mdwRange(c.startDate, c.endDate)}`} sub={`${periodDays(c.startDate, c.endDate)}일`} />
         ) : (
           SEC_NONE
         );
@@ -2225,7 +2226,7 @@ function scheduleRowsOf(s: Record<string, unknown> | null | undefined): { label:
   return [
     ...one("모집 공지", "noticeDate"),
     ...one("설치", "installStart"),
-    ...(d("startDate") && d("endDate") ? [{ label: "진행", value: `${mdw(d("startDate"))} ~ ${mdw(d("endDate"))}` }] : []),
+    ...(d("startDate") && d("endDate") ? [{ label: "진행", value: `${mdwRange(d("startDate"), d("endDate"))}` }] : []),
     ...mids.map((m, i) => ({ label: mids.length > 1 ? `중간 보고 ${i + 1}` : "중간 보고", value: mdw(m) })),
     ...one("철수", "removalDate"),
   ];

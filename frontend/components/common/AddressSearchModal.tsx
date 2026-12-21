@@ -27,6 +27,7 @@ export function AddressSearchModal({
       <Modal.Container placement="center" className="px-[16px] sm:px-0">
         <Modal.Dialog
           aria-label="주소 검색"
+          data-ui-plain
           className="flex w-full max-w-[520px] flex-col gap-[12px] rounded-[20px] bg-surface p-[16px] sm:p-[20px]"
         >
           <Modal.CloseTrigger

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Modal } from "@heroui/react";
-import { Camera, Printer } from "lucide-react";
+import { Camera, Printer, FileText } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 
 import {
@@ -12,6 +12,7 @@ import {
   installOrder,
   kstDate,
   mdw,
+  mdwRange,
   scheduleOf,
   storeFeeOf,
   storeOf,
@@ -27,6 +28,7 @@ import { addDays, kstStamp, periodDays } from "@/lib/partnersPreview";
 import { cn } from "@/lib/utils";
 
 import { printHtml } from "./advUi";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 광고주 문서 — 계산서 · 보고서(게첨 · 중간 1~3 · 결과). 창 안에서 보고, 인쇄 창으로 PDF 저장.
@@ -63,6 +65,7 @@ function DocModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="lg" scroll="inside">
         <Modal.Dialog aria-label={title} className="max-w-[760px]">
+          <ModalKind icon={FileText}>문서</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-row items-center gap-[10px] pr-[40px]">
             <Modal.Heading className="text-[18px] font-bold text-gray-900">
@@ -345,7 +348,7 @@ export function ReportModal({
         <SumGrid
           items={[
             ["설치 완료", `${done.length} / ${confirmed.length}곳`],
-            ["설치 기간", `${mdw(s.installStart)} ~ ${mdw(addDays(s.startDate, -1))}`],
+            ["설치 기간", `${mdwRange(s.installStart, addDays(s.startDate, -1))}`],
             ["사용 공간", c.space || "-"],
             ["매장별 수량", `매장당 ${c.quantityPerStore.toLocaleString("ko-KR")}개`],
           ]}

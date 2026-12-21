@@ -58,6 +58,7 @@ import { useMediaFilterOptions } from "@/hooks/media";
 import { useIsDesktop } from "@/hooks/useIsDesktop";
 import { useSonner } from "@/hooks/useSonner";
 import { setStoredFlag, useStoredFlag } from "@/hooks/useStoredFlag";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 import { formatTotalWithInquiry } from "@/lib/media";
 import { PARTNERS_MEDIA_CATEGORY } from "@/lib/partners";
@@ -122,6 +123,8 @@ export function FavoritesView({ member }: { member: boolean }) {
   const router = useRouter();
   const { data: me, isError: meError } = useMe();
   const { removed, error: toastError } = useSonner();
+  // 새 UI는 필터 버튼을 잠시 가린다(필터 상태는 비어 있는 채로 둔다).
+  const nextUi = useUiMode() === "next";
 
   // 검색어 — 입력 중인 값과, Enter로 적용한 값(조회 조건)을 나눈다(매체 찾기와 같다).
   const [query, setQuery] = useState("");
@@ -277,6 +280,7 @@ export function FavoritesView({ member }: { member: boolean }) {
           mapExpanded={false}
           onToggleMapExpanded={() => {}}
           showMapToggle={false}
+          showFilter={!nextUi}
           compact={compact}
           onCompactChange={(on) => setStoredFlag(COMPACT_STORAGE_KEY, on)}
         />

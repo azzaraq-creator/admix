@@ -12,6 +12,8 @@ import {
   advBizLockOf,
   type AdvBizLock,
 } from "@/lib/partners";
+import { BadgeCheck } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 사업자 인증 전 제휴사 — 콜라보 목록은 보지만 상세 · 신청 · 확정은 어드민이 인증 완료할 때까지 못 한다.
@@ -243,11 +245,12 @@ export function ProvisionalGate() {
     <Modal.Backdrop isOpen={isOpen && locked} onOpenChange={setGateOpen}>
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label="사업자 인증 안내">
+          <ModalKind icon={BadgeCheck}>사업자 인증</ModalKind>
           <Modal.CloseTrigger />
           {/* 먹색 창(11-30 사용자 "다른 색깔의 팝업으로" → 먹색) — 보라 창들과 구분되게 아이콘 칸 · 오른쪽 버튼을 회색 · 먹색으로.
               먹색은 bg-gray-900 + text-surface(어두운 화면에선 둘 다 뒤집혀 밝은 버튼 · 어두운 글자). */}
           <Modal.Header className="flex flex-col items-start gap-[10px] pr-[36px]">
-            <span className="flex size-[44px] items-center justify-center rounded-[16px] bg-gray-100 text-gray-900 dark:bg-gray-200">
+            <span data-next-hide className="flex size-[44px] items-center justify-center rounded-[16px] bg-gray-100 text-gray-900 dark:bg-gray-200">
               <MaskIcon src="/icons/file-text.svg" className="size-[20px]" />
             </span>
             <Modal.Heading className="text-[17px] font-bold break-keep text-gray-900">

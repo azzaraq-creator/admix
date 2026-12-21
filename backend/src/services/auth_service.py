@@ -195,6 +195,24 @@ def set_marketing(
             raise HTTPException(status_code=400, detail="마케팅 정보를 받을 방법을 하나 이상 골라 주세요.")
 
 
+def reset_business_verification(user: User) -> None:
+    """회원 유형을 바꾸면 사업자 인증을 처음부터 다시 받게 한다 — 올린 등록증과 인증 · 반려 상태를 비운다.
+
+    상호 · 사업자등록번호 · 주소 같은 입력 칸은 그대로 둔다(제휴사 매장 정보 · 협약서가 쓴다). 반려 기록(095)도 그대로.
+    """
+    reg = user.business_registration
+    if reg is None:
+        return
+    reg.status = "unregistered"
+    reg.license_file_url = None
+    reg.license_file_name = None
+    reg.license_uploaded_at = None
+    reg.verified_at = None
+    reg.provisional_at = None
+    reg.rejected_at = None
+    reg.reject_reason = None
+
+
 def update_profile(
     db: Session,
     user: User,
@@ -209,8 +227,9 @@ def update_profile(
     position: str | None = None,
     department: str | None = None,
 ) -> User:
-    if member_category is not None:
+    if member_category is not None and member_category != user.member_category:
         user.member_category = member_category
+        reset_business_verification(user)
     # 담당자 정보 — 보낸 칸만 바꾸고, 빈 값이면 지운다.
     for key, value in (("contact_name", contact_name), ("position", position), ("department", department)):
         if value is not None:

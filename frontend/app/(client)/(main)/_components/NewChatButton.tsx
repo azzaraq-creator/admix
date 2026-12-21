@@ -6,6 +6,8 @@ import { useState } from "react";
 import { RotateCwIcon } from "@/components/icons";
 
 import { useMixieChat } from "./useMixieChat";
+import { TriangleAlert } from "lucide-react";
+import { ModalKind } from "@/components/common/ModalKind";
 
 // 곡률 규칙: 높이/2 - 3px. HeroUI 기본 버튼 높이 36px → 15px.
 const DIALOG_BUTTON = "rounded-[15px] font-semibold";
@@ -43,6 +45,7 @@ export function NewChatButton() {
       >
         <AlertDialog.Container placement="center" size="sm">
           <AlertDialog.Dialog className="rounded-[24px]">
+            <ModalKind icon={TriangleAlert} danger>새 대화</ModalKind>
             <AlertDialog.Header>
               {/* 기본 느낌표 대신 "새 대화" 버튼과 같은 초기화 아이콘. 빨간 칸(danger)은 그대로. */}
               <AlertDialog.Icon status="danger">

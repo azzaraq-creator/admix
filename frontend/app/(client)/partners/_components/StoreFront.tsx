@@ -13,7 +13,7 @@ import {
   TextField,
   ToggleButton,
 } from "@heroui/react";
-import { ChevronRight, Search, Star } from "lucide-react";
+import { ChevronRight, Search, Star, Eye, MessageSquare, PencilLine, Store } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
@@ -83,6 +83,7 @@ import { cn } from "@/lib/utils";
 import { StoreGalleryModal } from "./StoreGalleryModal";
 import { StoreLocationMap } from "./StoreLocationMap";
 import { PanelCard, SHADOW_FLOAT, StatusChip } from "./workspace/workspaceUi";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /**
  * 내 매장(/partners/stores) — 사장님이 우리 매장을 보는 화면(2026-11-09: 읽기 전용).
@@ -384,6 +385,7 @@ function PreviewModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="sm" scroll="inside">
         <Modal.Dialog aria-label="광고주에게 보이는 화면">
+          <ModalKind icon={Eye}>미리보기</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-col items-start gap-[3px] pr-[36px]">
             <Modal.Heading className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
@@ -1150,6 +1152,7 @@ function RequestModal({
       <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
         <Modal.Container placement="center" size="md">
           <Modal.Dialog aria-label={`${label} 수정 요청`}>
+            <ModalKind icon={PencilLine}>수정 요청</ModalKind>
             <Modal.CloseTrigger />
             {/* 창 안 스크롤(HeroUI 기본 scroll inside)은 몸통이 창 높이 안에 들어와야 된다 — 사이의 form 도
                 min-h-0 flex-1 로 줄어들게(11-19 사용자: 가능 범위 수정 요청 창 "스크롤이 안 되는데"). */}
@@ -1384,6 +1387,7 @@ function InquiryModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="md">
         <Modal.Dialog aria-label={STORE_INQUIRY_LABEL}>
+          <ModalKind icon={MessageSquare}>문의</ModalKind>
           <Modal.CloseTrigger />
           <Form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <Modal.Header className="flex flex-col items-start pr-[36px]">
@@ -1476,6 +1480,7 @@ function AddStoreModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label={`${STORE_ADD_LABEL} 요청`}>
+          <ModalKind icon={Store}>매장 추가</ModalKind>
           <Modal.CloseTrigger />
           <Form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <Modal.Header className="flex flex-col items-start gap-[4px] pr-[36px]">

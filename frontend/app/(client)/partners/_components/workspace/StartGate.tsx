@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Modal } from "@heroui/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Store } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { RecruitCard } from "./CollabBoard";
 import { EmptyBox, GLASS_CARD, SHADOW_FLOAT, SectionHead } from "./workspaceUi";
+import { ModalKind } from "@/components/common/ModalKind";
 
 /*
  * 대시보드 첫 단계(2026-11-09 사용자) — 협약 전이거나, 협약은 했지만 담당자가 아직 매장을 연결하지 않았을 때.
@@ -154,9 +155,10 @@ function GateModal({
     <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label="콜라보 참여 안내">
+          <ModalKind icon={Store}>참여 안내</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-col items-start gap-[10px] pr-[36px]">
-            <span className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">
+            <span data-next-hide className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">
               <MaskIcon
                 src={agreed ? "/icons/store.svg" : "/icons/square-check.svg"}
                 className="size-[22px]"

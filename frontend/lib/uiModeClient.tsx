@@ -42,8 +42,8 @@ export function UiModeProvider({
 }
 
 /**
- * UI 바꾸기 — 쿠키를 고치고 서버 화면을 다시 받는다(틀이 사이드바 ↔ 위 메뉴로 바뀐다).
- * pending: 다시 받는 동안 true.
+ * UI 바꾸기(로컬 개발 서버만) — 쿠키를 고치고 서버 화면을 다시 받는다(틀이 사이드바 ↔ 위 메뉴로 바뀐다).
+ * 새 UI가 기본이라 지금 UI를 고를 때만 쿠키를 남긴다. pending: 다시 받는 동안 true.
  */
 export function useSwitchUiMode() {
   const router = useRouter();
@@ -51,8 +51,8 @@ export function useSwitchUiMode() {
   const switchTo = useCallback(
     (mode: UiMode) => {
       document.cookie =
-        mode === "next"
-          ? `${UI_MODE_COOKIE}=next; path=/; max-age=31536000; samesite=lax`
+        mode === "classic"
+          ? `${UI_MODE_COOKIE}=classic; path=/; max-age=31536000; samesite=lax`
           : `${UI_MODE_COOKIE}=; path=/; max-age=0; samesite=lax`;
       startTransition(() => router.refresh());
     },

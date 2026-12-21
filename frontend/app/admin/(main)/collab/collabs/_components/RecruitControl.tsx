@@ -13,7 +13,7 @@ import { dotDateTime, toLocalInput } from "@/lib/adminCollab";
 import { extractApiError } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 import type { AdminCollabDetail } from "@/lib/partners";
-import { addDays, todayKst } from "@/lib/partnersPreview";
+import { addDays, mdRange, todayKst } from "@/lib/partnersPreview";
 
 import { CollabDateInput } from "../../_components/CollabDateInput";
 
@@ -243,7 +243,7 @@ function RecruitForm({ c, onDone }: { c: AdminCollabDetail; onDone: () => void }
         <dd className="text-gray-900">
           <span className="font-semibold">{recruitStateOf(c, today)}</span>
           <span className="ml-[6px] text-tone-4a5565">
-            {md(c.recruitStart)} ~ {md(c.recruitEnd)}
+            {mdRange(c.recruitStart, c.recruitEnd)}
           </span>
         </dd>
         <dt className="text-tone-4a5565">확정</dt>
