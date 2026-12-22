@@ -33,7 +33,7 @@ import {
 } from "@/lib/partners";
 import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
-import { FEE_PLANS, gradeDayFee, MIN_FEE_DAYS, periodFee } from "@/lib/collabFee";
+import { FEE_PLANS, MIN_FEE_DAYS, periodFee, storeDayFee } from "@/lib/collabFee";
 
 import { GradeBox } from "./collabPick";
 import {
@@ -56,7 +56,7 @@ import {
  *     같은데, 탭으로 분류를 나눠서 전체 보게" — 잠깐 분류 여섯 자리 2열 3줄 바둑판이었다).
  *  3. 매장 정보(운영 시간 · 휴무일 · 규모) | 콜라보 가능 범위(체크 목록) | 맨 아래 콜라보 금액(광고주만) — 서로 구분되게
  *     (11-24 사용자 "매장 정보와 가능 범위, 금액은 서로 구분이 되게"): 정보 · 범위 사이는 가는 선, 금액은 옅은 회색 판.
- *     금액은 가안 — 등급별 하루 금액(gradeDayFee, 의뢰서 예상 비용과 같은 값) × 3일 · 7일 · 한 달(FEE_PLANS).
+ *     금액은 가안 — 매장 유형의 등급 하루 금액(storeDayFee, 의뢰서 예상 비용과 같은 값) × 3일 · 7일 · 한 달(FEE_PLANS).
  * 세 칸 · 자리는 늘 같다 — 사진 · 매장 정보가 아직 없어도 자리는 그리고 값만 비운다(11-24 사용자: "입력되어 있지 않아도
  * 영역은 뜨게 해줘. 대신 값을 비워줘" — 처음엔 빈 칸을 빼고 팝업 폭을 줄였다). 사진이 하나도 없으면 탭 없이 큰 사진 자리만 빈 칸.
  * 매장 정보 세 줄은 이름표 옆에 흐린 "-", 가능 범위 여섯 항목은 고르지 않은 항목도 흐리게(미정) 이름 · 설명만.
@@ -257,7 +257,7 @@ function PamphletSheet({
         {/* 금액은 칸 맨 아래 — 사진 칸 · 표지 아래 끝과 맞춘다. PC는 가능 범위 목록이 늘어나 그 사이를 채운다. */}
         {showFee && (
           <div className="mt-auto pt-[24px]">
-            <FeePlans grade={store.collabGrade ?? null} />
+            <FeePlans grade={store.collabGrade ?? null} dayFee={store.gradeDayFee} />
           </div>
         )}
       </Panel>
@@ -745,9 +745,16 @@ const DIVIDER =
  * 하루 금액은 등급 금액(의뢰서 예상 비용 · 고른 매장과 같은 값) — 등급이 없으면 금액 협의.
  * 11-24 처음엔 1건 금액 한 줄(점선 쿠폰 칸 → 옅은 회색 판 → 묶음 사이 선 → 다시 회색 판)이었다.
  */
-function FeePlans({ grade }: { grade: Parameters<typeof GradeBox>[0]["grade"] }) {
+function FeePlans({
+  grade,
+  dayFee: typeDayFee,
+}: {
+  grade: Parameters<typeof GradeBox>[0]["grade"];
+  /** 매장 유형의 등급 하루 금액(원) — 없으면 등급 기본 금액. */
+  dayFee?: number | null;
+}) {
   const nextUi = useUiMode() === "next";
-  const dayFee = grade ? gradeDayFee(grade) : null;
+  const dayFee = grade ? storeDayFee({ grade, dayFee: typeDayFee }) : null;
   return (
     // 옅은 회색 판(11-24 사용자 "콜라보 금액은 그 전 UI처럼 배경 있는 게 좋은 것 같아") — 판이 위 묶음과 나눠 주니 가는 선은 없다.
     // 새 UI는 판 둘레에 옅은 테두리.

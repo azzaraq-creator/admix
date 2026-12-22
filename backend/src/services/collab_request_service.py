@@ -205,6 +205,8 @@ def clean_scope(raw) -> dict[str, str]:
 
 def _store_ref(s: PartnersStore) -> dict:
     """광고주에게 보이는 매장 한 줄 — 이름 · 지역 · 등급 · 금액(지정 희망 매장 · 신청 매장이 같이 쓴다)."""
+    from src.services.partners_service import grade_day_fee  # partners_service 가 이 모듈을 가져다 쓴다
+
     return {
         "id": str(s.id),
         "code": s.store_code,
@@ -212,6 +214,8 @@ def _store_ref(s: PartnersStore) -> dict:
         "area": " ".join(x for x in (s.city, s.district) if x) or (s.address or ""),
         "grade": s.collab_grade,
         "fee": s.collab_fee,
+        # 등급 하루 금액(원) — 매장 유형의 등급 금액(135), 의뢰 당시 값.
+        "dayFee": grade_day_fee(s),
     }
 
 
@@ -412,15 +416,25 @@ def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
                 # 확정을 마감했으면(121) 마감한 때까지.
                 "confirmDue": _iso(collab_service.confirm_due_of(req.collab)),
                 "recruitClosedAt": _iso(req.collab.recruit_closed_at),
+                # 확정을 마감한 때(121) — 화면은 이때 기한 대신 마감 시각을 보인다.
+                "confirmClosedAt": _iso(req.collab.confirm_closed_at),
                 # 진행 확정한 때 — 그날부터 매장 고르기 · 확정이 끝난다(모집 마감만으론 확정 기한까지 고른다).
                 "proceededAt": _iso(req.collab.brand_contract.created_at) if req.collab.brand_contract else None,
                 # 진행 일정 — 어드민이 콜라보에서 날짜를 고치면 광고주 일정 · 목록도 이 값을 따른다(매장 화면과 같은 값).
                 **_collab_period(req.collab),
+                # 결과 보고서 글(134) — admix가 쓴 칸만. 쓴 관리자 이름은 보내지 않는다.
+                "reportNote": _report_note(req.collab.report_note),
             }
             if req.collab is not None
             else None
         ),
     }
+
+
+def _report_note(note: dict | None) -> dict | None:
+    if not note:
+        return None
+    return {k: note.get(k) for k in ("summary", "result", "feedback", "next", "updatedAt")}
 
 
 # 광고주에게 보내는 참여 — 신청 · 확정 요청 · 확정 · 빠짐(declined) · 취소. "미참여"(passed)로 답한 매장은 신청한 적이 없을 수도 있어 뺀다.

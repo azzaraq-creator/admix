@@ -22,6 +22,7 @@ import {
   isUnderwayStep,
   endOfDay,
   kstDate,
+  mdw,
   paymentOf,
   phaseOf,
   progressAtOf,
@@ -29,7 +30,6 @@ import {
   scheduleOf,
   stageOf,
   statsOf,
-  tabOf,
   todoOf,
   type AdvCollab,
   type BoardStep,
@@ -57,6 +57,7 @@ import { useBrandCollabs } from "./advBrandSelect";
 import { useAdvServerSync } from "./advStore";
 import {
   ADV_FIND_HREF,
+  InfoChip,
   useNewRequestStart,
   MoreLink,
   advCollabHref,
@@ -91,9 +92,11 @@ export function todosOf(collabs: AdvCollab[]) {
   return collabs
     .map((c) => ({ c, todo: todoOf(c) }))
     .filter((x): x is { c: AdvCollab; todo: NonNullable<ReturnType<typeof todoOf>> & { kind: keyof typeof TODO_LABEL } } => !!x.todo?.kind)
-    .filter((x) => !(x.todo.kind === "report" && tabOf(x.c) === "done" && diffDays(PREVIEW_TODAY, x.c.endDate) > 14))
+    .filter((x) => !(x.todo.until && PREVIEW_TODAY > x.todo.until))
     .sort((a, b) => TODO_ORDER.indexOf(a.todo.kind) - TODO_ORDER.indexOf(b.todo.kind));
 }
+
+const untilText = (until: string) => (until === PREVIEW_TODAY ? "오늘까지 표시" : `${mdw(until)}까지 표시`);
 
 /** D-n — 오늘이면 "오늘", 지났으면 빈칸. */
 const dDay = (date: string) => {
@@ -112,6 +115,8 @@ function boardNoteOf(
   recruit?: { due: string; applied: number; target: number };
   /** 새 UI 매장 검토 칸 — 모집 칸처럼 칩(검토 · 확정 남은 날) + 확정 막대(목표 대비, 확정 요청 보낸 곳은 옅게). */
   confirm?: ProgressNoteProps;
+  /** 새 UI — text 대신 할 일(main) + 회색 칩(note). */
+  split?: { main: string; note: string };
 } {
   const s = scheduleOf(c);
   const p = phaseOf(s);
@@ -144,7 +149,11 @@ function boardNoteOf(
         : { text: `매장 확정 중 · ${st.confirmed}/${st.selected}곳`, confirm };
     }
     case "proceed": {
-      if (canConfirmProceed(c)) return { text: `확정 ${st.confirmed}곳 · 진행 확정 필요` };
+      if (canConfirmProceed(c))
+        return {
+          text: `확정 ${st.confirmed}곳 · 진행 확정 필요`,
+          split: { main: "진행 확정 필요", note: `매장 ${st.confirmed}곳 확정` },
+        };
       const pay = paymentOf(c, endOfDay(PREVIEW_TODAY));
       if (pay === "overdue") return { text: "입금 기한 지남 · 위약금", warn: true };
       // 계약서(110) — admix 준비 중 · 보낼 차례 · admix 확인 중.
@@ -286,6 +295,12 @@ function StageBoard({ collabs }: { collabs: AdvCollab[] }) {
                           <RecruitNote {...note.recruit} />
                         ) : nextUi && note.confirm ? (
                           <ProgressNote {...note.confirm} />
+                        ) : nextUi && note.split ? (
+                          // 한 줄(18px) — 모집 · 검토 칸 칩과 같은 크기라 카드 높이가 같다.
+                          <span className="flex h-[18px] min-w-0 items-center gap-[6px]">
+                            <span className="truncate text-[12px] font-semibold text-gray-800">{note.split.main}</span>
+                            <InfoChip className="h-[18px] rounded-[6px] px-[6px] text-[10px]">{note.split.note}</InfoChip>
+                          </span>
                         ) : (
                           <span
                             className={cn(
@@ -461,13 +476,18 @@ function Overview() {
                             <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
                               {todo.warn ? todo.warn.rest : (todo.brief ?? todo.text)}
                             </b>
+                            {todo.note && <InfoChip>{todo.note}</InfoChip>}
+                            {todo.until && <InfoChip>{untilText(todo.until)}</InfoChip>}
                           </span>
                         </>
                       ) : (
-                        <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
-                          <span className="text-gray-500">{c.title} · </span>
-                          {todo.text}
-                        </b>
+                        <>
+                          <b className="text-[14px] leading-[1.45] font-semibold break-keep text-gray-900">
+                            <span className="text-gray-500">{c.title} · </span>
+                            {todo.text}
+                          </b>
+                          {todo.until && <InfoChip className="self-start">{untilText(todo.until)}</InfoChip>}
+                        </>
                       )}
                     </span>
                     <StatusChip

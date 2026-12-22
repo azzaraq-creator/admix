@@ -9,11 +9,12 @@ import {
 } from "@/app/(client)/(auth)/signup/_components/CategoryStep";
 import { HEROUI_ACCENT_SCOPE } from "@/app/(client)/(auth)/signup/_components/signupUi";
 import { openMemberPlanModal } from "@/components/common/MemberPlanModal";
-import { useUpdateProfile } from "@/hooks/auth";
+import { useMe, useUpdateProfile } from "@/hooks/auth";
 import { useSonner } from "@/hooks/useSonner";
 import { extractApiError } from "@/lib/apiError";
 import {
   isMemberCategory,
+  isSuperAccount,
   MEMBER_CATEGORIES,
   MEMBER_CATEGORY_LABEL,
   type MemberCategory,
@@ -26,6 +27,7 @@ import { ProfileModalShell } from "./ProfileModalShell";
  * 회원 유형 바꾸기 — 가입 후에도 언제든 직접 바꾼다.
  * 유형을 고를 때 아래에 붙던 사업자등록증 안내(광고주 · 대행사 · 매체사 · 제휴사)는 뺐다(11-09 사용자: "이런 거 빼줘, 다른 것도").
  * 유형을 바꾸면 서버가 사업자 인증(올린 등록증 · 인증 상태)을 비운다 — 새 유형으로 다시 인증받는다.
+ * 슈퍼 계정(087)은 유형마다 계정이 따로라 바꾸지 못한다(서버도 막음) — 콜라보 시작 버튼으로 열려도 안내만.
  */
 export function CategoryChangeModal({
   open,
@@ -40,6 +42,8 @@ export function CategoryChangeModal({
   const value = picked ?? current ?? null;
   const update = useUpdateProfile();
   const { success, error } = useSonner();
+  const { data: me } = useMe();
+  const locked = isSuperAccount(me);
 
   const close = (next: boolean) => {
     if (!next) setPicked(null);
@@ -51,9 +55,13 @@ export function CategoryChangeModal({
       open={open}
       onOpenChange={close}
       title="회원 유형 바꾸기"
-      description="회원 유형에 따라 이용할 수 있는 기능이 다릅니다. 유형을 바꾸면 사업자 인증을 다시 받아야 합니다."
+      description={
+        locked
+          ? "슈퍼 계정은 회원 유형을 바꿀 수 없습니다. 프로필 메뉴의 계정 전환을 이용해 주시기 바랍니다."
+          : "회원 유형에 따라 이용할 수 있는 기능이 다릅니다. 유형을 바꾸면 사업자 인증을 다시 받아야 합니다."
+      }
       submitLabel="바꾸기"
-      submitDisabled={!value || value === current}
+      submitDisabled={locked || !value || value === current}
       submitPending={update.isPending}
       pendingLabel="바꾸는 중"
       onSubmit={() => {
@@ -77,6 +85,7 @@ export function CategoryChangeModal({
           라디오 색은 HeroUI 기본값(HEROUI_ACCENT_SCOPE). 창이 가입 카드보다 좁아 이름 아래 설명(stacked)으로 둔다. */}
       <RadioGroup
         aria-label="회원 유형"
+        isDisabled={locked}
         value={value}
         onChange={(next) => {
           if (isMemberCategory(next)) setPicked(next);

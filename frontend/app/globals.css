@@ -368,6 +368,72 @@ main:has([data-partners-landing]) > div {
   }
 }
 
+@keyframes partners-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+/* 콜라보 소개 4 첫 화면 사진 띠 — 같은 줄을 두 번 이어 붙여 절반만큼 민다. */
+@keyframes intro4-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* 콜라보 소개 4 육하원칙 무대 — 글자는 가림막 안에서 밀려 올라오고, 그림은 살짝 커지며 나타난다. */
+@keyframes intro4-rise {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes intro4-pop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 콜라보 소개 4 첫 화면 색 덩어리 — 아주 천천히 떠다닌다(alternate 로 왕복). */
+@keyframes intro4-drift-a {
+  from {
+    transform: translate3d(-4%, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4%, 6%, 0) scale(1.08);
+  }
+}
+@keyframes intro4-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-10%, 8%, 0) scale(1.12);
+  }
+}
+@keyframes intro4-drift-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(12%, -6%, 0) scale(0.95);
+  }
+}
+
 @keyframes admix-like-pop {
   0% {
     transform: scale(1);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, Label, Modal } from "@heroui/react";
+import { Button, Checkbox, Label, Modal, type ButtonProps } from "@heroui/react";
 import { X } from "lucide-react";
 import { useState } from "react";
 
@@ -29,15 +29,23 @@ const removalDayOf = (c: AdminCollabDetail, p: AdminCollabParticipant) =>
  * 진행 탭 머리 "철수 기록" — 철수를 마친 확정 매장을 골라 적는다. 적은 매장은 제휴사 화면에서 완료로 보이고,
  * 확정 매장이 모두 철수하면 콜라보도 완료(콜라보 결과)로 넘어간다. 잘못 적었으면 줄마다 되돌린다.
  */
-export function CollabRemovalButton({ c }: { c: AdminCollabDetail }) {
+export function CollabRemovalButton({
+  c,
+  label = "철수 기록",
+  variant = "secondary",
+}: {
+  c: AdminCollabDetail;
+  label?: string;
+  variant?: ButtonProps["variant"];
+}) {
   const [open, setOpen] = useState(false);
   const confirmed = c.participants.filter((p) => p.status === "confirmed");
   if (c.status === "cancelled" || !confirmed.length || todayKst() < c.installDate) return null;
   const left = confirmed.filter((p) => !p.removedAt).length;
   return (
     <>
-      <Button size="sm" variant="secondary" onPress={() => setOpen(true)}>
-        철수 기록
+      <Button size="sm" variant={variant} onPress={() => setOpen(true)}>
+        {label}
         {left < confirmed.length && (
           <span className="font-medium opacity-70">
             {confirmed.length - left}/{confirmed.length}
@@ -60,6 +68,69 @@ export function CollabRemovalButton({ c }: { c: AdminCollabDetail }) {
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
+    </>
+  );
+}
+
+/**
+ * 콜라보 종료 — 철수 기록이 없는 확정 매장을 지금 철수 완료로 적는다. 확정 매장이 모두 철수하면
+ * 콜라보가 완료(결과 단계)로 넘어가니, 따로 상태를 두지 않고 철수 기록으로 끝낸다.
+ */
+export function useEndCollab(c: AdminCollabDetail, onEnded?: () => void) {
+  const record = useRecordCollabRemovals();
+  const { success, error } = useSonner();
+  const { confirm, confirmDialog } = useAdminConfirm();
+  const left = c.participants.filter((p) => p.status === "confirmed" && !p.removedAt);
+  const can = c.status !== "cancelled" && c.phase === "running" && left.length > 0;
+  const early = todayKst() < c.removalDate;
+
+  const end = async () => {
+    const ok = await confirm({
+      title: "콜라보를 종료하시겠습니까?",
+      description: (
+        <div className="flex flex-col gap-[8px] whitespace-normal">
+          <p>철수 기록이 없는 {left.length}곳을 지금 철수 완료로 기록하고 결과 단계로 넘어갑니다.</p>
+          {early && (
+            <p className="font-semibold text-black">
+              철수일({c.removalDate.slice(5).replace("-", ".")}) 전입니다.
+            </p>
+          )}
+        </div>
+      ),
+      confirmText: "종료하기",
+      cancelText: "닫기",
+    });
+    if (!ok) return;
+    try {
+      await record.mutateAsync({ collabId: c.id, participantIds: left.map((p) => p.id), done: true });
+      success("콜라보 종료 완료", "결과 보고서를 작성해 주시기 바랍니다.");
+      onEnded?.();
+    } catch (err) {
+      error("종료 실패", extractApiError(err));
+    }
+  };
+
+  return { can, end, pending: record.isPending, dialog: confirmDialog };
+}
+
+/** 상세 머리 "종료하기" — 설치 뒤 진행 중일 때만. */
+export function CollabEndButton({
+  c,
+  onEnded,
+  variant = "secondary",
+}: {
+  c: AdminCollabDetail;
+  onEnded?: () => void;
+  variant?: ButtonProps["variant"];
+}) {
+  const { can, end, pending, dialog } = useEndCollab(c, onEnded);
+  if (!can) return null;
+  return (
+    <>
+      <Button size="sm" variant={variant} isDisabled={pending} onPress={() => void end()}>
+        종료하기
+      </Button>
+      {dialog}
     </>
   );
 }

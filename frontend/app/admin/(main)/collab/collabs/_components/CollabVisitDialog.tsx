@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, Input, Label, Modal, Tabs } from "@heroui/react";
+import { Button, Checkbox, Input, Label, Modal, Tabs, type ButtonProps } from "@heroui/react";
 import { X } from "lucide-react";
 import { useState } from "react";
 
@@ -52,14 +52,25 @@ function dueText(days: number): string {
 }
 
 /** 진행 탭 머리 "방문 안내" — 확정 매장마다 "n일 이내" 설치 · 철수 방문을 알린다(매장 콜라보 화면 · 대시보드에 보인다). */
-export function CollabVisitButton({ c }: { c: AdminCollabDetail }) {
+export function CollabVisitButton({
+  c,
+  kind = "install",
+  label = "방문 안내",
+  variant = "secondary",
+}: {
+  c: AdminCollabDetail;
+  /** 처음 열 탭 — 설치 · 철수. */
+  kind?: VisitKind;
+  label?: string;
+  variant?: ButtonProps["variant"];
+}) {
   const [open, setOpen] = useState(false);
   const confirmed = c.participants.filter((p) => p.status === "confirmed");
   if (c.status === "cancelled" || !confirmed.length) return null;
   return (
     <>
-      <Button size="sm" variant="secondary" onPress={() => setOpen(true)}>
-        방문 안내
+      <Button size="sm" variant={variant} onPress={() => setOpen(true)}>
+        {label}
       </Button>
       <Modal.Backdrop isOpen={open} onOpenChange={setOpen}>
         <Modal.Container placement="center" className="px-[16px] sm:px-0">
@@ -73,7 +84,9 @@ export function CollabVisitButton({ c }: { c: AdminCollabDetail }) {
             >
               <X className="size-[18px]" />
             </Modal.CloseTrigger>
-            {open && <VisitForm c={c} stores={confirmed} onDone={() => setOpen(false)} />}
+            {open && (
+              <VisitForm c={c} stores={confirmed} initialKind={kind} onDone={() => setOpen(false)} />
+            )}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
@@ -84,15 +97,17 @@ export function CollabVisitButton({ c }: { c: AdminCollabDetail }) {
 function VisitForm({
   c,
   stores,
+  initialKind,
   onDone,
 }: {
   c: AdminCollabDetail;
   stores: AdminCollabParticipant[];
+  initialKind: VisitKind;
   onDone: () => void;
 }) {
   const send = useSendCollabVisits();
   const { success, error } = useSonner();
-  const [kind, setKind] = useState<VisitKind>("install");
+  const [kind, setKind] = useState<VisitKind>(initialKind);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const keyOf = (p: AdminCollabParticipant) => `${kind}:${p.id}`;
   const draft = (p: AdminCollabParticipant) => drafts[keyOf(p)] ?? draftOf(c, p, kind);

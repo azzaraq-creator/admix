@@ -228,6 +228,12 @@ def update_profile(
     department: str | None = None,
 ) -> User:
     if member_category is not None and member_category != user.member_category:
+        # 슈퍼 계정 묶음(087)은 유형마다 계정이 따로라, 유형을 바꾸면 계정 전환 목록이 꼬인다.
+        if user.account_group_id is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="슈퍼 계정은 회원 유형을 바꿀 수 없습니다. 계정 전환을 이용해 주시기 바랍니다.",
+            )
         user.member_category = member_category
         reset_business_verification(user)
     # 담당자 정보 — 보낸 칸만 바꾸고, 빈 값이면 지운다.

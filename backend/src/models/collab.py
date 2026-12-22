@@ -65,6 +65,8 @@ class Collab(Base):
     # 테스트 콜라보(125) — 비면 보통 콜라보, 차 있으면 이 제휴사 회원(id 문자열)들에게만 보이고 알림도 이들에게만 간다.
     test_user_ids = Column(JSONB, nullable=True)
     admin_memo = Column(Text, nullable=True)
+    # 결과 보고서 임시 글(134) — {summary, result, feedback, next, updatedAt, updatedBy}. 양식이 정해지기 전 admix만 쓰고 본다.
+    report_note = Column(JSONB(none_as_null=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 

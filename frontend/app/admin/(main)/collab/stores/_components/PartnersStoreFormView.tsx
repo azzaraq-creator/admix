@@ -53,7 +53,6 @@ import { extractApiError } from "@/lib/apiError";
 import {
   ADMIN_ONLY_PHOTO_KINDS,
   CLOSED_DAYS,
-  COLLAB_GRADE_BASE_FEE_MAN,
   COLLAB_GRADES,
   GRADE_CRITERIA,
   GRADE_MEMO_MAX_LEN,
@@ -67,6 +66,7 @@ import {
   PARTNERS_PHOTO_MEMO_MAX_LEN,
   PHOTO_KIND_LABEL,
   PHOTO_KINDS,
+  typeGradeFee,
   type AdminPartnersStore,
   type AdminPartnersStorePayload,
   type CollabGrade,
@@ -544,6 +544,9 @@ function PartnersStoreForm({
     form.storeTypeId === undefined
       ? (storeTypes[0]?.id ?? null)
       : form.storeTypeId;
+  // 유형의 등급 하루 금액(만 원 글자) — 매장 유형 관리에서 정한 값.
+  const feeManOf = (tid: number | null, grade: CollabGrade) =>
+    String(typeGradeFee(storeTypes.find((t) => t.id === tid), grade) / 10_000);
 
   const confirmDiscard = () =>
     confirm({
@@ -833,8 +836,14 @@ function PartnersStoreForm({
                   allowEmpty={false}
                   value={typeId != null ? String(typeId) : ""}
                   onChange={(v) => {
-                    set("storeTypeId", v ? Number(v) : null);
+                    const next = v ? Number(v) : null;
+                    set("storeTypeId", next);
                     setErrors((prev) => ({ ...prev, storeType: undefined }));
+                    // 금액이 앞 유형의 등급 금액 그대로면 새 유형의 등급 금액으로 — 직접 고친 금액은 그대로 둔다.
+                    const grade = form.collabGrade;
+                    if (grade && form.collabFeeMan === feeManOf(typeId, grade)) {
+                      set("collabFeeMan", feeManOf(next, grade));
+                    }
                   }}
                   options={storeTypes.map((t) => ({
                     value: String(t.id),
@@ -1045,9 +1054,9 @@ function PartnersStoreForm({
                         ? (v as CollabGrade)
                         : "";
                       set("collabGrade", grade);
-                      // 등급을 고르면 기준 금액을 채운다 — 그 뒤 금액 칸에서 고쳐 적을 수 있다. 미정이면 금액은 그대로.
+                      // 등급을 고르면 매장 유형의 등급 금액을 채운다 — 그 뒤 금액 칸에서 고쳐 적을 수 있다. 미정이면 금액은 그대로.
                       if (grade) {
-                        set("collabFeeMan", String(COLLAB_GRADE_BASE_FEE_MAN[grade]));
+                        set("collabFeeMan", feeManOf(typeId, grade));
                         setErrors((prev) => ({ ...prev, fee: undefined }));
                       }
                     }}

@@ -5,8 +5,8 @@ import { Dices, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { estimateText, wonText, type StoreRef } from "@/lib/advertiserPreview";
-import { feeOffFor, gradeDayFee, periodFee } from "@/lib/collabFee";
-import { COLLAB_GRADE_BASE_FEE_MAN, COLLAB_GRADE_TONE, COLLAB_GRADES, type CollabGrade } from "@/lib/partners";
+import { feeOffFor, gradeDayFee, periodFee, storeDayFee, type GradeFees } from "@/lib/collabFee";
+import { COLLAB_GRADE_TONE, COLLAB_GRADES, type CollabGrade } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
 /** 나머지 매장 등급 — 칸 번호 → 등급(고르지 않은 칸은 없음). 처음엔 비어 있고, 랜덤 · 전부 S… · 칸 누르기로 채운다. */
@@ -16,14 +16,21 @@ const gradesOf = (sim: GradeSim, count: number): (CollabGrade | null)[] =>
   Array.from({ length: count }, (_, i) => sim[i] ?? null);
 
 /**
- * 의뢰서 예상 비용 — 지정 매장은 매장 등급, 나머지(최대 집행 매장 수 − 지정 매장)는 고른 등급으로 하루 금액을 더해
+ * 의뢰서 예상 비용 — 지정 매장은 매장 유형의 등급 금액, 나머지(최대 집행 매장 수 − 지정 매장)는 고른 등급으로 하루 금액을 더해
  * 진행 일수 · 기간 할인(periodFee)으로 센다. 등급 없는 지정 매장 · 등급을 안 고른 칸은 금액 협의(negotiable).
  * 서버에 보내는 값(total · preferred · rest · avg · negotiable)과 같은 모양 — avg 는 나머지 매장 평균.
  */
-export function gradeEstimateOf(preferred: StoreRef[], count: number, sim: GradeSim, days: number) {
+export function gradeEstimateOf(
+  preferred: StoreRef[],
+  count: number,
+  sim: GradeSim,
+  days: number,
+  /** 나머지 매장 등급 하루 금액 — 맨 앞 매장 유형의 금액(서버), 없으면 기본 금액. */
+  base?: GradeFees | null,
+) {
   const restGrades = gradesOf(sim, Math.max(0, count - preferred.length));
-  const prefDay = preferred.reduce((a, s) => a + (s.grade ? gradeDayFee(s.grade) : 0), 0);
-  const restDay = restGrades.reduce((a, g) => a + (g ? gradeDayFee(g) : 0), 0);
+  const prefDay = preferred.reduce((a, s) => a + storeDayFee(s), 0);
+  const restDay = restGrades.reduce((a, g) => a + (g ? gradeDayFee(g, base) : 0), 0);
   const total = periodFee(prefDay + restDay, days);
   const pref = periodFee(prefDay, days);
   const rest = restGrades.length;
@@ -64,6 +71,7 @@ export function GradeCostEstimate({
   sim,
   onChange,
   makeExtra = false,
+  base,
 }: {
   /** 최대 집행 매장 수 — 0(안 적음)이면 안내만. */
   count: number;
@@ -74,10 +82,11 @@ export function GradeCostEstimate({
   onChange: (next: GradeSim) => void;
   /** admix 제작 대행 항목이 있으면 별도 견적 줄. */
   makeExtra?: boolean;
+  /** 나머지 매장 등급 하루 금액(원) — 맨 앞 매장 유형의 금액. */
+  base?: GradeFees | null;
 }) {
   const [open, setOpen] = useState<number | null>(null);
-  const est = gradeEstimateOf(preferred, count, sim, days);
-  const all = [...preferred.map((s) => s.grade), ...est.restGrades].filter((g): g is CollabGrade => !!g);
+  const est = gradeEstimateOf(preferred, count, sim, days, base);
   const off = days ? feeOffFor(days) : 0;
 
   const pick = (i: number, g: CollabGrade) => {
@@ -188,7 +197,7 @@ export function GradeCostEstimate({
                       )}
                     >
                       <GradeTile grade={x} className="size-[24px] rounded-[8px] text-[12px]" />
-                      <span className="text-[11px] font-medium text-gray-600">{COLLAB_GRADE_BASE_FEE_MAN[x]}만 원</span>
+                      <span className="text-[11px] font-medium text-gray-600">{gradeDayFee(x, base) / 10_000}만 원</span>
                     </Button>
                   ))}
                 </Popover.Dialog>
@@ -201,7 +210,13 @@ export function GradeCostEstimate({
       {/* 등급별 풀이 — 고르는 칸이 아니라 바탕 없이 세로선으로만 나눈다(휴대폰은 두 칸씩). 곳 수 · 금액을 굵게. */}
       <dl className="grid grid-cols-2 gap-y-[12px] sm:grid-cols-4">
         {COLLAB_GRADES.map((g) => {
-          const n = all.filter((x) => x === g).length;
+          // 고른 매장은 그 매장 유형의 금액, 나머지 칸은 기본 금액 — 금액이 섞이면 "× 금액"은 뺀다.
+          const fees = [
+            ...preferred.filter((s) => s.grade === g).map(storeDayFee),
+            ...est.restGrades.filter((x) => x === g).map(() => gradeDayFee(g, base)),
+          ];
+          const n = fees.length;
+          const unit = !n ? gradeDayFee(g, base) : fees.every((f) => f === fees[0]) ? fees[0] : null;
           return (
             <div
               key={g}
@@ -213,9 +228,11 @@ export function GradeCostEstimate({
               <dt className="flex items-center gap-[6px]">
                 <GradeTile grade={g} className="size-[18px] rounded-[6px] text-[11px]" />
                 <b className="text-[14px] font-bold text-gray-900">{n}곳</b>
-                <span className="text-[12px] text-gray-500">× {COLLAB_GRADE_BASE_FEE_MAN[g]}만 원</span>
+                {unit != null && <span className="text-[12px] text-gray-500">× {unit / 10_000}만 원</span>}
               </dt>
-              <dd className="text-[17px] leading-[24px] font-extrabold text-gray-900">{wonText(n * gradeDayFee(g))}</dd>
+              <dd className="text-[17px] leading-[24px] font-extrabold text-gray-900">
+                {wonText(fees.reduce((a, f) => a + f, 0))}
+              </dd>
             </div>
           );
         })}

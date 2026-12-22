@@ -52,12 +52,14 @@ def upload_image(file: UploadFile = File(...), _: Admin = Perm) -> dict:
     return {"url": partners_service.upload_image(file, folder="brand", max_side=1200)}
 
 
-# ── 매장 유형 관리(이름만 추가 · 수정 · 삭제, 11-17) ────────────────────────────
+# ── 매장 유형 관리(이름 · 등급별 하루 금액 추가 · 수정 · 삭제) ────────────────────────────
 
 
 class StoreTypeIn(BaseModel):
     name: str | None = Field(default=None, max_length=40)
     sort_order: int | None = None
+    # 등급별 하루 금액(원) {"S": 400000, …}(135) — 보낸 등급만 바꾼다.
+    grade_fees: dict[str, int | None] | None = None
 
 
 @router.get("/store-types")
@@ -888,6 +890,19 @@ def upload_report(
     db: Session = Depends(get_db),
 ) -> dict:
     return collab_service.admin_upload_report(db, collab_id, file, admin.name or admin.email)
+
+
+class ReportNoteIn(BaseModel):
+    summary: str | None = None
+    result: str | None = None
+    feedback: str | None = None
+    next: str | None = None
+
+
+@router.put("/collabs/{collab_id}/report-note")
+def save_report_note(collab_id: str, body: ReportNoteIn, admin: Admin = Perm, db: Session = Depends(get_db)) -> dict:
+    """결과 보고서 임시 글(134) — 양식이 정해지기 전 admix가 쓰는 칸."""
+    return collab_service.admin_save_report_note(db, collab_id, body.model_dump(), admin.name or admin.email)
 
 
 @router.get("/reports/{file_id}/file")

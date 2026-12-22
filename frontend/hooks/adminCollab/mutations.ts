@@ -371,6 +371,21 @@ export const useUploadCollabReport = () => {
   });
 };
 
+/** 결과 보고서 임시 글 저장(134). */
+export const useSaveCollabReportNote = () => {
+  const onSaved = useCollabSaved();
+  return useMutation({
+    mutationFn: ({
+      collabId,
+      note,
+    }: {
+      collabId: string;
+      note: { summary: string; result: string; feedback: string; next: string };
+    }) => adminCollabApi.saveReportNote(collabId, note),
+    onSuccess: onSaved,
+  });
+};
+
 export const useDeleteCollabReport = () => {
   const onSaved = useCollabSaved();
   return useMutation({

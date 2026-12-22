@@ -49,7 +49,11 @@ import { API_BASE_URL } from "@/lib/api";
 import { avatarColorClass } from "@/lib/avatarColor";
 import { extractApiError } from "@/lib/apiError";
 import { formatDate, formatDateTime } from "@/lib/date";
-import { MEMBER_CATEGORIES, type MemberCategory } from "@/lib/memberCategory";
+import {
+  isSuperAccount,
+  MEMBER_CATEGORIES,
+  type MemberCategory,
+} from "@/lib/memberCategory";
 import { BIZ_LICENSE_ANCHOR, MARKETING_ANCHOR } from "@/lib/partners";
 import {
   formatPhone,
@@ -697,14 +701,16 @@ export function ProfileView() {
                 >
                   {category?.label ?? "-"}
                 </Badge>
-                {/* 회원 유형은 가입 후에도 언제든 직접 바꾼다. */}
-                <Button
-                  variant="ghost"
-                  onPress={() => setModal("category")}
-                  className="h-auto shrink-0 transform-none bg-transparent px-0 text-[12px] leading-[inherit] font-semibold text-primary underline-offset-2 hover:underline"
-                >
-                  유형 변경
-                </Button>
+                {/* 회원 유형은 가입 후에도 언제든 직접 바꾼다. 슈퍼 계정은 유형마다 계정이 따로라 계정 전환으로만. */}
+                {!isSuperAccount(me) && (
+                  <Button
+                    variant="ghost"
+                    onPress={() => setModal("category")}
+                    className="h-auto shrink-0 transform-none bg-transparent px-0 text-[12px] leading-[inherit] font-semibold text-primary underline-offset-2 hover:underline"
+                  >
+                    유형 변경
+                  </Button>
+                )}
                 {/* 사업자 인증 완료 — 초록 인증 배지 아이콘만 두고 설명은 툴팁으로. 키보드로도 열리게 포커스를 받는다.
                     터치 기기(모바일)는 hover가 없어 툴팁이 뜨지 않으므로, 눌러서 여는 팝오버로 대신한다. */}
                 {bizStatus === "verified" && (

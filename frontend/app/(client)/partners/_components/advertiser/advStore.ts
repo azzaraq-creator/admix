@@ -230,6 +230,8 @@ export const advActions = {
         const targetStores = r.collab?.targetStores ?? c.targetStores;
         // 매장 변동(117) — 어드민이 빼거나 대체 매장을 넣으면 따라간다.
         const changes = changesOf(r, startDate, endDate);
+        // 결과 보고서 글(134) — admix가 쓰거나 고치면 결과 보고서가 따라간다.
+        const reportNote = r.collab?.reportNote ?? undefined;
         if (
           sameEntries(c.entries, next.entries) &&
           // 신청 매장 정보(등급 · 금액 · 가능 범위 · 규모 · 사진)도 서버 값으로 — 신청이 그대로여도 매장 정보는 바뀔 수 있다.
@@ -241,11 +243,12 @@ export const advActions = {
           JSON.stringify(c.period ?? null) === JSON.stringify(period ?? null) &&
           c.minStores === minStores &&
           c.targetStores === targetStores &&
-          JSON.stringify(c.changes) === JSON.stringify(changes)
+          JSON.stringify(c.changes) === JSON.stringify(changes) &&
+          JSON.stringify(c.reportNote ?? null) === JSON.stringify(reportNote ?? null)
         )
           return c;
         changed = true;
-        return { ...c, ...next, brandImage, recruit, startDate, endDate, period, minStores, targetStores, changes };
+        return { ...c, ...next, brandImage, recruit, startDate, endDate, period, minStores, targetStores, changes, reportNote };
       });
     const added = list.filter((r) => !known.has(r.id)).map(collabOfRequest);
     if (!synced) {

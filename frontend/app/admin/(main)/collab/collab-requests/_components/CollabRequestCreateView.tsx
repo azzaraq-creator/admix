@@ -21,7 +21,7 @@ import {
   type ContactSource,
 } from "@/app/(client)/partners/_components/advertiser/AdvRequestForm";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
-import { useCollabAdvertisers } from "@/hooks/adminCollab";
+import { useCollabAdvertisers, useStoreTypes } from "@/hooks/adminCollab";
 import {
   useCreateAdvRequest,
   useUploadAdvRequestFile,
@@ -73,6 +73,7 @@ export function CollabRequestCreateView() {
   const { success, error } = useSonner();
   // 지정 희망 매장 · 나머지 매장 평균 금액 — 공개 매장(관심 매장 대신 모두 고를 수 있다).
   const stores = useAdminPartnersStores({ status: "active", page_size: 100 });
+  const { data: storeTypes = [] } = useStoreTypes();
   const items = useMemo(() => stores.data?.items ?? [], [stores.data]);
   const [initial] = useState(() => ({
     ...blankRequest(SEED_STATE, ""),
@@ -237,6 +238,8 @@ export function CollabRequestCreateView() {
         stores: items,
         storesLoading: stores.isLoading,
         me: undefined,
+        // 아직 정하지 않은 매장 금액 — 맨 앞 매장 유형의 등급 금액(광고주 화면과 같은 값).
+        gradeFees: storeTypes[0]?.gradeFees ?? null,
       }}
       admin={{
         advertiser,

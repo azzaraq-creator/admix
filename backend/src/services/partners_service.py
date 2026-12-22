@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from src.config import get_settings
 from src.models.partners_store import (
+    GRADE_DAY_FEE_DEFAULT,
     PARTNERS_MEDIA_CATEGORY,
     PartnersStore,
     PartnersStoreMember,
@@ -311,6 +312,37 @@ def store_keyword_clause(kw: str):
 def partnered_clause():
     """is_partnered 의 쿼리 조건(PartnersStore)."""
     return or_(PartnersStore.members.any(), PartnersStore.partnered_at.isnot(None))
+
+
+def partnered_points(db: Session) -> list[dict]:
+    """콜라보 소개 지도 점 — 공개 중인 협업 확정 매장의 좌표만(이름 · 주소 등 다른 칸은 주지 않는다). 로그인 없이."""
+    rows = (
+        db.query(PartnersStore.latitude, PartnersStore.longitude)
+        .filter(
+            PartnersStore.status == "active",
+            partnered_clause(),
+            PartnersStore.latitude.isnot(None),
+            PartnersStore.longitude.isnot(None),
+        )
+        .all()
+    )
+    return [{"lat": round(float(lat), 5), "lng": round(float(lng), 5)} for lat, lng in rows]
+
+
+def lead_points(db: Session) -> list[dict]:
+    """콜라보 소개 지도 점 — 협업 제안 중인 영업 기록 카페의 좌표만. 매장과 이어진 줄(협업 확정 · 매장 거울 줄)과 폐업은 뺀다."""
+    rows = (
+        db.query(CollabLead.latitude, CollabLead.longitude)
+        .filter(
+            CollabLead.store_id.is_(None),
+            CollabLead.from_store.is_(False),
+            or_(CollabLead.status.is_(None), CollabLead.status != "폐업"),
+            CollabLead.latitude.isnot(None),
+            CollabLead.longitude.isnot(None),
+        )
+        .all()
+    )
+    return [{"lat": round(float(lat), 5), "lng": round(float(lng), 5)} for lat, lng in rows]
 
 
 def _members_of_user(user_id):
@@ -633,7 +665,13 @@ def serialize(store: PartnersStore, *, admin: bool = False, pricing: bool = Fals
     )
     if admin or pricing:
         # 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) — 광고주 의뢰서 지정 매장 목록은 이 매장만.
-        out.update(collabGrade=store.collab_grade, collabFee=store.collab_fee, partnered=is_partnered(store))
+        out.update(
+            collabGrade=store.collab_grade,
+            collabFee=store.collab_fee,
+            # 등급 하루 금액(원) — 매장 유형의 등급 금액(135), 등급이 없으면 None(금액 협의).
+            gradeDayFee=grade_day_fee(store),
+            partnered=is_partnered(store),
+        )
     if admin:
         out.update(
             adminMemo=store.admin_memo,
@@ -1739,12 +1777,28 @@ def admin_delete(db: Session, store_id: str) -> None:
 # ── 어드민 · 매장 유형(매장 유형 관리) ───────────────────────────────────────
 
 
+def type_grade_fees(t: PartnersStoreType | None) -> dict[str, int]:
+    """유형의 등급별 하루 금액(원, 135) — 유형이 없거나 빈 등급은 기본값."""
+    raw = (t.grade_fees if t is not None else None) or {}
+    return {
+        g: int(raw[g]) if isinstance(raw.get(g), (int, float)) else GRADE_DAY_FEE_DEFAULT[g] for g in COLLAB_GRADES
+    }
+
+
+def grade_day_fee(store: PartnersStore) -> int | None:
+    """매장의 등급 하루 금액(원) — 매장 유형의 그 등급 금액. 등급이 없으면 None(금액 협의)."""
+    if store.collab_grade not in COLLAB_GRADES:
+        return None
+    return type_grade_fees(store.store_type)[store.collab_grade]
+
+
 def serialize_store_type(t: PartnersStoreType, store_count: int = 0) -> dict:
     return dict(
         id=t.id,
         name=t.name,
         sortOrder=t.sort_order,
         storeCount=store_count,
+        gradeFees=type_grade_fees(t),
     )
 
 
@@ -1780,6 +1834,19 @@ def _apply_type_values(db: Session, t: PartnersStoreType, data: dict) -> None:
         t.name = name
     if "sort_order" in data and data["sort_order"] is not None:
         t.sort_order = int(data["sort_order"])
+    if data.get("grade_fees") is not None:
+        raw = data["grade_fees"]
+        fees = type_grade_fees(t)
+        for g in COLLAB_GRADES:
+            if g not in raw:
+                continue
+            v = raw[g]
+            if v is None or isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise HTTPException(status_code=400, detail=f"{g}등급 금액을 적어 주세요.")
+            if v < 0 or v > MAX_COLLAB_FEE:
+                raise HTTPException(status_code=400, detail=f"{g}등급 금액이 올바르지 않아요.")
+            fees[g] = int(v)
+        t.grade_fees = fees
 
 
 def create_store_type(db: Session, data: dict) -> dict:
@@ -1793,12 +1860,38 @@ def create_store_type(db: Session, data: dict) -> dict:
 
 
 def update_store_type(db: Session, type_id: int, data: dict) -> dict:
+    """등급 금액을 바꾸면 이 유형 매장 중 매장 금액이 앞 유형 금액 그대로인 매장도 새 금액으로 바꾼다(광고주 화면에 바로).
+    매장에서 따로 적은 금액 · 금액 협의(빈 칸) 매장은 그대로 — 응답 feeApplied · feeKept 가 그 수."""
     t = _store_type_or_404(db, type_id)
+    before = type_grade_fees(t)
     _apply_type_values(db, t, data)
+    after = type_grade_fees(t)
+    applied = kept = 0
+    for g in COLLAB_GRADES:
+        if after[g] == before[g]:
+            continue
+        same = PartnersStore.store_type_id == t.id, PartnersStore.collab_grade == g
+        applied += (
+            db.query(PartnersStore)
+            .filter(*same, PartnersStore.collab_fee == before[g])
+            .update({PartnersStore.collab_fee: after[g]}, synchronize_session=False)
+        )
+        kept += (
+            db.query(func.count(PartnersStore.id))
+            .filter(*same, PartnersStore.collab_fee.isnot(None), PartnersStore.collab_fee != after[g])
+            .scalar()
+            or 0
+        )
     db.commit()
     db.refresh(t)
     count = db.query(func.count(PartnersStore.id)).filter(PartnersStore.store_type_id == t.id).scalar() or 0
-    return serialize_store_type(t, count)
+    return {**serialize_store_type(t, count), "feeApplied": applied, "feeKept": kept}
+
+
+def base_grade_fees(db: Session) -> dict[str, int]:
+    """아직 정하지 않은 매장(의뢰서 나머지 매장)의 등급 하루 금액 — 맨 앞 매장 유형의 금액, 유형이 없으면 기본값."""
+    first = db.query(PartnersStoreType).order_by(PartnersStoreType.sort_order, PartnersStoreType.id).first()
+    return type_grade_fees(first)
 
 
 def delete_store_type(db: Session, type_id: int) -> None:

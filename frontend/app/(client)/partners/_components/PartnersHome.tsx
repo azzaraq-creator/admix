@@ -11,7 +11,7 @@ import {
 import { useHasUserToken, useMe } from "@/hooks/auth";
 import { PARTNERS_DASHBOARD_HREF } from "@/lib/partners";
 
-import { PartnersLanding } from "./PartnersLanding";
+import { PartnersIntroV4 } from "./PartnersIntroV4";
 
 /**
  * /partners 첫 화면 — 회원 유형에 따라 갈린다.
@@ -19,7 +19,7 @@ import { PartnersLanding } from "./PartnersLanding";
  * - 제휴사(콜라보): 대시보드(/partners/dashboard)로 보낸다 — admix 홈 Collaboration 메뉴도 대시보드로(11-08 사용자).
  *   협약 전 · 매장 연결 전이면 대시보드가 모집 중 콜라보와 다음 할 일을 안내한다(StartGate). 내 매장은 사이드바 "내 매장"(/partners/stores).
  * - 광고주: 대시보드(/partners/dashboard)로 — 의뢰한 콜라보 · 할 일(2026-11-09). 매장 찾기는 /partners/find.
- * - 그 외(일반·대행사·매체사): 소개 + 예시 화면 — 가입 버튼 대신 회원 유형 바꾸기(PartnersLanding).
+ * - 그 외(일반·대행사·매체사): 소개(PartnersIntroV4) — 가입 버튼 대신 회원 유형 바꾸기.
  *   예전엔 "전용 메뉴예요" 이용 안내(PartnersNoAccess)를 띄웠다(11-17 사용자: "이건 없애고 소개 페이지가 뜨게").
  * - intro(?intro=1, 콜라보 안내 창의 "대시보드 보기"): 누구든 소개 + 예시 화면
  */
@@ -45,10 +45,10 @@ export function PartnersHome({
   useEffect(() => () => setLoginLeaving(false), []);
 
   // 소개는 회원 정보를 기다리지 않는다 — 가입 버튼 대신 무엇을 보여 줄지만 회원 정보로 고른다.
-  if (intro) return <PartnersLanding member={!!me} />;
+  if (intro) return <PartnersIntroV4 member={!!me} />;
   // 회원 정보를 받는 중이거나, 제휴사라 대시보드로 옮겨 가는 중.
   if ((hasToken && !me && !isError) || partner) {
     return <LoadingState />;
   }
-  return <PartnersLanding member={!!me} />;
+  return <PartnersIntroV4 member={!!me} />;
 }

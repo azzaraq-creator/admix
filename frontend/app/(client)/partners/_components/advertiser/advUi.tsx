@@ -17,6 +17,7 @@ import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { openBizGate, useAdvBizLock } from "../workspace/ProvisionalGate";
+import { StatusChip } from "../workspace/workspaceUi";
 
 /*
  * 광고주 콜라보 화면 공용 — 주소 · 매장 사진 · 아래 고정 줄 · 확인 창(브랜드는 내 브랜드, useMyBrands).
@@ -136,6 +137,15 @@ export function MoreLink({ href, children }: { href: string; children: ReactNode
       {children}
       <ArrowRight className="size-[14px] transition-transform duration-200 ease-out group-hover/more:translate-x-[4px] motion-reduce:transition-none" />
     </Link>
+  );
+}
+
+/** 할 일 줄의 덧말(지금 상태 · 남는 마지막 날) — 새 UI 경고 칩과 같은 크기의 회색 칩. */
+export function InfoChip({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <StatusChip tone="gray" className={cn("h-[20px] shrink-0 rounded-[7px] px-[7px] text-[11px] text-gray-700", className)}>
+      {children}
+    </StatusChip>
   );
 }
 
@@ -376,21 +386,28 @@ export const PRINT_CSS = `
   @page { size: A4; margin: 16mm 14mm; }
   body { font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #1a1a1f; font-size: 10.5pt; line-height: 1.55; word-break: keep-all; }
   h1 { font-size: 17pt; margin: 0 0 2pt; }
-  h2 { font-size: 12pt; margin: 14pt 0 6pt; }
+  h1.title { border-bottom: 1.5pt solid #1a1a1f; padding-bottom: 6pt; margin-bottom: 10pt; }
+  h2 { font-size: 11pt; margin: 14pt 0 5pt; }
   p { margin: 0 0 4pt; }
   small { color: #6b6b76; }
-  .eyebrow { font-size: 8pt; letter-spacing: 0.08em; color: #6b6b76; font-weight: 700; }
   .muted { color: #6b6b76; }
-  .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin: 10pt 0; }
-  .meta div, .sum div { border: 0.5pt solid #d4d4dc; border-radius: 6pt; padding: 6pt 8pt; }
-  .meta span, .sum span { display: block; font-size: 8pt; color: #6b6b76; }
-  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin: 8pt 0; }
+  dl.info { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column; margin: 0 0 10pt; border-top: 0.75pt solid #8a8a95; }
+  dl.info[data-cols="1"] { grid-template-columns: 1fr; }
+  .info div { display: flex; border-bottom: 0.5pt solid #c9c9d1; }
+  .info .c1 { border-right: 0.5pt solid #c9c9d1; }
+  .info dt { flex: none; width: 60pt; padding: 3pt 6pt; background: #f3f3f6; color: #6b6b76; font-size: 8.5pt; border-right: 0.5pt solid #c9c9d1; }
+  .info dd { margin: 0; padding: 3pt 6pt; font-weight: 600; }
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); margin: 8pt 0; border-top: 0.5pt solid #c9c9d1; border-left: 0.5pt solid #c9c9d1; }
+  .sum div { padding: 5pt 7pt; border-right: 0.5pt solid #c9c9d1; border-bottom: 0.5pt solid #c9c9d1; }
+  .sum span { display: block; font-size: 8pt; color: #6b6b76; }
   .sum b { font-size: 12pt; }
-  table { width: 100%; border-collapse: collapse; margin: 6pt 0; font-size: 9.5pt; }
-  th, td { border: 0.5pt solid #b9b9c3; padding: 4pt 6pt; vertical-align: top; text-align: left; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0; font-size: 9.5pt; border-top: 1.5pt solid #1a1a1f; }
+  th, td { border-bottom: 0.5pt solid #c9c9d1; padding: 4pt 6pt; vertical-align: top; text-align: left; }
   th { background: #f3f3f6; }
   td small { display: block; }
   .right { text-align: right; }
+  .center { text-align: center; }
+  .pre { white-space: pre-wrap; }
   .total td { font-weight: 700; background: #f8f8fa; }
   .foot { margin-top: 14pt; font-size: 8.5pt; color: #6b6b76; }
   .noprint { display: none; }

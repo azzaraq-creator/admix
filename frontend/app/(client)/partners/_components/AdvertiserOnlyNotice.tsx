@@ -4,7 +4,6 @@ import { Button, Modal } from "@heroui/react";
 import { useSyncExternalStore } from "react";
 
 import { MaskIcon } from "@/components/common/MaskIcon";
-import { FileText } from "lucide-react";
 import { ModalKind } from "@/components/common/ModalKind";
 
 /*
@@ -36,7 +35,7 @@ export function AdvertiserOnlyNotice() {
     <Modal.Backdrop isOpen={isOpen} onOpenChange={setOpen}>
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog aria-label="광고주 회원 안내">
-          <ModalKind icon={FileText}>의뢰서 작성</ModalKind>
+          <ModalKind icon="/icons/stroke-file-text.svg">의뢰서 작성</ModalKind>
           <Modal.CloseTrigger />
           <Modal.Header className="flex flex-col items-start gap-[10px] pr-[36px]">
             <span data-next-hide className="flex size-[44px] items-center justify-center rounded-[16px] bg-primary-50 text-primary-500">

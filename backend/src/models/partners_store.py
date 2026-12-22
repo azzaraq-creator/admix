@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -19,14 +19,17 @@ from src.database import Base
 # 매체 찾기에서 콜라보 매장이 쓰는 카테고리(대) — media_service·ai_index 가 같은 값을 쓴다.
 PARTNERS_MEDIA_CATEGORY = "콜라보"
 
+# 등급별 하루 금액(원) 기본값 — 새 매장 유형이 처음 갖는 값이고, 유형이 없는 매장은 이 값을 쓴다(135).
+GRADE_DAY_FEE_DEFAULT = {"S": 400_000, "A": 200_000, "B": 100_000, "C": 50_000}
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
 class PartnersStoreType(Base):
-    """매장 유형(카페 · 식당 …, 070) — 이름만 쓴다(11-17 사용자: 유형별 매장 어필 칩 · 조건 메모 없앰, 칸만 남음).
-    어드민 "콜라보 → 매장 유형 관리"에서 관리하고, 매장 폼은 고른 유형의 값을 칩으로 보여 준다(직접 입력도 된다)."""
+    """매장 유형(카페 · 식당 …, 070) — 이름과 등급별 하루 금액(135). 유형별 매장 어필 칩 · 조건 메모는 없앴다(칸만 남음).
+    어드민 "콜라보 → 매장 유형 관리"에서 관리한다."""
 
     __tablename__ = "cafe_store_type"
 
@@ -35,6 +38,14 @@ class PartnersStoreType(Base):
     sort_order = Column(Integer, nullable=False, default=0, server_default="0")
     tags = Column(JSONB, nullable=False, default=list, server_default="[]")  # 예전 매장 어필 칩 값 — 11-17 없앰, 읽고 쓰지 않음
     notes = Column(JSONB, nullable=False, default=list, server_default="[]")  # 예전 자주 쓰는 조건 메모 — 11-17 없앰, 읽고 쓰지 않음
+    # 등급별 하루 금액(원) {"S": 400000, …}(135) — 이 유형 매장의 기준 금액. 매장 편집에서 등급을 고르면 매장 금액에 채우고,
+    # 광고주 매장 팜플렛 · 의뢰서 예상 비용도 이 값을 쓴다. 유형이 없는 매장은 partners_service.GRADE_DAY_FEE_DEFAULT.
+    grade_fees = Column(
+        JSONB,
+        nullable=False,
+        default=lambda: dict(GRADE_DAY_FEE_DEFAULT),
+        server_default=text("""'{"S": 400000, "A": 200000, "B": 100000, "C": 50000}'::jsonb"""),
+    )
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 

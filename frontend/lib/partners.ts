@@ -282,7 +282,15 @@ export interface StoreType {
   sortOrder: number;
   /** 이 유형인 매장 수(지울 때 안내). */
   storeCount: number;
+  /** 등급별 하루 금액(원, 135) — 매장 편집 등급 기준 금액 · 광고주 팜플렛 · 의뢰서 예상 비용. 어드민만 받는다. */
+  gradeFees?: Record<CollabGrade, number>;
 }
+
+/** 매장 유형의 등급 하루 금액(원) — 유형이 없으면 기본 금액(COLLAB_GRADE_BASE_FEE_MAN). */
+export const typeGradeFee = (
+  type: Pick<StoreType, "gradeFees"> | null | undefined,
+  g: CollabGrade,
+): number => type?.gradeFees?.[g] ?? COLLAB_GRADE_BASE_FEE_MAN[g] * 10_000;
 
 /**
  * 콜라보 등급 — S · A · B · C. 어드민 "콜라보 → 매장"에서 정한다(067). 등급 기준(크기 · 기준 금액)은 아직 정하지 않았다(2026-11-09 사용자).
@@ -338,7 +346,10 @@ export type GradeScores = Partial<
   Record<GradeCriterionKey, { score: number | null; memo: string }>
 >;
 
-/** 등급별 기준 매장 금액(1건, 만 원) — 관리자 매장 편집에서 등급을 고르면 금액 칸에 채운다(고쳐 적을 수 있음). */
+/**
+ * 등급별 기본 하루 금액(만 원) — 새 매장 유형의 처음 값이고, 유형이 없는 매장 · 의뢰서의 아직 안 정한 매장이 쓴다.
+ * 유형마다 다른 값은 매장 유형 관리에서 정한다(StoreType.gradeFees). 백엔드 GRADE_DAY_FEE_DEFAULT 와 같다.
+ */
 export const COLLAB_GRADE_BASE_FEE_MAN: Record<CollabGrade, number> = {
   S: 40,
   A: 20,
@@ -482,6 +493,8 @@ export interface PartnersStore {
   /** 콜라보 등급 · 매장별 금액(1건, 원) — 광고주 · 어드민에게만 온다(매장 화면에는 없다). */
   collabGrade?: CollabGrade | null;
   collabFee?: number | null;
+  /** 등급 하루 금액(원) — 매장 유형의 등급 금액(135), 등급이 없으면 null. 광고주 · 어드민에게만 온다. */
+  gradeDayFee?: number | null;
   /** 내 매장(제휴사)만 — 이 매장에 연결된 회원 이름(나 표시, 094). */
   linkedMembers?: { name: string; isMe: boolean }[];
 }
@@ -963,6 +976,8 @@ export interface AdminCollabDetail extends AdminCollab {
   }[];
   /** 결과 보고서 파일(086) — 콜라보 결과에서 올려 모아 둔다. 올린 순. */
   reportFiles: CollabReportFile[];
+  /** 결과 보고서 임시 글(134) — 양식이 정해지기 전 admix가 쓰는 칸. 아직 안 썼으면 null. */
+  reportNote?: CollabReportNote | null;
   /** 광고주 기록(12-01) — 의뢰서 · 기획안 차수 · 확정 · 취소와 신청 매장에 한 일(확정 요청 · 빼기 · 제외), 오래된 순. */
   advertiserLog?: AdminCollabAdvertiserLog[];
   /** 매장 변동(117) — 진행 확정 뒤 빠진 확정 매장 · 사유 · 대체 매장(대리 확정), 남긴 순. */
@@ -1044,6 +1059,16 @@ export interface AdminCollabAdvertiserLog {
 }
 
 /** 결과 보고서 파일 한 개(086). 받기는 GET /admin/collab/reports/{id}/file. */
+/** 결과 보고서 임시 글(134) — 칸마다 비면 null. */
+export interface CollabReportNote {
+  summary: string | null;
+  result: string | null;
+  feedback: string | null;
+  next: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
 export interface CollabReportFile {
   id: string;
   name: string;
@@ -1238,6 +1263,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     recruitEnd?: string;
     confirmDue?: string | null;
     recruitClosedAt?: string | null;
+    /** 확정을 마감한 때(121) — 비면 확정 기한까지 받는다. */
+    confirmClosedAt?: string | null;
     /** 진행 확정한 때 — 그날부터 매장 고르기 · 확정이 끝난다. 모집 마감만 했으면 null(확정 기한까지 고른다). */
     proceededAt?: string | null;
     /** 콜라보 진행 일정(YYYY-MM-DD) — 어드민이 고친 날짜. 매장 화면과 같은 값. */
@@ -1246,7 +1273,18 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     endDate?: string;
     removalDate?: string;
     checks?: { step: string; date: string; day: number }[];
+    /** 결과 보고서 글(134) — admix가 쓴 칸. 아직 안 썼으면 null. */
+    reportNote?: AdvReportNote | null;
   } | null;
+}
+
+/** 광고주 결과 보고서 글(134) — admix가 쓴 칸만(비면 null). */
+export interface AdvReportNote {
+  summary: string | null;
+  result: string | null;
+  feedback: string | null;
+  next: string | null;
+  updatedAt: string | null;
 }
 
 /** 매장 변동 한 건(117) — 빠진 매장 · 사유 · admix가 제안한 대체 매장과 진행. */

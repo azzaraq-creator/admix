@@ -27,7 +27,17 @@ import {
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { NumberedSections } from "@/components/collabPlan/NumberedSections";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
@@ -57,15 +67,12 @@ import {
   canPick,
   costOf,
   delayBlockers,
-  estimateOf,
   feeOf,
-  estimateText,
   installDateFor,
   installOrder,
   lineup,
   isLive,
   isMatchingPhase,
-  isReviewing,
   kstDate,
   makeItems,
   mdw,
@@ -429,15 +436,7 @@ function Fact({ label, value, sub, className }: { label: string; value: ReactNod
  */
 function Overview({ c, title }: { c: AdvCollab; title: string }) {
   const nextUi = useUiMode() === "next";
-  const live = isLive(c);
-  const cost = costOf(c);
-  // 보낸 예상 비용이 있으면 그 값(의뢰서 화면과 같게), 없으면(예시 콜라보) 다시 센다.
-  const est =
-    c.estimateTotal != null
-      ? { total: c.estimateTotal, negotiable: c.estimateNegotiable ?? 0 }
-      : estimateOf(c.preferred, c.targetStores, c.estimateAvg);
   const applied = new Set(c.entries.map((e) => e.storeId));
-  const confirmedCost = live && cost.confirmedCount > 0;
   // 매장 운영 값(할 일 · 공간 · 수량 · 혜택 · 멘트)은 11-11부터 의뢰서에서 받지 않는다 — 적힌 것만 보인다.
   const opt = (label: string, value: ReactNode | false | undefined): [string, ReactNode][] => (value ? [[label, value]] : []);
   const ops: [string, ReactNode][] = [
@@ -607,14 +606,11 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
         [
           ["모집 코스", val(COURSE[c.course].label, COURSE[c.course].detail)],
           ["집행 매장 수", val(`최소 ${c.minStores}곳 · 최대 ${c.targetStores}곳`)],
-          confirmedCost
-            ? ["비용", val(wonText(cost.confirmed), `확정 매장 ${cost.confirmedCount}곳 금액 합계`)]
-            : ["예상 비용", val(estimateText(est.total, est.negotiable), "확정 매장 금액 합계로 결정")],
         ],
       ],
       [
         "지정 매장",
-        [["지정 희망 매장", c.preferred.length ? preferredList : none("없음 · 모집 때 신청한 매장 중에서 고름")]],
+        [["지정 희망 매장", c.preferred.length ? preferredList : none("없음")]],
       ],
       ...(c.memo ? [["남긴 말", [["admix에 남긴 말", <span key="m" className="font-medium whitespace-pre-wrap">{c.memo}</span>]]] as [string, Row[]]] : []),
     ];
@@ -638,18 +634,11 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
       {head}
       {review}
       <div className="flex flex-col gap-[8px]">
-          <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[8px]">
             <Fact label="매장 수" value={`목표 ${c.targetStores}곳`} sub={`최소 ${c.minStores}곳부터 진행`} />
             {/* "확정 1"처럼 숫자만 다음 줄로 떨어지지 않게 숫자 앞은 줄바꿈 없는 칸으로. */}
             <Fact label="매장 모집" value={COURSE[c.course].label} sub={COURSE[c.course].detail.replace(/ (\d)/g, " $1")} />
-            <Fact
-              className="col-span-2 sm:col-span-1"
-              label={confirmedCost ? "비용" : "예상 비용"}
-              value={confirmedCost ? wonText(cost.confirmed) : estimateText(est.total, est.negotiable)}
-              sub={confirmedCost ? `확정 매장 ${cost.confirmedCount}곳 금액 합계` : "확정 매장 금액 합계로 결정"}
-            />
           </div>
-          {/* 카드 아래 "예상 비용 = 지정 매장 … + 나머지 n곳 × 평균 …" 풀이 줄은 뺐다(11-26 사용자 "없애줘"). */}
       </div>
       <SheetTable>
         <SheetRow label="콜라보 기본안" hint={c.items.length ? `${c.items.length}가지` : undefined}>
@@ -1151,10 +1140,9 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
   const showConfirmed = p !== "upcoming" && !(cancelled && !confirmedRows.length);
   // 새 UI 신청 매장 표는 고를 수 있을 때만 버튼 칸(확정)을 둔다 — 고를 게 없으면 빈 칸이 된다.
   const appliedNoAction = nextUi && !picking;
-  // 새 UI 신청 · 확정 매장 탭 — 확정을 기다리는 매장이 없고 확정 매장만 있으면 확정 탭부터.
-  const [storeTab, setStoreTab] = useState<"applied" | "confirmed">(() =>
-    pending.length + declined.length === 0 && confirmedRows.length > 0 ? "confirmed" : "applied",
-  );
+  // 새 UI 신청 · 확정 매장 탭 — 확정 매장이 생기면 확정 탭이 기본. 직접 고른 탭은 그대로 둔다.
+  const [storeTabPick, setStoreTab] = useState<"applied" | "confirmed" | null>(null);
+  const storeTab = storeTabPick ?? (confirmedRows.length > 0 ? "confirmed" : "applied");
   // 줄 하나 — 신청 매장 · 확정 매장 칸이 같이 쓴다.
   // 확정 매장 표(새 UI)는 버튼 칸 없이.
   const noActionGrid = nextUi;
@@ -1258,9 +1246,22 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
   // 확정 마감 — 신청 매장 머리 오른쪽 끝(새 UI는 탭 줄 오른쪽 끝).
   // 확정 마감은 신청 매장 머리에 짧게(12-01 사용자 "이 문구를 신청 매장에 … 말은 간결하게" — 예전 확정 매장 머리 "…까지 매장이 확정해야 해요").
   // 제목 아래 줄 대신 머리 오른쪽 끝(같은 날 "오른쪽 끝에 배치해서 칸을 줄이는 게") — 머리가 한 줄이 된다.
+  // 목표 미달인데 이대로 진행을 고른 때(아래 고정 줄에서 답함) — 그때 매장이 정해진 것으로 보고 확정 마감 옆에 짧게.
+  // 확정이 끝났으면(어드민 마감 · 진행 확정 중 이른 때) 마감 시각만, 기한이 지났으면 그날, 아니면 확정 기한.
+  const confirmClosedAt =
+    [c.recruit?.confirmClosedAt, c.recruit ? c.recruit.proceededAt : c.billing?.confirmedAt]
+      .filter((x): x is string => !!x)
+      .sort()[0] ?? null;
   const confirmDue = p !== "upcoming" && (
-    <span className="text-[12px] text-gray-500">
-      {mdw(s.confirmDue)}에 확정 마감{!s.closedOn && PREVIEW_TODAY <= s.confirmDue ? "" : " 완료"}
+    <span className="flex flex-wrap items-center gap-x-[10px] gap-y-[2px] text-[12px] text-gray-500">
+      <span>
+        {confirmClosedAt
+          ? `확정 마감 ${kstStamp(confirmClosedAt)}`
+          : PREVIEW_TODAY > s.confirmDue
+            ? `확정 마감 ${mdw(s.confirmDue)}`
+            : `확정 기한 ${mdw(s.confirmDue)}`}
+      </span>
+      {c.decision && <span>매장 확정 {kstStamp(c.decision.at)}</span>}
     </span>
   );
   // 제목 수는 표에 보이는 줄 그대로 — 거절한 매장도 신청한 매장이다(105).
@@ -1491,6 +1492,17 @@ function StoreCell({ onPress, label, children }: { onPress?: () => void; label: 
  * 예전엔 회색 띠 한 줄("고른 매장 n곳 금액 합계 · 목표 n곳 ··· 0원"). 금액 협의 매장은 합계에 넣지 않는다(costOf 와 같다).
  * 합계 아래 "금액 협의 n곳은 합계에 넣지 않았어요." 줄은 뺐다(11-30 사용자 "이 문구 없애줘") — 줄마다 "금액 협의"로 보인다.
  */
+/** 영수증 판 — 다크에선 gray-50 이 카드 바탕과 거의 같아 한 단계 밝게(gray-100). */
+const RECEIPT_CLASS =
+  "flex flex-col gap-[10px] rounded-t-[14px] bg-gray-50 px-[16px] pt-[14px] pb-[26px] text-[13px] dark:bg-gray-100";
+/** 새 UI 영수증 — 흰 카드 위에서 묻히지 않게 한 단계 진하게. */
+const RECEIPT_NEXT = "bg-gray-100 dark:bg-gray-200";
+/** 영수증 아래 가장자리 톱니(16px 간격 · 8px 높이) — 바탕색과 상관없이 잘라 내 라이트 · 다크 모두 같다. */
+const RECEIPT_EDGE: CSSProperties = {
+  mask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
+  WebkitMask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
+};
+
 function SelectedReceipt({
   title = "고른 매장",
   items,
@@ -1506,16 +1518,9 @@ function SelectedReceipt({
   /** admix 제작비 줄 — 제작 항목마다 금액(12-01 사용자 "제작 항목마다 금액"). 금액이 null 이면 아직 정하지 않은 것. */
   extras?: { label: string; amount: number | null }[];
 }) {
+  const nextUi = useUiMode() === "next";
   return (
-    <div
-      // 다크에선 gray-50 이 카드 바탕과 거의 같아 한 단계 밝게(gray-100).
-      className="flex flex-col gap-[10px] rounded-t-[14px] bg-gray-50 px-[16px] pt-[14px] pb-[26px] text-[13px] dark:bg-gray-100"
-      // 아래 가장자리 톱니(16px 간격 · 8px 높이) — 바탕색과 상관없이 잘라 내 라이트 · 다크 모두 같다.
-      style={{
-        mask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
-        WebkitMask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
-      }}
-    >
+    <div className={cn(RECEIPT_CLASS, nextUi && RECEIPT_NEXT)} style={RECEIPT_EDGE}>
       <p className="flex items-baseline justify-between gap-[8px]">
         <b className="font-semibold text-gray-900">{title}</b>
         <span className="text-[12px] text-gray-500">목표 {target}곳</span>
@@ -1623,8 +1628,20 @@ function ProceedCard({
   const b = c.billing;
   const canProceed = canConfirmProceed(c);
   const nextUi = useUiMode() === "next";
-  // 안내 목록의 중요한 말 — 새 UI만 굵게.
-  const em = (t: string) => (nextUi ? <b className="font-semibold text-gray-900">{t}</b> : t);
+  // 진행 확정 뒤 이어지는 일 — 새 UI는 번호 단계, 지금 UI는 문장.
+  const steps: [string, string][] = [
+    ["진행 확정", "지금 단계"],
+    ["계약서", "admix가 집행비용과 입금 기한을 적어 발송"],
+    ["입금", `계약서 발송일부터 ${PAYMENT_NOTICE_DAYS}일 이내`],
+    ["준비 시작", "입금 확인 뒤"],
+  ];
+  // 확정 전에 알아 둘 것 — 이름 | 내용.
+  const notes: [string, string][] = [
+    ["위약금", "입금 기한을 넘기면 발생"],
+    ["확정 뒤 취소", `${CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불, 그 뒤는 admix와 협의`],
+    ["일정 조정", "설치 전까지 요청 가능, 확정 매장 모두 확인 필요"],
+  ];
+
   const confirmedCount = c.entries.filter((e) => e.status === "confirmed").length;
   // 계산서를 냈으면 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
   const issued = !!b && !b.pendingNotice;
@@ -1648,47 +1665,108 @@ function ProceedCard({
       issued || stores ? (makeOpen ? "부가세 포함 · 제작비 별도" : "부가세 포함") : makeOpen ? "제작비 별도" : undefined,
     ],
   ];
+  // 새 UI — 금액은 집행비용 탭과 같은 영수증 모양(매장 · admix 제작 → 점선 → 부가세 · 합계).
+  const subtotal = issued ? b.amount : stores;
+  const receipt = (
+    <div className={cn(RECEIPT_CLASS, RECEIPT_NEXT)} style={RECEIPT_EDGE}>
+      <p className="flex items-baseline justify-between gap-[8px]">
+        <b className="font-semibold text-gray-900">집행비용</b>
+        {!issued && <span className="text-[12px] text-gray-500">확정 매장 기준</span>}
+      </p>
+      <ul className="flex flex-col gap-[6px] text-gray-700">
+        <li className="flex items-baseline justify-between gap-[12px]">
+          <span>매장 {confirmedCount}곳</span>
+          <span className={stores ? "text-gray-900" : "text-gray-500"}>{storesText}</span>
+        </li>
+        <li className="flex items-baseline justify-between gap-[12px]">
+          <span>admix 제작{costs.length ? ` ${costs.length}건` : ""}</span>
+          <span className={costs.length ? "text-gray-900" : "text-gray-500"}>{cells[1][1]}</span>
+        </li>
+      </ul>
+      <div className="flex flex-col gap-[4px] border-t border-dashed border-gray-300 pt-[10px]">
+        {subtotal > 0 && (
+          <p className="flex items-baseline justify-between gap-[8px] text-gray-600">
+            <span>부가세</span>
+            <span className="text-gray-900">{wonText(vatOf(subtotal))}</span>
+          </p>
+        )}
+        <p className="flex items-baseline justify-between gap-[8px] pt-[6px]">
+          <b className="text-[15px] font-bold text-gray-900">합계</b>
+          <b className="text-[20px] font-bold text-gray-900">{subtotal > 0 ? wonText(withVat(subtotal)) : storesText}</b>
+        </p>
+        {makeOpen && <p className="text-right text-[12px] text-gray-500">admix 제작비는 발행 때 결정</p>}
+      </div>
+    </div>
+  );
   return (
     <PanelCard className={cn("gap-[12px] p-[18px] sm:p-[22px]", canProceed && "ring-2 ring-primary-200")}>
       <PanelHead title={b ? "진행 확정 · 계약서" : "진행 확정"} />
-      {canProceed && (
-        <div className="flex flex-col gap-[10px]">
-          <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
-            매장 확정이 끝났습니다. 진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드립니다.{" "}
-            <b>입금 기한은 계약서를 보낸 날부터 일주일 안입니다.</b>
-          </p>
-          {/* 새 UI — 제휴사 상세 참여 안내와 같은 회색 판 · 한 단계 크고 진한 글자 · 중요한 말 굵게. */}
-          <ul
-            className={cn(
-              "flex list-disc flex-col pl-[18px] break-keep",
-              nextUi
-                ? "gap-[6px] rounded-[16px] bg-gray-100 py-[14px] pr-[16px] pl-[34px] text-[14px] leading-[1.6] text-gray-700"
-                : "gap-[3px] text-[12px] leading-[1.7] text-gray-500",
-            )}
-          >
-            <li>정한 입금 기한을 넘기면 {em("위약금")}이 생깁니다.</li>
-            <li>
-              진행 확정은 {em("매장들과의 약속")}입니다. 확정 뒤 진행하지 않으면 {em("브랜드 신뢰도에 남습니다.")}
-            </li>
-            <li>
-              확정 뒤 취소: {em(`${CANCEL_HALF_REFUND_DAYS}일 이내 50% 공제 후 환불`)} · 그 뒤는 admix와 협의합니다.
-            </li>
-            <li>
-              일정은 {em("설치 전까지")} 조정을 요청할 수 있습니다 — {em("확정 매장 모두 확인")}해야 하고, 바뀐 기간에 다른 콜라보가 있는 매장이 있으면 조정하지 않습니다.
-            </li>
-          </ul>
-        </div>
-      )}
-      {/* 매장 금액 · admix 제작 · 합계(12-01 사용자 "매장 총 금액 + admix 제작 비용을 같이 보여줘"). */}
-      <dl className="grid grid-cols-3 gap-[8px]">
-        {cells.map(([k, v, sub]) => (
-          <div key={k} className="flex min-w-0 flex-col gap-[2px] rounded-[12px] bg-gray-50 px-[12px] py-[10px] dark:bg-gray-100">
-            <dt className="text-[12px] text-gray-500">{k}</dt>
-            <dd className="text-[15px] font-bold break-keep text-gray-900">{v}</dd>
-            {sub && <dd className="text-[11px] break-keep text-gray-500">{sub}</dd>}
+      {canProceed &&
+        (nextUi ? (
+          <div className="flex flex-col gap-[16px]">
+            <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
+              매장 확정이 끝났습니다. 진행을 확정하면 아래 순서로 이어집니다.
+            </p>
+            {/* 대시보드 단계 칸처럼 위 막대 + 번호 + 이름, 아래 한 줄. 지금 할 일(1)만 보라. */}
+            <ol className="grid grid-cols-2 gap-x-[12px] gap-y-[16px] sm:grid-cols-4">
+              {steps.map(([name, desc], i) => (
+                <li key={name} className="flex min-w-0 flex-col gap-[6px]">
+                  <span aria-hidden className={cn("h-[3px] rounded-full", i === 0 ? "bg-primary-500" : "bg-gray-200")} />
+                  <span className="flex items-baseline gap-[6px]">
+                    <small className={cn("text-[12px] font-bold", i === 0 ? "text-primary-600" : "text-gray-400")}>
+                      {i + 1}
+                    </small>
+                    <b className="text-[14px] font-bold text-gray-900">{name}</b>
+                  </span>
+                  <span className="text-[12px] leading-[1.5] break-keep text-gray-500">{desc}</span>
+                </li>
+              ))}
+            </ol>
+            {/* 확인할 점(테두리 판) 위 · 영수증(진한 바탕) 아래 — 영수증 높이가 줄 수에 따라 달라 나란히 두지 않는다. */}
+            <div className="flex flex-col gap-[12px]">
+              <div className="flex flex-col gap-[10px] rounded-[14px] border border-gray-200 bg-surface px-[16px] py-[14px] text-[13px]">
+                <b className="font-semibold text-gray-900">확정 전 확인</b>
+                <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-[12px] gap-y-[6px]">
+                  {notes.map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="text-gray-700">{k}</dt>
+                      <dd className="break-keep text-gray-900">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              {receipt}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-[10px]">
+            <p className="text-[14px] leading-[1.6] break-keep text-gray-800">
+              매장 확정이 끝났습니다. 진행을 확정하면 admix가 집행비용과 입금 기한을 적은 계약서를 보내 드립니다.{" "}
+              <b>입금은 계약서를 보낸 날부터 {PAYMENT_NOTICE_DAYS}일 이내입니다.</b>
+            </p>
+            <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[12px] leading-[1.7] break-keep text-gray-500">
+              {notes.map(([k, v]) => (
+                <li key={k}>
+                  {k}: {v}
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
-      </dl>
+      {/* 매장 금액 · admix 제작 · 합계(12-01 사용자 "매장 총 금액 + admix 제작 비용을 같이 보여줘"). 새 UI는 영수증. */}
+      {nextUi ? (
+        !canProceed && receipt
+      ) : (
+        <dl className="grid grid-cols-3 gap-[8px]">
+          {cells.map(([k, v, sub]) => (
+            <div key={k} className="flex min-w-0 flex-col gap-[2px] rounded-[12px] bg-gray-50 px-[12px] py-[10px] dark:bg-gray-100">
+              <dt className="text-[12px] text-gray-500">{k}</dt>
+              <dd className="text-[15px] font-bold break-keep text-gray-900">{v}</dd>
+              {sub && <dd className="text-[11px] break-keep text-gray-500">{sub}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
       {canProceed &&
         (locked ? (
           <LockedButton className="h-[44px] self-start rounded-[19px] px-[18px] font-bold">
@@ -3024,8 +3102,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
   else if (canProceed)
     bar = (
       <ActionBar
-        title={`확정 매장 ${confirmedCount}곳 · ${wonText(cost.confirmed)}`}
-        sub={c.requestId ? "진행을 확정하면 admix가 금액과 입금 기한을 적은 계약서를 보내 드립니다." : "진행을 확정하면 집행비용이 발행됩니다"}
+        title={`확정 매장 ${confirmedCount}곳, ${wonText(withVat(cost.confirmed))}(부가세 포함)`}
+        sub={c.requestId ? "진행을 확정하면 admix가 집행비용과 입금 기한을 적은 계약서를 보내 드립니다." : "진행을 확정하면 집행비용이 발행됩니다"}
       >
         <Button onPress={() => setDialog("proceed")} className={BAR_BUTTON}>
           <MaskIcon src="/icons/square-check.svg" className="size-[16px]" />
@@ -3038,7 +3116,7 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     const step = contractStepOf(c.billing);
     bar =
       step === "preparing" ? (
-        <ActionBar title="admix 계약서 준비 중" sub="금액과 입금 기한을 적어 보내 드립니다" />
+        <ActionBar title="admix 계약서 준비 중" sub="집행비용과 입금 기한을 적어 보내 드립니다" />
       ) : step === "sign" ? (
         <ActionBar
           title="계약서를 보내 주시기 바랍니다"
@@ -3112,6 +3190,8 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
     );
 
   const exStore = excluding ? storeOf(c, excluding) : undefined;
+  // 검토 · 매장 변동 줄은 그 탭을 열면 내려간다 — 탭에 따라 지금 상황 설명이 생겼다 없어지지 않게 이 둘은 설명을 가리지 않는다.
+  const barFollowsTab = todo?.kind === "review" || todo?.kind === "change";
 
   return (
     // 새 UI는 남는 높이까지 채워 아래 고정 줄(ActionBar)이 짧은 화면에서도 맨 아래에 선다.
@@ -3147,15 +3227,9 @@ function Detail({ c, from }: { c: AdvCollab; from?: AdvFrom }) {
         )}
       </header>
 
-      {/* 목표 미달 진행 여부는 위 카드로 물었다가 아래 고정 줄로 옮겼다(12-01 사용자 "아래 플로팅을 저걸로 할까? 그게 나을 거 같은데?").
-          답한 뒤엔 여기 한 줄로 남긴다. */}
-      {isReviewing(c) && c.decision && (
-        <p className="-mt-[4px] text-[13px] text-gray-500">목표 매장을 채우지 못했지만 이대로 진행하기로 했습니다 · {kstStamp(c.decision.at)}</p>
-      )}
-
       {/* 머리 · 지금 상황 · 콜라보 정보 사이 구분선은 뺐다(11-12 사용자 "구분선 없애줘") — 여백으로만 띄운다. */}
       <div className="py-[2px] sm:py-[6px]">
-        <StatusPanel c={c} showSub={!bar} />
+        <StatusPanel c={c} showSub={!bar || barFollowsTab} />
       </div>
 
       {(canProceed || c.billing) && (

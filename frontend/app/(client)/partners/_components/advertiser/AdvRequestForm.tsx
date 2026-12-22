@@ -33,7 +33,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { MakeCheckInput } from "@/components/collabPlan/PlanSheet";
-import { feeOffFor, gradeDayFee, periodFee } from "@/lib/collabFee";
+import { feeOffFor, periodFee, storeDayFee, type GradeFees } from "@/lib/collabFee";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
 import { PHONE } from "@/app/(client)/(main)/contact/_components/ContactChannels";
@@ -41,7 +41,7 @@ import { LoadingState } from "@/components/common/RouteStates";
 import { MaskIcon } from "@/components/common/MaskIcon";
 import { useMe, type MeResponse } from "@/hooks/auth";
 import { useIndustryPresets } from "@/hooks/industryPresets";
-import { partnersApi, useMyBrands, usePartnersStores, useSaveBrand, useStorePins } from "@/hooks/partners";
+import { partnersApi, useGradeBaseFees, useMyBrands, usePartnersStores, useSaveBrand, useStorePins } from "@/hooks/partners";
 import { useModalConfirm } from "@/hooks/useModalConfirm";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { extractApiError } from "@/lib/apiError";
@@ -75,6 +75,7 @@ import {
   mdwRange,
   prepKeyOf,
   refOfStore,
+  withLiveFees,
   requestPlanPreviewOf,
   typeOfPrep,
   wonText,
@@ -759,9 +760,9 @@ function PreferredCart({
 }) {
   // 매장마다 등급 하루 금액 × 진행 일수(기간 할인), 등급 없는 매장은 금액 협의.
   const off = days ? feeOffFor(days) : 0;
-  const feeOf = (p: StoreRef) => (p.grade ? periodFee(gradeDayFee(p.grade), days) : null);
+  const feeOf = (p: StoreRef) => (p.grade ? periodFee(storeDayFee(p), days) : null);
   const negotiable = stores.filter((p) => !p.grade).length;
-  const sum = periodFee(stores.reduce((a, p) => a + (p.grade ? gradeDayFee(p.grade) : 0), 0), days);
+  const sum = periodFee(stores.reduce((a, p) => a + storeDayFee(p), 0), days);
   const title = (
     <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
       <MaskIcon src="/icons/store.svg" className="size-[16px] text-gray-500" />
@@ -1147,6 +1148,8 @@ export interface RequestFormSources {
   pinnedIds?: string[];
   /** 계정 담당자(068) — "계정 담당자와 같아요". */
   me: MeResponse | undefined;
+  /** 예상 비용의 아직 정하지 않은 매장 등급 하루 금액(원) — 맨 앞 매장 유형의 금액. 없으면 기본 금액. */
+  gradeFees?: GradeFees | null;
 }
 
 /** "브랜드/계정 담당자와 같아요"로 채울 값. */
@@ -1395,9 +1398,17 @@ export function RequestForm({
   // 진행 기간 일수 — 날짜가 없거나 거꾸로면 0(날짜 칸 옆에 "-").
   const len = d.startDate && d.endDate && d.endDate >= d.startDate ? periodDays(d.startDate, d.endDate) : 0;
   // 예상 비용 — 지정 매장 등급 + 나머지 등급 예시(매장 모집 단계에서 보인 값), 확인 창 · 보내는 값도 같은 계산.
-  const est = gradeEstimateOf(d.preferred, target, gradeSim, len);
+  // 고른 매장 등급 · 금액은 지금 매장 값으로(관리자가 매장 유형 금액을 바꾸면 바로 따라감).
+  const preferred = withLiveFees(d.preferred, sources.stores);
+  const est = gradeEstimateOf(preferred, target, gradeSim, len, sources.gradeFees);
   const estimateFor = (x: AdvCollab) =>
-    gradeEstimateOf(x.preferred, x.targetStores, gradeSim, x.startDate && x.endDate ? periodDays(x.startDate, x.endDate) : 0);
+    gradeEstimateOf(
+      withLiveFees(x.preferred, sources.stores),
+      x.targetStores,
+      gradeSim,
+      x.startDate && x.endDate ? periodDays(x.startDate, x.endDate) : 0,
+      sources.gradeFees,
+    );
   // 지정 희망 매장에서 빼기 — 장바구니 X · 매장 목록 체크 해제가 같이 쓴다.
   const removePreferred = (store: StoreRef) => {
     set("preferred", d.preferred.filter((x) => x.id !== store.id));
@@ -2934,7 +2945,8 @@ export function RequestForm({
                 <GradeCostEstimate
                   count={d.targetStores}
                   days={len}
-                  preferred={d.preferred}
+                  preferred={preferred}
+                  base={sources.gradeFees}
                   sim={gradeSim}
                   onChange={setGradeSim}
                   makeExtra={admixMakeItems(d).length > 0}
@@ -2965,7 +2977,7 @@ export function RequestForm({
               {/* 고른 매장 장바구니 — PC는 오른쪽 준비 기간 아래, 좁은 화면(오른쪽 칸 없음)은 여기 목록 위. */}
               {d.preferred.length > 0 && (
                 <div className="lg:hidden">
-                  <PreferredCart inline stores={d.preferred} days={len} onRemove={removePreferred} />
+                  <PreferredCart inline stores={preferred} days={len} onRemove={removePreferred} />
                 </div>
               )}
               {/* 매장 목록 — 검색 · 매장 유형 · 지역 · 등급, 매장 찾기에서 고정한 매장이 맨 위. */}
@@ -3000,7 +3012,7 @@ export function RequestForm({
           {steps[step] !== "summary" && prepCard}
           {/* 지정 매장 단계 — 준비 기간 아래 고른 매장 장바구니. */}
           {steps[step] === "stores" && (
-            <PreferredCart stores={d.preferred} days={len} onRemove={removePreferred} />
+            <PreferredCart stores={preferred} days={len} onRemove={removePreferred} />
           )}
           {/* 기본안 단계 — 준비 기간 아래 고른 기본안. */}
           {steps[step] === "items" && itemsCard}
@@ -3100,6 +3112,7 @@ function AdvertiserRequestForm(props: { initial: AdvCollab; editing: boolean; br
   // 매장 찾기에서 고정한 매장 — 지정 매장 목록 맨 위에(다른 탭에서 고정해도 이 화면으로 돌아오면 다시 받는다).
   const pins = useStorePins();
   const { data: me } = useMe();
+  const gradeFees = useGradeBaseFees();
   return (
     <RequestForm
       {...props}
@@ -3108,6 +3121,7 @@ function AdvertiserRequestForm(props: { initial: AdvCollab; editing: boolean; br
         storesLoading: stores.isLoading,
         pinnedIds: pins.data,
         me,
+        gradeFees: gradeFees.data,
       }}
     />
   );

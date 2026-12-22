@@ -21,6 +21,7 @@ import { isHoliday } from "@/lib/krHolidays";
 import {
   COLLAB_GRADE_FEE,
   wonLabel,
+  type AdvReportNote,
   type CollabGrade,
   type CollabRequestEntry,
   type CollabRequestMine,
@@ -191,6 +192,8 @@ export interface StoreRef {
   area: string;
   grade: CollabGrade | null;
   fee: number | null;
+  /** 등급 하루 금액(원) — 매장 유형의 등급 금액(135). 없으면 등급 기본 금액(collabFee.storeDayFee). */
+  dayFee?: number | null;
   image?: string | null;
   /** 가능 범위(093) — 실제 매장만, 관심 매장 고르기 창에 보인다(11-17). 서버로는 매장 id 만 보낸다. */
   scope?: CollabScope;
@@ -216,10 +219,21 @@ export function refOfStore(s: PartnersStore): StoreRef {
     area: [s.city, s.district].filter(Boolean).join(" ") || s.address,
     grade: s.collabGrade ?? null,
     fee: s.collabFee ?? null,
+    dayFee: s.gradeDayFee ?? null,
     image: s.imageUrls[0] ?? null,
     scope: s.scope ?? {},
     intro: s.intro?.trim() || null,
   };
+}
+
+/** 고른 매장의 등급 · 금액을 지금 매장 값으로 — 고른 뒤 관리자가 등급 · 금액을 바꿔도 바로 따라간다. 목록에 없는 매장은 그대로. */
+export function withLiveFees(refs: StoreRef[], stores: PartnersStore[]): StoreRef[] {
+  if (!refs.length || !stores.length) return refs;
+  const byId = new Map(stores.map((s) => [s.id, s]));
+  return refs.map((r) => {
+    const s = byId.get(r.id);
+    return s ? { ...r, grade: s.collabGrade ?? null, fee: s.collabFee ?? null, dayFee: s.gradeDayFee ?? null } : r;
+  });
 }
 
 /** 예시 매장 — 모집 이후 신청 · 확정 · 보고서에만 쓴다(실제 매장 아님). */
@@ -464,9 +478,13 @@ export interface AdvCollab {
     closedAt: string | null;
     /** 진행 확정한 때 — 검토 · 확정까지 그날로 당긴다. 없으면 모집을 닫았어도 확정 기한까지 고른다. */
     proceededAt?: string | null;
+    /** 확정을 마감한 때(121) — confirmDue 는 이미 이때까지로 당겨져 온다. */
+    confirmClosedAt?: string | null;
   };
   /** 서버 콜라보의 설치일 · 철수일 · 점검일 — 어드민이 날짜를 고치면 일정이 이걸 따른다. 모집 전 · 예시 콜라보엔 없다. */
   period?: { installDate: string; removalDate: string; checks: string[] };
+  /** admix가 쓴 결과 보고서 글(134) — 결과 보고서에 들어간다. 예시 콜라보 · 아직 안 썼으면 없다. */
+  reportNote?: AdvReportNote;
   delay?: DelayRequest;
   entries: Entry[];
   /** 신청 매장 정보(104) — 서버 의뢰의 매장 모집에 들어온 실제 매장. 예시 콜라보엔 없다(예시 매장에서 찾는다). */
@@ -1277,7 +1295,8 @@ export function reportsOf(c: AdvCollab, today = PREVIEW_TODAY): ReportLink[] {
       ready: today >= k.date && c.reports.some((r) => r.remaining[i] != null),
       date: k.date,
     })),
-    { kind: "result", label: REPORT_LABEL.result, ready: today >= s.removalDate, date: s.removalDate },
+    // admix가 결과 보고서 글을 썼으면 철수일 전이라도 볼 수 있다.
+    { kind: "result", label: REPORT_LABEL.result, ready: today >= s.removalDate || !!c.reportNote, date: s.removalDate },
   ];
 }
 
@@ -1308,6 +1327,9 @@ export function progressAtOf(c: AdvCollab, today = PREVIEW_TODAY): number {
  * 지금 광고주가 할 일 / 알아 둘 일 한 줄. kind 가 있으면 누를 일이 있는 것(대시보드 "확인할 일").
  * warn 은 text 를 "경고 상태"와 "할 일"로 나눈 것 — 새 UI 대시보드가 경고를 칩으로 따로 보인다.
  */
+/** 결과 보고서 확인은 콜라보가 끝나고 이만큼 대시보드 확인할 일에 남는다. */
+export const REPORT_TODO_DAYS = 7;
+
 export function todoOf(
   c: AdvCollab,
   today = PREVIEW_TODAY,
@@ -1315,8 +1337,12 @@ export function todoOf(
   text: string;
   kind?: "proceed" | "decide" | "contract" | "review" | "pay" | "report" | "returned" | "change";
   warn?: { label: string; rest: string };
+  /** 대시보드 확인할 일에 남는 마지막 날(YYYY-MM-DD) — 지나면 빠진다. 없으면 할 일을 마칠 때까지. */
+  until?: string;
   /** 새 UI 대시보드 확인할 일 줄 — text보다 짧게(언제까지 무엇을). 없으면 text. */
   brief?: string;
+  /** 새 UI 대시보드 확인할 일 줄 — brief 뒤에 회색 칩으로 붙는 지금 상태. */
+  note?: string;
 } | null {
   if (c.status === "cancelled")
     return {
@@ -1347,6 +1373,8 @@ export function todoOf(
     return {
       text: `매장 ${st.confirmed}곳 확정 — 진행 확정 필요`,
       kind: "proceed",
+      brief: "진행 확정 필요",
+      note: `매장 ${st.confirmed}곳 확정`,
     };
   const pay = stagePaymentOf(c, today);
   // 계약서(110) — 광고주가 보낼 차례면 누를 일, admix 차례(준비 · 확인)는 알림만.
@@ -1356,7 +1384,7 @@ export function todoOf(
       ? { text: "계약서 보내기 · 서명한 스캔본 올리기 또는 원본 전달", kind: "contract" }
       : step === "review"
         ? { text: "admix가 계약서 확인 중" }
-        : { text: "admix가 계약서 준비 중 · 금액과 입금 기한을 적어 보낼 예정" };
+        : { text: "admix가 계약서 준비 중 · 집행비용과 입금 기한을 적어 보낼 예정" };
   }
   if (pay === "awaiting" && c.billing)
     return {
@@ -1381,7 +1409,8 @@ export function todoOf(
     return { text: `매장 최종 확정 중 · ${mdw(s.confirmDue)}까지` };
   }
   const ready = reportsOf(c, today).filter((r) => r.ready);
-  if (p === "done" || p === "removal") return { text: "결과 보고서 확인", kind: "report" };
+  if (p === "done" || p === "removal")
+    return { text: "결과 보고서 확인", kind: "report", until: addDays(c.endDate, REPORT_TODO_DAYS) };
   if (ready.length && (p === "running" || p === "installing"))
     return { text: `새 보고서 · ${ready[ready.length - 1].label}`, kind: "report" };
   if (p === "upcoming") return { text: `${mdw(s.noticeDate)} 매장 모집 시작` };
@@ -1964,6 +1993,7 @@ export function recruitOf(r: Pick<CollabRequestMine, "collab">): AdvCollab["recr
     confirmDue: k.confirmDue ?? undefined,
     closedAt: k.recruitClosedAt,
     proceededAt: k.proceededAt ?? null,
+    confirmClosedAt: k.confirmClosedAt ?? null,
   };
 }
 
@@ -2016,6 +2046,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
     targetStores: r.collab?.targetStores ?? c?.targetStores ?? r.targetStores,
     recruit: recruitOf(r),
     period: periodOf(r),
+    reportNote: r.collab?.reportNote ?? undefined,
     // 의뢰서와 같은 규칙 — 제작하는 기본안이 있으면 제작 기간(20영업일), 아니면 최소 준비(3일).
     prepDays: makeItems({ items, itemPrep }).length ? MAKE_DAYS : 3,
     items,

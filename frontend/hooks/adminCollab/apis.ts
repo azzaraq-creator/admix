@@ -44,6 +44,7 @@ import type {
   CollabRequestPayload,
   AgreementAction,
   CollabAdminSummary,
+  CollabGrade,
   CollabPhotoStep,
   ParticipantStatus,
   StoreRequestStatus,
@@ -77,10 +78,15 @@ export interface StartRecruitingPayload {
   test_partner_codes?: string[];
 }
 
+/** 매장 유형 저장 결과 — 등급 금액을 바꿨으면 매장 금액을 따라 바꾼 매장 수(feeApplied) · 따로 적어 둔 매장 수(feeKept). */
+export type StoreTypeSaved = StoreType & { feeApplied?: number; feeKept?: number };
+
 /** 매장 유형 저장 — 보낸 것만 바꾼다. */
 export interface StoreTypePayload {
   name?: string;
   sort_order?: number;
+  /** 등급별 하루 금액(원) — 보낸 등급만 바뀐다. */
+  grade_fees?: Partial<Record<CollabGrade, number>>;
 }
 
 /** 콜라보 어드민(/admin/collab/...) — 권한 "collab". 매장 등록 · 수정은 hooks/adminPartners. */
@@ -112,7 +118,7 @@ export const adminCollabApi = {
       .then((r) => r.data),
   updateStoreType: (id: number, payload: StoreTypePayload) =>
     api
-      .patch<StoreType>(`/admin/collab/store-types/${id}`, payload)
+      .patch<StoreTypeSaved>(`/admin/collab/store-types/${id}`, payload)
       .then((r) => r.data),
   deleteStoreType: (id: number) =>
     api.delete(`/admin/collab/store-types/${id}`).then(() => undefined),
@@ -546,6 +552,17 @@ export const adminCollabApi = {
   deleteReport: (fileId: string) =>
     api
       .delete<AdminCollabDetail>(`/admin/collab/reports/${enc(fileId)}`)
+      .then((r) => r.data),
+  // 결과 보고서 임시 글(134) — 칸을 모두 비우면 지운다.
+  saveReportNote: (
+    collabId: string,
+    note: { summary: string; result: string; feedback: string; next: string },
+  ) =>
+    api
+      .put<AdminCollabDetail>(
+        `/admin/collab/collabs/${enc(collabId)}/report-note`,
+        note,
+      )
       .then((r) => r.data),
   addNotice: (
     collabId: string,

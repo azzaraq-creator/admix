@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@heroui/react";
+import { Button, Chip, TextArea } from "@heroui/react";
 import { Download, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { MaskIcon } from "@/components/common/MaskIcon";
 import {
   adminCollabApi,
   useDeleteCollabReport,
+  useSaveCollabReportNote,
   useUploadCollabReport,
 } from "@/hooks/adminCollab";
 import { useAdminConfirm } from "@/hooks/useAdminConfirm";
@@ -30,6 +31,7 @@ import type {
   AdminCollabParticipant,
   CollabPhotoStep,
   CollabReportFile,
+  CollabReportNote,
 } from "@/lib/partners";
 import { visitDaysOf, visitParts } from "@/lib/collabVisit";
 import { addDays, todayKst } from "@/lib/partnersPreview";
@@ -127,7 +129,8 @@ function Report({ c }: { c: AdminCollabDetail }) {
   return (
     <div className="flex flex-col gap-[20px] md:gap-[24px] print:gap-0">
       <div className="flex flex-col gap-[20px] md:gap-[24px] print:hidden">
-        <ReportWritePanel />
+        {/* 저장하면 받은 글로 칸을 새로 채운다(저장 시각이 바뀌어 다시 그린다). */}
+        <ReportWritePanel key={c.reportNote?.updatedAt ?? "none"} c={c} />
         <ReportFilesPanel c={c} />
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <p className="text-sm text-tone-4a5565">
@@ -226,6 +229,15 @@ function Report({ c }: { c: AdminCollabDetail }) {
           </section>
         )}
 
+        {NOTE_FIELDS.filter((f) => c.reportNote?.[f.key]).map((f) => (
+          <section key={f.key} className="flex flex-col gap-[8px] break-inside-avoid">
+            <h3 className="text-[15px] font-bold text-black">{f.label}</h3>
+            <p className="text-sm leading-[1.6] whitespace-pre-wrap text-black">
+              {c.reportNote?.[f.key]}
+            </p>
+          </section>
+        ))}
+
         <section className="flex flex-col gap-[12px]">
           <h3 className="text-[15px] font-bold text-black">매장별 사진</h3>
           {confirmed.length ? (
@@ -322,22 +334,103 @@ function fileSize(bytes: number) {
 const REPORT_ACCEPT =
   ".pdf,.ppt,.pptx,.key,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.zip,.jpg,.jpeg,.png,.webp";
 
+type NoteKey = "summary" | "result" | "feedback" | "next";
+
+/** 보고서 쓰기 칸(임시) — 정식 양식이 정해지면 바꾼다. 적은 칸만 아래 결과 보고서 · PDF에 들어간다. */
+const NOTE_FIELDS: { key: NoteKey; label: string; rows: number; placeholder: string }[] = [
+  { key: "summary", label: "총평", rows: 2, placeholder: "콜라보 결과를 한두 줄로" },
+  { key: "result", label: "진행 결과", rows: 4, placeholder: "배포 수량, 고객 반응, 눈에 띈 점" },
+  { key: "feedback", label: "매장 반응과 특이 사항", rows: 3, placeholder: "매장에서 들은 말, 생긴 일" },
+  { key: "next", label: "다음 제안", rows: 3, placeholder: "다음 콜라보에 바꾸거나 더할 것" },
+];
+
+const NOTE_MAX = 3000;
+
+const noteForm = (n: CollabReportNote | null | undefined): Record<NoteKey, string> => ({
+  summary: n?.summary ?? "",
+  result: n?.result ?? "",
+  feedback: n?.feedback ?? "",
+  next: n?.next ?? "",
+});
+
 /**
- * 보고서 파일(086, 2026-11-12 사용자 "파일 올리는 칸도") — 밖에서 만든 보고서(PDF 등)를 콜라보마다 올려 모아 둔다.
- * 여러 개를 한 번에 고르거나 끌어 놓으면 차례로 올린다. 이름을 누르면 PDF · 이미지는 새 탭, 나머지는 내려받기.
- * 인쇄(PDF로 저장)에서는 빠진다 — 위 머리와 같은 print:hidden 묶음 안.
+ * 보고서 쓰기(임시) — 정식 보고서 양식이 정해지기 전까지 admix가 쓰는 네 칸(134). 적은 칸은 아래 결과 보고서 · PDF와
+ * 광고주 결과 보고서(advDocs ReportModal)에 들어간다.
  */
-/** 보고서 쓰기 — admix가 따로 쓰는 보고서 자리. 양식이 정해지면 이 안에 쓰는 칸을 넣는다. */
-function ReportWritePanel() {
+function ReportWritePanel({ c }: { c: AdminCollabDetail }) {
+  const save = useSaveCollabReportNote();
+  const { success, error } = useSonner();
+  const saved = noteForm(c.reportNote);
+  const [form, setForm] = useState(saved);
+  const dirty = NOTE_FIELDS.some((f) => form[f.key].trim() !== saved[f.key].trim());
+
+  const onSave = async () => {
+    try {
+      await save.mutateAsync({ collabId: c.id, note: form });
+      success("보고서 저장 완료");
+    } catch (err) {
+      error("저장 실패", extractApiError(err));
+    }
+  };
+
   return (
-    <AdminPanel title="보고서 쓰기" desc="양식 준비 중">
-      <div className="flex min-h-[140px] items-center justify-center rounded-[16px] border border-dashed border-gray-200 px-[20px] py-[28px] text-center">
-        <p className="text-sm text-disabled">보고서 양식을 정하면 여기에서 씁니다.</p>
+    <AdminPanel
+      title={
+        <span className="flex items-center gap-[8px]">
+          보고서 쓰기
+          <Chip size="sm" variant="soft" color="warning">
+            임시
+          </Chip>
+        </span>
+      }
+      desc={
+        c.reportNote?.updatedAt
+          ? `${dotDateTime(c.reportNote.updatedAt)} 저장${c.reportNote.updatedBy ? ` · ${c.reportNote.updatedBy}` : ""}`
+          : undefined
+      }
+      right={
+        <Button
+          size="sm"
+          variant="primary"
+          onPress={() => void onSave()}
+          isDisabled={!dirty || save.isPending}
+        >
+          저장
+        </Button>
+      }
+      contentClassName="gap-[16px]"
+    >
+      <p className="rounded-[12px] bg-gray-50 px-[14px] py-[10px] text-xs leading-[1.6] text-tone-4a5565">
+        정식 양식이 정해지기 전에 쓰는 임시 양식입니다. 적은 칸은 아래 결과 보고서와 PDF, 광고주 화면의 결과 보고서에
+        들어갑니다.
+      </p>
+      <div className="flex flex-col gap-[14px]">
+        {NOTE_FIELDS.map((f) => (
+          <div key={f.key} className="grid gap-[6px] md:grid-cols-[160px_minmax(0,1fr)] md:gap-[16px]">
+            <span className="pt-[8px] text-sm font-semibold text-black">{f.label}</span>
+            <TextArea
+              variant="secondary"
+              fullWidth
+              aria-label={f.label}
+              rows={f.rows}
+              maxLength={NOTE_MAX}
+              placeholder={f.placeholder}
+              value={form[f.key]}
+              onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+              className="resize-y text-sm leading-[20px]"
+            />
+          </div>
+        ))}
       </div>
     </AdminPanel>
   );
 }
 
+/**
+ * 보고서 파일(086, 2026-11-12 사용자 "파일 올리는 칸도") — 밖에서 만든 보고서(PDF 등)를 콜라보마다 올려 모아 둔다.
+ * 여러 개를 한 번에 고르거나 끌어 놓으면 차례로 올린다. 이름을 누르면 PDF · 이미지는 새 탭, 나머지는 내려받기.
+ * 인쇄(PDF로 저장)에서는 빠진다 — 위 머리와 같은 print:hidden 묶음 안.
+ */
 function ReportFilesPanel({ c }: { c: AdminCollabDetail }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useUploadCollabReport();

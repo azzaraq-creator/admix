@@ -1660,6 +1660,7 @@ def _detail(db: Session, c: Collab) -> dict:
         for n in c.notices
     ]
     out["reportFiles"] = [_report_file(f) for f in c.report_files]
+    out["reportNote"] = c.report_note
     out["advertiserLog"] = _advertiser_log(db, c, parts)
     out["storeChanges"] = _store_changes(db, c)
     # 이 콜라보를 연 의뢰 — 상세 "의뢰서" 탭이 그 의뢰서 · 기획안 차수를 읽는다(어드민이 바로 만든 콜라보는 없음).
@@ -2733,6 +2734,26 @@ def admin_upload_report(db: Session, collab_id: str, file: UploadFile, uploaded_
             uploaded_by=(uploaded_by or "")[:255] or None,
         )
     )
+    db.commit()
+    db.refresh(c)
+    return _detail(db, c)
+
+
+# 결과 보고서 임시 글(134) — 칸마다 이만큼까지.
+REPORT_NOTE_FIELDS = ("summary", "result", "feedback", "next")
+REPORT_NOTE_MAX = 3000
+
+
+def admin_save_report_note(db: Session, collab_id: str, data: dict, by: str | None) -> dict:
+    """결과 보고서 임시 글 저장 — 칸을 모두 비우면 글을 지운다. 콜라보 상세 모양으로 돌려준다."""
+    c = _get_collab(db, collab_id)
+    note = {k: _txt(data.get(k), REPORT_NOTE_MAX) for k in REPORT_NOTE_FIELDS}
+    if any(note.values()):
+        note["updatedAt"] = _iso(datetime.now(timezone.utc))
+        note["updatedBy"] = (by or "")[:100] or None
+        c.report_note = note
+    else:
+        c.report_note = None
     db.commit()
     db.refresh(c)
     return _detail(db, c)

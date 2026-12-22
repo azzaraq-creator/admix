@@ -117,10 +117,27 @@ def tag_options(db: Session = Depends(get_db)) -> dict:
     }
 
 
+@router.get("/grade-fees")
+def grade_fees(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """의뢰서 예상 비용의 아직 정하지 않은 매장 등급 하루 금액(원) — 금액을 볼 수 있는 광고주만."""
+    if not partners_service.is_verified_advertiser(user):
+        raise HTTPException(status_code=403, detail="금액을 볼 수 없어요.")
+    return partners_service.base_grade_fees(db)
+
+
 @router.get("/industry-presets")
 def industry_presets(db: Session = Depends(get_db)) -> list[dict]:
     """의뢰서 업종별 추천 — 광고주 · 관리자 의뢰서 작성 화면이 같이 쓴다(로그인 없이도)."""
     return collab_request_setting_service.get_industry_presets(db)
+
+
+@router.get("/store-points")
+def store_points(leads: bool = False, db: Session = Depends(get_db)) -> dict:
+    """콜라보 소개 지도 — 협업 확정 매장 좌표(로그인 없이). leads=true면 협업 제안 중인 카페 좌표도 따로."""
+    out: dict = {"items": partners_service.partnered_points(db)}
+    if leads:
+        out["leads"] = partners_service.lead_points(db)
+    return out
 
 
 # ── 회원 ───────────────────────────────────────────────────────────────

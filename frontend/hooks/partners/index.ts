@@ -8,6 +8,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useMe } from "@/hooks/auth";
 import { useSonner } from "@/hooks/useSonner";
 import { api } from "@/lib/api";
+import type { GradeFees } from "@/lib/collabFee";
 import {
   type AdvertiserBrand,
   type AdvertiserBrandPayload,
@@ -529,6 +530,20 @@ export const usePartnersStores = (params: {
     queryKey: partnersKeys.stores(params),
     queryFn: () => partnersApi.stores(params),
     enabled: canUsePartners(me?.member_category),
+  });
+};
+
+/**
+ * 의뢰서 예상 비용의 아직 정하지 않은 매장 등급 하루 금액(원) — 맨 앞 매장 유형의 금액. 광고주만 부르고,
+ * 금액을 볼 수 없는 광고주(403)는 기본 금액(collabFee.gradeDayFee)으로 센다.
+ */
+export const useGradeBaseFees = () => {
+  const { data: me } = useMe();
+  return useQuery({
+    queryKey: [...partnersKeys.all, "gradeBaseFees"] as const,
+    queryFn: () => api.get<GradeFees>("/partners/grade-fees").then((r) => r.data),
+    enabled: me?.member_category === "advertiser",
+    retry: false,
   });
 };
 

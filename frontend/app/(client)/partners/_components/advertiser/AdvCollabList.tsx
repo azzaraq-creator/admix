@@ -30,13 +30,14 @@ import {
   type AdvCollab,
   type ListTab,
 } from "@/lib/advertiserPreview";
-import { md, mdRange, type Tone } from "@/lib/partnersPreview";
+import { mdRange, type Tone } from "@/lib/partnersPreview";
+import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
 import { EmptyBox, PageHead, StatusChip } from "../workspace/workspaceUi";
 import { useBrandCollabs } from "./advBrandSelect";
 import { useAdvServerSync } from "./advStore";
-import { advCollabHref, useNewRequestStart } from "./advUi";
+import { InfoChip, advCollabHref, useNewRequestStart } from "./advUi";
 
 /*
  * /partners/collabs (광고주) — 내 콜라보. 제휴사 "참여 이력"과 같은 세로 타임라인(11-09 사용자: "참여 이력처럼 히스토리 UI로").
@@ -253,8 +254,8 @@ export function AdvCollabList({ tab }: { tab?: string }) {
               <Accordion.Panel className="-mx-[20px] data-[expanded=true]:-mb-[20px]">
                 <Accordion.Body className="px-[20px] pt-[4px] pb-[20px]">
                   <ListBox aria-label={`${monthLabel(g.month)} 콜라보`} selectionMode="none" className="overflow-visible p-0">
-                    {g.items.map(({ c, updated }) => (
-                      <Row key={c.id} c={c} updated={updated} />
+                    {g.items.map(({ c }) => (
+                      <Row key={c.id} c={c} />
                     ))}
                   </ListBox>
                 </Accordion.Body>
@@ -296,19 +297,21 @@ export function AdvCollabList({ tab }: { tab?: string }) {
 
 /**
  * 타임라인 한 줄 — 왼쪽 72px(모바일 56px) 칸 가운데 점선 위에 칩, 오른쪽에 브랜드 · 제목 · 지금 상황 · 콜라보 일정.
- * 지금 상황(11-12 사용자: "현재 상황이 잘 보이게, 예상 며칠 걸리는지도") — 작은 칸에 단계 이름(stageOf) · 오른쪽에 그 단계로
- * 바뀐 날(updatedAtOf, "11.12 갱신") + 둘째 줄.
+ * 지금 상황(11-12 사용자: "현재 상황이 잘 보이게, 예상 며칠 걸리는지도") — 작은 칸에 단계 이름(stageOf) + 둘째 줄.
+ * 단계가 바뀐 날은 보이지 않는다 — 목록 순서와 월 묶음에만 쓴다.
  * 둘째 줄은 누를 일이 있으면 그 일(주황 점 · 굵게), 없으면 그 단계가 얼마나 걸리는지(etaOf).
  * 칸은 흰 바탕 · 옅은 테두리, 단계 색은 이름 앞 점으로만 — 상세 카드 색(노랑 바탕)을 그대로 깔았다가
  * "색깔 맘에 안 들어"(11-12 사용자)로 바꿨다.
  * 끝의 날짜는 "콜라보 일정"이라고 적어 둔다(11-12 사용자: "뭐에 대한 일정인지 모르겠어").
  */
-function Row({ c, updated }: { c: AdvCollab; updated: string }) {
+function Row({ c }: { c: AdvCollab }) {
   const chip = chipOf(c);
   const todo = todoOf(c);
   const stage = stageOf(c);
   const action = !!todo?.kind;
   const sub = action ? todo!.text : (etaOf(c) ?? todo?.text);
+  // 새 UI — 할 일에 덧말(지금 상태)이 있으면 할 일 + 회색 칩으로 나눈다(대시보드 확인할 일과 같게).
+  const split = useUiMode() === "next" && action && todo?.note ? { main: todo.brief ?? todo.text, note: todo.note } : null;
   const title = c.title || "제목 없는 의뢰";
   const period = `${mdRange(c.startDate, c.endDate)}`;
   const now = (
@@ -318,8 +321,6 @@ function Row({ c, updated }: { c: AdvCollab; updated: string }) {
           <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", STAGE_DOT[stage.tone === "red" ? "red" : chip.tone])} />
           {stage.label}
         </b>
-        {/* 이 단계로 바뀐 날 — 목록이 이 순서로 놓인다(11-12 사용자 "업데이트순"). */}
-        <span className="ml-auto shrink-0 text-[11px] font-medium text-gray-500">{md(kstDate(updated))} 갱신</span>
       </span>
       {sub && (
         <span
@@ -328,7 +329,14 @@ function Row({ c, updated }: { c: AdvCollab; updated: string }) {
             action ? "font-semibold text-gray-900" : "text-gray-600",
           )}
         >
-          <span className="min-w-0 pl-[13px] sm:truncate">{sub}</span>
+          {split ? (
+            <span className="flex min-w-0 items-center gap-[6px] pl-[13px]">
+              <span className="min-w-0 sm:truncate">{split.main}</span>
+              <InfoChip className="h-[18px] rounded-[6px] px-[6px] text-[10px] font-medium">{split.note}</InfoChip>
+            </span>
+          ) : (
+            <span className="min-w-0 pl-[13px] sm:truncate">{sub}</span>
+          )}
         </span>
       )}
     </span>

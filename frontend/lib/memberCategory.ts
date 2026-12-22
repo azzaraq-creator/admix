@@ -56,3 +56,13 @@ export const PARTNERS_CATEGORIES: MemberCategory[] = ["advertiser", "partner"];
 export function canUsePartners(category: MemberCategory | null | undefined) {
   return !!category && PARTNERS_CATEGORIES.includes(category);
 }
+
+/**
+ * 슈퍼 계정 묶음(087)인지 — 유형마다 계정이 따로라 회원 유형은 바꾸지 않고 계정 전환으로 옮긴다.
+ * 묶음은 자기 자신을 포함해 둘 이상(계정 전환 메뉴와 같은 기준).
+ */
+export function isSuperAccount(
+  me: { linked_accounts?: readonly unknown[] } | null | undefined,
+) {
+  return (me?.linked_accounts?.length ?? 0) > 1;
+}

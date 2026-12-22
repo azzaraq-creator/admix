@@ -559,12 +559,13 @@ function ScheduleParts({
   );
 }
 
-/** 예상 비용 · 일정 — 차수에 적힌 값(참고용). 바뀌었으면 앞 → 뒤. 아래 안내 글은 뺐다(11-17 사용자). */
+/** 예상 비용(어드민 문서 모양만) · 일정 — 차수에 적힌 값(참고용). 바뀌었으면 앞 → 뒤. 아래 안내 글은 뺐다(11-17 사용자). */
 function DerivedRows({ before, after }: { before: PlanContent | null; after: PlanContent }) {
   const doc = useContext(DocLook);
   const cost = estimateLine(after);
   const parts = scheduleParts(after.schedule);
-  if (cost === "-" && !parts.length) return null;
+  // 광고주 화면(카드 모양)엔 예상 비용을 보이지 않는다 — 일정만.
+  if ((!doc || cost === "-") && !parts.length) return null;
   if (doc)
     return (
       <>
@@ -578,21 +579,11 @@ function DerivedRows({ before, after }: { before: PlanContent | null; after: Pla
       </>
     );
   // 카드 모양 — 위 항목과 같은 이름표 | 값 줄(11-27 사용자: 회색 상자가 위 비교 값 상자와 "겹치는데 다르게",
-  // "예상 일정을 좀 더 보기 편하게"). 비용은 크게 + 바뀌었으면 지난 차수 값 작게, 일정은 날짜 순 점 잇기(넓으면 가로 · 좁으면 세로).
-  const costB = before ? estimateLine(before) : null;
+  // "예상 일정을 좀 더 보기 편하게"). 일정은 날짜 순 점 잇기(넓으면 가로 · 좁으면 세로).
   const rows = scheduleRowsOf(after.schedule);
   const prev = before ? scheduleRowsOf(before.schedule) : rows;
   return (
     <ul className="flex flex-col divide-y divide-gray-100 border-t border-gray-200">
-      {cost !== "-" && (
-        <li className={cn(ROW_GRID, "items-baseline py-[14px]")}>
-          <span className="text-sm text-disabled">예상 비용</span>
-          <p className="flex flex-wrap items-baseline gap-x-[8px] gap-y-[2px]">
-            <span className="text-lg font-bold break-keep text-black">{cost}</span>
-            {costB && costB !== "-" && costB !== cost && <span className="text-xs text-disabled">지난 차수 {costB}</span>}
-          </p>
-        </li>
-      )}
       {rows.length > 0 && (
         <li className={cn(ROW_GRID, "py-[14px]")}>
           <span className="text-sm text-disabled">예상 일정</span>
@@ -1022,7 +1013,7 @@ function SectionsCompare({
       case "stores":
         return <SecVal main={`최소 ${c.minStores}곳 · 최대 ${c.targetStores}곳`} />;
       case "preferred":
-        return c.preferred.length ? <span className="font-medium">{valueOf(c, k)}</span> : <span className="font-normal text-gray-400">없음 · 모집 때 신청한 매장 중에서 고름</span>;
+        return c.preferred.length ? <span className="font-medium">{valueOf(c, k)}</span> : <span className="font-normal text-gray-400">없음</span>;
       case "midReport":
         return midReportsOf(c).length ? <span className="font-medium">{valueOf(c, k)}</span> : SEC_NONE;
     }
@@ -1072,9 +1063,6 @@ function SectionsCompare({
   const itemRows = fields.filter((f) => f.key.startsWith("item:")).map((f) => rowOf(f.key, ITEM_LABEL[f.key.slice(5) as BaseItem]));
   const opsRows = fields.filter((f) => f.key.startsWith("ops:")).map((f) => rowOf(f.key, OPS_LABEL[f.key.slice(4) as OpsKey]));
 
-  const cost = estimateLine(after.content);
-  const costB = before ? estimateLine(before.content) : null;
-
   // 앞 차수 이름 — 문장 안이라 "3차 · admix" 대신 "3차 기획안(admix)".
   const prevName = before
     ? before.round === 0
@@ -1099,20 +1087,6 @@ function SectionsCompare({
       name: "매장 모집",
       rows: [
         ...rowsOf(["course", "stores"]),
-        ...(cost !== "-"
-          ? [
-              {
-                key: "cost",
-                label: "예상 비용",
-                value: (
-                  <SecVal
-                    main={cost}
-                    sub={costB && costB !== "-" && costB !== cost ? `지난 차수 ${costB}` : "확정 매장 금액 합계로 결정"}
-                  />
-                ),
-              },
-            ]
-          : []),
       ],
     },
     { name: "지정 매장", rows: rowsOf(["preferred"]) },
@@ -2188,20 +2162,23 @@ export function PlanEditor({
         </div>
       ))}
       <Separator />
-      {/* 예상 비용 · 일정 — 두 칸으로 나눠 한눈에(11-27 사용자: "더 보기 좋게 UI를 깔끔하게"). 바뀐 값만 진하게. */}
-      <section aria-label="예상 비용 · 일정" className="flex flex-col gap-[10px] pt-[16px]">
+      {/* 예상 비용 · 일정 — 두 칸으로 나눠 한눈에(11-27 사용자: "더 보기 좋게 UI를 깔끔하게"). 바뀐 값만 진하게.
+          광고주 화면엔 예상 비용 칸 없이 일정만. */}
+      <section aria-label={admin ? "예상 비용 · 일정" : "예상 일정"} className="flex flex-col gap-[10px] pt-[16px]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px]">
-          <h3 className="text-sm font-bold text-black">예상 비용 · 일정</h3>
+          <h3 className="text-sm font-bold text-black">{admin ? "예상 비용 · 일정" : "예상 일정"}</h3>
           <p className="text-xs text-disabled">지금 보낼 때 기준으로 다시 계산했습니다.</p>
         </div>
-        <div className="grid gap-[10px] sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="flex flex-col gap-[6px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
-            <p className="text-xs font-semibold text-gray-500">예상 비용</p>
-            <p className="text-xl font-bold text-black">{estimateText(d.estimate.total, d.estimate.negotiable)}</p>
-            {d.estimate.total !== b.estimate.total && (
-              <p className="text-xs text-disabled">지금 {estimateText(b.estimate.total, b.estimate.negotiable)}</p>
-            )}
-          </div>
+        <div className={cn("grid gap-[10px]", admin && "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+          {admin && (
+            <div className="flex flex-col gap-[6px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
+              <p className="text-xs font-semibold text-gray-500">예상 비용</p>
+              <p className="text-xl font-bold text-black">{estimateText(d.estimate.total, d.estimate.negotiable)}</p>
+              {d.estimate.total !== b.estimate.total && (
+                <p className="text-xs text-disabled">지금 {estimateText(b.estimate.total, b.estimate.negotiable)}</p>
+              )}
+            </div>
+          )}
           <div className="flex flex-col gap-[8px] rounded-[12px] bg-gray-50 px-[16px] py-[14px]">
             <p className="text-xs font-semibold text-gray-500">예상 일정</p>
             <ScheduleRows rows={scheduleRowsOf(d.schedule)} prev={scheduleRowsOf(b.schedule)} />
