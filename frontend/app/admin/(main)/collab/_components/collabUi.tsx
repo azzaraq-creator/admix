@@ -147,13 +147,16 @@ const STATUS_COLOR: Record<
   ParticipantStatus,
   "default" | "accent" | "success" | "warning" | "danger"
 > = {
-  applied: "default",
+  applied: "accent",
   requested: "warning",
   confirmed: "success",
   declined: "default",
   cancelled: "danger",
   passed: "default",
 };
+
+/** 빠진 매장(미참여) — 회색 칩에 글자를 흐리게 해 신청과 나눈다. */
+const STATUS_FADED: ReadonlySet<ParticipantStatus> = new Set(["declined", "passed"]);
 
 /** 새로 볼 것이 있다는 빨간 N — 이름 · 상태 옆에. label 은 화면 읽기 도구 · 마우스 올림 글. */
 export function NewMark({ label }: { label: string }) {
@@ -171,7 +174,12 @@ export function NewMark({ label }: { label: string }) {
 
 export function ParticipantChip({ status }: { status: ParticipantStatus }) {
   return (
-    <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>
+    <Chip
+      size="sm"
+      variant="soft"
+      color={STATUS_COLOR[status]}
+      className={STATUS_FADED.has(status) ? "text-disabled" : undefined}
+    >
       {PARTICIPANT_STATUS_LABEL[status]}
     </Chip>
   );

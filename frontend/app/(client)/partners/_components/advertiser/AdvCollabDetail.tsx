@@ -67,7 +67,6 @@ import {
   canPick,
   costOf,
   delayBlockers,
-  feeOf,
   installDateFor,
   installOrder,
   lineup,
@@ -90,6 +89,7 @@ import {
   stageOf,
   stagePaymentOf,
   statsOf,
+  storeAmountOf,
   storeFeeOf,
   storeOf,
   todoOf,
@@ -105,6 +105,7 @@ import {
   type StoreRef,
 } from "@/lib/advertiserPreview";
 import { extractApiError } from "@/lib/apiError";
+import { closedLine } from "@/lib/closedDays";
 import { mediaSrc } from "@/lib/media";
 import { brandContractLabel, PAYMENT_NOTICE_DAYS, type AdvertiserContract } from "@/lib/collabContract";
 import { filesOf, latestContent, latestRound, roundNo, type PlanStore } from "@/lib/collabPlan";
@@ -149,6 +150,7 @@ import {
   BAR_BUTTON,
   BAR_GHOST,
   ConfirmModal,
+  DayStrip,
   GradeMark,
   InfoRows,
   StoreThumb,
@@ -533,7 +535,15 @@ function Overview({ c, title }: { c: AdvCollab; title: string }) {
         >
           <GradeMark grade={p.grade} showEmpty />
           <b className="font-semibold">{p.name}</b>
-          <span className="text-[12px] opacity-70">{p.fee ? wonText(p.fee) : "금액 협의"}</span>
+          {(() => {
+            const a = storeAmountOf(c, p);
+            return (
+              <span className="text-[12px] opacity-70">
+                {a.amount ? wonText(a.amount) : "금액 협의"}
+                {a.days ? `(${a.days - a.closedDays.length}일 진행${a.closedDays.length ? `, 휴무 ${a.closedDays.length}일` : ""})` : ""}
+              </span>
+            );
+          })()}
           {applied.has(p.id) && <span className="text-[11px] font-bold">신청함</span>}
         </li>
       ))}
@@ -1076,10 +1086,27 @@ function LockedButton({
   );
 }
 
-/** 신청 · 확정 매장 표 칸 — 매장 | 상태 | 등급 | 금액 | 가능 범위 | 규모 | 버튼. 좁으면(lg 아래) 매장 칸 안에 차례로 쌓는다. */
-const STORE_GRID = "lg:grid lg:grid-cols-[minmax(0,0.9fr)_72px_36px_80px_minmax(0,1.3fr)_52px_84px]";
+/** 신청 · 확정 매장 표 칸 — 매장 | 상태 | 등급 | 진행일 | 금액 | 가능 범위 | 규모 | 버튼. 좁으면(lg 아래) 매장 칸 안에 차례로 쌓는다. */
+const STORE_GRID = "lg:grid lg:grid-cols-[minmax(0,0.9fr)_72px_36px_76px_80px_minmax(0,1.3fr)_52px_84px]";
 /** 새 UI 확정 매장 표 — 누를 버튼이 없어 버튼 칸을 뺀다. */
-const STORE_GRID_NO_ACTION = "lg:grid lg:grid-cols-[minmax(0,0.9fr)_72px_36px_80px_minmax(0,1.3fr)_52px]";
+const STORE_GRID_NO_ACTION = "lg:grid lg:grid-cols-[minmax(0,0.9fr)_72px_36px_76px_80px_minmax(0,1.3fr)_52px]";
+
+/**
+ * 진행일 칸 — 휴무일을 뺀 진행 일수 / 기간 일수, 아래에 날마다 한 칸(휴무일은 옅게).
+ * 기간을 모르면 "-".
+ */
+function RunDaysCell({ c, amt, dim = false }: { c: AdvCollab; amt: ReturnType<typeof storeAmountOf>; dim?: boolean }) {
+  if (!amt.days) return <span className="text-[13px] text-gray-300 max-lg:hidden">-</span>;
+  const open = amt.days - amt.closedDays.length;
+  return (
+    <span className={cn("flex flex-col gap-[5px] max-lg:hidden", dim && "opacity-50")}>
+      <span className="text-[13px] text-gray-500">
+        <b className="font-semibold text-gray-900">{open}일</b> / {amt.days}일
+      </span>
+      <DayStrip start={c.startDate} end={c.endDate} closed={amt.closedDays} className="w-full max-w-[64px]" />
+    </span>
+  );
+}
 
 /** 새 UI 버튼 칸 — 표 오른쪽 끝 세로 띠(옅은 회색)로 정보 칸과 나눈다. 줄 위아래 여백까지 덮어 띠가 끊기지 않게. */
 const ACTION_STRIP =
@@ -1153,6 +1180,10 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
       </StatusChip>
     );
     const name = store?.name ?? "매장";
+    // 금액 — 하루 금액 × 영업일(기간 중 휴무일 뺌).
+    const amt = storeAmountOf(c, store);
+    // 쉬는 요일은 매장 칸, 진행 일수는 진행일 칸.
+    const closedNote = closedLine(store?.closed);
     // 새 UI 확정 요청 버튼은 회색 띠 위 흰 버튼 + 보라 글자(줄마다 있어 꽉 찬 보라는 무겁다).
     const askClass = nextUi
       ? "h-[30px] rounded-[12px] bg-surface px-[12px] text-[12px] font-semibold text-primary-700 shadow-[0_1px_2px_rgba(17,17,26,0.06)] ring-1 ring-gray-200 ring-inset data-[hovered=true]:bg-primary-50 dark:text-primary-200"
@@ -1201,11 +1232,13 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
             </span>
             {/* 이름 아래는 주소만 — 설치일은 일정 탭, 확정서 번호는 문서 탭에. 주소가 없는 예시 매장은 지역. */}
             <span className="truncate text-[12px] text-gray-500">{store?.address || store?.area}</span>
+            {closedNote && <span className="truncate text-[12px] text-gray-500">{closedNote}</span>}
             {/* 좁은 화면 — 상태 · 등급 · 금액, 아래 줄에 가능 범위 · 규모. */}
             <span className="mt-[2px] flex flex-wrap items-center gap-[6px] text-[12px] text-gray-600 lg:hidden">
               {chip}
               <GradeMark grade={store?.grade ?? null} showEmpty />
-              <b className="text-gray-900">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
+              <b className="text-gray-900">{amt.amount ? wonText(amt.amount) : "금액 협의"}</b>
+              {amt.days > 0 && <span className="text-gray-500">{amt.days - amt.closedDays.length}일 진행</span>}
               {seatsText(store?.seats) && <span className="text-gray-500">· {seatsText(store?.seats)}</span>}
             </span>
             <CollabScopeLines scope={store?.scope} empty={null} className="lg:hidden" />
@@ -1215,9 +1248,13 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
         <span className={cn("max-lg:hidden", nextUi && T_CENTER)}>
           <GradeMark grade={store?.grade ?? null} showEmpty />
         </span>
-        <b className="text-right text-[13px] text-gray-900 max-lg:hidden">
-          {store?.fee ? wonText(store.fee) : "금액 협의"}
-        </b>
+        <RunDaysCell c={c} amt={amt} />
+        <span className="flex flex-col items-end text-right max-lg:hidden">
+          <b className="text-[13px] text-gray-900">{amt.amount ? wonText(amt.amount) : "금액 협의"}</b>
+          {amt.amount && amt.closedDays.length > 0 && (
+            <span className="text-[11px] text-gray-500">휴무 {amt.closedDays.length}일 제외</span>
+          )}
+        </span>
         <CollabScopeLines scope={store?.scope} className="pl-[12px] text-[13px] max-lg:hidden" />
         <span className={cn("text-[13px] text-gray-700 max-lg:hidden", nextUi && "text-center")}>
           {seatsText(store?.seats) ?? <span className="text-gray-300">-</span>}
@@ -1236,7 +1273,8 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
       <span>매장</span>
       <span className={cn(nextUi && "text-center")}>상태</span>
       <span className={cn(nextUi && "text-center")}>등급</span>
-      <span className="text-right">금액(1건)</span>
+      <span>진행일</span>
+      <span className="text-right">금액</span>
       <span className="pl-[12px]">가능 범위</span>
       <span className={cn(nextUi && "text-center")}>규모</span>
       {/* 새 UI 버튼 칸은 회색 띠 + 머리 "확정"(빈 머리는 어색하다). */}
@@ -1287,6 +1325,8 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
         {pending.map((r, i) => rowItem(r, i, appliedNoAction))}
         {declined.map((e, i) => {
           const store = storeOf(c, e.storeId);
+          const amt = storeAmountOf(c, store);
+          const closedNote = closedLine(store?.closed);
           const chip = <StatusChip tone="red">매장 거절</StatusChip>;
           const reason = e.closedReason ? `거절 사유 · ${e.closedReason}` : "거절 사유 없음";
           return (
@@ -1315,6 +1355,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
                     {store?.address || store?.area}
                     {e.closedAt ? ` · ${kstStamp(e.closedAt)} 거절` : ""}
                   </span>
+                  {closedNote && <span className="truncate text-[12px] text-gray-500">{closedNote}</span>}
                   {/* 휴대폰은 칩 · 사유가 이 칸에 차례로(칩 바로 아래 사유). 사유는 줄이 꺾여도 다 보이게(truncate 없이). */}
                   <span className="flex items-center gap-[6px] lg:hidden">{chip}</span>
                   <span className="text-[12px] break-keep text-gray-600 lg:hidden">{reason}</span>
@@ -1329,7 +1370,10 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
               <span className={cn("opacity-50 max-lg:hidden", nextUi && T_CENTER)}>
                 <GradeMark grade={store?.grade ?? null} showEmpty />
               </span>
-              <b className="text-right text-[13px] text-gray-400 max-lg:hidden">{store?.fee ? wonText(store.fee) : "금액 협의"}</b>
+              <RunDaysCell c={c} amt={amt} dim />
+              <b className="text-right text-[13px] text-gray-400 max-lg:hidden">
+                {amt.amount ? wonText(amt.amount) : "금액 협의"}
+              </b>
               <CollabScopeLines scope={store?.scope} className="pl-[12px] text-[13px] opacity-50 max-lg:hidden" />
               <span className={cn("text-[13px] text-gray-400 max-lg:hidden", nextUi && "text-center")}>{seatsText(store?.seats) ?? "-"}</span>
               {!appliedNoAction && <span className={cn("max-lg:hidden", nextUi && ACTION_STRIP)} />}
@@ -1338,7 +1382,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
         })}
       </ul>
       {/* 합계는 칸 맨 아래(12-01 사용자 "합계는 맨 밑에 배치해 줘! 위에 신청 매장도 동일하게"). */}
-      {pending.length > 0 && <FeeSum rows={pending} />}
+      {pending.length > 0 && <FeeSum c={c} rows={pending} />}
       {!pending.length && !declined.length && p !== "upcoming" && (
         // 매장을 모두 확정했을 때는 아래 확정 매장이 본문이라 낮게.
         <EmptyBox compact={!nextUi && !cancelled && confirmedRows.length > 0}>
@@ -1352,7 +1396,7 @@ function Stores({ c, locked, onExclude }: { c: AdvCollab; locked: boolean; onExc
     <>
       {tableHead(noActionGrid)}
       <ul className="flex flex-col">{confirmedRows.map((r, i) => rowItem(r, i, noActionGrid))}</ul>
-      <FeeSum rows={confirmedRows} />
+      <FeeSum c={c} rows={confirmedRows} />
     </>
   ) : (
     // 11-26 사용자: "아직 확정한 매장이 없어요.만 남겨주고, UI는 신청 매장과 동일하게".
@@ -1448,23 +1492,30 @@ function CountTitle({ label, n }: { label: string; n: number }) {
  * 칸 맨 아래 금액 합계 줄(12-01 사용자 "신청, 확정 각각 금액 총합도" → "합계는 맨 밑에"). 점선 위는 영수증 합계 줄과 같은 모양.
  * 금액 협의 매장은 넣지 않는다(costOf · 영수증과 같다). 모두 금액 협의면 "금액 협의".
  */
-function FeeSum({ rows }: { rows: { store?: StoreRef }[] }) {
+function FeeSum({ c, rows }: { c: AdvCollab; rows: { store?: StoreRef }[] }) {
   const nextUi = useUiMode() === "next";
-  const sum = rows.reduce((a, r) => a + feeOf(r.store), 0);
+  // 매장마다 기간 금액(휴무일 뺌) — 금액 협의 매장은 0.
+  const amounts = rows.map((r) => storeAmountOf(c, r.store));
+  const sum = amounts.reduce((a, x) => a + (x.amount ?? 0), 0);
+  const closedDays = amounts.reduce((a, x) => a + (x.amount ? x.closedDays.length : 0), 0);
   if (!nextUi)
     return (
       <p className="flex items-baseline justify-between gap-[8px] border-t border-dashed border-gray-300 px-[4px] pt-[12px] text-[13px] text-gray-600">
-        합계
+        <span>
+          합계
+          {sum > 0 && closedDays > 0 && <span className="ml-[8px] text-[12px] text-gray-500">휴무 {closedDays}일 제외</span>}
+        </span>
         <b className="text-[16px] font-bold text-gray-900">{sum ? wonText(sum) : "금액 협의"}</b>
       </p>
     );
-  // 새 UI — 이름표 · 곳 수 · 금액 모두 한 단계 크고 진하게(색 띠 없이). 금액 협의 매장은 합계에서 빠진다는 걸 옆에 작게.
-  const open = rows.filter((r) => !feeOf(r.store)).length;
+  // 새 UI — 이름표 · 곳 수 · 금액 모두 한 단계 크고 진하게(색 띠 없이). 금액 협의 매장 · 휴무일은 합계에서 빠진다는 걸 옆에 작게.
+  const open = amounts.filter((x) => !x.amount).length;
   return (
     <p className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[2px] border-t border-dashed border-gray-300 px-[4px] pt-[14px]">
       <span className="flex items-baseline gap-[8px]">
         <b className="text-[15px] font-bold text-gray-900">합계</b>
         <span className="text-[13px] font-medium text-gray-600">{rows.length}곳</span>
+        {sum > 0 && closedDays > 0 && <span className="text-[12px] text-gray-500">휴무 {closedDays}일 제외</span>}
         {sum > 0 && open > 0 && <span className="text-[12px] text-gray-500">금액 협의 {open}곳 제외</span>}
       </span>
       <b className="text-[20px] leading-[1.3] font-extrabold text-gray-900">{sum ? wonText(sum) : "금액 협의"}</b>
@@ -1503,16 +1554,55 @@ const RECEIPT_EDGE: CSSProperties = {
   WebkitMask: "conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%",
 };
 
+/** 영수증 매장 아래 진행 줄 — 날 칸 · "n일 진행, 휴무 n일", 휴무일로 뺀 금액이 있으면 오른쪽에. */
+function RunLine({
+  period,
+  closed,
+  text,
+  cut,
+}: {
+  /** 없으면 날 칸 없이 글만. */
+  period?: { start: string; end: string };
+  closed: readonly string[];
+  text: string;
+  cut: number;
+}) {
+  return (
+    <span className="flex items-center justify-between gap-[12px] pl-[12px] text-[12px] text-gray-500">
+      <span className="flex min-w-0 items-center gap-[8px]">
+        {period && <DayStrip start={period.start} end={period.end} closed={closed} className="w-[48px]" />}
+        <span className="min-w-0 truncate">{text}</span>
+      </span>
+      {cut > 0 && <span className="shrink-0">−{wonText(cut)}</span>}
+    </span>
+  );
+}
+
 function SelectedReceipt({
   title = "고른 매장",
   items,
+  period,
   target,
   total,
   extras = [],
 }: {
   /** 확정 매장 탭도 같은 영수증(11-30 사용자 "비용은 신청 매장처럼 아래에 영수증처럼 보여줘"). */
   title?: string;
-  items: { id: string; name: string; grade: StoreRef["grade"]; fee: number | null }[];
+  /**
+   * fee = 낼 금액, full = 휴무일 빼기 전 금액, days = 기간 일수, closedDates = 기간 중 쉬는 날.
+   * 기간을 알면 매장 아래 진행 줄(날마다 한 칸 · n일 진행), 휴무일이 있으면 그 줄 오른쪽에 뺀 금액.
+   */
+  items: {
+    id: string;
+    name: string;
+    grade: StoreRef["grade"];
+    fee: number | null;
+    full?: number | null;
+    days?: number;
+    closedDates?: string[];
+  }[];
+  /** 콜라보 기간 — 진행 줄의 날 칸. */
+  period?: { start: string; end: string };
   target: number;
   total: number;
   /** admix 제작비 줄 — 제작 항목마다 금액(12-01 사용자 "제작 항목마다 금액"). 금액이 null 이면 아직 정하지 않은 것. */
@@ -1527,17 +1617,34 @@ function SelectedReceipt({
       </p>
       {items.length ? (
         <ul className="flex flex-col gap-[6px]">
-          {items.map((x) => (
-            // 이름과 금액 사이 점선은 뺐다(11-30 사용자 "가운데 줄을 없애줘") — 양 끝 정렬만.
-            <li key={x.id} className="flex items-center justify-between gap-[12px] text-gray-700">
-              {/* 이름 오른쪽에 등급 — 이름이 길면 이름만 줄임표. */}
-              <span className="flex min-w-0 items-center gap-[6px]">
-                <span className="min-w-0 truncate">{x.name}</span>
-                <GradeMark grade={x.grade} showEmpty />
-              </span>
-              <span className={cn("shrink-0", x.fee ? "text-gray-900" : "text-gray-500")}>{x.fee ? wonText(x.fee) : "금액 협의"}</span>
-            </li>
-          ))}
+          {items.map((x) => {
+            // 휴무일이 있으면 매장 줄은 빼기 전 금액, 바로 아래 진행 줄에서 뺀다.
+            const closedN = x.closedDates?.length ?? 0;
+            const cut = x.fee && x.full && closedN ? x.full - x.fee : 0;
+            return (
+              // 이름과 금액 사이 점선은 뺐다(11-30 사용자 "가운데 줄을 없애줘") — 양 끝 정렬만.
+              <li key={x.id} className="flex flex-col gap-[2px] text-gray-700">
+                <span className="flex items-center justify-between gap-[12px]">
+                  {/* 이름 오른쪽에 등급 — 이름이 길면 이름만 줄임표. */}
+                  <span className="flex min-w-0 items-center gap-[6px]">
+                    <span className="min-w-0 truncate">{x.name}</span>
+                    <GradeMark grade={x.grade} showEmpty />
+                  </span>
+                  <span className={cn("shrink-0", x.fee ? "text-gray-900" : "text-gray-500")}>
+                    {x.fee ? wonText(cut ? (x.full ?? x.fee) : x.fee) : "금액 협의"}
+                  </span>
+                </span>
+                {period && x.days ? (
+                  <RunLine
+                    period={period}
+                    closed={x.closedDates ?? []}
+                    text={`${x.days - closedN}일 진행${closedN ? `, 휴무 ${closedN}일` : ""}`}
+                    cut={cut}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         // 고른 매장이 없으면 "-" 한 글자(11-30 사용자 — 예전 "아직 고른 매장이 없어요.").
@@ -1651,8 +1758,25 @@ function ProceedCard({
   const needsMake = !!c.requestId && (b?.production?.needed ?? admixMakeItems(c).length > 0);
   const makeOpen = needsMake && !costs.length && !issued;
   const storesText = !issued && !stores && confirmedCount ? "금액 협의" : wonText(stores);
+  // 휴무일로 뺀 금액 — 발행 전(확정 매장 기준)만. 발행 뒤엔 admix가 적은 금액이라 따로 풀지 않는다.
+  const closedCut = issued ? { days: 0, cut: 0 } : cost.confirmedClosed;
+  // 확정 매장 진행 일수(휴무일 뺌) — 한 곳이면 그 매장, 여럿이면 같으면 "매장마다 n일", 다르면 "매장별 a~b일".
+  const runs = c.entries
+    .filter((e) => e.status === "confirmed")
+    .map((e) => storeAmountOf(c, storeOf(c, e.storeId)))
+    .filter((a) => a.days > 0);
+  const opens = runs.map((a) => a.days - a.closedDays.length);
+  const lo = Math.min(...opens);
+  const hi = Math.max(...opens);
+  // 휴무 날 수는 발행 뒤에도 보인다(금액만 admix가 적은 값).
+  const closedN = runs.reduce((n, a) => n + a.closedDays.length, 0);
+  const runText = !runs.length
+    ? null
+    : `${runs.length === 1 ? `${lo}일 진행` : lo === hi ? `매장마다 ${lo}일 진행` : `매장별 ${lo}~${hi}일 진행`}${
+        closedN ? `, 휴무 ${closedN}일` : ""
+      }`;
   const cells: [string, string, string?][] = [
-    ["매장", storesText, `확정 ${confirmedCount}곳`],
+    ["매장", storesText, closedCut.cut > 0 ? `확정 ${confirmedCount}곳, 휴무 ${closedCut.days}일 제외` : `확정 ${confirmedCount}곳`],
     [
       "admix 제작",
       costs.length ? wonText(costs.reduce((a, x) => a + x.amount, 0)) : makeOpen ? "금액 미정" : "없음",
@@ -1676,8 +1800,21 @@ function ProceedCard({
       <ul className="flex flex-col gap-[6px] text-gray-700">
         <li className="flex items-baseline justify-between gap-[12px]">
           <span>매장 {confirmedCount}곳</span>
-          <span className={stores ? "text-gray-900" : "text-gray-500"}>{storesText}</span>
+          <span className={stores ? "text-gray-900" : "text-gray-500"}>
+            {closedCut.cut > 0 ? wonText(stores + closedCut.cut) : storesText}
+          </span>
         </li>
+        {runText && (
+          <li>
+            <RunLine
+              // 한 곳이면 그 매장의 날 칸, 여럿이면 글만(매장마다 쉬는 날이 다르다).
+              period={runs.length === 1 ? { start: c.startDate, end: c.endDate } : undefined}
+              closed={runs[0]?.closedDays ?? []}
+              text={runText}
+              cut={closedCut.cut}
+            />
+          </li>
+        )}
         <li className="flex items-baseline justify-between gap-[12px]">
           <span>admix 제작{costs.length ? ` ${costs.length}건` : ""}</span>
           <span className={costs.length ? "text-gray-900" : "text-gray-500"}>{cells[1][1]}</span>
@@ -1882,8 +2019,18 @@ function Cost({ c, onInvoice }: { c: AdvCollab; onInvoice: () => void }) {
             title={showConfirmed ? "확정 매장" : "고른 매장"}
             items={(showConfirmed ? confirmed : picked).map((e) => {
               const st = storeOf(c, e.storeId);
-              return { id: e.storeId, name: st?.name ?? "매장", grade: st?.grade ?? null, fee: storeFeeOf(c, e.storeId) };
+              const a = storeAmountOf(c, st);
+              return {
+                id: e.storeId,
+                name: st?.name ?? "매장",
+                grade: st?.grade ?? null,
+                fee: storeFeeOf(c, e.storeId),
+                full: a.amount ? a.full : null,
+                days: a.days,
+                closedDates: a.closedDays,
+              };
             })}
+            period={{ start: c.startDate, end: c.endDate }}
             target={c.targetStores}
             // 발행된 계산서는 admix가 알린 금액, 그 전엔 확정 매장 금액 합계(금액 협의 매장은 뺀다).
             total={b && !b.pendingNotice ? b.amount : showConfirmed ? cost.confirmed : cost.selected}
@@ -2529,7 +2676,10 @@ function Changes({ c, onStay }: { c: AdvCollab; onStay: () => void }) {
                             {rep.name}
                           </Link>
                           <span className="truncate text-[12px] text-gray-500">
-                            {rep.area} · {rep.fee ? wonText(rep.fee) : "금액 협의"}
+                            {rep.area} · {(() => {
+                              const a = storeAmountOf(c, rep).amount;
+                              return a ? wonText(a) : "금액 협의";
+                            })()}
                           </span>
                         </div>
                       </div>

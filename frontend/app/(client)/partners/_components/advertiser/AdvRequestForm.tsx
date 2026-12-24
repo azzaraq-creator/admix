@@ -33,6 +33,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { MakeCheckInput } from "@/components/collabPlan/PlanSheet";
+import { closedDaysIn, closedLine, closedShortText, openPeriodFee } from "@/lib/closedDays";
 import { feeOffFor, periodFee, storeDayFee, type GradeFees } from "@/lib/collabFee";
 import { BrandAvatar } from "@/components/common/BrandAvatar";
 import { CALL_FAB_AVOID } from "@/components/common/CallFab";
@@ -101,6 +102,7 @@ import { RequestConfirmModal, TightNote, WARN_BOX } from "./RequestConfirmModal"
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import {
   ADV_BRANDS_NEW_HREF,
+  DayStrip,
   GradeMark,
   StepNum,
   StoreThumb,
@@ -749,20 +751,30 @@ const CART_CARD =
 function PreferredCart({
   stores,
   days,
+  period,
   onRemove,
   inline = false,
 }: {
   stores: StoreRef[];
   days: number;
+  /** 진행 기간 — 매장마다 기간 중 휴무일을 세어 금액에서 뺀다. */
+  period?: { start: string; end: string };
   onRemove: (store: StoreRef) => void;
   /** 좁은 화면 — 단계 칸 안에 넣는다(카드 대신 회색 판). */
   inline?: boolean;
 }) {
-  // 매장마다 등급 하루 금액 × 진행 일수(기간 할인), 등급 없는 매장은 금액 협의.
+  // 매장마다 등급 하루 금액 × 영업일(진행 일수 − 기간 중 휴무일, 기간 할인), 등급 없는 매장은 금액 협의.
   const off = days ? feeOffFor(days) : 0;
-  const feeOf = (p: StoreRef) => (p.grade ? periodFee(storeDayFee(p), days) : null);
+  const closedDatesOf = (p: StoreRef) => (period ? closedDaysIn(p.closed, period.start, period.end) : []);
+  const closedOf = (p: StoreRef) => closedDatesOf(p).length;
+  const feeOf = (p: StoreRef) => (p.grade ? openPeriodFee(storeDayFee(p), days, closedOf(p)) : null);
   const negotiable = stores.filter((p) => !p.grade).length;
-  const sum = periodFee(stores.reduce((a, p) => a + storeDayFee(p), 0), days);
+  const closedTotal = stores.reduce((a, p) => a + (p.grade ? closedOf(p) : 0), 0);
+  const cut = stores.reduce(
+    (a, p) => a + (p.grade ? periodFee(storeDayFee(p), days) - openPeriodFee(storeDayFee(p), days, closedOf(p)) : 0),
+    0,
+  );
+  const sum = periodFee(stores.reduce((a, p) => a + storeDayFee(p), 0), days) - cut;
   const title = (
     <h2 className="flex items-center gap-[8px] text-[15px] font-bold text-gray-900">
       <MaskIcon src="/icons/store.svg" className="size-[16px] text-gray-500" />
@@ -773,8 +785,15 @@ function PreferredCart({
   const sumText = (
     <span className="flex flex-col text-[12px] text-gray-600">
       {days ? `${days}일 기준` : "하루 기준"} · {stores.length}곳
-      {off > 0 && <b className="font-bold text-primary-600 dark:text-primary-300">{off}% 할인 적용</b>}
+      {closedTotal > 0 && <span>휴무 {closedTotal}일 제외</span>}
       {!days && <span className="text-[11px] font-medium text-gray-700">일정 선택 후 기간 금액</span>}
+    </span>
+  );
+  // 합계 — 할인 적용은 금액 바로 위(무엇이 금액을 줄였는지 금액과 같이 읽히게).
+  const total = (
+    <span className="flex shrink-0 flex-col items-end gap-[6px]">
+      {off > 0 && <b className="text-[12px] font-bold text-primary-600 dark:text-primary-300">{off}% 할인 적용</b>}
+      <strong className="text-[20px] leading-none font-extrabold text-gray-900">{estimateText(sum, negotiable)}</strong>
     </span>
   );
   const rows = (
@@ -783,27 +802,48 @@ function PreferredCart({
         <li
           key={p.id}
           className={cn(
-            "flex items-center gap-[10px]",
+            "flex flex-col gap-[8px]",
             inline ? "rounded-[14px] bg-surface py-[8px] pr-[4px] pl-[8px]" : "py-[10px] pr-[2px]",
           )}
         >
-          <StoreThumb store={p} className="size-[40px]" />
-          <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
-            <span className="flex min-w-0 items-center gap-[5px]">
-              <GradeMark grade={p.grade} showEmpty />
-              <b className="truncate text-[13px] font-semibold text-gray-900">{p.name}</b>
-            </span>
-            <span className="truncate text-[11px] text-gray-500">{p.area}</span>
-          </span>
-          {(() => {
-            const fee = feeOf(p);
-            return (
-              <span className={cn("shrink-0 text-[13px] font-bold", fee == null ? "text-gray-500" : "text-gray-900")}>
-                {fee == null ? "금액 협의" : wonText(fee)}
+          <div className="flex items-center gap-[10px]">
+            <StoreThumb store={p} className="size-[40px]" />
+            <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
+              <span className="flex min-w-0 items-center gap-[5px]">
+                <GradeMark grade={p.grade} showEmpty />
+                <b className="truncate text-[13px] font-semibold text-gray-900">{p.name}</b>
               </span>
-            );
-          })()}
-          <CloseButton aria-label={`${p.name} 빼기`} onPress={() => onRemove(p)} />
+              <span className="truncate text-[11px] text-gray-500">{p.area}</span>
+              {/* 기간을 아직 안 골랐으면 쉬는 요일만(고르면 아래 진행 줄). */}
+              {!(period && days) && closedLine(p.closed) && (
+                <span className="truncate text-[11px] text-gray-500">{closedLine(p.closed)}</span>
+              )}
+            </span>
+            {(() => {
+              const fee = feeOf(p);
+              const n = closedOf(p);
+              return (
+                <span className="flex shrink-0 flex-col items-end">
+                  <span className={cn("text-[13px] font-bold", fee == null ? "text-gray-500" : "text-gray-900")}>
+                    {fee == null ? "금액 협의" : wonText(fee)}
+                  </span>
+                  {fee != null && n > 0 && <span className="text-[11px] text-gray-500">휴무 {n}일 제외</span>}
+                </span>
+              );
+            })()}
+            <CloseButton aria-label={`${p.name} 빼기`} onPress={() => onRemove(p)} />
+          </div>
+          {/* 진행 줄 — 사진 칸만큼 들여 날마다 한 칸(휴무일은 빗금) · 휴무일을 뺀 진행 일수(쉬는 요일). */}
+          {period && days ? (
+            <div className="flex min-w-0 items-center gap-[8px] pr-[4px] pl-[50px] text-[11px] text-gray-500">
+              <DayStrip start={period.start} end={period.end} closed={closedDatesOf(p)} className="w-[84px]" />
+              {/* 쉬는 요일은 진행 일수에 붙여 괄호로 — 따로 띄우면 다른 정보처럼 읽힌다. */}
+              <span className="min-w-0 truncate">
+                <b className="font-semibold text-gray-800">{days - closedOf(p)}일 진행</b>
+                {closedShortText(p.closed) && `(휴무 ${closedShortText(p.closed)})`}
+              </span>
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -821,7 +861,7 @@ function PreferredCart({
         {rows}
         <div className="flex items-end justify-between gap-[8px] border-t border-gray-200 pt-[10px]">
           {sumText}
-          <strong className="text-[20px] leading-none font-extrabold text-gray-900">{estimateText(sum, negotiable)}</strong>
+          {total}
         </div>
       </div>
     );
@@ -834,7 +874,7 @@ function PreferredCart({
       {stores.length > 0 && (
         <div className="flex items-end justify-between gap-[8px] bg-gray-50 px-[20px] py-[14px] dark:bg-gray-100">
           {sumText}
-          <strong className="text-[20px] leading-none font-extrabold text-gray-900">{estimateText(sum, negotiable)}</strong>
+          {total}
         </div>
       )}
     </PanelCard>
@@ -1400,7 +1440,9 @@ export function RequestForm({
   // 예상 비용 — 지정 매장 등급 + 나머지 등급 예시(매장 모집 단계에서 보인 값), 확인 창 · 보내는 값도 같은 계산.
   // 고른 매장 등급 · 금액은 지금 매장 값으로(관리자가 매장 유형 금액을 바꾸면 바로 따라감).
   const preferred = withLiveFees(d.preferred, sources.stores);
-  const est = gradeEstimateOf(preferred, target, gradeSim, len, sources.gradeFees);
+  // 진행 기간 — 지정 매장 휴무일을 세어 금액에서 뺀다.
+  const period = len ? { start: d.startDate, end: d.endDate } : undefined;
+  const est = gradeEstimateOf(preferred, target, gradeSim, len, sources.gradeFees, period);
   const estimateFor = (x: AdvCollab) =>
     gradeEstimateOf(
       withLiveFees(x.preferred, sources.stores),
@@ -1408,6 +1450,7 @@ export function RequestForm({
       gradeSim,
       x.startDate && x.endDate ? periodDays(x.startDate, x.endDate) : 0,
       sources.gradeFees,
+      x.startDate && x.endDate ? { start: x.startDate, end: x.endDate } : undefined,
     );
   // 지정 희망 매장에서 빼기 — 장바구니 X · 매장 목록 체크 해제가 같이 쓴다.
   const removePreferred = (store: StoreRef) => {
@@ -2654,9 +2697,23 @@ export function RequestForm({
               title="콜라보 기본안"
               hint={admin ? "1개 이상 선택" : undefined}
               description={
-                // 고르기 전에 꼭 알아야 할 두 가지 — 다른 칸 설명보다 한 단계 크고 진하게.
-                <span className="text-[13px] font-medium text-gray-700">
-                  {admin ? "매장마다 할 수 있는 기본안이 다름" : `매장마다 할 수 있는 기본안이 다름 · admix 제작은 영업일 약 ${MAKE_DAYS}일`}
+                // 고르기 전에 꼭 알아야 할 것 — 테두리 한 줄 안에 칸을 세로선으로 나눠, 칸마다 작은 이름 위 · 값 아래.
+                <span className="mt-[10px] inline-flex max-w-full overflow-hidden rounded-[14px] border border-gray-200">
+                  {[
+                    ["할 수 있는 기본안", "매장마다 다름"],
+                    ...(admin ? [] : [["admix 제작 기간", `영업일 약 ${MAKE_DAYS}일`]]),
+                  ].map(([k, v], i) => (
+                    <span
+                      key={k}
+                      className={cn(
+                        "flex min-w-0 flex-col gap-[1px] px-[14px] py-[8px]",
+                        i > 0 && "border-l border-gray-200",
+                      )}
+                    >
+                      <span className="text-[11px] font-medium whitespace-nowrap text-gray-500">{k}</span>
+                      <b className="text-[13px] font-semibold whitespace-nowrap text-gray-900">{v}</b>
+                    </span>
+                  ))}
                 </span>
               }
               action={
@@ -2950,6 +3007,7 @@ export function RequestForm({
                   sim={gradeSim}
                   onChange={setGradeSim}
                   makeExtra={admixMakeItems(d).length > 0}
+                  period={period}
                 />
                 {/* 매장 설치(목표 매장 수로 설치 기간, 5곳당 1일)는 PC는 오른쪽 칸에, 좁은 화면은 오른쪽 칸이 없어 여기에. */}
                 <div className="sm:col-span-2 lg:hidden">{installCard}</div>
@@ -2977,7 +3035,7 @@ export function RequestForm({
               {/* 고른 매장 장바구니 — PC는 오른쪽 준비 기간 아래, 좁은 화면(오른쪽 칸 없음)은 여기 목록 위. */}
               {d.preferred.length > 0 && (
                 <div className="lg:hidden">
-                  <PreferredCart inline stores={preferred} days={len} onRemove={removePreferred} />
+                  <PreferredCart inline stores={preferred} days={len} period={period} onRemove={removePreferred} />
                 </div>
               )}
               {/* 매장 목록 — 검색 · 매장 유형 · 지역 · 등급, 매장 찾기에서 고정한 매장이 맨 위. */}
@@ -3012,7 +3070,7 @@ export function RequestForm({
           {steps[step] !== "summary" && prepCard}
           {/* 지정 매장 단계 — 준비 기간 아래 고른 매장 장바구니. */}
           {steps[step] === "stores" && (
-            <PreferredCart stores={preferred} days={len} onRemove={removePreferred} />
+            <PreferredCart stores={preferred} days={len} period={period} onRemove={removePreferred} />
           )}
           {/* 기본안 단계 — 준비 기간 아래 고른 기본안. */}
           {steps[step] === "items" && itemsCard}

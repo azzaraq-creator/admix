@@ -77,7 +77,8 @@ export interface CollabDeal {
     /** 금액 협의(매장 금액 없음) 확정 매장 — 계약서 보낼 때 금액을 적는다. */
     negotiableStores: { storeId: string; name: string }[];
     /** 금액 정한(매장 금액 있음) 확정 매장 — 금액 칸에 매장 이름으로 보인다. */
-    fixedStores?: { storeId: string; name: string; fee: number }[];
+    /** fee = 이 콜라보 기간 금액(휴무일 뺌), dayFee = 하루 금액, closedDays = 기간 중 휴무일 수. */
+    fixedStores?: { storeId: string; name: string; fee: number; dayFee?: number; closedDays?: number }[];
     /** 보낸 뒤 매장이 바뀜(진행 불가 · 대체 매장 확정) — 금액을 고쳐 다시 보낼 일. 다시 보내면 풀린다. */
     storesChanged?: boolean;
     /** 보낸 금액 협의 매장 중 지금 확정이 아닌 매장(진행 불가 등). */

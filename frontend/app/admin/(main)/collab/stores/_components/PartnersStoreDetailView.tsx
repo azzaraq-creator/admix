@@ -77,7 +77,7 @@ const EMPTY = <span className="text-disabled">-</span>;
  * - 이름표 | 값 줄 목록("-"가 세로로 늘어섰다) 대신 이름표 위 · 값 아래 칸 묶음.
  *   가능 범위는 가능 · 불가능 두 줄로 나눠 고른 항목 칩(11-17 사용자: "가능과 불가능을 분리해서 보여줘").
  * - 관리자 메모 포스트잇은 늘이지 않고 내용만큼(빈 노란 판이 크게 보였다).
- * - 위치는 주소를 크게, 지역 · 좌표는 작게. 매장 등급은 등급 글자 · 1건 금액을 크게, 항목 점수는 HeroUI Meter 막대.
+ * - 위치는 주소를 크게, 지역 · 좌표는 작게. 매장 등급은 등급 글자 · 하루 금액을 크게, 항목 점수는 HeroUI Meter 막대.
  * - 강조는 은은하게(색 띠 · 큰 아이콘 없이).
  * - 11-12 사용자 "나는 테두리가 일단 맘에 안 들어" — 구역 · 요약 · 지도 · 사진의 테두리를 모두 걷었다.
  *   이어 "배경은 있었으면, HeroUI Card로" → "카드는 흰색, 배경은 다른 색" — 흰 HeroUI Card(테두리 없음)를 옅은 회색 본문 위에.
@@ -738,7 +738,7 @@ function PhotoThumb({
 }
 
 /**
- * 매장 등급 — 위에 등급 글자 · 1건 금액 · 합계 점수를 크게, 아래 항목별 점수(만점이 비중)를 HeroUI Meter 막대와 이유로.
+ * 매장 등급 — 위에 등급 글자 · 하루 금액 · 합계 점수를 크게, 아래 항목별 점수(만점이 비중)를 HeroUI Meter 막대와 이유로.
  * 점수를 아직 안 넣은 항목은 막대가 비고 "-"로 보인다.
  */
 function GradeSection({
@@ -772,7 +772,7 @@ function GradeSection({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
           <span className="text-xs font-medium text-disabled">
-            {store.collabGrade ? `${store.collabGrade}등급` : "등급 미정"} · 1건
+            {store.collabGrade ? `${store.collabGrade}등급` : "등급 미정"} 하루
             금액
           </span>
           <span className="break-keep text-lg font-bold leading-[26px] text-black">

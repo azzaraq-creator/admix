@@ -1307,7 +1307,8 @@ def admin_progress(db: Session) -> list[dict]:
 
 # ── 매장별 콜라보 응답(2026-11-12 사용자) ────────────────────────────────
 # 새로 열린 콜라보마다 매장이 참여 / 미참여로 답한다. 모집 기간이 끝날 때까지 답이 없으면 무응답.
-#   joined 참여(신청한 적 있음 — 그 뒤 확정 · 미선정 · 취소여도) · passed 미참여 · silent 무응답 · waiting 아직 모집 중이라 답 기다림
+#   joined 참여(신청한 적 있음 — 그 뒤 확정 · 미선정 · 취소여도) · passed 미참여(미참여 답 · 확정 요청 거절 · 관리자 미참여 처리)
+#   · silent 무응답 · waiting 아직 모집 중이라 답 기다림
 # 묻지 않은 콜라보는 세지 않는다: 비공개 · 취소, 매장이 답할 수 있게 되기 전(매장 등록 · 회원 협약 중 늦은 날)에 모집이 끝남,
 # 기간이 겹치는 다른 콜라보를 확정 요청 · 확정해 둬서 신청할 수 없었음(blocked).
 RESPONSE_KINDS = ("joined", "passed", "silent", "waiting")
@@ -1349,7 +1350,7 @@ def _store_responses(db: Session, stores: list[PartnersStore]) -> dict:
         for c in collabs:
             p = mine.get((s.id, c.id))
             if p is not None:
-                out[s.id].append((c, "passed" if p.status == "passed" else "joined", p))
+                out[s.id].append((c, "passed" if p.status in ("passed", "declined") else "joined", p))
                 continue
             if c.status != "published" or since is None or since > c.recruit_end or today < c.recruit_start:
                 continue
@@ -1430,6 +1431,8 @@ def admin_store_collabs(db: Session, store_id: str) -> dict:
                 status=p.status if p else None,
                 appliedAt=_iso(p.applied_at) if p and kind == "joined" else None,
                 answeredAt=_iso(p.closed_at) if p and kind == "passed" else None,
+                # 미참여(declined) 중 매장이 확정 요청을 거절한 것 — 나머지는 관리자 미참여 처리 · 확정 마감.
+                declinedByStore=bool(p and p.status == "declined" and p.declined_by == "store"),
                 confirmNo=p.confirm_no if p else None,
             )
         )

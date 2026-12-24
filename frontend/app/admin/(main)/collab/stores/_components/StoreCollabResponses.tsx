@@ -14,13 +14,14 @@ type Item = AdminStoreCollabs["items"][number];
 /**
  * 참여 · 미참여 · 무응답 — 모집 중이라 아직 답 안 한 콜라보는 보이지 않는다.
  * 참여 = 확정까지 된 것. 확정 뒤 콜라보가 취소돼도 참여로 센다(줄에 "콜라보 취소" 칩).
+ * 미참여 = 매장이 미참여로 답한 것 + 확정 요청 거절 · 관리자 미참여 처리(declined).
  * 신청만 하고 확정 전에 끝난 콜라보는 어디에도 세지 않는다.
  */
 type View = "joined" | "passed" | "silent";
 
 const VIEWS: { key: View; label: string; empty: string }[] = [
   { key: "joined", label: "참여", empty: "확정까지 된 콜라보 없음" },
-  { key: "passed", label: "미참여", empty: "미참여로 답한 콜라보 없음" },
+  { key: "passed", label: "미참여", empty: "미참여 콜라보 없음" },
   { key: "silent", label: "무응답", empty: "무응답으로 끝난 콜라보 없음" },
 ];
 
@@ -152,7 +153,14 @@ function Row({ it }: { it: Item }) {
           </span>
         )}
         {it.response === "passed" && (
-          <span>미참여 답 {dotDateTime(it.answeredAt)}</span>
+          <span>
+            {it.status === "declined"
+              ? it.declinedByStore
+                ? "확정 요청 거절"
+                : "미참여 처리"
+              : "미참여 답"}{" "}
+            {dotDateTime(it.answeredAt)}
+          </span>
         )}
         {it.response === "silent" && (
           <span>{shortDate(it.recruitEnd)} 모집 마감까지 답 없음</span>

@@ -15,6 +15,8 @@
  * 모집 이후(신청 매장 · 확정 · 계산서 · 보고서)는 아래 예시 매장으로 그린다. 누른 결과는 이 탭(sessionStorage)에만 남는다.
  */
 
+import { closedDaysIn, openPeriodFee } from "@/lib/closedDays";
+import { feeOffFor, periodFee } from "@/lib/collabFee";
 import { withVat, type BrandContractStatus, type CollabDeal } from "@/lib/collabContract";
 import type { CollabRequestStatus, PlanBlock } from "@/lib/collabPlan";
 import { isHoliday } from "@/lib/krHolidays";
@@ -194,6 +196,8 @@ export interface StoreRef {
   fee: number | null;
   /** 등급 하루 금액(원) — 매장 유형의 등급 금액(135). 없으면 등급 기본 금액(collabFee.storeDayFee). */
   dayFee?: number | null;
+  /** 휴무일(요일 · 공휴일 키, CLOSED_DAYS) — 콜라보 기간 중 쉬는 날은 금액에서 뺀다. */
+  closed?: string[] | null;
   image?: string | null;
   /** 가능 범위(093) — 실제 매장만, 관심 매장 고르기 창에 보인다(11-17). 서버로는 매장 id 만 보낸다. */
   scope?: CollabScope;
@@ -220,6 +224,7 @@ export function refOfStore(s: PartnersStore): StoreRef {
     grade: s.collabGrade ?? null,
     fee: s.collabFee ?? null,
     dayFee: s.gradeDayFee ?? null,
+    closed: s.hours?.closed ?? null,
     image: s.imageUrls[0] ?? null,
     scope: s.scope ?? {},
     intro: s.intro?.trim() || null,
@@ -232,7 +237,9 @@ export function withLiveFees(refs: StoreRef[], stores: PartnersStore[]): StoreRe
   const byId = new Map(stores.map((s) => [s.id, s]));
   return refs.map((r) => {
     const s = byId.get(r.id);
-    return s ? { ...r, grade: s.collabGrade ?? null, fee: s.collabFee ?? null, dayFee: s.gradeDayFee ?? null } : r;
+    return s
+      ? { ...r, grade: s.collabGrade ?? null, fee: s.collabFee ?? null, dayFee: s.gradeDayFee ?? null, closed: s.hours?.closed ?? null }
+      : r;
   });
 }
 
@@ -281,7 +288,7 @@ const exampleIds = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, k) => `x${String(from + k).padStart(2, "0")}`);
 const exampleOf = (id: string) => EXAMPLE_STORES.find((s) => s.id === id);
 
-/** 매장 금액(1건) — 정해지지 않았으면 0(합계에서 빠진다). */
+/** 매장 하루 금액 — 정해지지 않았으면 0(합계에서 빠진다). 콜라보 금액은 storeAmountOf. */
 export const feeOf = (s: Pick<StoreRef, "fee"> | undefined | null) => s?.fee ?? 0;
 
 /** 금액 평균(만 원 반올림) — 예상 비용 "나머지 × 평균"에 쓴다. 금액이 정해진 매장이 없으면 예시 매장 평균. */
@@ -502,9 +509,29 @@ export interface AdvState {
 }
 
 /** 신청 매장 · 확정 매장 정보 — 예시 매장, 없으면 신청 매장(서버, 104) · 지정 희망 매장에서. */
-/** 매장 1건 금액 — 등급 금액, 없으면 admix가 계약서에 적은 금액(금액 협의 매장). 둘 다 없으면 null(금액 협의). */
+/**
+ * 매장의 콜라보 기간 금액 — 매장 하루 금액(fee) × 영업일(진행 일수 − 기간 중 휴무일) − 기간 할인(collabFee).
+ * full 은 휴무일을 빼기 전 금액, closedDays 는 기간 중 쉬는 날(YYYY-MM-DD). 하루 금액이 없으면 amount · full 은 null(금액 협의).
+ */
+export function storeAmountOf(
+  period: { startDate: string; endDate: string },
+  s: Pick<StoreRef, "fee" | "closed"> | undefined | null,
+) {
+  const days = period.startDate && period.endDate ? periodDays(period.startDate, period.endDate) : 0;
+  const closedDays = closedDaysIn(s?.closed, period.startDate, period.endDate);
+  const rate = s?.fee || null;
+  return {
+    days,
+    closedDays,
+    amount: rate ? openPeriodFee(rate, days, closedDays.length) : null,
+    full: rate ? periodFee(rate, days) : null,
+    off: days ? feeOffFor(days) : 0,
+  };
+}
+
+/** 매장 금액 — 기간 금액(휴무일 뺌), 없으면 admix가 계약서에 적은 금액(금액 협의 매장). 둘 다 없으면 null(금액 협의). */
 export function storeFeeOf(c: AdvCollab, id: string): number | null {
-  return storeOf(c, id)?.fee || c.billing?.storeCosts?.find((x) => x.storeId === id)?.amount || null;
+  return storeAmountOf(c, storeOf(c, id)).amount || c.billing?.storeCosts?.find((x) => x.storeId === id)?.amount || null;
 }
 
 /** 받을 계좌 한 줄 — "OO은행 000-0000-0000-00 · 예금주 admix". */
@@ -901,14 +928,25 @@ export function expectedRate(c: AdvCollab, store: StoreRef | undefined) {
 // ── 비용 ─────────────────────────────────────────────────────────────
 
 export function costOf(c: AdvCollab) {
-  const sum = (ids: string[]) => ids.reduce((a, id) => a + feeOf(storeOf(c, id)), 0);
+  // 매장마다 기간 금액(휴무일 뺌) — 금액 협의 매장은 0.
+  const amounts = (ids: string[]) => ids.map((id) => storeAmountOf(c, storeOf(c, id)));
+  const sum = (ids: string[]) => amounts(ids).reduce((a, x) => a + (x.amount ?? 0), 0);
+  // 휴무일로 뺀 금액 · 날 수(금액 정한 매장만) — 영수증 "휴무일 n일" 줄.
+  const closedOf = (ids: string[]) =>
+    amounts(ids).reduce(
+      (a, x) => (x.amount != null && x.full != null ? { days: a.days + x.closedDays.length, cut: a.cut + x.full - x.amount } : a),
+      { days: 0, cut: 0 },
+    );
   const { selected } = lineup(c.entries);
+  const selectedIds = selected.map((e) => e.storeId);
   const confirmed = c.entries.filter((e) => e.status === "confirmed").map((e) => e.storeId);
   return {
-    selected: sum(selected.map((e) => e.storeId)),
+    selected: sum(selectedIds),
     selectedCount: selected.length,
+    selectedClosed: closedOf(selectedIds),
     confirmed: sum(confirmed),
     confirmedCount: confirmed.length,
+    confirmedClosed: closedOf(confirmed),
   };
 }
 
@@ -1943,6 +1981,7 @@ export function applicantsOf(r: Pick<CollabRequestMine, "entries">): Pick<AdvCol
       area: e.store.area,
       grade: (e.store.grade as CollabGrade | null) ?? null,
       fee: e.store.fee,
+      closed: e.store.closed ?? null,
       image: e.store.image,
       scope: e.store.scope ?? {},
       seats: e.store.seats ?? null,
@@ -1965,6 +2004,7 @@ const storeRefOf = (s: CollabRequestEntry["store"]): StoreRef => ({
   area: s.area,
   grade: (s.grade as CollabGrade | null) ?? null,
   fee: s.fee,
+  closed: s.closed ?? null,
   image: s.image,
 });
 
@@ -2095,6 +2135,7 @@ export function collabOfRequest(r: CollabRequestMine): AdvCollab {
       area: p.area,
       grade: (p.grade as CollabGrade | null) ?? null,
       fee: p.fee,
+      closed: p.closed ?? null,
     })),
     ...(avg ? { estimateAvg: avg } : {}),
     ...(estimate?.total != null ? { estimateTotal: estimate.total, estimateNegotiable: estimate.negotiable ?? 0 } : {}),

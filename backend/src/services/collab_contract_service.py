@@ -35,6 +35,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from src.config import get_settings
+from src.services.collab_fee import closed_dates, store_period_fee
 from src.models.advertiser_collab_request import AdvertiserCollabRequest
 from src.models.collab import Collab, CollabParticipant
 from src.models.collab_contract import CollabContract, CollabDeal, CollabProductionItem
@@ -267,18 +268,30 @@ def _negotiable_stores(collab: Collab) -> list[dict]:
     ]
 
 
+def _period_fee(collab: Collab, store) -> int | None:
+    """매장의 이 콜라보 금액 — 하루 금액 × 영업일(휴무일 뺌) − 기간 할인. 하루 금액이 없으면 None(금액 협의)."""
+    return store_period_fee(store, collab.start_date, collab.end_date)
+
+
 def _fixed_stores(collab: Collab) -> list[dict]:
-    """금액 정한(매장 금액 있음) 확정 매장 — 계약서 금액 칸에 매장 이름으로 보인다."""
+    """금액 정한(매장 금액 있음) 확정 매장 — 계약서 금액 칸에 매장 이름으로 보인다.
+    fee 는 이 콜라보 기간 금액(휴무일 뺌), dayFee 는 하루 금액, closedDays 는 기간 중 휴무일 수."""
     return [
-        {"storeId": str(p.store.id), "name": p.store.name, "fee": p.store.collab_fee}
+        {
+            "storeId": str(p.store.id),
+            "name": p.store.name,
+            "fee": _period_fee(collab, p.store),
+            "dayFee": p.store.collab_fee,
+            "closedDays": len(closed_dates(p.store.hours, collab.start_date, collab.end_date)),
+        }
         for p in collab.participants
         if p.status == "confirmed" and p.store and p.store.collab_fee is not None
     ]
 
 
 def _fee_total(collab: Collab) -> tuple[int, int]:
-    """확정 매장 금액 합계 · 금액 협의(금액 없음) 매장 수 — 입금 금액 기본값."""
-    fees = [p.store.collab_fee if p.store else None for p in collab.participants if p.status == "confirmed"]
+    """확정 매장 금액 합계(휴무일 뺀 기간 금액) · 금액 협의(금액 없음) 매장 수 — 입금 금액 기본값."""
+    fees = [_period_fee(collab, p.store) if p.store else None for p in collab.participants if p.status == "confirmed"]
     return sum(f or 0 for f in fees), sum(1 for f in fees if f is None)
 
 
@@ -319,12 +332,16 @@ def _stores_changed(collab: Collab, deal: CollabDeal | None, store_costs: list[d
             changed = True
             store = ch.participant.store if ch.participant else None
             if store is not None and store.collab_fee is not None:
-                out["fixed"].append({"storeId": str(store.id), "name": store.name, "fee": store.collab_fee, "kind": "dropped"})
+                out["fixed"].append(
+                    {"storeId": str(store.id), "name": store.name, "fee": _period_fee(collab, store), "kind": "dropped"}
+                )
         r = ch.replacement
         if r is not None and r.status == "confirmed" and r.confirmed_at and r.confirmed_at > sent:
             changed = True
             if r.store is not None and r.store.collab_fee is not None:
-                out["fixed"].append({"storeId": str(r.store.id), "name": r.store.name, "fee": r.store.collab_fee, "kind": "added"})
+                out["fixed"].append(
+                    {"storeId": str(r.store.id), "name": r.store.name, "fee": _period_fee(collab, r.store), "kind": "added"}
+                )
     out["changed"] = changed
     return out
 
@@ -395,7 +412,7 @@ def _deal_view(db: Session, collab: Collab, req: AdvertiserCollabRequest | None 
             # 금액 정한 매장이 빠지고 들어온 것 · 그만큼 고친 금액 정한 매장 합계(다시 보낼 때 기본값).
             "fixedChanges": sc["fixed"],
             "resendFixedAmount": (
-                fixed + sum(f["fee"] if f["kind"] == "added" else -f["fee"] for f in sc["fixed"])
+                max(0, fixed + sum(f["fee"] if f["kind"] == "added" else -f["fee"] for f in sc["fixed"]))
                 if fixed is not None
                 else None
             ),

@@ -1063,13 +1063,13 @@ function PartnersStoreForm({
                     options={GRADE_OPTIONS}
                   />
                 </HeroField>
-                <HeroField label="매장 금액(1건)" error={errors.fee}>
+                <HeroField label="매장 하루 금액" error={errors.fee}>
                   <div className="flex items-center gap-[8px]">
                     <Input
                       variant="secondary"
                       fullWidth
                       inputMode="decimal"
-                      aria-label="매장 금액(만 원)"
+                      aria-label="매장 하루 금액(만 원)"
                       placeholder='비우면 광고주에게 "금액 협의"로 보임'
                       value={form.collabFeeMan}
                       onChange={(e) => {

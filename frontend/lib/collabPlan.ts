@@ -74,6 +74,8 @@ export interface PlanStore {
   area: string;
   grade: string | null;
   fee: number | null;
+  /** 휴무일(요일 · 공휴일 키) — 서버가 매장에서 붙여 준다. */
+  closed?: string[] | null;
 }
 
 export interface PlanEstimate {

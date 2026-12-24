@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import Image from "next/image";
 import {
   type ReactNode,
+  type RefObject,
   useEffect,
   useRef,
   useState,
@@ -83,8 +84,13 @@ export function PartnersIntroV4({ member = false }: { member?: boolean }) {
   const { collabMember, otherMember, modal } = useCollabStart(member);
   const startRequest = useRequestStart(collabMember || otherMember);
   const top = useRef<HTMLDivElement>(null);
+  useStepScroll(top);
   return (
-    <div ref={top} data-partners-landing="" className="flex flex-col">
+    <div
+      ref={top}
+      data-partners-landing=""
+      className="flex touch-pinch-zoom flex-col"
+    >
       <Hero
         onRequest={startRequest}
         onMore={() => {
@@ -126,38 +132,229 @@ function glideTo(el: HTMLElement, gap: number) {
   }
   const box = scroller.getBoundingClientRect();
   const offset = el.getBoundingClientRect().top - box.top - gap;
+  glideScroll(scroller, scroller.scrollTop + offset);
+}
+
+/** 지금 움직이는 중인 glideScroll 을 멈춘다 — 새로 움직이기 전에 앞의 것을 끊어 둘이 다투지 않게. */
+let stopGlide: (() => void) | null = null;
+
+/**
+ * 스크롤 칸을 to 까지 부드럽게 옮기고 걸리는 시간(ms)을 돌려준다.
+ * yieldToWheel=false 는 한 칸씩 넘기기(useStepScroll)가 부를 때 — 휠은 그쪽이 막아 두므로 휠로는 멈추지 않는다.
+ */
+function glideScroll(scroller: HTMLElement, to: number, yieldToWheel = true) {
+  stopGlide?.();
   const from = scroller.scrollTop;
-  const to = Math.max(
+  const end = Math.max(
     0,
-    Math.min(from + offset, scroller.scrollHeight - scroller.clientHeight),
+    Math.min(to, scroller.scrollHeight - scroller.clientHeight),
   );
-  if (scrollBehavior() === "auto" || Math.abs(to - from) < 2) {
-    scroller.scrollTop = to;
-    return;
+  if (scrollBehavior() === "auto" || Math.abs(end - from) < 2) {
+    scroller.scrollTop = end;
+    return 0;
   }
-  const target = scroller;
-  const duration = Math.min(700, Math.max(350, Math.abs(to - from) * 0.5));
+  const duration = Math.min(700, Math.max(380, Math.abs(end - from) * 0.55));
   let frame = 0;
   let start: number | null = null;
-  const stopEvents = ["wheel", "touchstart", "pointerdown"] as const;
+  const stopEvents = yieldToWheel
+    ? (["wheel", "touchstart", "pointerdown"] as const)
+    : (["touchstart", "pointerdown"] as const);
   const stop = () => {
     cancelAnimationFrame(frame);
-    stopEvents.forEach((t) => target.removeEventListener(t, stop));
+    stopEvents.forEach((t) => scroller.removeEventListener(t, stop));
     window.removeEventListener("keydown", stop);
+    if (stopGlide === stop) stopGlide = null;
   };
   stopEvents.forEach((t) =>
-    target.addEventListener(t, stop, { passive: true }),
+    scroller.addEventListener(t, stop, { passive: true }),
   );
   window.addEventListener("keydown", stop);
+  stopGlide = stop;
   const step = (now: number) => {
     start ??= now;
     const p = Math.min(1, (now - start) / duration);
     const ease = 1 - Math.pow(1 - p, 3);
-    target.scrollTop = from + (to - from) * ease;
+    scroller.scrollTop = from + (end - from) * ease;
     if (p < 1) frame = requestAnimationFrame(step);
     else stop();
   };
   frame = requestAnimationFrame(step);
+  return duration;
+}
+
+/**
+ * 한 칸씩 넘기기 — 이 화면은 자리가 정해져 있다: 첫 화면 · 육하원칙 여섯 항목 · 끝.
+ * 휠 한 번(굴린 한 동작) · 손가락 한 번 밀기 · 방향키 한 번에 다음(앞) 자리로 부드럽게 옮긴다. 조금만 굴려도 바로 넘어간다.
+ * - 휠: 한 동작에서 이어지는 휠(트랙패드 관성으로 점점 줄어드는 값)은 삼켜 한 칸만. 계속 굴리면 옮겨 간 뒤 다음 칸으로.
+ * - 손가락: 조금(32px) 밀면 손을 떼기 전에 바로 민 방향 다음 자리로 옮겨 간다. 짧고 빠르게 튕겨도 넘어간다.
+ *   손가락을 따라 화면을 끌지 않는다 — 버튼 위에서 시작한 밀기가 버튼째 끌려 다니다 손을 떼면 눌림으로 처리되기 때문.
+ * - 두 자리 사이가 한 화면보다 길면 중간 자리를 끼워 건너뛰는 내용이 없게.
+ * 움직임 줄이기면 부드럽게 옮기지 않고 바로 간다(glideScroll).
+ */
+function useStepScroll(root: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = root.current;
+    const scroller = el ? scrollerOf(el) : null;
+    if (!el || !scroller) return;
+
+    const points = () => {
+      const h = scroller.clientHeight;
+      const max = scroller.scrollHeight - h;
+      const six = document.getElementById(SIX_ID);
+      const sixTop = six
+        ? scroller.scrollTop +
+          six.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top
+        : 0;
+      const raw = [0, ...SIX.map((_, i) => sixTop + i * h * STEP_RATIO), max];
+      const out: number[] = [];
+      for (const v of raw.map((v) => Math.round(Math.min(max, Math.max(0, v))))) {
+        const prev = out[out.length - 1];
+        if (prev !== undefined) {
+          if (v - prev < 2) continue;
+          for (let q = prev + h * 0.85; q < v - h * 0.2; q += h * 0.85) {
+            out.push(Math.round(q));
+          }
+        }
+        out.push(v);
+      }
+      return out;
+    };
+    /** from 에서 dir 쪽 다음 자리. dir 0 = 가장 가까운 자리. 없으면 null. */
+    const pointFrom = (from: number, dir: number) => {
+      const pts = points();
+      if (dir > 0) return pts.find((v) => v > from + 2) ?? null;
+      if (dir < 0) {
+        for (let i = pts.length - 1; i >= 0; i--) {
+          if (pts[i] < from - 2) return pts[i];
+        }
+        return null;
+      }
+      return pts.reduce((a, b) =>
+        Math.abs(b - from) < Math.abs(a - from) ? b : a,
+      );
+    };
+    const move = (dir: number) => {
+      const to = pointFrom(scroller.scrollTop, dir);
+      return to === null ? -1 : glideScroll(scroller, to, false);
+    };
+
+    // 휠 — 한 동작에 한 칸.
+    let lastT = -Infinity;
+    let prevMag = 0;
+    let peak = 0;
+    let acc = 0;
+    let busyUntil = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.defaultPrevented) return;
+      if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const unit =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientHeight : 1;
+      const mag = Math.abs(e.deltaY) * unit;
+      const now = e.timeStamp;
+      const gap = now - lastT;
+      lastT = now;
+      if (gap > 200) {
+        peak = 0;
+        prevMag = 0;
+        acc = 0;
+      }
+      // 새 동작(잠깐 멈췄다 다시) · 관성 중에 다시 민 것 · 같은 세기로 계속 굴리는 중이면 받는다. 줄어드는 관성 꼬리는 버린다.
+      const ready =
+        now >= busyUntil &&
+        (gap > 200 || mag > prevMag * 1.5 + 2 || mag >= peak * 0.7);
+      peak = Math.max(peak, mag);
+      prevMag = mag;
+      if (!ready) return;
+      acc += Math.sign(e.deltaY) * mag;
+      if (Math.abs(acc) < 4) return;
+      const took = move(Math.sign(acc));
+      acc = 0;
+      peak = mag;
+      if (took >= 0) busyUntil = now + took + 120;
+    };
+
+    // 손가락 — 조금 밀면 바로 다음 자리로.
+    let touch: { x: number; y: number; top: number; t: number } | null = null;
+    let axis: "x" | "y" | null = null;
+    let moved = false;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        touch = null;
+        return;
+      }
+      stopGlide?.();
+      const t = e.touches[0];
+      touch = { x: t.clientX, y: t.clientY, top: scroller.scrollTop, t: e.timeStamp };
+      axis = null;
+      moved = false;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touch.x;
+      const dy = touch.y - t.clientY;
+      if (!axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+        axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
+      }
+      if (axis === "x") return;
+      if (e.cancelable) e.preventDefault();
+      if (axis === "y" && !moved && Math.abs(dy) > 32) {
+        moved = true;
+        const to = pointFrom(touch.top, Math.sign(dy));
+        if (to !== null) glideScroll(scroller, to, false);
+      }
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const start = touch;
+      touch = null;
+      if (!start || axis !== "y" || moved) return;
+      const t = e.changedTouches[0];
+      const dy = t ? start.y - t.clientY : 0;
+      const speed = Math.abs(dy) / Math.max(1, e.timeStamp - start.t);
+      if (Math.abs(dy) < 12 || speed < 0.3) return;
+      const to = pointFrom(start.top, Math.sign(dy));
+      if (to !== null) glideScroll(scroller, to, false);
+    };
+
+    // 방향키 · Page Up/Down · 스페이스 — 글을 쓰는 칸 · 창 · 버튼 위에서는 그대로 둔다.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable], [role=dialog]",
+        )
+      )
+        return;
+      let dir = 0;
+      if (e.key === "ArrowDown" || e.key === "PageDown") dir = 1;
+      else if (e.key === "ArrowUp" || e.key === "PageUp") dir = -1;
+      else if (e.key === " " && !target?.closest("button, a, [role=button]")) {
+        dir = e.shiftKey ? -1 : 1;
+      }
+      if (!dir) return;
+      e.preventDefault();
+      move(dir);
+    };
+
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+    scroller.addEventListener("touchmove", onTouchMove, { passive: false });
+    scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+    scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      scroller.removeEventListener("wheel", onWheel);
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchmove", onTouchMove);
+      scroller.removeEventListener("touchend", onTouchEnd);
+      scroller.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("keydown", onKey);
+      stopGlide?.();
+    };
+  }, [root]);
 }
 
 /* ── 첫 화면 ─────────────────────────────────────────────────────────── */
@@ -197,26 +394,28 @@ const CP = "/images/collab_photos/";
 
 /**
  * 첫 화면 아래 흐르는 사진 — 실제 콜라보 현장(collab_photos) + 콜라보 구성 사진 + 매장 선반. 칸 높이는 같고 폭은 사진 원본 비율대로.
- * 현장 사진은 { src, w, h }(원본 픽셀 크기)로. 같은 매장이 붙지 않게 섞은 순서(끝과 처음도 이어 보인다).
+ * 현장 사진은 { src, w, h }(원본 픽셀 크기)로. 같은 브랜드가 붙지 않게 섞은 순서(끝과 처음도 이어 보인다).
  */
 const MARQUEE: MarqueeShot[] = [
   formatShot("print"),
-  { src: `${CP}P03_02_fila_bocado-butter_storefront-banner.jpg`, w: 1274, h: 1277 },
-  { src: `${CP}P04_01_hybe_cheonsang-gaok_window-poster.jpg`, w: 2030, h: 2084 },
+  { src: `${CP}fila-1.jpg`, w: 2600, h: 1898 },
+  { src: `${CP}darkmoon-3.jpg`, w: 2600, h: 1950 },
   formatShot("menu"),
-  { src: `${CP}P05_01_gucci-beauty_cafe-interior.jpg`, w: 1657, h: 1487 },
-  { src: `${CP}P07_01_fila_ongeundal_exterior-poster.jpg`, w: 1963, h: 1418 },
+  { src: `${CP}gucci-2.jpg`, w: 1328, h: 1389 },
+  { src: `${CP}fila-5.jpg`, w: 2600, h: 2044 },
   formatShot("goods", 3, 4),
-  { src: `${CP}P03_04_fila_cheonsang-gaok_table-leaflet.jpg`, w: 1851, h: 1872 },
-  { src: `${CP}P09_01_fila_chang-chang-coffee_storefront-banner.jpg`, w: 1680, h: 1351 },
+  { src: `${CP}darkmoon-1.jpg`, w: 2600, h: 2351 },
+  { src: `${CP}fila-3.jpg`, w: 2600, h: 1809 },
   { src: "/images/partners_2.png", w: 1536, h: 1024 },
-  { src: `${CP}P04_02_hybe_cheonsang-gaok_leaflet-shelf.jpg`, w: 2626, h: 1474 },
+  { src: `${CP}darkmoon-5.jpg`, w: 2600, h: 1950 },
+  { src: `${CP}fila-6.jpg`, w: 2600, h: 1950 },
   formatShot("dp"),
-  { src: `${CP}P05_02_gucci-beauty_table-gift-bag.jpg`, w: 2526, h: 1419 },
-  { src: `${CP}P03_01_fila_cheonsang-gaok_window-poster.jpg`, w: 2586, h: 2234 },
+  { src: `${CP}gucci-1.jpg`, w: 2526, h: 1419 },
+  { src: `${CP}darkmoon-4.jpg`, w: 2452, h: 2600 },
   formatShot("supplies"),
-  { src: `${CP}P09_02_fila_chang-chang-coffee_interior-poster.jpg`, w: 1947, h: 1415 },
-  { src: `${CP}P04_03_hybe_cheonsang-gaok_leaflet-table.jpg`, w: 2052, h: 2247 },
+  { src: `${CP}fila-2.jpg`, w: 2600, h: 1950 },
+  { src: `${CP}darkmoon-2.jpg`, w: 2600, h: 1950 },
+  { src: `${CP}fila-4.jpg`, w: 2600, h: 2237 },
   formatShot("space"),
 ];
 
@@ -254,10 +453,11 @@ function Hero({
       <HeroBackdrop />
       <div className="relative mx-auto flex w-full max-w-[1200px] flex-1 flex-col items-center justify-center px-[16px] pt-[64px] pb-[40px] text-center sm:px-[24px] sm:pt-[min(80px,8cqh)] sm:pb-[min(56px,5cqh)]">
         <Reveal className="flex flex-col items-center">
+          {/* 휴대폰 크기는 폭에서 거꾸로 잡는다 — 가장 긴 둘째 줄("발견하고 가는 브랜드")이 약 8em이라 /8.4면 좌우 여백 안에 한 줄로 들어간다. */}
           <h1
             onMouseEnter={() => setHold(true)}
             onMouseLeave={() => setHold(false)}
-            className="text-[clamp(40px,12vw,50px)] leading-[1.15] font-semibold tracking-[-0.045em] sm:text-[min(108px,8.8cqw,11cqh)]"
+            className="text-[clamp(28px,calc((100cqw_-_32px)/8.4),50px)] leading-[1.15] font-semibold tracking-[-0.045em] sm:text-[min(108px,8.8cqw,11cqh)]"
           >
             <span className="sr-only">
               매장에서 {HERO_WORDS.join(", ")} 가는 브랜드
@@ -588,7 +788,8 @@ const PANEL: Record<(typeof SIX)[number]["key"], Item> = {
 
 /**
  * 육하원칙 — 한 화면짜리 무대가 붙어 있고, 스크롤하면 항목이 하나씩 넘어간다(휴대폰도 같다).
- * 위: 제목 + 여섯 칸 진행 막대(누르면 그 항목으로). 아래: PC는 왼쪽 글자 | 오른쪽 그림 판, 휴대폰은 글자 위 · 그림 판이 남은 높이를 채운다.
+ * 휠 한 번 · 한 번 밀기 · 방향키 한 번에 한 항목씩 넘어간다(useStepScroll — 첫 화면과 끝도 한 자리).
+ * 위: 제목 + 진행 길(흰 알약이 지금 항목, 누르면 그 항목으로). 아래: PC는 왼쪽 글자 | 오른쪽 그림 판, 휴대폰은 글자 위 · 그림 판이 남은 높이를 채운다.
  * 바뀔 때 글자는 가림막 안에서 밀려 올라오고 그림 판은 살짝 커지며 나타난다. 그림 판은 모두 같은 회색 판(Stage) 안에서 판 크기에 맞춰 줄고 는다.
  */
 function Six() {
@@ -653,36 +854,41 @@ function Six() {
                 왜 해야 할까?
               </h2>
             </div>
-            <ol className="grid w-full grid-cols-6 gap-[6px] sm:gap-[10px] lg:w-[min(620px,52%)]">
-              {SIX.map((v, i) => (
-                <li key={v.key}>
-                  <button
-                    type="button"
-                    onClick={() => go(i)}
-                    className="group flex w-full cursor-pointer flex-col gap-[8px] text-left sm:gap-[10px]"
-                  >
-                    <span className="relative h-[3px] w-full overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
-                      <span
-                        className={cn(
-                          "absolute inset-y-0 left-0 rounded-full bg-gray-900 transition-[width] duration-500 dark:bg-white",
-                          i <= idx ? "w-full" : "w-0",
-                        )}
-                      />
-                    </span>
-                    <span
+            {/* 진행 — 옅은 회색 길 위로 지나온 만큼 조금 짙게 차오르고, 그 끝의 흰 알약이 지금 항목으로 미끄러진다. */}
+            <div className="relative w-full rounded-full bg-black/[0.04] p-[4px] lg:w-[min(560px,50%)] dark:bg-white/[0.06]">
+              <span
+                aria-hidden
+                style={{ width: `calc((100% - 8px) / ${SIX.length} * ${idx + 1})` }}
+                className="absolute inset-y-[4px] left-[4px] rounded-full bg-black/[0.045] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.9,0.2,1)] motion-reduce:transition-none dark:bg-white/[0.06]"
+              />
+              <span
+                aria-hidden
+                style={{ transform: `translateX(${idx * 100}%)` }}
+                className="absolute inset-y-[4px] left-[4px] w-[calc((100%-8px)/6)] rounded-full bg-surface shadow-[0_1px_2px_rgba(20,18,14,0.08),0_6px_14px_-6px_rgba(20,18,14,0.24)] transition-transform duration-500 ease-[cubic-bezier(0.2,0.9,0.2,1)] motion-reduce:transition-none"
+              />
+              <ol className="relative grid grid-cols-6">
+                {SIX.map((v, i) => (
+                  <li key={v.key}>
+                    <Button
+                      variant="ghost"
+                      onPress={() => go(i)}
+                      aria-current={i === idx ? "step" : undefined}
                       className={cn(
-                        "text-[11px] font-semibold tracking-[0.01em] transition-colors sm:text-[13px] sm:tracking-[0.04em]",
+                        CTA_BUTTON_RESET,
+                        "h-[30px] w-full min-w-0 rounded-full bg-transparent px-0 text-[11px] font-semibold tracking-[0.01em] transition-colors hover:bg-transparent data-[hovered=true]:bg-transparent data-[pressed=true]:bg-transparent sm:h-[36px] sm:text-[13px] sm:tracking-[0.04em]",
                         i === idx
                           ? "text-gray-900"
-                          : "text-gray-400 group-hover:text-gray-600",
+                          : i < idx
+                            ? "text-gray-600 hover:text-gray-900"
+                            : "text-gray-400 hover:text-gray-600",
                       )}
                     >
                       {v.w}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ol>
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
           <div className="mt-[22px] flex min-h-0 flex-1 flex-col lg:mt-0 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-x-[64px]">
             {/* 휴대폰은 글자 칸 높이를 두 줄 제목에 맞춰 고정 — 항목마다 그림 판 크기가 흔들리지 않게. 키 작은 휴대폰은 설명 줄을 빼 그림 판 자리를 남긴다. */}
@@ -814,20 +1020,20 @@ const BRAND_KINDS = [
   {
     kind: "뷰티",
     note: "선물 가방과 디저트",
-    src: "/images/collab_photos/P05_01_gucci-beauty_cafe-interior.jpg",
+    src: "/images/collab_photos/gucci-2.jpg",
     position: "50% 62%",
   },
   {
     kind: "패션",
-    note: "창가 포스터",
-    src: "/images/collab_photos/P03_01_fila_cheonsang-gaok_window-poster.jpg",
-    position: "50% 40%",
+    note: "매장 앞 포스터",
+    src: "/images/collab_photos/fila-1.jpg",
+    position: "45% 50%",
   },
   {
     kind: "엔터테인먼트",
-    note: "창가 포스터와 안내지",
-    src: "/images/collab_photos/P04_01_hybe_cheonsang-gaok_window-poster.jpg",
-    position: "50% 45%",
+    note: "창가 포스터",
+    src: "/images/collab_photos/darkmoon-3.jpg",
+    position: "50% 40%",
   },
   {
     kind: "식음료",

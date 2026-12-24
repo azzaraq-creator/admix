@@ -490,7 +490,7 @@ export interface PartnersStore {
   unconfirmed?: boolean;
   /** 협업 확정 매장인지(연결 회원 또는 회원 없이 협업 확정, 130) — 광고주 · 어드민에게만 온다. */
   partnered?: boolean;
-  /** 콜라보 등급 · 매장별 금액(1건, 원) — 광고주 · 어드민에게만 온다(매장 화면에는 없다). */
+  /** 콜라보 등급 · 매장 하루 금액(원, 콜라보 금액은 × 영업일) — 광고주 · 어드민에게만 온다(매장 화면에는 없다). */
   collabGrade?: CollabGrade | null;
   collabFee?: number | null;
   /** 등급 하루 금액(원) — 매장 유형의 등급 금액(135), 등급이 없으면 null. 광고주 · 어드민에게만 온다. */
@@ -543,10 +543,12 @@ export interface AdminStoreCollabs {
     startDate: string;
     endDate: string;
     response: StoreCollabResponse;
-    /** 참여 줄 상태(참여 · 미참여만) */
+    /** 참여 줄 상태(참여 · 미참여만) — 미참여는 passed(미참여 답) · declined(확정 요청 거절 · 관리자 미참여 처리). */
     status: ParticipantStatus | null;
     appliedAt: string | null;
     answeredAt: string | null;
+    /** declined 중 매장이 확정 요청을 거절한 것. */
+    declinedByStore?: boolean;
     confirmNo: string | null;
   }[];
 }
@@ -1239,6 +1241,8 @@ export interface CollabRequestMine extends CollabRequestSaved, PlanBlock {
     area: string;
     grade: string | null;
     fee: number | null;
+    /** 휴무일(요일 · 공휴일 키) — 콜라보 기간 중 쉬는 날은 금액에서 뺀다. */
+    closed?: string[] | null;
   }[];
   memo: string | null;
   estimate: {
@@ -1323,6 +1327,8 @@ export interface CollabRequestEntry {
     area: string;
     grade: string | null;
     fee: number | null;
+    /** 휴무일(요일 · 공휴일 키) — 콜라보 기간 중 쉬는 날은 금액에서 뺀다. */
+    closed?: string[] | null;
     image: string | null;
     /** 가능 범위 · 규모(좌석 수) — 신청 매장끼리 견줘 보게. */
     scope?: CollabScope;

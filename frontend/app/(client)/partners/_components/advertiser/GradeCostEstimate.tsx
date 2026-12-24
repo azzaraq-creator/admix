@@ -5,6 +5,7 @@ import { Dices, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { estimateText, wonText, type StoreRef } from "@/lib/advertiserPreview";
+import { closedDaysIn, openPeriodFee } from "@/lib/closedDays";
 import { feeOffFor, gradeDayFee, periodFee, storeDayFee, type GradeFees } from "@/lib/collabFee";
 import { COLLAB_GRADE_TONE, COLLAB_GRADES, type CollabGrade } from "@/lib/partners";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,8 @@ const gradesOf = (sim: GradeSim, count: number): (CollabGrade | null)[] =>
 
 /**
  * 의뢰서 예상 비용 — 지정 매장은 매장 유형의 등급 금액, 나머지(최대 집행 매장 수 − 지정 매장)는 고른 등급으로 하루 금액을 더해
- * 진행 일수 · 기간 할인(periodFee)으로 센다. 등급 없는 지정 매장 · 등급을 안 고른 칸은 금액 협의(negotiable).
+ * 진행 일수 · 기간 할인(periodFee)으로 센다. 지정 매장은 기간 중 휴무일만큼 뺀다(closedCut).
+ * 등급 없는 지정 매장 · 등급을 안 고른 칸은 금액 협의(negotiable).
  * 서버에 보내는 값(total · preferred · rest · avg · negotiable)과 같은 모양 — avg 는 나머지 매장 평균.
  */
 export function gradeEstimateOf(
@@ -27,15 +29,28 @@ export function gradeEstimateOf(
   days: number,
   /** 나머지 매장 등급 하루 금액 — 맨 앞 매장 유형의 금액(서버), 없으면 기본 금액. */
   base?: GradeFees | null,
+  /** 진행 기간 — 있으면 지정 매장의 기간 중 휴무일을 센다. */
+  period?: { start: string; end: string },
 ) {
   const restGrades = gradesOf(sim, Math.max(0, count - preferred.length));
   const prefDay = preferred.reduce((a, s) => a + storeDayFee(s), 0);
   const restDay = restGrades.reduce((a, g) => a + (g ? gradeDayFee(g, base) : 0), 0);
-  const total = periodFee(prefDay + restDay, days);
-  const pref = periodFee(prefDay, days);
+  // 지정 매장 휴무일 — 기간 금액에서 그 날만큼 뺀다(등급 없는 매장은 금액 협의라 빼지 않는다).
+  const closed = preferred.reduce(
+    (a, s) => {
+      if (!s.grade || !days || !period) return a;
+      const n = closedDaysIn(s.closed, period.start, period.end).length;
+      const fee = storeDayFee(s);
+      return { days: a.days + n, cut: a.cut + periodFee(fee, days) - openPeriodFee(fee, days, n) };
+    },
+    { days: 0, cut: 0 },
+  );
+  const total = periodFee(prefDay + restDay, days) - closed.cut;
+  const pref = periodFee(prefDay, days) - closed.cut;
   const rest = restGrades.length;
   return {
     total,
+    closedDays: closed.days,
     preferred: pref,
     rest,
     avg: rest ? Math.round((total - pref) / rest) : 0,
@@ -72,6 +87,7 @@ export function GradeCostEstimate({
   onChange,
   makeExtra = false,
   base,
+  period,
 }: {
   /** 최대 집행 매장 수 — 0(안 적음)이면 안내만. */
   count: number;
@@ -84,9 +100,11 @@ export function GradeCostEstimate({
   makeExtra?: boolean;
   /** 나머지 매장 등급 하루 금액(원) — 맨 앞 매장 유형의 금액. */
   base?: GradeFees | null;
+  /** 진행 기간 — 지정 매장 휴무일을 센다. */
+  period?: { start: string; end: string };
 }) {
   const [open, setOpen] = useState<number | null>(null);
-  const est = gradeEstimateOf(preferred, count, sim, days, base);
+  const est = gradeEstimateOf(preferred, count, sim, days, base, period);
   const off = days ? feeOffFor(days) : 0;
 
   const pick = (i: number, g: CollabGrade) => {
@@ -246,6 +264,7 @@ export function GradeCostEstimate({
             {days ? ` × ${days}일` : ""}
           </span>
           {off > 0 && <b className="font-bold text-primary-600 dark:text-primary-300">{off}% 할인 적용</b>}
+          {est.closedDays > 0 && <span>지정 매장 휴무 {est.closedDays}일 제외</span>}
           {!days && <span className="font-medium text-gray-700">일정 선택 후 기간 금액</span>}
           {est.negotiable > 0 && <span>등급 미정 {est.negotiable}곳은 금액 협의</span>}
           {makeExtra && <span>admix 제작 대행은 별도 견적</span>}

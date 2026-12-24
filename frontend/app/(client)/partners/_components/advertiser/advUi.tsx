@@ -11,8 +11,9 @@ import { ModalKind } from "@/components/common/ModalKind";
 import { useMyBrands } from "@/hooks/partners";
 import { COLLAB_GRADE_TONE } from "@/lib/partners";
 import { TOAST_TIMEOUT } from "@/hooks/useSonner";
-import { type StoreRef } from "@/lib/advertiserPreview";
+import { mdw, type StoreRef } from "@/lib/advertiserPreview";
 import { mediaSrc } from "@/lib/media";
+import { addDays } from "@/lib/partnersPreview";
 import { useUiMode } from "@/lib/uiModeClient";
 import { cn } from "@/lib/utils";
 
@@ -146,6 +147,51 @@ export function InfoChip({ children, className }: { children: ReactNode; classNa
     <StatusChip tone="gray" className={cn("h-[20px] shrink-0 rounded-[7px] px-[7px] text-[11px] text-gray-700", className)}>
       {children}
     </StatusChip>
+  );
+}
+
+/** DayStrip 휴무일 칸 — 옅은 바탕에 진행 칸과 같은 회색 빗금. */
+const OFF_DAY = "bg-gray-100 bg-[repeating-linear-gradient(135deg,var(--color-gray-400)_0_1px,transparent_1px_3px)]";
+
+/**
+ * 콜라보 기간을 날마다 한 칸씩 — 진행하는 날은 중간 회색, 매장 휴무일은 옅은 바탕에 빗금(빈 칸처럼 보이지 않게, 색은 하나만). 칸마다 마우스를 올리면 날짜.
+ * 옆 글("5일 진행")이 같은 내용을 말해 화면 읽기 도구에는 숨긴다.
+ * 10일이 넘으면 틈 있는 칸으로는 한 칸이 1px 아래로 줄어 한 줄 막대로 붙이고, 휴무일만 옅은 눈금으로 남긴다.
+ */
+export function DayStrip({
+  start,
+  end,
+  closed,
+  className,
+}: {
+  start: string;
+  end: string;
+  /** 쉬는 날(YYYY-MM-DD). */
+  closed: readonly string[];
+  className?: string;
+}) {
+  if (!start || !end || end < start) return null;
+  const off = new Set(closed);
+  const days: string[] = [];
+  for (let d = start; d <= end && days.length < 120; d = addDays(d, 1)) days.push(d);
+  const solid = days.length > 10;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex h-[6px] w-[72px] shrink-0",
+        solid ? "overflow-hidden rounded-[2px]" : "gap-[2px]",
+        className,
+      )}
+    >
+      {days.map((d) => (
+        <span
+          key={d}
+          title={`${mdw(d)}${off.has(d) ? " 휴무" : ""}`}
+          className={cn("flex-1", !solid && "rounded-[2px]", off.has(d) ? OFF_DAY : "bg-gray-400")}
+        />
+      ))}
+    </span>
   );
 }
 

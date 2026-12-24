@@ -298,6 +298,12 @@ function SendRow({ collabId, k }: { collabId: string; k: AdminCollabContracts })
               <>
                 <span className={GROUP_ROW}>
                   {fixedNamesOf(p, false) || `금액 정한 매장 ${fixedCount}곳`}
+                  {/* 기본 합계는 매장 하루 금액 × 영업일(기간 중 휴무일 뺌). */}
+                  {(p.fixedStores ?? []).reduce((a, s) => a + (s.closedDays ?? 0), 0) > 0 && (
+                    <span className="ml-[6px] text-xs text-disabled">
+                      휴무 {(p.fixedStores ?? []).reduce((a, s) => a + (s.closedDays ?? 0), 0)}일 제외
+                    </span>
+                  )}
                 </span>
                 <MoneyInput label="금액 정한 매장 합계(원)" value={amount} onChange={setAmount} />
               </>

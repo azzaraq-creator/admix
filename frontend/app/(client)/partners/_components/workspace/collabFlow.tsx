@@ -14,6 +14,8 @@ import {
   removalDayOf,
   storeInstallSpanOf,
 } from "@/lib/partnersPreview";
+import { MaskIcon } from "@/components/common/MaskIcon";
+import { type BaseItem, ITEM_LABEL } from "@/lib/advertiserPreview";
 import { cn } from "@/lib/utils";
 
 /*
@@ -70,8 +72,73 @@ export type FlowStep = {
   tasks: FlowTask[];
 };
 
+/**
+ * 새 UI 진행 순서 최종 확정 — 첫 줄 아래 확인할 것을 번호 순서로. 넓으면 이름 칸 폭을 맞춰 풀이가 줄마다 같은 자리에서 시작하고,
+ * 휴대폰은 이름 아래 풀이(옆에 두면 풀이 칸이 너무 좁다).
+ */
+function FlowChecks({ lead, rows }: { lead: string; rows: [string, string][] }) {
+  return (
+    <div className="flex flex-col gap-[10px]">
+      <span className="font-semibold text-gray-900">{lead}</span>
+      <ol className="grid grid-cols-[18px_minmax(0,1fr)] gap-x-[8px] gap-y-[8px] sm:grid-cols-[18px_auto_minmax(0,1fr)] sm:gap-x-[10px]">
+        {rows.map(([label, text], n) => (
+          <li key={label} className="contents">
+            <span className="mt-[3px] flex size-[18px] items-center justify-center rounded-full bg-gray-200/70 text-[11px] font-bold text-gray-600">
+              {n + 1}
+            </span>
+            <span className="flex min-w-0 flex-col sm:contents">
+              <b className="font-semibold whitespace-nowrap text-gray-900">{label}</b>
+              <span className="min-w-0 text-gray-600">{text}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** 이름 칩 — 흰 바탕 + 옅은 테두리라 흰 카드(지금 단계) · 회색 카드 어디서나 보인다. 높이 26 → 곡률 9. */
+function FlowChip({ icon, children }: { icon?: string; children: ReactNode }) {
+  return (
+    <span className="flex h-[26px] items-center gap-[5px] rounded-[9px] bg-surface px-[9px] text-[13px] font-semibold whitespace-nowrap text-gray-800 ring-1 ring-gray-200 ring-inset dark:ring-gray-200/60">
+      {icon && <MaskIcon src={icon} className="size-[14px] shrink-0 text-gray-500" />}
+      {children}
+    </span>
+  );
+}
+
+/** 새 UI 진행 순서 콜라보 진행 단계 — 진행 항목은 이름만 칩으로(자세한 내용은 상세 위 "진행 항목" 칸). */
+function ItemNames({ labels }: { labels: string[] }) {
+  return (
+    <span className="mt-[4px] flex flex-wrap gap-[6px]">
+      {labels.map((l) => (
+        <FlowChip key={l} icon={runItemIconOf(l)}>
+          {l}
+        </FlowChip>
+      ))}
+    </span>
+  );
+}
+
+/** 기본안마다 아이콘 — 의뢰서 기본안 고르기 타일과 같은 그림. 기본안 이름이 아닌 항목은 목록 아이콘. */
+const BASE_ITEM_ICON: Record<BaseItem, string> = {
+  promo: "/icons/megaphone.svg",
+  consumable: "/icons/stroke-sticker.svg",
+  goods: "/icons/gift.svg",
+  display: "/icons/box.svg",
+  menu: "/icons/stroke-coffee.svg",
+  space: "/icons/stroke-store.svg",
+};
+export const runItemIconOf = (label: string) => {
+  const key = (Object.keys(ITEM_LABEL) as BaseItem[]).find((k) => ITEM_LABEL[k] === label);
+  return key ? BASE_ITEM_ICON[key] : "/icons/list.svg";
+};
+
 /** 시작 전에 끝내 두는 준비 항목 — 포스터 · 안내물 부착. 나머지(샘플링 · 증정 · DP 유지 등)는 진행 중에 한다. */
 export const isSetupItem = (i: { label: string }) => i.label.includes("부착");
+
+/** 콜라보 기간 동안 하는 진행 항목(준비 항목 뺀 것) — 새 UI 상세 위 "진행 항목" 칸과 진행 순서 이름 칩이 같이 쓴다. */
+export const runItemsOf = (c: PreviewCollab) => c.items.filter((i) => !isSetupItem(i));
 
 /**
  * 모집부터 완료까지 때 순서대로 — 한 단계 안에 매장 줄 먼저, admix 줄 다음. today 를 주면 오늘 점검에 "오늘"을 붙인다.
@@ -99,7 +166,15 @@ export function flowStepsOf(
       start: c.recruitStart,
       end: c.recruitEnd,
       when: <DaySpan a={c.recruitStart} b={c.recruitEnd} />,
-      tasks: [store("마감까지 참여 · 미참여 응답")],
+      tasks: [
+        store(
+          next ? (
+            "참여, 미참여 선택"
+          ) : (
+            "마감까지 참여 · 미참여 응답"
+          ),
+        ),
+      ],
     },
     {
       label: "최종 확정",
@@ -110,7 +185,22 @@ export function flowStepsOf(
           <DayText d={due} /> {kstStamp(c.confirmDue).slice(6)}까지
         </>
       ),
-      tasks: [store("확정 요청이 오면 진행 항목을 보고 직접 확정")],
+      tasks: [
+        store(
+          next ? (
+            <FlowChecks
+              lead="광고주가 매장을 고르면 최종 확정 요청이 옵니다."
+              rows={[
+                ["일정 확인", "설치부터 철수까지 날짜에 매장 운영이 가능한지 확인"],
+                ["매장 상황 확인", "진행 항목과 설치 자리가 매장 상황에 맞는지 확인"],
+                ["직접 확정", "문제가 없으면 최종 확정, 어려우면 거절(사유는 선택)"],
+              ]}
+            />
+          ) : (
+            "확정 요청이 오면 진행 항목을 보고 직접 확정"
+          ),
+        ),
+      ],
     },
     {
       label: "설치",
@@ -151,9 +241,13 @@ export function flowStepsOf(
         ...(c.task?.trim()
           ? [store(<b className="font-semibold">{c.task}</b>)]
           : []),
-        ...c.items
-          .filter((i) => !isSetupItem(i))
-          .map((i) => store(i.note, i.label)),
+        ...(next
+          ? runItemsOf(c).length
+            ? [
+                store(<ItemNames labels={runItemsOf(c).map((i) => i.label)} />, "진행 항목"),
+              ]
+            : []
+          : c.items.filter((i) => !isSetupItem(i)).map((i) => store(i.note, i.label))),
         // 점검은 진행 기간 안의 하루라 따로 단계로 두지 않고 진행 안에 — 점검 날도 진행이 "지금"이다.
         ...(checks.length
           ? [

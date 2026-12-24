@@ -24,7 +24,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import String, cast, func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from src.config import get_settings
 from src.models.advertiser_brand import AdvertiserBrand
@@ -216,6 +216,8 @@ def _store_ref(s: PartnersStore) -> dict:
         "fee": s.collab_fee,
         # 등급 하루 금액(원) — 매장 유형의 등급 금액(135), 의뢰 당시 값.
         "dayFee": grade_day_fee(s),
+        # 휴무일(요일 · 공휴일 키) — 화면이 콜라보 기간 중 쉬는 날을 세어 금액에서 뺀다.
+        "closed": list((s.hours or {}).get("closed") or []),
     }
 
 
@@ -376,8 +378,40 @@ def _collab_period(collab) -> dict:
     }
 
 
+def _attach_closed(req: AdvertiserCollabRequest, out: dict) -> dict:
+    """지정 희망 매장 줄(의뢰서 · 차수마다)에 지금 매장 휴무일을 붙인다 — 저장한 의뢰 당시 값에는 없다.
+    화면이 콜라보 기간 중 쉬는 날을 세어 매장 금액에서 뺀다."""
+    # 저장된 JSON 을 건드리지 않게 줄을 복사해 바꿔 끼운다.
+    holders = [out, out.get("original") or {}]
+    holders += [r["content"] for r in out.get("rounds") or [] if isinstance(r.get("content"), dict)]
+    rows: list[dict] = []
+    for h in holders:
+        if isinstance(h.get("preferred"), list):
+            h["preferred"] = [dict(p) for p in h["preferred"] if isinstance(p, dict)]
+            rows += h["preferred"]
+    db = object_session(req)
+    if not rows or db is None:
+        return out
+    uids = set()
+    for p in rows:
+        try:
+            uids.add(uuid.UUID(str(p.get("id"))))
+        except ValueError:
+            pass
+    stores = {str(s.id): s for s in db.query(PartnersStore).filter(PartnersStore.id.in_(uids)).all()} if uids else {}
+    for p in rows:
+        st = stores.get(str(p.get("id")))
+        p["closed"] = list((st.hours or {}).get("closed") or []) if st is not None else []
+    return out
+
+
 def serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
     """내가 보낸 의뢰 한 건 전부 — 내 콜라보 · 상세 · 고쳐 다시 보내기가 이걸로 그린다(11-12, 다른 탭 · 다시 로그인해도 보이게)."""
+    out = _serialize_mine_full(req)
+    return _attach_closed(req, out)
+
+
+def _serialize_mine_full(req: AdvertiserCollabRequest) -> dict:
     from src.services import collab_service
 
     return {

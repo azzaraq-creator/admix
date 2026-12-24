@@ -14,6 +14,7 @@ import {
   mdw,
   mdwRange,
   scheduleOf,
+  storeAmountOf,
   storeFeeOf,
   storeOf,
   vatOf,
@@ -23,6 +24,7 @@ import {
   type ReportKind,
   type StoreReport,
 } from "@/lib/advertiserPreview";
+import { closedLine } from "@/lib/closedDays";
 import { COLLAB_GRADE_LABEL, type AdvReportNote } from "@/lib/partners";
 import { addDays, kstStamp, periodDays } from "@/lib/partnersPreview";
 import { useUiMode } from "@/lib/uiModeClient";
@@ -271,10 +273,11 @@ function Table({
   );
 }
 
-const StoreCell = ({ name, area }: { name?: string; area?: string }) => (
+const StoreCell = ({ name, area, sub }: { name?: string; area?: string; sub?: string | null }) => (
   <>
     <b className="font-semibold text-gray-900">{name ?? "-"}</b>
     <small className="block text-[11px] text-gray-400">{area}</small>
+    {sub && <small className="block text-[11px] text-gray-400">{sub}</small>}
   </>
 );
 
@@ -304,8 +307,8 @@ export function InvoiceModal({
       icon="/icons/stroke-receipt.svg"
       printTitle={`집행비용 ${b.invoiceNo}`}
       sample={!c.requestId}
-      note="매장 금액은 등급별 1건 기준이며, 진행 확정 뒤 7일 이내 취소하면 50% 공제 후 환불합니다."
-      printNote="매장별 금액은 매장 등급에 따른 1건 기준입니다. 공간 임대료는 따로 없습니다. 진행 확정 뒤 취소하면 7일 이내 50% 공제 후 환불, 이후는 admix와 협의합니다."
+      note="매장 금액은 하루 금액에 진행 일수를 곱한 금액이며, 기간 중 휴무일은 뺍니다. 진행 확정 뒤 7일 이내 취소하면 50% 공제 후 환불합니다."
+      printNote="매장별 금액은 매장 등급의 하루 금액에 진행 일수를 곱하고 기간 중 휴무일을 뺀 금액입니다. 공간 임대료는 따로 없습니다. 진행 확정 뒤 취소하면 7일 이내 50% 공제 후 환불, 이후는 admix와 협의합니다."
     >
       <DocHead
         title="집행비용"
@@ -320,20 +323,36 @@ export function InvoiceModal({
       />
       <DocSection title="집행 내역">
       <Table
-        // 제작비 줄이 있으면 머리를 "항목 · 금액"으로(매장 · 1건 기준이 아닌 줄이 섞인다).
-        head={b.productionCosts?.length ? ["항목", "등급", "금액"] : ["매장", "등급", "금액(1건)"]}
-        align={["left", "center", "right"]}
+        // 제작비 줄이 있으면 머리를 "항목"으로(매장이 아닌 줄이 섞인다).
+        head={[b.productionCosts?.length ? "항목" : "매장", "등급", "진행일", "금액"]}
+        align={["left", "center", "center", "right"]}
         rows={[
-          ...stores.map((s, i) => [
-            <StoreCell key="n" name={s?.name} area={s?.area} />,
-            s?.grade ? COLLAB_GRADE_LABEL[s.grade] : "-",
-            <span key="f" className="right font-semibold text-gray-900">
-              {fees[i] ? wonText(fees[i]) : "금액 협의"}
-            </span>,
-          ]),
+          ...stores.map((s, i) => {
+            // 기간 중 휴무일 — 매장 칸 아래 줄, 금액 칸에 뺀 날 수.
+            const a = storeAmountOf(c, s);
+            return [
+              <StoreCell key="n" name={s?.name} area={s?.area} sub={closedLine(s?.closed)} />,
+              s?.grade ? COLLAB_GRADE_LABEL[s.grade] : "-",
+              // 휴무일을 뺀 진행 일수, 아래에 기간 일수 · 휴무일.
+              a.days ? (
+                <span key="d">
+                  <b className="font-semibold text-gray-900">{a.days - a.closedDays.length}일</b>
+                  <small className="block text-[11px] text-gray-400">
+                    {a.closedDays.length ? `${a.days}일 중 휴무 ${a.closedDays.length}일` : `${a.days}일`}
+                  </small>
+                </span>
+              ) : (
+                "-"
+              ),
+              <span key="f" className="right font-semibold text-gray-900">
+                {fees[i] ? wonText(fees[i]) : "금액 협의"}
+              </span>,
+            ];
+          }),
           // admix 제작비 — 제작 항목마다 한 줄.
           ...(b.productionCosts ?? []).map((x) => [
             <StoreCell key="n" name={x.label} area="admix 제작" />,
+            "-",
             "-",
             <span key="f" className="right font-semibold text-gray-900">
               {wonText(x.amount)}
@@ -341,16 +360,17 @@ export function InvoiceModal({
           ]),
         ]}
         // 영수증과 같은 순서 — 매장 · 제작 금액 → 부가세 → 부가세까지 더한 합계(굵은 줄).
-        foot={["합계", "", wonText(withVat(b.amount))]}
+        foot={["합계", "", "", wonText(withVat(b.amount))]}
         footRows={[
           [
             `매장 총 ${b.stores}곳${b.productionCosts?.length ? ` + 제작 ${b.productionCosts.length}건` : ""}`,
+            "",
             "",
             <b key="s" className="font-bold text-gray-900">
               {wonText(b.amount)}
             </b>,
           ],
-          ["부가세", "", wonText(vatOf(b.amount))],
+          ["부가세", "", "", wonText(vatOf(b.amount))],
         ]}
       />
       </DocSection>

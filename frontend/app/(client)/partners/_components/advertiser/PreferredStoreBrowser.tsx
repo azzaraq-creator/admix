@@ -21,6 +21,7 @@ import { MaskIcon } from "@/components/common/MaskIcon";
 import { SpinningSymbol } from "@/components/common/SpinningSymbol";
 import { useStoreTypeNames } from "@/hooks/partners";
 import { refOfStore, type StoreRef } from "@/lib/advertiserPreview";
+import { closedText } from "@/lib/closedDays";
 import { COLLAB_GRADES, type PartnersStore } from "@/lib/partners";
 import { cn } from "@/lib/utils";
 
@@ -229,6 +230,12 @@ export function PreferredStoreBrowser({
                         <span className="truncate text-[12px] text-gray-500">
                           {[s.storeType, ref.area].filter(Boolean).join(" · ")}
                         </span>
+                        {/* 휴무일은 고를 때 꼭 볼 것이라 유형 · 지역 줄보다 한 단계 진하게, "휴무"는 굵게. */}
+                        {closedText(ref.closed) && (
+                          <span className="truncate text-[12px] text-gray-700">
+                            <b className="font-semibold text-gray-900">휴무</b> {closedText(ref.closed)}
+                          </span>
+                        )}
                         <CollabScopeLines
                           onFill={on}
                           scope={ref.scope}

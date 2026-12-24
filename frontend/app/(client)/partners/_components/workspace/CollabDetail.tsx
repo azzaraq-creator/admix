@@ -81,6 +81,7 @@ import {
   type PreviewPhoto,
   type Tone,
 } from "@/lib/partnersPreview";
+import { type BaseItem, ITEM_HINT, ITEM_LABEL } from "@/lib/advertiserPreview";
 import { storeContractPath } from "@/lib/collabContract";
 import { visitWithinDays, type VisitNotice } from "@/lib/collabVisit";
 import { mediaSrc } from "@/lib/media";
@@ -94,6 +95,8 @@ import {
   DaySpan,
   flowStepsOf,
   kstDate,
+  runItemIconOf,
+  runItemsOf,
   type FlowTask,
 } from "./collabFlow";
 import { ConfirmDocModal } from "./ConfirmDocModal";
@@ -517,72 +520,55 @@ function CollabGlance({ c }: { c: PreviewCollab }) {
 }
 
 /**
- * 진행 순서(새 UI) 할 일 한 줄 — 앞에 "매장" · "admix" 이름표. 매장 일은 옅은 보라 줄, admix 일은 바탕 없이 회색 글자.
- * now — 지금 단계라 머리 "지금" 칩 말고도 줄 자체를 테두리로 띄운다.
+ * 진행 순서(새 UI) 할 일 한 줄 — 이름(head)이 있으면 굵은 이름 아래 내용, 없으면 내용이 첫 줄. 풀이(note)는 맨 아래 작게.
+ * 점검(title)은 이름 · 날짜가 첫 줄, 그 아래 할 일 이름과 내용.
  */
-function TimelineTask({ t, now }: { t: FlowTask; now?: boolean }) {
-  const store = t.who === "store";
+function FlowRow({ t }: { t: FlowTask }) {
+  const sub = "text-[13px] leading-[1.6] text-gray-500";
+  if (t.title) {
+    return (
+      <li className="flex min-w-0 flex-col gap-[2px]">
+        <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
+          <b className="font-semibold text-gray-900">{t.title}</b>
+          <span className="text-[13px] font-medium text-gray-600">{t.when}</span>
+        </span>
+        <span className="flex min-w-0 items-start gap-[6px] text-[13px] leading-[1.6]">
+          <MaskIcon src="/icons/camera.svg" className="mt-[3px] size-[14px] shrink-0 text-gray-400" />
+          <span className="min-w-0">
+            {t.head && <b className="mr-[6px] font-semibold text-gray-700">{t.head}</b>}
+            <span className="text-gray-500">{t.body}</span>
+          </span>
+        </span>
+      </li>
+    );
+  }
   return (
-    <li
-      className={cn(
-        "flex min-w-0 items-start gap-[10px] rounded-[14px] px-[12px] py-[10px]",
-        store && "bg-primary-50 dark:bg-primary-500/10",
-        // 지금 단계의 할 일 — 보라 테두리(매장) · 옅은 회색 판 + 테두리(admix)로 다른 단계와 가른다.
-        now &&
-          (store
-            ? "ring-1 ring-primary-300 ring-inset dark:ring-primary-500/50"
-            : "bg-gray-50 ring-1 ring-gray-200 ring-inset"),
+    <li className="flex min-w-0 flex-col gap-[2px]">
+      {t.head ? (
+        <>
+          <b className="font-semibold text-gray-900">{t.head}</b>
+          <div className="min-w-0 text-[13px] leading-[1.6] text-gray-600">{t.body}</div>
+        </>
+      ) : (
+        <div className="min-w-0 font-medium text-gray-900">{t.body}</div>
       )}
-    >
-      <WhoTag store={store} now={now} />
-      <div
-        className={cn(
-          "flex min-w-0 flex-1 flex-col gap-[2px] text-[14px] leading-[1.6] break-keep",
-          store ? "text-gray-900" : "text-gray-600",
-        )}
-      >
-        {t.title ? (
-          // 점검 — 머리(이름 · 날짜) 아래 할 일을 흰 칸에 따로(회색 사진 아이콘 · 할 일 이름 · 내용). 보라 줄 위라 아이콘은 보라를 피한다.
-          <>
-            <span className="flex flex-wrap items-center gap-x-[8px] gap-y-[2px]">
-              <b className="font-bold">{t.title}</b>
-              <span className="text-[13px] font-medium text-gray-600">{t.when}</span>
-            </span>
-            <div className="mt-[6px] flex min-w-0 items-start gap-[8px] rounded-[10px] bg-surface px-[12px] py-[9px]">
-              <MaskIcon src="/icons/camera.svg" className="mt-[3px] size-[15px] shrink-0 text-gray-500" />
-              <span className="flex min-w-0 flex-col">
-                {t.head && <b className="text-[13px] font-semibold text-gray-900">{t.head}</b>}
-                <span className="text-[13px] leading-[1.55] text-gray-600">{t.body}</span>
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            {t.head && (
-              <span className="text-[12px] leading-[1.5] font-semibold text-gray-500">{t.head}</span>
-            )}
-            <div className="min-w-0">{t.body}</div>
-            {t.note && (
-              <span className="text-[12px] leading-[1.55] text-gray-500">{t.note}</span>
-            )}
-          </>
-        )}
-      </div>
+      {t.note && <span className={sub}>{t.note}</span>}
     </li>
   );
 }
 
-/** 할 일 줄 앞 이름표 — 높이 20 → 곡률 7. 두 이름표 폭을 맞춰 글자 시작이 줄마다 같다. 지금 단계 매장 이름표는 꽉 찬 보라. */
-function WhoTag({ store, now }: { store: boolean; now?: boolean }) {
+/**
+ * 할 일 묶음 앞 이름표 — 높이 20 → 곡률 7. 두 이름표 폭을 맞춰 글자 시작이 줄마다 같다.
+ * 매장은 옅은 보라 바탕(지금 단계 점 · 칩의 진한 보라와 같은 계열로 화면 색을 맞춘다), admix는 회색.
+ */
+function WhoTag({ store }: { store: boolean }) {
   return (
     <span
       className={cn(
         "mt-[2px] flex h-[20px] w-[44px] shrink-0 items-center justify-center rounded-[7px] text-[11px] font-bold",
         store
-          ? now
-            ? "bg-primary-500 text-white"
-            : "bg-primary-100 text-primary-700 dark:text-primary-300"
-          : "bg-gray-100 text-gray-500",
+          ? "bg-primary-100/70 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
+          : "bg-gray-200/70 text-gray-600",
       )}
     >
       {store ? "매장" : "admix"}
@@ -590,49 +576,61 @@ function WhoTag({ store, now }: { store: boolean; now?: boolean }) {
   );
 }
 
-/** 이름(head)이 있는 매장 일 — 매장 운영 항목(브랜딩 홍보물 · 굿즈 …). */
-const isStoreAsk = (t: FlowTask) => t.who === "store" && !!t.head && !t.title;
-
-/** 이어지는 매장 운영 항목은 한 묶음(배열)으로, 나머지는 한 줄씩. */
-function groupStoreAsks(tasks: FlowTask[]): (FlowTask | FlowTask[])[] {
-  const out: (FlowTask | FlowTask[])[] = [];
+/** 이어지는 같은 사람(매장 · admix) 일은 한 묶음 — 이름표는 묶음마다 한 번. */
+function groupByWho(tasks: FlowTask[]): FlowTask[][] {
+  const out: FlowTask[][] = [];
   for (const t of tasks) {
     const last = out[out.length - 1];
-    if (isStoreAsk(t) && Array.isArray(last)) last.push(t);
-    else out.push(isStoreAsk(t) ? [t] : t);
+    if (last && last[0].who === t.who) last.push(t);
+    else out.push([t]);
   }
   return out;
 }
 
 /**
- * 매장 운영 항목 묶음 — 보라 판 하나에 "매장" 이름표는 한 번, 항목마다 굵은 이름 + 아래 흰 말풍선(할 일 글).
- * 말풍선은 이름 쪽 위 왼쪽 모서리만 덜 둥글게 — 이름에서 나온 말처럼 보인다.
+ * 진행 항목(새 UI) — 콜라보 기간 동안 매장이 하는 일을 상세 위에 따로 자세히. 진행 순서에는 이름 칩만 남는다.
+ * 항목마다 흰 카드(옅은 그림자로 띄움 — 회색 바탕 판은 화면에 이미 많다): 옅은 따뜻한 회색 칸 아이콘(먹색 칸은 너무 쨍하고 흰 칸은 카드에 묻힌다, 그림은 의뢰서 기본안 타일)
+ * + 번호 · 이름 · 기본안 예시, 가는 선 아래 흰 칩 "조건" + 내용(비었으면 "없음"). 조건이 예시와 같은 글이면 예시는 뺀다.
+ * 색은 쓰지 않는다. 넓으면 여러 장, 하나면 한 줄 가득.
  */
-function StoreAskGroup({ items, now }: { items: FlowTask[]; now?: boolean }) {
+function RunItemsCard({ items }: { items: { label: string; note: string }[] }) {
   return (
-    <li
-      className={cn(
-        "flex min-w-0 items-start gap-[10px] rounded-[14px] bg-primary-50 px-[12px] py-[12px] dark:bg-primary-500/10",
-        now && "ring-1 ring-primary-300 ring-inset dark:ring-primary-500/50",
-      )}
-    >
-      <WhoTag store now={now} />
-      <ul className="flex min-w-0 flex-1 flex-col gap-[14px]">
-        {items.map((t, i) => (
-          <li key={i} className="flex min-w-0 flex-col items-start gap-[6px]">
-            <b className="text-[15px] leading-[24px] font-bold break-keep text-gray-900">
-              {t.head}
-            </b>
-            <div className="max-w-full rounded-[14px] rounded-tl-[4px] bg-surface px-[12px] py-[8px] text-[14px] leading-[1.6] break-keep text-gray-700">
-              {t.body}
-              {t.note && (
-                <span className="mt-[2px] block text-[12px] leading-[1.55] text-gray-500">{t.note}</span>
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-[12px]">
+      {items.map((i, n) => {
+        const key = (Object.keys(ITEM_LABEL) as BaseItem[]).find((k) => ITEM_LABEL[k] === i.label);
+        const note = i.note?.trim();
+        // 예시 끝 "등"만 다른 같은 글도 겹친 것으로 본다(기본안을 고르면 조건 칸에 예시가 그대로 들어오는 경우가 많다).
+        const hint = key && ITEM_HINT[key].replace(/\s*등$/, "") !== note?.replace(/\s*등$/, "") ? ITEM_HINT[key] : null;
+        return (
+          <li
+            key={i.label}
+            className="flex min-w-0 flex-col rounded-[20px] bg-surface px-[18px] shadow-[0_1px_2px_rgb(20_18_14/0.05),0_12px_28px_-16px_rgb(20_18_14/0.22)] ring-1 ring-gray-100 dark:ring-gray-200"
+          >
+            {/* 위 칸이 남는 높이를 채워 한 줄 카드들의 "조건" 선이 같은 높이에 온다. */}
+            <div className="flex min-w-0 flex-1 items-start gap-[12px] py-[16px]">
+              <span className="flex size-[44px] shrink-0 items-center justify-center rounded-[14px] bg-gray-100 text-gray-700 dark:bg-gray-200">
+                <MaskIcon src={runItemIconOf(i.label)} className="size-[20px]" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[12px] font-medium text-gray-500">항목 {n + 1}</span>
+                <b className="text-[16px] leading-[1.4] font-bold break-keep text-gray-900">{i.label}</b>
+                {hint && <span className="text-[12px] break-keep text-gray-500">{hint}</span>}
+              </span>
+            </div>
+            <div className="flex min-w-0 items-start gap-[10px] border-t border-gray-100 py-[12px]">
+              <span className="flex h-[22px] shrink-0 items-center rounded-[8px] bg-surface px-[8px] text-[12px] font-semibold text-gray-700 shadow-[0_1px_2px_rgb(20_18_14/0.06)] ring-1 ring-gray-200 ring-inset">
+                조건
+              </span>
+              {note ? (
+                <span className="min-w-0 text-[14px] leading-[22px] break-keep whitespace-pre-wrap text-gray-800">{note}</span>
+              ) : (
+                <span className="text-[14px] leading-[22px] text-gray-400">없음</span>
               )}
             </div>
           </li>
-        ))}
-      </ul>
-    </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -649,6 +647,8 @@ export function TimelineItem({
   past,
   last,
   nextNow,
+  top = 0,
+  gapClass = "pb-[22px]",
   children,
 }: {
   now: boolean;
@@ -656,6 +656,10 @@ export function TimelineItem({
   last: boolean;
   /** 다음 단계가 지금이면 그 점(링 포함)이 커서 점선을 더 일찍 끊는다. */
   nextNow: boolean;
+  /** 점을 내리는 만큼(px) — 오른쪽이 카드라 첫 줄이 카드 안쪽 여백만큼 아래에 있을 때. */
+  top?: number;
+  /** 다음 단계까지 띄우는 아래 여백 클래스. */
+  gapClass?: string;
   children: ReactNode;
 }) {
   // 반지름 — 지금 점(12 + 링 4)은 10, 나머지는 5.
@@ -665,7 +669,7 @@ export function TimelineItem({
       aria-current={now ? "step" : undefined}
       className={cn(
         "relative grid grid-cols-[16px_minmax(0,1fr)] gap-x-[14px]",
-        !last && "pb-[22px]",
+        !last && gapClass,
       )}
     >
       {!last && (
@@ -673,12 +677,12 @@ export function TimelineItem({
           aria-hidden
           className="absolute left-[8px] w-px -translate-x-1/2 bg-[repeating-linear-gradient(to_bottom,var(--color-gray-300)_0_2px,transparent_2px_4px)]"
           style={{
-            top: 12 + radius(now) + LINE_GAP,
-            bottom: radius(nextNow) + LINE_GAP - 12,
+            top: top + 12 + radius(now) + LINE_GAP,
+            bottom: radius(nextNow) + LINE_GAP - 12 - top,
           }}
         />
       )}
-      <span aria-hidden className="flex h-[24px] items-center justify-center">
+      <span aria-hidden className="flex h-[24px] items-center justify-center" style={top ? { marginTop: top } : undefined}>
         <span
           className={cn(
             "rounded-full",
@@ -695,9 +699,14 @@ export function TimelineItem({
   );
 }
 
+/** 진행 순서 단계 카드 안쪽 위 여백(px) — 왼쪽 점을 카드 첫 줄(단계 이름)에 맞춰 내린다. */
+const STEP_PAD = 16;
+
 /**
- * 진행 순서(새 UI) — 왼쪽 점선 + 점, 단계마다 머리(이름 · 지금 칩 | 날짜) 아래 할 일 줄(TimelineTask).
- * 빈 칸이 많던 세 칸 표 대신, 단계에 할 일이 있는 만큼만 줄이 생긴다. 지난 단계는 흐리게. 점 사이는 회색 점선(참여 이력과 같은 결).
+ * 진행 순서(새 UI) — 왼쪽 점선 + 점, 단계마다 카드 한 장(머리: 이름 · 지금 칩 | 날짜, 그 아래 할 일 묶음).
+ * 지금 단계만 흰 카드 + 옅은 그림자 · 보라 테두리, 매장 할 일이 있는 단계는 옅은 회색 카드 + 회색 테두리, admix 일만 있는 단계(설치 · 철수)와
+ * 완료는 바탕 없이(여백은 같아 글자 줄이 맞는다). 지난 단계는 흐리게.
+ * 할 일은 같은 사람(매장 · admix) 일끼리 묶어 이름표는 한 번, 줄마다 바탕 상자는 두지 않는다.
  */
 function FlowTimeline({ c, today }: { c: PreviewCollab; today: string }) {
   const steps = flowStepsOf(c, today, { next: true });
@@ -721,52 +730,77 @@ function FlowTimeline({ c, today }: { c: PreviewCollab; today: string }) {
               past={past}
               last={i === steps.length - 1}
               nextNow={i + 1 === cur}
+              top={STEP_PAD}
+              gapClass="pb-[10px]"
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[2px]">
-                <span className="flex items-center gap-[6px]">
-                  <span
-                    className={cn(
-                      "text-[16px] leading-[24px] font-bold",
-                      past ? "text-gray-400" : "text-gray-900",
+              <div
+                className={cn(
+                  "flex min-w-0 flex-col gap-[12px] rounded-[18px] px-[16px] pb-[16px] sm:px-[20px]",
+                  now
+                    ? "bg-surface shadow-[0_10px_28px_-14px_rgba(17,17,26,0.22)] ring-1 ring-primary-200 ring-inset dark:ring-primary-500/40"
+                    : st.tasks.some((t) => t.who === "store") &&
+                        "bg-gray-50 ring-1 ring-gray-200 ring-inset dark:bg-gray-100 dark:ring-gray-200/60",
+                )}
+                style={{ paddingTop: STEP_PAD }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[2px]">
+                  <span className="flex items-center gap-[6px]">
+                    <span
+                      className={cn(
+                        "text-[16px] leading-[24px] font-bold",
+                        past ? "text-gray-400" : "text-gray-900",
+                      )}
+                    >
+                      {st.label}
+                    </span>
+                    {st.note && (
+                      <span className="text-[13px] font-medium text-gray-500">{st.note}</span>
                     )}
-                  >
-                    {st.label}
+                    {now && (
+                      // 높이 18 → 곡률 6.
+                      <span className="flex h-[18px] items-center rounded-[6px] bg-primary-500 px-[5px] text-[10px] font-bold text-white">
+                        {st.start && today < st.start ? "다음" : "지금"}
+                      </span>
+                    )}
                   </span>
-                  {st.note && (
-                    <span className="text-[13px] font-medium text-gray-500">{st.note}</span>
-                  )}
-                  {now && (
-                    // 높이 18 → 곡률 6.
-                    <span className="flex h-[18px] items-center rounded-[6px] bg-primary-500 px-[5px] text-[10px] font-bold text-white">
-                      {st.start && today < st.start ? "다음" : "지금"}
+                  {st.when && (
+                    <span
+                      className={cn(
+                        "text-[13px] font-semibold whitespace-nowrap",
+                        past ? "text-gray-400 [&_*]:text-gray-400" : "text-gray-700",
+                      )}
+                    >
+                      {st.planned && (
+                        <span className="mr-[6px] font-medium text-gray-500">예정일</span>
+                      )}
+                      {st.when}
                     </span>
                   )}
-                </span>
-                {st.when && (
-                  <span
+                </div>
+                {st.tasks.length > 0 && (
+                  <div
                     className={cn(
-                      "text-[13px] font-semibold whitespace-nowrap",
-                      past ? "text-gray-400 [&_*]:text-gray-400" : "text-gray-700",
+                      "flex flex-col gap-[14px] text-[14px] leading-[1.6] break-keep",
+                      past && "opacity-60",
                     )}
                   >
-                    {st.planned && (
-                      <span className="mr-[6px] font-medium text-gray-500">예정일</span>
-                    )}
-                    {st.when}
-                  </span>
+                    {groupByWho(st.tasks).map((g, j) => (
+                      // 휴대폰은 이름표를 묶음 위에 — 옆에 두면 할 일 글 칸이 너무 좁다.
+                      <div
+                        key={j}
+                        className="flex min-w-0 flex-col items-start gap-[8px] sm:flex-row sm:gap-[12px]"
+                      >
+                        <WhoTag store={g[0].who === "store"} />
+                        <ul className="flex w-full min-w-0 flex-1 flex-col gap-[12px]">
+                          {g.map((t, k) => (
+                            <FlowRow key={k} t={t} />
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
-              {st.tasks.length > 0 && (
-                <ul className={cn("flex flex-col gap-[6px]", past && "opacity-60")}>
-                  {groupStoreAsks(st.tasks).map((g, j) =>
-                    Array.isArray(g) ? (
-                      <StoreAskGroup key={j} items={g} now={now} />
-                    ) : (
-                      <TimelineTask key={j} t={g} now={now} />
-                    ),
-                  )}
-                </ul>
-              )}
             </TimelineItem>
           );
         })}
@@ -2095,6 +2129,16 @@ function Detail({
             </section>
           )}
           {confirmed && <SectionGap />}
+
+          {nextUi && runItemsOf(c).length > 0 && (
+            <>
+              <section className="flex flex-col gap-[14px]">
+                <SectionHead icon="/icons/list.svg" title="진행 항목" />
+                <RunItemsCard items={runItemsOf(c)} />
+              </section>
+              <SectionGap />
+            </>
+          )}
 
           {/*
            * 콜라보 내용 — 한눈에(진행 기간 · 설치 자리 · 받는 것) → 진행 순서(모집부터 완료까지 한 줄 흐름,
